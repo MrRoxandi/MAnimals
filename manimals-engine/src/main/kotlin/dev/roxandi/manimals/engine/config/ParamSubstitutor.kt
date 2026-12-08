@@ -62,6 +62,13 @@ class ParamSubstitutor(
         block.entries.values.forEach { declare(it, child) }
     }
 
+    /** Values another file has declared already, under the same type rules. Nothing warns if they stay unused. */
+    fun inherit(values: Map<String, RawNode>) {
+        values.forEach { (name, value) ->
+            declare(MapEntry(ScalarNode(name, ScalarType.STRING, value.pos), value), child = false)
+        }
+    }
+
     private fun declare(
         entry: MapEntry,
         child: Boolean,

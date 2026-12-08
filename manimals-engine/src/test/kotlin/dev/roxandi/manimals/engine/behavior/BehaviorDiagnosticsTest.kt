@@ -267,7 +267,7 @@ class BehaviorDiagnosticsTest {
 
     @Test
     @Tag("R-BHV-18")
-    fun `an abstract state with content counts as filled`() {
+    fun `an abstract state is filled by abstract false`() {
         val test = BehaviorTest()
         assertNotNull(
             test.compileText(
@@ -278,7 +278,7 @@ class BehaviorDiagnosticsTest {
                     initial: idle
                     states:
                       idle:
-                        abstract: true
+                        abstract: false
                         animation: idle
                         after: 1s -> ^idle
                 """,

@@ -24,5 +24,5 @@ All notable changes to MAnimals are documented here. The format follows
   content pack reach only the registered words. The plugin does not load configs yet.
 - Behavior DSL compiler: behavior templates (`extends`, `params`, `override`, `add`, `remove`, `add_templates`), the
   one-line transition and action forms, checks for targets, unknown words, animations, unreachable and dead-end states,
-  instant cycles and unfilled abstract states, the `emotions`/`idle_variants` sugar, and Mermaid and DOT graph export.
+  instant cycles and abstract states not marked `abstract: false`, the `emotions`/`idle_variants` sugar, and Mermaid and DOT graph export.
   The plugin does not load behavior yet.

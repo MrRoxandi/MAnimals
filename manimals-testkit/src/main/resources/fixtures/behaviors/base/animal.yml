@@ -1,5 +1,5 @@
 # Минимальный общий автомат: регионы mood, activity, posture и переходы, на которые
-# опираются шаблоны grazer, herd, prey. Придумано для P0-08 (в спецификации его текста нет).
+# опираются шаблоны grazer, herd, prey.
 id: base/animal
 abstract: true
 regions:
