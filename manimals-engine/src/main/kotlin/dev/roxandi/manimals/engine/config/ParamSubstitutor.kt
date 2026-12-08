@@ -7,6 +7,10 @@ private const val MAX_ADDED_CHARS = 1_000_000
 private val REFERENCE = Regex("""\$\{([^{}]*)}""")
 private val NAME = Regex("[A-Za-z0-9_.-]+")
 
+// The section of a species that has its own parameters: the behavior compiler substitutes it with the parameters of
+// the behavior templates as well, so a name that only a behavior template declares is its business, not an error here.
+private val DEFERRED = setOf("behavior")
+
 private enum class Kind {
     TEXT,
     BOOL,
@@ -27,6 +31,7 @@ private enum class Kind {
  * `${name}` in string values (R-CFG-06): parameters first, then constants of `config.yml`. A value that is only a
  * reference becomes the parameter itself, whatever its type. One instance serves one file with its templates.
  */
+@Suppress("TooManyFunctions")
 class ParamSubstitutor(
     // A parameter hides a constant of the same name.
     private val constants: Map<String, RawNode>,
@@ -104,7 +109,37 @@ class ParamSubstitutor(
     }
 
     fun substitute(tree: MapNode): MapNode =
-        MapNode(tree.entries.mapValues { (_, entry) -> entry.copy(value = node(entry.value)) }, tree.pos)
+        MapNode(
+            tree.entries.mapValues { (name, entry) ->
+                if (name in DEFERRED) {
+                    references(entry.value)
+                    entry
+                } else {
+                    entry.copy(value = node(entry.value))
+                }
+            },
+            tree.pos,
+        )
+
+    /** The parameters as they were declared, for whoever compiles a [DEFERRED] section. */
+    fun values(): Map<String, RawNode> = params.toMap()
+
+    // The deferred section still uses the parameters of this file, so they must not look unused.
+    private fun references(node: RawNode) {
+        when (node) {
+            is ScalarNode -> {
+                if (node.type == ScalarType.STRING) REFERENCE.findAll(node.value).forEach { used += it.groupValues[1] }
+            }
+
+            is ListNode -> {
+                node.items.forEach(::references)
+            }
+
+            is MapNode -> {
+                node.entries.values.forEach { references(it.value) }
+            }
+        }
+    }
 
     private fun node(node: RawNode): RawNode =
         when (node) {

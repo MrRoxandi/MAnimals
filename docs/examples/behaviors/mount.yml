@@ -1,0 +1,13 @@
+# Минимальный шаблон ездового: регион activity уходит в ridden по событию mount (R-BHV-20).
+# Придумано для P0-08.
+id: mount
+abstract: true
+regions:
+  activity:
+    states:
+      ridden:
+        animation: ride_idle
+        blocks: [rest, graze]
+    transitions:
+      - on: mount -> ridden
+      - on: dismount -> ^idle

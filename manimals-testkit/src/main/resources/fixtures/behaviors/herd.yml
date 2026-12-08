@@ -1,0 +1,13 @@
+# Минимальный шаблон стада: реакция на сигнал сородича и скорость бегства.
+# Придумано для P0-08 (в спецификации его текста нет).
+id: herd
+abstract: true
+params: { flee_speed: 1.6 }
+regions:
+  activity:
+    states:
+      flee:
+        goal: flee{speed=${flee_speed}}
+    interrupts:
+      - on: signal:danger -> ^flee
+        priority: 90

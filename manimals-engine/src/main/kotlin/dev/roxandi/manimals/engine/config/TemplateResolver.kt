@@ -10,6 +10,8 @@ private val HEADER = setOf("id", "abstract", "extends", "params")
 data class Resolved(
     val abstract: Boolean,
     val layers: List<Layer>,
+    /** The parameters after all `params:` blocks, for the compiler of a deferred section such as behavior. */
+    val params: Map<String, RawNode> = emptyMap(),
 )
 
 /**
@@ -48,7 +50,7 @@ class TemplateResolver(
             }
         // The children of an abstract file may be the ones that use its parameters.
         if (!abstract) substitutor.warnUnused()
-        return Resolved(abstract, layers).takeUnless { failed(diagnostics, before) }
+        return Resolved(abstract, layers, substitutor.values()).takeUnless { failed(diagnostics, before) }
     }
 
     private fun failed(

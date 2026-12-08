@@ -1,0 +1,62 @@
+behavior grazer
+region activity initial activity/idle
+  interrupt on signal(name=panic) -> activity/flee priority=100  # behaviors/grazer.yml:45:13
+  interrupt when "mood == 'alert'" -> activity/idle  # behaviors/grazer.yml:47:15
+  state activity/idle  # behaviors/grazer.yml:9:7
+    animation idle
+    choose inertia=0.15 noise=0.05 threshold=0.05 every=2s
+      option activity/graze score="need('hunger') * 1.2" when="block_below =~ ['grass_block']"
+      option activity/seek_food score="need('hunger')" when="!(block_below =~ ['grass_block'])"
+      option activity/seek_water score="need('thirst') * 1.3"
+      option activity/rest score="0.25 + state_time / 1200" when="mood == 'calm'"
+      option activity/sleep score="1.0" when="night && need('energy') > 0.6 && sheltered"
+      option activity/wander score="0.2 * curiosity"
+  state activity/seek_food  # behaviors/base/animal.yml:11:7
+    animation walk
+    transition after 10s -> activity/idle  # behaviors/base/animal.yml:13:16
+  state activity/seek_water  # behaviors/base/animal.yml:14:7
+    animation walk
+    transition after 10s -> activity/idle  # behaviors/base/animal.yml:16:16
+  state activity/sleep  # behaviors/base/animal.yml:17:7
+    animation sleep
+    transition after 2m..4m -> activity/idle  # behaviors/base/animal.yml:19:16
+  state activity/wander  # behaviors/base/animal.yml:20:7
+    animation walk
+    transition after 5s..15s -> activity/idle  # behaviors/base/animal.yml:22:16
+  state activity/flee  # behaviors/base/animal.yml:23:7
+    animation run
+    transition after 8s -> activity/idle  # behaviors/base/animal.yml:25:16
+  state activity/graze  # behaviors/grazer.yml:21:7
+    animation graze
+    goal graze(blocks=[grass_block])
+    on_tick 2s
+       need(type=hunger, add=-0.04)  # behaviors/grazer.yml:25:13
+    transition when "need('hunger') < 0.1" -> activity/idle  # behaviors/grazer.yml:27:19
+    transition on goal_failed -> activity/seek_food  # behaviors/grazer.yml:28:17
+  state activity/rest history=shallow  # behaviors/grazer.yml:29:7
+    enter_anim lie_down
+    exit_anim stand_up
+    posture lie
+    transition after 2m..4m -> activity/idle  # behaviors/grazer.yml:43:20
+    state activity/rest/chew  # behaviors/grazer.yml:36:11
+      animation chew
+      transition after 20s..40s -> activity/rest/doze  # behaviors/grazer.yml:38:20
+    state activity/rest/doze  # behaviors/grazer.yml:39:11
+      animation lie_idle
+      max_time 3m
+region mood initial mood/calm
+  transition on damaged -> mood/fear  # behaviors/base/animal.yml:35:13
+  transition on sense(tag=#predator, r=10.0) -> mood/alert  # behaviors/base/animal.yml:36:13
+  transition on sound(type=thunder) -> mood/panic  # behaviors/base/animal.yml:37:13
+  transition on petted -> mood/excitement  # behaviors/base/animal.yml:38:13
+  transition after 1m -> mood/calm  # behaviors/base/animal.yml:39:16
+  state mood/calm  # behaviors/base/animal.yml:29:7
+  state mood/alert  # behaviors/base/animal.yml:30:7
+  state mood/fear  # behaviors/base/animal.yml:31:7
+  state mood/panic  # behaviors/base/animal.yml:32:7
+  state mood/excitement  # behaviors/base/animal.yml:33:7
+region posture initial posture/stand
+  transition when "activity =~ ['rest', 'sleep']" -> posture/lie  # behaviors/base/animal.yml:46:15
+  transition when "!(activity =~ ['rest', 'sleep'])" -> posture/stand  # behaviors/base/animal.yml:47:15
+  state posture/stand  # behaviors/base/animal.yml:43:7
+  state posture/lie  # behaviors/base/animal.yml:44:7

@@ -1,0 +1,11 @@
+# Минимальный шаблон жертвы: бежит от обидчика и боится. Придумано для P0-08.
+id: prey
+abstract: true
+regions:
+  activity:
+    interrupts:
+      - on: damaged -> ^flee
+        priority: 80
+  mood:
+    transitions:
+      - on: damaged -> fear ?!ridden
