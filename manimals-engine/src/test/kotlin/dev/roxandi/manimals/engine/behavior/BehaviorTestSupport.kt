@@ -74,6 +74,26 @@ internal fun behaviorRegistries(hasPlugin: (String) -> Boolean = { false }): Beh
                     ),
                 )
                 register(BehaviorWord("signal", schema { required("name", ValueType.TEXT) }))
+                register(BehaviorWord("goto", schema { required("state", ValueType.TEXT) }))
+                register(
+                    BehaviorWord(
+                        "cooldown",
+                        schema {
+                            required("state", ValueType.TEXT)
+                            required("time", ValueType.DURATION)
+                        },
+                    ),
+                )
+                register(
+                    BehaviorWord(
+                        "var",
+                        schema {
+                            required("name", ValueType.TEXT)
+                            optional("set", ValueType.TEXT)
+                            optional("add", ValueType.NUMBER)
+                        },
+                    ),
+                )
                 register(
                     BehaviorWord(
                         "give_item",

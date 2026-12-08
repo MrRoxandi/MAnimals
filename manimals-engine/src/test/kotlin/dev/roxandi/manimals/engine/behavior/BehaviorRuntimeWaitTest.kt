@@ -69,18 +69,36 @@ class BehaviorRuntimeWaitTest {
     }
 
     @Test
-    fun `a snapshot of a waiting region is of the state it has not left`() {
+    fun `a snapshot of a waiting region finishes the transition after a restart`() {
         test.tick(BehaviorEvent("petted"))
-
+        val snapshot = test.runtime.snapshot()
         assertEquals(
-            "activity/rest",
-            test.runtime
-                .snapshot()
-                .regions
+            "activity/idle",
+            snapshot.regions
                 .getValue("activity")
                 .single()
                 .path,
         )
+
+        val restored = RuntimeHarness(REST, snapshot = snapshot)
+        val first = restored.tick()
+
+        // `on_exit` ran before the restart; `do:` and `on_enter` run now.
+        assertEquals(listOf("done", "entered"), sound(first))
+        assertEquals("activity/idle", restored.path())
+        restored.ticks(5)
+        assertEquals("activity/flee", restored.path())
+    }
+
+    @Test
+    fun `a new graph keeps the pending entry`() {
+        test.tick(BehaviorEvent("petted"))
+
+        test.runtime.rebind(runtimeBehavior(REST))
+        val first = test.tick()
+
+        assertEquals(listOf("done", "entered"), sound(first))
+        assertEquals("activity/idle", test.path())
     }
 
     @Test

@@ -64,6 +64,7 @@ private val STATE_KEYS =
         "tags",
         "blocks",
         "class",
+        "params",
         "abstract",
         "transitions",
         "interrupts",
@@ -165,6 +166,7 @@ class BehaviorCompiler(
             }
             val vars = vars(merged["vars"])
             val triggers = reactions(merged["triggers"])
+            checkActions(regions, triggers, vars)
             if (failed(before)) return null
             return CompiledBehavior(id, regions, all.toMap(), vars, triggers)
         }
@@ -652,7 +654,8 @@ class BehaviorCompiler(
                 history = stateHistory,
                 final = flag(node["final"]),
                 classId = classId,
-                goal = node["goal"]?.let { actions.loose(it) },
+                goal = node["goal"]?.let { actions.goal(it) },
+                params = params(node["params"], classId),
                 // A composite state chooses among its children, a leaf among its siblings (R-BHV-12).
                 choose = node["choose"]?.let { choose(it, if (children.isEmpty()) siblingParent else path, region) },
                 onEnter = actions.actions(node["on_enter"]),
@@ -662,6 +665,21 @@ class BehaviorCompiler(
                 interrupts = transitions(node["interrupts"], siblingParent, region, ancestors),
                 abstract = abstract,
             )
+        }
+
+        private fun params(
+            node: RawNode?,
+            classId: String?,
+        ): Map<String, String> {
+            if (node == null) return emptyMap()
+            val map = node as? MapNode
+            if (map == null || classId == null) {
+                wrong(node.pos, "params is a map of values of a state with class")
+                return emptyMap()
+            }
+            return map.entries
+                .mapNotNull { (name, entry) -> textOf(entry.value)?.let { name to it } }
+                .toMap()
         }
 
         private fun initial(
@@ -1255,6 +1273,52 @@ class BehaviorCompiler(
                         )
                 }
             }
+        }
+
+        // `goto` and `cooldown` name a state by its path, `var` a declared variable.
+        private fun checkActions(
+            regions: List<Region>,
+            triggers: List<Reaction>,
+            vars: Map<String, VarDecl>,
+        ) {
+            val lists = ArrayList<List<Action>>()
+            val transitions = ArrayList<Transition>()
+            regions.forEach { transitions += it.transitions + it.interrupts }
+            all.values.forEach { state ->
+                transitions += state.transitions + state.interrupts
+                lists += state.onEnter
+                lists += state.onExit
+                state.onTick.forEach { lists += it.actions }
+            }
+            transitions.forEach { lists += it.actions }
+            triggers.forEach { lists += it.actions }
+
+            fun check(action: Action) {
+                action.branches.forEach { it.actions.forEach(::check) }
+                action.otherwise.forEach(::check)
+                val args = action.mechanic.args
+                val at = action.mechanic.source
+                when (action.mechanic.name) {
+                    "goto", "cooldown" -> {
+                        val path = args["state"] as? String ?: return
+                        if (path !in all) {
+                            diagnostics +=
+                                Diagnostic(
+                                    DiagnosticCode.UNKNOWN_TARGET,
+                                    "there is no state \"${shorten(path)}\"",
+                                    at,
+                                    closest(path, all.keys)?.let { "did you mean \"$it\"?" },
+                                )
+                        }
+                    }
+
+                    "var" -> {
+                        val name = args["name"] as? String ?: return
+                        if (name !in vars) wrong(at, "there is no variable \"${shorten(name)}\"")
+                    }
+                }
+            }
+            lists.forEach { it.forEach(::check) }
         }
 
         private fun checkAnimations() {

@@ -42,10 +42,11 @@ class BehaviorWordRegistry(
     override fun missing(plugin: String?): Boolean = plugin != null && !hasPlugin(plugin)
 }
 
-/** The four registries of Behavior DSL. */
+/** The registries of Behavior DSL. Without [goals] the `goal:` of a state is not checked. */
 class BehaviorRegistries(
     val mechanics: BehaviorWords,
     val targeters: BehaviorWords,
     val events: BehaviorWords,
     val states: BehaviorWords,
+    val goals: BehaviorWords? = null,
 )

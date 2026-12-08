@@ -1,6 +1,10 @@
 package dev.roxandi.manimals.engine.behavior
 
+import dev.roxandi.manimals.engine.config.ScalarNode
+import dev.roxandi.manimals.engine.config.ScalarType
+import dev.roxandi.manimals.engine.config.SourcePos
 import dev.roxandi.manimals.engine.config.Ticks
+import dev.roxandi.manimals.engine.config.ValueParser
 import dev.roxandi.manimals.engine.time.GameClock
 import kotlin.math.abs
 import kotlin.math.max
@@ -72,6 +76,40 @@ internal class BehaviorVariables(
         entry.carry = 0.0
         entry.expiresAt = entry.declaration.ttl?.let { clock.tick + it.value }
     }
+
+    /** `var{name=…, set=…}` or `add=…`: the text is read as the type of the variable. */
+    fun change(
+        name: String,
+        set: String?,
+        add: Any?,
+    ) {
+        val type = entries[name]?.declaration?.type ?: return set(name, set)
+        if (set != null) {
+            val value = read(type, set)
+            if (value == null) warn("""$set is not a value of the variable $name""") else set(name, value)
+        }
+        val amount = (add as? Number)?.toDouble() ?: return
+        val old = get(name) as? Number
+        when (type) {
+            VarType.INT -> set(name, (old?.toLong() ?: 0) + amount.toLong())
+            VarType.DOUBLE -> set(name, (old?.toDouble() ?: 0.0) + amount)
+            else -> warn("add works on int and double, not on the variable $name")
+        }
+    }
+
+    private fun read(
+        type: VarType,
+        text: String,
+    ): Any? =
+        when (type) {
+            VarType.INT -> text.toLongOrNull()
+            VarType.DOUBLE -> text.toDoubleOrNull()?.takeIf(Double::isFinite)
+            VarType.BOOL -> text.toBooleanStrictOrNull()
+            VarType.DURATION -> ValueParser(ArrayList()).duration(scalar(text))
+            VarType.STRING, VarType.LOCATION, VarType.ENTITY -> text
+        }
+
+    private fun scalar(text: String) = ScalarNode(text, ScalarType.STRING, SourcePos("var", 1, 1))
 
     /** The variables of a new graph: those with the same name and type keep their value (R-BHV-21). */
     fun rebind(declarations: Map<String, VarDecl>) {

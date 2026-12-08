@@ -24,6 +24,14 @@ import dev.roxandi.manimals.engine.expr.ExpressionCompiler
 
 private val PLAIN_WORD = Regex("[A-Za-z0-9_.:-]+")
 
+// `delay{2s}` or `delay{time=2s}`, a line of its own that moves what follows it.
+private val DELAY = Regex("""\s*delay\{\s*(?:time\s*=\s*)?([^}\s]+)\s*}\s*""")
+
+private val FLOWS = listOf("sequence", "random", "chance", "repeat", "if")
+
+// `repeat` is unrolled at load, so it has a limit.
+private const val MAX_REPEAT = 100
+
 /**
  * Reads action lines (DSL §6) and the words inside them: the mechanic and its arguments, the targeter, the condition
  * and the delay. Every mistake is a diagnostic at the argument it belongs to, never an exception.
@@ -38,7 +46,17 @@ internal class ActionParser(
     fun actions(node: RawNode?): List<Action> {
         if (node == null) return emptyList()
         val items = (node as? ListNode)?.items ?: listOf(node)
-        return items.mapNotNull(::action)
+        var offset = 0L
+        return items.mapNotNull { item ->
+            val delay = (item as? ScalarNode)?.let { DELAY.matchEntire(it.value) }
+            if (delay != null) {
+                val text = delay.groupValues[1]
+                offset += duration(ScalarNode(text, typeOf(text), item.pos))?.value ?: 0
+                null
+            } else {
+                action(item)?.later(offset)
+            }
+        }
     }
 
     fun action(node: RawNode): Action? =
@@ -48,7 +66,8 @@ internal class ActionParser(
             }
 
             is MapNode -> {
-                long(node)
+                val flow = FLOWS.firstOrNull { it in node.entries }
+                if (flow != null && "mechanic" !in node.entries) flow(flow, node) else long(node)
             }
 
             is ListNode -> {
@@ -84,7 +103,20 @@ internal class ActionParser(
 
     fun chance(node: RawNode): Double? = values.chance(node)
 
-    /** A word without a registry, such as the goal of a state: arguments stay as written. */
+    /** The `goal:` of a state: checked against the registry of goals when there is one. */
+    fun goal(node: RawNode): Call? {
+        val goals = registries.goals ?: return loose(node)
+        val scalar = node as? ScalarNode ?: return wrong(node.pos, "a goal is written as name{args}")
+        val line = Line(scalar.value, scalar.pos)
+        val parsed = word(line, line.skipSpaces(0), goals, "goal") ?: return null
+        val rest = line.skipSpaces(parsed.second)
+        if (rest < line.text.length) {
+            return wrong(line.at(rest), "unexpected \"${shorten(line.text.substring(rest))}\"")
+        }
+        return parsed.first
+    }
+
+    /** A word without a registry: arguments stay as written. */
     fun loose(node: RawNode): Call? {
         val scalar = node as? ScalarNode ?: return wrong(node.pos, "a goal is written as name{args}")
         val line = Line(scalar.value, scalar.pos)
@@ -198,6 +230,90 @@ internal class ActionParser(
             }
         val parsedDelay = delay?.let { duration(it) ?: return null }
         return Action(Call(name, checked, node.pos), targeter, condition, parsedDelay, map.pos)
+    }
+
+    // TODO(Q-110): the format of the flows is not described, only their names.
+    private fun flow(
+        kind: String,
+        map: MapNode,
+    ): Action? {
+        val keys =
+            when (kind) {
+                "sequence" -> setOf("sequence", "if", "delay")
+                "random" -> setOf("random", "if", "delay")
+                "chance" -> setOf("chance", "do", "if", "delay")
+                "repeat" -> setOf("repeat", "every", "do", "if", "delay")
+                else -> setOf("if", "then", "else", "delay")
+            }
+        map.entries.forEach { (key, entry) ->
+            if (key !in keys) return wrong(entry.key.pos, "unknown key \"${shorten(key)}\" of $kind")
+        }
+        val head = map.entries.getValue(kind).value
+        val guard =
+            map["if"]?.let {
+                val text = (it as? ScalarNode)?.value ?: return wrong(it.pos, "a condition is a text")
+                condition(text, it.pos) ?: return null
+            }
+        val delay = map["delay"]?.let { duration(it) ?: return null }
+        var otherwise = emptyList<Action>()
+        val branches =
+            when (kind) {
+                "sequence" -> {
+                    listOf(Branch(1.0, actions(head)))
+                }
+
+                "random" -> {
+                    val items = (head as? ListNode)?.items ?: return wrong(head.pos, "random is a list of choices")
+                    items.map { choice(it) ?: return null }
+                }
+
+                "chance" -> {
+                    val chance = chance(head) ?: return null
+                    listOf(Branch(chance, body(map, "do") ?: return null), Branch(1 - chance, emptyList()))
+                }
+
+                "repeat" -> {
+                    val times = (head as? ScalarNode)?.value?.toIntOrNull()
+                    if (times == null || times !in 1..MAX_REPEAT) {
+                        return wrong(head.pos, "repeat takes a number of times from 1 to $MAX_REPEAT")
+                    }
+                    val every = map["every"]?.let { duration(it) ?: return null }?.value ?: 0
+                    val body = body(map, "do") ?: return null
+                    val unrolled = List(times) { turn -> body.map { it.later(turn * every) } }.flatten()
+                    listOf(Branch(1.0, unrolled))
+                }
+
+                else -> {
+                    otherwise = actions(map["else"])
+                    listOf(Branch(1.0, body(map, "then") ?: return null))
+                }
+            }
+        val call = Call(kind, emptyMap(), map.pos)
+        return Action(call, null, guard, delay, map.pos, branches, otherwise)
+    }
+
+    private fun body(
+        map: MapNode,
+        key: String,
+    ): List<Action>? {
+        val node = map[key]
+        if (node == null) {
+            missing(map.pos, key)
+            return null
+        }
+        return actions(node)
+    }
+
+    // A choice of `random`: `{ weight: 3, do: [...] }`, or an action with the weight 1.
+    private fun choice(node: RawNode): Branch? {
+        val map = node as? MapNode
+        if (map == null || "do" !in map.entries) return Branch(1.0, listOf(action(node) ?: return null))
+        val weight =
+            map["weight"]?.let {
+                (it as? ScalarNode)?.let { text -> readNumber(text.value) }?.takeIf { number -> number >= 0 }
+                    ?: return wrong(it.pos, "a weight is a number from 0")
+            } ?: 1.0
+        return Branch(weight, actions(map["do"]))
     }
 
     private fun word(

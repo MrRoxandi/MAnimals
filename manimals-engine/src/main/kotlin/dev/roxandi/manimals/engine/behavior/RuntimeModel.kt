@@ -66,6 +66,15 @@ data class VarSnapshot(
 )
 
 /**
+ * A transition that was waiting for an exit animation: the states below [common] of the saved path are still to be
+ * entered, after the `do:` of the transition with the key [transition].
+ */
+data class EnteringSnapshot(
+    val common: Int,
+    val transition: String? = null,
+)
+
+/**
  * Everything the runtime needs to continue after a restart (R-BHV-21): the active path of every region, the history
  * of composites, the variables and the rising edges of `when` conditions. PDC storage is a codec of this class.
  */
@@ -76,4 +85,6 @@ data class BehaviorSnapshot(
     val vars: Map<String, VarSnapshot> = emptyMap(),
     /** Keys of `when` transitions whose condition was true at the last tick. */
     val conditions: Set<String> = emptySet(),
+    /** Regions of [regions] whose transition was not finished, by name. */
+    val entering: Map<String, EnteringSnapshot> = emptyMap(),
 )
