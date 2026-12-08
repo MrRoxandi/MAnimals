@@ -71,7 +71,7 @@ private class AnimalReader(
  * Keeps the loaded animals in memory: [bind] reads one from its entity, [release] saves and forgets it, and
  * [flushDue] saves those not saved for [flushPeriod] ticks. An entity without the saved data is not an animal. An
  * animal whose species left the content is frozen: the data stays, its time stops, a warning is logged once, and it
- * lives again when the species returns.
+ * lives again when the species returns. A kept animal wears the model of its species.
  */
 public class AnimalBinder(
     species: Species,
@@ -81,6 +81,7 @@ public class AnimalBinder(
     private val scheduler: AnimalScheduler,
     private val flushPeriod: () -> Long,
     log: (String) -> Unit,
+    private val appearance: Appearance = Appearance({ null }, log),
 ) : Animals {
     private val live = ConcurrentHashMap<UUID, LiveAnimal>()
 
@@ -110,9 +111,15 @@ public class AnimalBinder(
         live.remove(entity.uniqueId)
     }
 
-    /** Saves and forgets every animal; for a stopping server, where nothing can be scheduled any more. */
+    /**
+     * Saves and forgets every animal and takes the models off; for a stopping server, where nothing can be scheduled
+     * any more.
+     */
     public fun releaseAll() {
-        live.values.forEach { it.save(codec, clock.tick) }
+        live.values.forEach {
+            it.save(codec, clock.tick)
+            appearance.strip(it.body)
+        }
         live.clear()
     }
 
@@ -156,6 +163,7 @@ public class AnimalBinder(
         if (spec == null) {
             animal.save(codec, clock.tick)
             animal.since = null
+            appearance.strip(animal.body)
             return
         }
         if (animal.since == null) animal.since = clock.tick
@@ -165,6 +173,7 @@ public class AnimalBinder(
             val shape = spec.body
             if (shape is BodySpec.Carrier && body.isCarrier) dressCarrier(body, shape)
         }
+        appearance.draw(body, spec)
         val grown = animal.data.withNewGenes(spec)
         if (grown != animal.data) {
             animal.data = grown

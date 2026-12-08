@@ -27,7 +27,7 @@ cosmetic_slots:
 max_attached: 5
 ```
 
-The plugin reads these keys now; nothing draws a model, grows a stage or uses a slot yet.
+The plugin reads these keys now; it draws [models](../features/models.md), but nothing grows a stage or uses a slot yet.
 
 | Key | Meaning |
 | --- | --- |
@@ -71,7 +71,8 @@ Goals that were removed come back only when the chunk is loaded again, also afte
 
 A `carrier` is an invisible, silent pig without AI. The hitbox of a pig can only be scaled as a whole, so a carrier
 gets the largest cube that fits into `width` and `height`: `{ width: 3, height: 2 }` gives 2 x 2 blocks. Players cannot
-saddle, feed or leash it, and it drops nothing. Until models are drawn, carrier animals cannot be seen.
+saddle, feed or leash it, and it drops nothing. A carrier is seen only through its
+[model](../features/models.md); without one it is invisible.
 
 Changing `body.type` of a species affects only newly spawned animals.
 

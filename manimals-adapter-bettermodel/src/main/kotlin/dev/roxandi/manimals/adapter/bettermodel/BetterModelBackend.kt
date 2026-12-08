@@ -1,0 +1,226 @@
+package dev.roxandi.manimals.adapter.bettermodel
+
+import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.api.providers.AnimationMode
+import dev.roxandi.manimals.api.providers.ModelBackend
+import dev.roxandi.manimals.api.providers.ModelTracker
+import dev.roxandi.manimals.api.providers.ModelTransform
+import dev.roxandi.manimals.api.providers.Vec3
+import kr.toxicity.model.api.BetterModel
+import kr.toxicity.model.api.animation.AnimationIterator
+import kr.toxicity.model.api.animation.AnimationModifier
+import kr.toxicity.model.api.bone.RenderedBone
+import kr.toxicity.model.api.bukkit.BetterModelBukkit
+import kr.toxicity.model.api.bukkit.platform.BukkitAdapter
+import kr.toxicity.model.api.event.PluginEndReloadEvent
+import kr.toxicity.model.api.tracker.EntityTracker
+import kr.toxicity.model.api.tracker.TrackerUpdateAction
+import kr.toxicity.model.api.util.TransformedItemStack
+import kr.toxicity.model.api.util.function.BonePredicate
+import org.bukkit.Color
+import org.bukkit.NamespacedKey
+import org.bukkit.entity.Entity
+import org.bukkit.persistence.PersistentDataType
+import org.bukkit.plugin.Plugin
+import org.joml.Vector3f
+import java.util.function.Predicate
+
+// BetterModel keeps a tracker on the entity across restarts; this remembers which one is ours.
+private val MODEL = NamespacedKey(NamespacedId.DEFAULT_NAMESPACE, "model")
+
+private const val NO_TINT = 0xFFFFFF
+
+// Where a bone is from its entity, and how it is turned.
+internal class BonePlace(
+    val position: Vector3f,
+    val rotation: Vector3f,
+)
+
+// BetterModel replaces its trackers when it reloads, so the handle keeps only what finds the current one.
+private class Handle(
+    val entity: Entity,
+    val model: String,
+) : ModelTracker {
+    var animation: String? = null
+}
+
+/**
+ * Draws models with BetterModel. A model id names the BetterModel model of its path: both `manimals:horse` and
+ * `pack:horse` are the model `horse`. BetterModel lowercases bone names, so bones are matched ignoring case.
+ */
+public class BetterModelBackend internal constructor(
+    private val warn: (String) -> Unit,
+    // A test cannot make BetterModel answer this: MockK fails to mock the JOML vectors on Java 25.
+    private val place: (RenderedBone) -> BonePlace,
+) : ModelBackend {
+    public constructor(warn: (String) -> Unit) : this(
+        warn,
+        { BonePlace(it.worldPosition(), it.worldRotation()) },
+    )
+
+    public override fun spawnTracker(
+        entity: Entity,
+        model: NamespacedId,
+    ): ModelTracker? {
+        // TODO(Q-92): how an id with a folder or a pack namespace names a BetterModel model.
+        val name = model.path
+        if (entity.persistentDataContainer.get(MODEL, PersistentDataType.STRING) != name) removeTracker(entity)
+        val renderer = BetterModel.modelOrNull(name) ?: return null
+        entity.persistentDataContainer.set(MODEL, PersistentDataType.STRING, name)
+        renderer.getOrCreate(BukkitAdapter.adapt(entity))
+        return Handle(entity, name)
+    }
+
+    public override fun removeTracker(entity: Entity) {
+        val name = entity.persistentDataContainer.get(MODEL, PersistentDataType.STRING) ?: return
+        find(entity, name)?.close()
+        entity.persistentDataContainer.remove(MODEL)
+    }
+
+    public override fun playAnimation(
+        tracker: ModelTracker,
+        name: String,
+        mode: AnimationMode,
+    ) {
+        val handle = tracker as Handle
+        val target = find(handle) ?: return
+        if (name !in target.renderer().animations()) return
+        // BetterModel stacks animations; the one this replaces must not come back when it ends.
+        handle.animation?.takeIf { it != name }?.let(target::stopAnimation)
+        val type =
+            when (mode) {
+                AnimationMode.LOOP -> AnimationIterator.Type.LOOP
+                AnimationMode.ONCE -> AnimationIterator.Type.PLAY_ONCE
+            }
+        target.animate(name, AnimationModifier.builder().type(type).build())
+        handle.animation = name
+    }
+
+    public override fun stopAnimation(tracker: ModelTracker) {
+        val handle = tracker as Handle
+        val name = handle.animation ?: return
+        find(handle)?.stopAnimation(name)
+        handle.animation = null
+    }
+
+    public override fun setTint(
+        tracker: ModelTracker,
+        bone: String,
+        color: Color?,
+    ) {
+        find(tracker as Handle)?.update(TrackerUpdateAction.tint(color?.asRGB() ?: NO_TINT), withChildren(bone))
+    }
+
+    public override fun setPartVisible(
+        tracker: ModelTracker,
+        bone: String,
+        visible: Boolean,
+    ) {
+        // The item is swapped for air: BetterModel resets the invisibility of its displays to that of the entity.
+        val action =
+            TrackerUpdateAction.perBone { part ->
+                val item = part.group.itemStack
+                TrackerUpdateAction.itemStack(if (visible) item else item.asAir())
+            }
+        find(tracker as Handle)?.update(action, withChildren(bone))
+    }
+
+    public override fun boneWorldTransform(
+        tracker: ModelTracker,
+        bone: String,
+    ): ModelTransform? {
+        val handle = tracker as Handle
+        val found = find(handle)?.bone(named(bone)) ?: return null
+        val bonePlace = place(found)
+        val position = bonePlace.position
+        val rotation = bonePlace.rotation
+        val origin = handle.entity.location
+        return ModelTransform(
+            offset = Vec3(origin.x + position.x, origin.y + position.y, origin.z + position.z),
+            rotation = Vec3(rotation.x.toDouble(), rotation.y.toDouble(), rotation.z.toDouble()),
+        )
+    }
+
+    public override fun attach(
+        tracker: ModelTracker,
+        boneTag: String,
+        model: NamespacedId,
+        fit: ModelTransform,
+    ) {
+        val target = find(tracker as Handle) ?: return
+        // TODO(Q-93): one bone of the attached model is drawn; TODO(Q-94): the rotation of the fit is not applied.
+        val part =
+            BetterModel
+                .modelOrNull(model.path)
+                ?.flatten()
+                ?.map { it.itemStack }
+                ?.filter { !it.isAir }
+                ?.findFirst()
+                ?.orElse(null)
+        if (part == null) {
+            warn("cannot attach $model: BetterModel has no model ${model.path} with cubes")
+            return
+        }
+        val shift = Vector3f(fit.offset.x.toFloat(), fit.offset.y.toFloat(), fit.offset.z.toFloat())
+        val item =
+            TransformedItemStack.of(
+                part.position(),
+                part.offset().add(shift),
+                part.scale().mul(fit.scale.toFloat()),
+                part.itemStack(),
+            )
+        // TODO(Q-95): BetterModel makes no display for a bone without cubes, so nothing can be drawn there.
+        if (target.tryUpdate(TrackerUpdateAction.itemStack(item), exactly(boneTag))) {
+            target.forceUpdate(true)
+        } else {
+            warn("cannot attach $model: the model ${target.name()} has no bone $boneTag with cubes")
+        }
+    }
+
+    public override fun detach(
+        tracker: ModelTracker,
+        boneTag: String,
+    ) {
+        val action = TrackerUpdateAction.perBone { TrackerUpdateAction.itemStack(it.group.itemStack) }
+        find(tracker as Handle)?.update(action, exactly(boneTag))
+    }
+
+    public override fun listBones(model: NamespacedId): Set<String> =
+        BetterModel
+            .modelOrNull(model.path)
+            ?.flatten()
+            ?.map { it.name().rawName() }
+            ?.toList()
+            ?.toSet()
+            .orEmpty()
+
+    public override fun listAnimations(model: NamespacedId): Set<String> =
+        BetterModel
+            .modelOrNull(model.path)
+            ?.animations()
+            ?.keys
+            ?.toSet()
+            .orEmpty()
+}
+
+private fun find(handle: Handle): EntityTracker? = find(handle.entity, handle.model)
+
+private fun find(
+    entity: Entity,
+    model: String,
+): EntityTracker? = BetterModel.registry(BukkitAdapter.adapt(entity)).orElse(null)?.tracker(model)
+
+private fun named(bone: String): Predicate<RenderedBone> =
+    Predicate { it.name().rawName().equals(bone, ignoreCase = true) }
+
+private fun exactly(bone: String): BonePredicate = BonePredicate.from(named(bone))
+
+private fun withChildren(bone: String): BonePredicate = BonePredicate.of(BonePredicate.State.TRUE, named(bone))
+
+/** Runs [task] after every reload of BetterModel, which brings new models and fresh trackers; on any thread. */
+public fun onBetterModelReload(
+    plugin: Plugin,
+    task: () -> Unit,
+) {
+    BetterModelBukkit.platform().eventBus().subscribe(plugin, PluginEndReloadEvent::class.java) { task() }
+}

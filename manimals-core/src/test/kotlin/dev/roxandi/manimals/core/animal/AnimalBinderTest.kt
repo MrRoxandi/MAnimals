@@ -8,7 +8,9 @@ import dev.roxandi.manimals.api.GeneSpec
 import dev.roxandi.manimals.api.MovementClass
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.Species
+import dev.roxandi.manimals.api.StageSpec
 import dev.roxandi.manimals.core.scheduler.AnimalScheduler
+import dev.roxandi.manimals.testkit.FakeModelBackend
 import dev.roxandi.manimals.testkit.SeededRandom
 import dev.roxandi.manimals.testkit.VirtualClock
 import org.bukkit.Location
@@ -99,6 +101,7 @@ class AnimalBinderTest {
     private val codec = IndividualCodec()
     private val removed = mutableListOf<Pair<Mob, Set<NamespacedId>>>()
     private val logs = mutableListOf<String>()
+    private val models = FakeModelBackend()
 
     private lateinit var mock: ServerMock
     private lateinit var location: Location
@@ -121,7 +124,96 @@ class AnimalBinderTest {
     }
 
     private fun newBinder() =
-        AnimalBinder(service, codec, { mob, goals -> removed += mob to goals }, clock, Now, { 600 }) { logs += it }
+        AnimalBinder(
+            service,
+            codec,
+            { mob, goals -> removed += mob to goals },
+            clock,
+            Now,
+            { 600 },
+            { logs += it },
+            Appearance({ models }) { logs += it },
+        )
+
+    private fun stage(
+        name: String,
+        model: String?,
+    ) = StageSpec(name, model, null, 1.0, null, null)
+
+    private fun draw(
+        id: NamespacedId,
+        vararg stages: StageSpec,
+    ) {
+        content[id] = checkNotNull(content[id]).copy(stages = stages.toList())
+    }
+
+    @Test
+    fun `an animal wears the adult model with its parts hidden`() {
+        draw(HORSE, stage("adult", "test_quadruped"), stage("old", "test_bird"))
+        val body = spawn()
+
+        assertEquals("test_quadruped", models.modelOn(body))
+        assertEquals(
+            listOf(
+                "spawn test_quadruped",
+                "visible test_quadruped part#saddle/leather false",
+                "visible test_quadruped part#saddle/war false",
+            ),
+            models.journal,
+        )
+    }
+
+    @Test
+    fun `without an adult model the last stage that has one is drawn`() {
+        draw(HORSE, stage("baby", "test_quadruped"), stage("old", "test_bird"), stage("egg", null))
+
+        assertEquals("test_bird", models.modelOn(spawn()))
+    }
+
+    @Test
+    fun `a missing model leaves the vanilla look and one warning`() {
+        draw(HORSE, stage("adult", "nothing"))
+        val first = spawn()
+        spawn()
+
+        assertNull(models.modelOn(first))
+        assertEquals(1, logs.count { "there is no model nothing" in it })
+    }
+
+    @Test
+    fun `a carrier is visible to the server only while a model hides it`() {
+        draw(DRAKE, stage("adult", "test_bird"))
+        val body = spawn(DRAKE) as LivingEntity
+        assertFalse(body.isInvisible)
+
+        draw(DRAKE, stage("adult", "Not an id"))
+        binder.refresh()
+        assertTrue(body.isInvisible)
+        assertNull(models.modelOn(body))
+    }
+
+    @Test
+    @Tag("R-SPC-06")
+    fun `a frozen animal and a stopped server have no model`() {
+        draw(DRAKE, stage("adult", "test_bird"))
+        draw(HORSE, stage("adult", "test_quadruped"))
+        val drake = spawn(DRAKE) as LivingEntity
+        val horseBody = spawn()
+
+        val gone = checkNotNull(content.remove(DRAKE))
+        binder.refresh()
+        assertNull(models.modelOn(drake))
+        assertTrue(drake.isInvisible)
+
+        content[DRAKE] = gone
+        binder.refresh()
+        assertEquals("test_bird", models.modelOn(drake))
+
+        binder.releaseAll()
+        assertNull(models.modelOn(drake))
+        assertNull(models.modelOn(horseBody))
+        assertTrue(drake.isInvisible)
+    }
 
     private fun spawn(id: NamespacedId = HORSE): Mob {
         val animal = checkNotNull(spawner.spawn(id, location))

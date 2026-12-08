@@ -9,7 +9,9 @@ import dev.roxandi.manimals.api.Modules
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.Spawner
 import dev.roxandi.manimals.api.Species
+import dev.roxandi.manimals.api.providers.ModelBackend
 import dev.roxandi.manimals.core.animal.AnimalBinder
+import dev.roxandi.manimals.core.animal.Appearance
 import dev.roxandi.manimals.core.animal.BodyListener
 import dev.roxandi.manimals.core.animal.CoreSpawner
 import dev.roxandi.manimals.core.animal.GoalController
@@ -95,6 +97,10 @@ public class MAnimalsCore(
 
     private val codec = IndividualCodec()
 
+    /** Draws the animals, once it is set and [redraw] has run; without one they look vanilla. */
+    @Volatile
+    public var models: ModelBackend? = null
+
     private val binder =
         AnimalBinder(
             species = speciesService,
@@ -104,6 +110,7 @@ public class MAnimalsCore(
             scheduler = scheduler,
             flushPeriod = { snapshot()?.flushPeriod ?: DEFAULT_FLUSH_PERIOD },
             log = log,
+            appearance = Appearance({ models }, log),
         )
 
     private val spawnerService = CoreSpawner(speciesService, codec, random, log)
@@ -155,6 +162,9 @@ public class MAnimalsCore(
         }
         return report
     }
+
+    /** Applies the content to the loaded animals again, after the model plugin loaded new models. */
+    public val redraw: () -> Unit get() = binder::refresh
 
     /** Runs the pipeline without publishing anything; used by `/ma validate`. */
     public fun validate(): LoadReport = loader.validate()

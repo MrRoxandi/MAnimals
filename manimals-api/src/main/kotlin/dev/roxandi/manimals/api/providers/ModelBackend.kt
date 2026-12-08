@@ -40,11 +40,18 @@ public data class ModelTransform(
  * The adapter for the model plugin implements it; the engine never sees a model.
  */
 public interface ModelBackend {
-    /** Starts drawing [model] on [entity]; null when the model is missing or the entity cannot carry it. */
+    /**
+     * Draws [model] on [entity] in place of any model drawn on it by this backend before; a model that is drawn
+     * already is kept. Null when the model is missing or the entity cannot carry it. Call it, like every method that
+     * takes an entity or a tracker, on the thread of the entity.
+     */
     public fun spawnTracker(
         entity: Entity,
         model: NamespacedId,
     ): ModelTracker?
+
+    /** Takes the model off [entity], also one that was drawn before a restart; nothing happens without one. */
+    public fun removeTracker(entity: Entity)
 
     /** Plays [name] on the tracker; a name the model lacks is ignored. */
     public fun playAnimation(
@@ -53,30 +60,37 @@ public interface ModelBackend {
         mode: AnimationMode = AnimationMode.LOOP,
     )
 
-    /** Stops the current animation and returns the model to its rest pose. */
+    /** Stops the animation started by [playAnimation]. */
     public fun stopAnimation(tracker: ModelTracker)
 
-    /** Tints [bone]; null removes the tint. */
+    /** Tints [bone] and the bones inside it; null removes the tint. */
     public fun setTint(
         tracker: ModelTracker,
         bone: String,
         color: Color?,
     )
 
-    /** Shows or hides [bone], for parts that become visible with a saddle or a saddlebag. */
+    /** Shows or hides [bone] and the bones inside it, for parts that become visible with a saddle or a saddlebag. */
     public fun setPartVisible(
         tracker: ModelTracker,
         bone: String,
         visible: Boolean,
     )
 
-    /** Where [bone] is in the world now, for an item attached by hand or an effect at a bone. */
+    /**
+     * Where [bone] is now, for an item attached by hand or an effect at a bone: the offset is a point in the world,
+     * the rotation is that of the bone inside the model, in degrees. Null when there is no such bone.
+     */
     public fun boneWorldTransform(
         tracker: ModelTracker,
         bone: String,
-    ): ModelTransform
+    ): ModelTransform?
 
-    /** Attaches [model] to [boneTag] with [fit]; a second attach to the same bone replaces the first. */
+    /**
+     * Draws the first bone of [model] that has cubes in place of the cubes of the bone named [boneTag], moved and
+     * scaled by [fit]; a second attach to the same bone replaces the first. The bone needs cubes of its own, and
+     * the rotation of [fit] may be ignored.
+     */
     public fun attach(
         tracker: ModelTracker,
         boneTag: String,
