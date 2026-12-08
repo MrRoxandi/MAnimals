@@ -24,6 +24,35 @@ When BetterModel has no model of that name, the animal looks like its vanilla bo
 per model. A [carrier](../configuration/species.md#carrier-bodies) without a model cannot be seen. Models added later
 appear after `/bettermodel reload`. Models are taken off the animals when the server stops and put back on start.
 
+## Animations
+
+The movement of an animal picks the animation:
+
+| The body | Animation |
+| --- | --- |
+| stands | `idle` |
+| is faster than `walk_speed` | `walk` |
+| is faster than `run_speed` | `run` |
+| is in water | `swim` |
+| flies and moves (`movement: flying` or `hover`) | `fly` |
+| flies in place | `fly_idle` |
+
+The speeds are in [config.yml](../configuration/config.md). When the model lacks an animation, another is played:
+`run` becomes `walk`, then `idle`; `glide` becomes `fly`, then `fly_idle`; everything ends at `idle`. A species can
+replace links of this chain and can use other names of its model:
+
+```yaml
+model:
+  animations:
+    peck: eat                   # the model's `peck` stands for `eat`
+    fallback: { run: fly }      # played when the model has no `run`
+```
+
+A standing animal now and then plays one of `idle2` to `idle9`, if the model has any.
+
+Behaviors do not drive the animals yet, so animations that belong to states and moods, such as `eat`, `sleep` or
+`walk_scared`, are not played.
+
 ## Bone names
 
 A bone named `<type>#<name>` or `<type>#<name>@<size>` is a tag; other bones are ordinary parts of the model. The size

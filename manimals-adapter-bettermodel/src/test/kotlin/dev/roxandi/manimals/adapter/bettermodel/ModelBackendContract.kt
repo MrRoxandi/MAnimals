@@ -27,9 +27,9 @@ abstract class ModelBackendContract {
     @Test
     fun `a model lists its bones and animations, a missing one nothing`() {
         assertEquals(8, backend.listBones(QUADRUPED).size)
-        assertEquals(quadruped.animations.toSet(), backend.listAnimations(QUADRUPED))
+        assertEquals(quadruped.animations.associateWith { 20L }, backend.listAnimations(QUADRUPED))
         assertEquals(emptySet<String>(), backend.listBones(NOTHING))
-        assertEquals(emptySet<String>(), backend.listAnimations(NOTHING))
+        assertEquals(emptyMap<String, Long>(), backend.listAnimations(NOTHING))
     }
 
     @Test

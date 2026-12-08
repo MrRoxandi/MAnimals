@@ -215,6 +215,57 @@ class AnimalBinderTest {
         assertTrue(drake.isInvisible)
     }
 
+    /** Moves the body [blocks] along x and lets the binder look at it two ticks later. */
+    private fun move(
+        body: Entity,
+        blocks: Double,
+    ) {
+        body.teleport(body.location.add(blocks, 0.0, 0.0))
+        clock.advanceTicks(2)
+        binder.animate()
+    }
+
+    private fun played() = models.journal.filter { it.startsWith("play") || it.startsWith("stop") }
+
+    @Test
+    fun `the movement picks the animation and the same one is not sent again`() {
+        draw(HORSE, stage("adult", "test_bird"))
+        val body = spawn()
+
+        // The bird has no run, so it walks at any speed.
+        listOf(0.0, 0.0, 0.1, 0.1, 1.0, 0.0).forEach { move(body, it) }
+
+        assertEquals(
+            listOf("play test_bird idle LOOP", "play test_bird walk LOOP", "play test_bird idle LOOP"),
+            played(),
+        )
+    }
+
+    @Test
+    fun `a redrawn animal starts its animation again and one without a model has none`() {
+        draw(HORSE, stage("adult", "test_bird"))
+        val body = spawn()
+        move(body, 0.0)
+        // Nothing has passed since the last look.
+        binder.animate()
+
+        binder.refresh()
+        move(body, 0.0)
+        draw(HORSE, stage("adult", null))
+        binder.refresh()
+        move(body, 0.1)
+
+        assertEquals(
+            listOf(
+                "play test_bird idle LOOP",
+                "stop test_bird",
+                "play test_bird idle LOOP",
+                "stop test_bird",
+            ),
+            played(),
+        )
+    }
+
     private fun spawn(id: NamespacedId = HORSE): Mob {
         val animal = checkNotNull(spawner.spawn(id, location))
         val body =

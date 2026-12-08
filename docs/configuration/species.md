@@ -36,7 +36,7 @@ The plugin reads these keys now; it draws [models](../features/models.md), but n
 | `body.remove_goals` | Vanilla AI goals taken from the body, replacing the default list; see [Vanilla AI](#vanilla-ai). |
 | `body.movement` | Required: `ground`, `flying`, `water`, `amphibious` or `hover`. |
 | `model.stages.<name>` | `model`, `item`, `scale` (default 1), `duration`, `rideable`. |
-| `model.animations` | Names of the model mapped to standard names; `fallback` maps a standard name to another. |
+| `model.animations` | Names of the model mapped to standard names; `fallback` maps a standard name to another. See [Animations](../features/models.md#animations). |
 | `modules` | Module ids; a name without `:` belongs to `manimals`. |
 | `tags` | Tags of the species. |
 | `genes.<name>` | Either `min` and `max` (numbers, or durations) with an optional `mutation`, or `alleles` with a `dominance` order that lists each allele. Names use `a-z`, `0-9`, `_`, `-`, `.`. |

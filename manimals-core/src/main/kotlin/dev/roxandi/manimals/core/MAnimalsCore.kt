@@ -32,6 +32,7 @@ import dev.roxandi.manimals.core.time.ClockFile
 import dev.roxandi.manimals.core.time.ServerGameClock
 import dev.roxandi.manimals.engine.config.SchemaRegistry
 import dev.roxandi.manimals.engine.config.Severity
+import dev.roxandi.manimals.engine.model.AnimationSettings
 import dev.roxandi.manimals.engine.random.RandomSource
 import dev.roxandi.manimals.engine.random.SeededRandom
 import dev.roxandi.manimals.engine.time.GameClock
@@ -110,7 +111,7 @@ public class MAnimalsCore(
             scheduler = scheduler,
             flushPeriod = { snapshot()?.flushPeriod ?: DEFAULT_FLUSH_PERIOD },
             log = log,
-            appearance = Appearance({ models }, log),
+            appearance = Appearance({ models }, { snapshot()?.animation ?: AnimationSettings() }, log),
         )
 
     private val spawnerService = CoreSpawner(speciesService, codec, random, log)
@@ -138,6 +139,7 @@ public class MAnimalsCore(
         scheduler.runGlobalRepeating(1) {
             gameClock.advance()
             binder.flushDue()
+            if (gameClock.tick % ANIMATION_PERIOD == 0L) binder.animate()
             if (gameClock.tick % CLOCK_SAVE_PERIOD == 0L) clockFile.save(gameClock.tick)
         }
         val report = loader.reload()
@@ -199,6 +201,9 @@ public class MAnimalsCore(
     }
 
     private companion object {
+        // How often the movement of the bodies is looked at, in ticks.
+        private const val ANIMATION_PERIOD = 2L
+
         // A crash loses at most a minute of game time.
         private const val CLOCK_SAVE_PERIOD = 1_200L
     }

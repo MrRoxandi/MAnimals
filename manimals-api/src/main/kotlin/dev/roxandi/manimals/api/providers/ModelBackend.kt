@@ -107,6 +107,9 @@ public interface ModelBackend {
     /** The names of the bones of [model]; empty when the model is missing. */
     public fun listBones(model: NamespacedId): Set<String>
 
-    /** The names of the animations of [model]; empty when the model is missing. */
-    public fun listAnimations(model: NamespacedId): Set<String>
+    /**
+     * The animations of [model] by name, each with the server ticks one play of it takes; empty when the model is
+     * missing.
+     */
+    public fun listAnimations(model: NamespacedId): Map<String, Long>
 }

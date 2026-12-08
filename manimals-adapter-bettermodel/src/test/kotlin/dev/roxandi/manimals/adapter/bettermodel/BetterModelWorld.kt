@@ -106,7 +106,8 @@ internal class BetterModelWorld(
         val groups = names(model.bones).map { group(model.name, it) }
         return mockk {
             every { flatten() } answers { groups.stream() }
-            every { animations() } returns model.animations.associateWith { mockk<BlueprintAnimation>() }
+            every { animations() } returns
+                model.animations.associateWith { mockk<BlueprintAnimation> { every { length() } returns 1f } }
             every { getOrCreate(any<PlatformEntity>()) } answers {
                 trackers.getOrPut(model.name) { tracker(model.name, groups) }
             }

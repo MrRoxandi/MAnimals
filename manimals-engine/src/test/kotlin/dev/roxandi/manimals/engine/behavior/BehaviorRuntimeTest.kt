@@ -721,7 +721,7 @@ class BehaviorRuntimeTest {
     }
 
     @Test
-    fun `idle variants pick one of the animations of the state`() {
+    fun `idle variants do not replace the loop of the state`() {
         val test =
             RuntimeHarness(
                 """
@@ -737,8 +737,7 @@ class BehaviorRuntimeTest {
                 idle_variants: [first, second]
                 """.trimIndent(),
             )
-        val picked = animations(test.tick(BehaviorEvent("petted"))).single()
-        assertTrue(picked == "first" || picked == "second", picked)
+        assertEquals(listOf("idle"), animations(test.tick(BehaviorEvent("petted"))))
     }
 
     @Test

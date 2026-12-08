@@ -20,9 +20,10 @@ sealed interface Intent {
         val targeter: Call?,
     ) : Intent
 
-    /** An animation of a state, its entry or its exit, in the order of R-BHV-05. */
+    /** An animation of a state, or ([once]) of its entry or exit, in the order of the transition. */
     data class Animation(
         val name: String,
+        val once: Boolean = false,
     ) : Intent
 }
 
@@ -38,6 +39,9 @@ interface BehaviorHost {
     ): Any?
 
     fun warn(message: String)
+
+    /** The ticks a transition waits for the exit animation [name], at most `anim_timeout`. */
+    fun animationWait(name: String): Long = 0
 }
 
 /** One active state of a region in a [BehaviorSnapshot]. Times are relative to the moment of the snapshot. */
