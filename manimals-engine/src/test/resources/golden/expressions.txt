@@ -1,0 +1,54 @@
+block_below in [grass_block]  =>  block_below =~ ['grass_block']
+block_below in [grass_block, tall_grass, craftengine:farm:hay_bale]  =>  block_below =~ ['grass_block', 'tall_grass', 'craftengine:farm:hay_bale']
+!(block_below in [grass_block])  =>  !(block_below =~ ['grass_block'])
+mood=calm  =>  mood == 'calm'
+night & need(energy) > 0.6 & sheltered  =>  night && need('energy') > 0.6 && sheltered
+need(hunger) < 0.1  =>  need('hunger') < 0.1
+mood=alert  =>  mood == 'alert'
+activity in [rest, sleep]  =>  activity =~ ['rest', 'sleep']
+bravery < 0.3  =>  bravery < 0.3
+mood in [fear, anger] & !ridden  =>  mood =~ ['fear', 'anger'] && !ridden
+weather = rain  =>  weather == 'rain'
+bravery<0.4  =>  bravery < 0.4
+need(hunger) in 0.2..0.5  =>  (need('hunger') >= 0.2 && need('hunger') <= 0.5)
+state_time >= 30s  =>  state_time >= 600
+age < 2m | trust >= 0.5  =>  age < 2400 || trust >= 0.5
+posture != lie  =>  posture != 'lie'
+stage = adult & owner_near(8)  =>  stage == 'adult' && owner_near(8)
+near(#predator, 16)  =>  near(tag('predator'), 16)
+near(wolf, 4) | near(minecraft:fox, 4)  =>  near('wolf', 4) || near('fox', 4)
+near('fantasy/griffin', 4)  =>  near('fantasy/griffin', 4)
+block_below = minecraft:dirt  =>  block_below == 'dirt'
+biome in ['minecraft:plains', forest]  =>  biome =~ ['plains', 'forest']
+mood = 'panic' or mood == "fear"  =>  mood == 'panic' || mood == 'fear'
+not night and owner_online  =>  !night && owner_online
+(night | !sheltered) & light < 7  =>  (night || !sheltered) && light < 7
+random() < 0.5  =>  random() < 0.5
+has_tag(shy) && in_water  =>  has_tag('shy') && in_water
+emotion(fear) > 0.8  =>  emotion('fear') > 0.8
+var(count) >= 3  =>  var('count') >= 3
+var(name) = bob  =>  var('name') == 'bob'
+var(flag) & night  =>  var('flag') && night
+var(count) = trust  =>  var('count') == trust
+time % 24000 > 12000  =>  time % 24000 > 12000
+mood =~ [fear] & weather !~ [rain, thunder]  =>  mood =~ ['fear'] && weather !~ ['rain', 'thunder']
+light in [0, 15]  =>  light =~ [0, 15]
+papi('%player_level%') > 5  =>  papi('%player_level%') > 5
+region(spawn)  =>  region('spawn')
+stage = trust  =>  stage == 'trust'
+mood = posture  =>  mood == posture
+night = false  =>  night == false
+light eq 7 or light ne 8 or light lt 9 or light le 9 or light gt 1 or light ge 1  =>  light == 7 || light != 8 || light < 9 || light <= 9 || light > 1 || light >= 1
+(night ? 0.2 : 0.8) < trust  =>  (night ? 0.2 : 0.8) < trust
+need(hunger) * 1.2  =>  need('hunger') * 1.2
+need(hunger)  =>  need('hunger')
+need(thirst) * 1.3  =>  need('thirst') * 1.3
+0.25 + state_time / 60s  =>  0.25 + state_time / 1200
+1.0  =>  1.0
+0.2 * curiosity  =>  0.2 * curiosity
+0.3 + docility * 0.5  =>  0.3 + docility * 0.5
+clamp(need(hunger) - trait(bravery), 0, 1)  =>  clamp(need('hunger') - trait('bravery'), 0, 1)
+lerp(0.1, gene(speed), docility)  =>  lerp(0.1, gene('speed'), docility)
+min(trust, 0.5) + max(-age, 1gd) + curve(bite, light)  =>  min(trust, 0.5) + max(-age, 24000) + curve('bite', light)
+var(count) * 2  =>  var('count') * 2
+night ? 1 : -(trust)  =>  night ? 1 : -(trust)

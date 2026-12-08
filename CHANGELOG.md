@@ -19,3 +19,6 @@ All notable changes to MAnimals are documented here. The format follows
 - Config validation: unknown keys are reported with the likely spelling, wrong values and missing keys are
   errors, and rules that need an absent plugin are switched off with a warning. Sorted reports for the console
   and the chat, and JSON Schema generation for editors.
+- Expressions for conditions and formulas: the short syntax (`mood=panic`, `x in 0.2..0.5`, `#predator`, `30s`),
+  unknown names and wrong types reported at load with the likely spelling, and a sandbox that lets a config or a
+  content pack reach only the registered words. The plugin does not load configs yet.

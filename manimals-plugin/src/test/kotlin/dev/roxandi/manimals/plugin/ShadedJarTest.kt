@@ -1,0 +1,69 @@
+package dev.roxandi.manimals.plugin
+
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Test
+import java.io.File
+import java.lang.reflect.Proxy
+import java.net.URLClassLoader
+
+private const val ENGINE = "dev.roxandi.manimals.engine"
+
+/** The relocated libraries must work, not only be present: JEXL finds some of its own classes by name. */
+class ShadedJarTest {
+    private val jar = File(checkNotNull(System.getProperty("plugin.jar")) { "run this test with Gradle" })
+
+    @Test
+    fun `an expression runs on the relocated JEXL of the plugin jar`() {
+        // Only the jar and the Kotlin stdlib, which Paper adds on a server: nothing of the test classpath.
+        val urls = arrayOf(jar.toURI().toURL(), Unit::class.java.protectionDomain.codeSource.location)
+        URLClassLoader(urls, ClassLoader.getPlatformClassLoader()).use { loader ->
+            assertThrows(ClassNotFoundException::class.java) { loader.loadClass("org.apache.commons.jexl3.JexlEngine") }
+
+            fun type(name: String) = loader.loadClass(name)
+
+            fun fake(
+                name: String,
+                answer: Any?,
+            ) = Proxy.newProxyInstance(loader, arrayOf(type(name))) { _, _, _ -> answer }
+
+            val function = "kotlin.jvm.functions.Function1"
+            val registry = type("$ENGINE.expr.FunctionRegistry")
+            val clock = type("$ENGINE.time.GameClock")
+            val compiler =
+                type("$ENGINE.expr.ExpressionCompiler")
+                    .getConstructor(registry, clock, type(function))
+                    .newInstance(
+                        registry.getConstructor(type(function)).newInstance(fake(function, false)),
+                        fake("$ENGINE.time.GameClock", 0L),
+                        fake(function, null),
+                    )
+            val position = type("$ENGINE.config.SourcePos")
+            val at =
+                position
+                    .getConstructor(String::class.java, Int::class.java, Int::class.java)
+                    .newInstance("test.yml", 1, 1)
+            val diagnostics = mutableListOf<Any>()
+            val condition =
+                compiler.javaClass
+                    .getMethod("condition", String::class.java, position, List::class.java)
+                    .invoke(compiler, "mood in [calm] & min(1, 2) in [1]", at, diagnostics)
+
+            assertEquals(emptyList<Any>(), diagnostics.map { it.toString() })
+            val context = "$ENGINE.expr.ConditionContext"
+            val result =
+                condition.javaClass
+                    .getMethod("evaluate", type(context), Any::class.java)
+                    .invoke(condition, fake(context, "calm"), false)
+            assertEquals(true, result)
+        }
+    }
+
+    @Test
+    fun `the jar does not register JEXL as a script engine of the server`() {
+        URLClassLoader(arrayOf(jar.toURI().toURL()), null).use {
+            assertNull(it.getResource("META-INF/services/javax.script.ScriptEngineFactory"))
+        }
+    }
+}
