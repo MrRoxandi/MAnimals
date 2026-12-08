@@ -1,0 +1,6 @@
+# Changes here need a human review.
+/manimals-api/ @MrRoxandi
+/gradle/coverage-thresholds.toml @MrRoxandi
+/gradle/libs.versions.toml @MrRoxandi
+/manimals-core/**/storage/ @MrRoxandi
+/manimals-core/**/scheduler/ @MrRoxandi
