@@ -1,0 +1,60 @@
+stateDiagram-v2
+  state "activity" as activity {
+    [*] --> activity_idle
+    %% activity/idle at behaviors/grazer.yml:9:7
+    state "idle" as activity_idle
+    activity_idle --> activity_graze : choose need('hunger') * 1.2 ?block_below =~ ['grass_block']
+    activity_idle --> activity_seek_food : choose need('hunger') ?!(block_below =~ ['grass_block'])
+    activity_idle --> activity_seek_water : choose need('thirst') * 1.3
+    activity_idle --> activity_rest : choose 0.25 + state_time / 1200 ?mood == 'calm'
+    activity_idle --> activity_sleep : choose 1.0 ?night && need('energy') > 0.6 && sheltered
+    activity_idle --> activity_wander : choose 0.2 * curiosity
+    %% activity/seek_food at behaviors/base/animal.yml:11:7
+    state "seek_food" as activity_seek_food
+    %% activity/seek_water at behaviors/base/animal.yml:14:7
+    state "seek_water" as activity_seek_water
+    %% activity/sleep at behaviors/base/animal.yml:17:7
+    state "sleep" as activity_sleep
+    %% activity/wander at behaviors/base/animal.yml:20:7
+    state "wander" as activity_wander
+    %% activity/flee at behaviors/base/animal.yml:23:7
+    state "flee" as activity_flee
+    %% activity/graze at behaviors/grazer.yml:21:7
+    state "graze" as activity_graze
+    %% activity/rest at behaviors/grazer.yml:29:7
+    state "rest" as activity_rest {
+      [*] --> activity_rest_chew
+      activity_rest --> activity_idle : after 2m..4m
+      %% activity/rest/chew at behaviors/grazer.yml:36:11
+      state "chew" as activity_rest_chew
+      %% activity/rest/doze at behaviors/grazer.yml:39:11
+      state "doze" as activity_rest_doze
+    }
+  }
+  state "mood" as mood {
+    [*] --> mood_calm
+    mood --> mood_fear : on damaged
+    mood --> mood_alert : on sense{tag=#predator, r=10.0}
+    mood --> mood_panic : on sound{type=thunder}
+    mood --> mood_excitement : on petted
+    mood --> mood_calm : after 1m
+    %% mood/calm at behaviors/base/animal.yml:29:7
+    state "calm" as mood_calm
+    %% mood/alert at behaviors/base/animal.yml:30:7
+    state "alert" as mood_alert
+    %% mood/fear at behaviors/base/animal.yml:31:7
+    state "fear" as mood_fear
+    %% mood/panic at behaviors/base/animal.yml:32:7
+    state "panic" as mood_panic
+    %% mood/excitement at behaviors/base/animal.yml:33:7
+    state "excitement" as mood_excitement
+  }
+  state "posture" as posture {
+    [*] --> posture_stand
+    posture --> posture_lie : when activity =~ ['rest', 'sleep']
+    posture --> posture_stand : when !(activity =~ ['rest', 'sleep'])
+    %% posture/stand at behaviors/base/animal.yml:43:7
+    state "stand" as posture_stand
+    %% posture/lie at behaviors/base/animal.yml:44:7
+    state "lie" as posture_lie
+  }

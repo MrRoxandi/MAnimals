@@ -1,0 +1,11 @@
+# Минимальный шаблон работника: состояние work по команде. Придумано для P0-08.
+id: worker
+abstract: true
+regions:
+  activity:
+    states:
+      work:
+        animation: walk
+        after: 30s -> ^idle
+    transitions:
+      - on: command{name=work} -> work

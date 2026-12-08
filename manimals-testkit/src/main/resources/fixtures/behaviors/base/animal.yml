@@ -1,0 +1,47 @@
+# Минимальный общий автомат: регионы mood, activity, posture и переходы, на которые
+# опираются шаблоны grazer, herd, prey. Придумано для P0-08 (в спецификации его текста нет).
+id: base/animal
+abstract: true
+regions:
+  activity:
+    initial: idle
+    states:
+      idle:
+        animation: idle
+      seek_food:
+        animation: walk
+        after: 10s -> ^idle
+      seek_water:
+        animation: walk
+        after: 10s -> ^idle
+      sleep:
+        animation: sleep
+        after: 2m..4m -> ^idle
+      wander:
+        animation: walk
+        after: 5s..15s -> ^idle
+      flee:
+        animation: run
+        after: 8s -> ^idle
+  mood:
+    initial: calm
+    states:
+      calm: {}
+      alert: {}
+      fear: {}
+      panic: {}
+      excitement: {}
+    transitions:
+      - on: damaged -> fear
+      - on: sense{tag=#predator, r=10} -> alert
+      - on: sound{type=thunder} -> panic ?bravery < 0.3
+      - on: petted -> excitement
+      - after: 1m -> calm
+  posture:
+    initial: stand
+    states:
+      stand: {}
+      lie: {}
+    transitions:
+      - when: activity in [rest, sleep] -> lie
+      - when: '!(activity in [rest, sleep]) -> stand'
