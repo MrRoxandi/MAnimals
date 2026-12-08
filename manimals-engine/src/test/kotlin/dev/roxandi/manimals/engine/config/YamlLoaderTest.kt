@@ -146,6 +146,8 @@ class YamlLoaderTest {
         error("%YAML 99999999999999999999.1\n---\na: 1")
         error("""a: "\UFFFFFFFF" """)
         assertAt(2, 4, error("a: 1\nb: \u0007"))
+        // The byte order mark does not take a column.
+        assertAt(1, 4, error("\uFEFFa: \u0007"))
         assertAt(501, 6, error("key: value\n".repeat(500).replace("key", "k") + "k: 😀 \u0007"))
     }
 
