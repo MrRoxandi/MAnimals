@@ -17,7 +17,6 @@ private val UNCHECKED =
         "abilities",
         "behavior",
         "colony",
-        "cosmetics",
         "death_loot",
         "drops",
         "hybrids",
