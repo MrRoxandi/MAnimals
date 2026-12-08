@@ -1,4 +1,7 @@
 plugins {
+    id("manimals.kotlin")
+    id("manimals.test")
+    id("manimals.paper")
     `maven-publish`
 }
 
@@ -8,10 +11,6 @@ kotlin {
 
 java {
     withSourcesJar()
-}
-
-dependencies {
-    compileOnly(libs.paper.api)
 }
 
 publishing {

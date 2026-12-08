@@ -1,10 +1,20 @@
 rootProject.name = "MAnimals"
 
+pluginManagement {
+    includeBuild("build-logic")
+}
+
 include(
     "manimals-api",
     "manimals-engine",
     "manimals-core",
+    "manimals-modules",
+    "manimals-adapter-bettermodel",
+    "manimals-adapter-zmenu",
     "manimals-plugin",
+    "manimals-testkit",
+    "manimals-architecture-tests",
+    "manimals-benchmarks",
 )
 
 dependencyResolutionManagement {

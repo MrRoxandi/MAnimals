@@ -1,5 +1,10 @@
+plugins {
+    id("manimals.kotlin")
+    id("manimals.test")
+    id("manimals.paper")
+}
+
 dependencies {
     implementation(project(":manimals-api"))
     implementation(project(":manimals-engine"))
-    compileOnly(libs.paper.api)
 }
