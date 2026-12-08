@@ -1,0 +1,5 @@
+# Curves for curve(name, x): points [x, y] with x growing, linear in between, flat outside.
+lay_by_hunger:
+  - [0.0, 1.0]
+  - [0.5, 0.8]
+  - [1.0, 0.0]

@@ -10,6 +10,7 @@ private const val MAX_TEXT = 1_024
  */
 class AnimalView internal constructor(
     private val calls: List<FunctionSignature>,
+    private val curves: Map<String, Curve>,
     private val context: ConditionContext,
 ) {
     fun call(
@@ -25,6 +26,7 @@ class AnimalView internal constructor(
             "lerp" -> number(0) + (number(1) - number(0)) * number(2)
             "min" -> minOf(number(0), number(1))
             "max" -> maxOf(number(0), number(1))
+            "curve" -> curves.getValue(args[0] as String).at(number(1))
             else -> checked(word, context.value(word.name, args.toList()))
         }
     }

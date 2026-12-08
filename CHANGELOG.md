@@ -39,3 +39,6 @@ All notable changes to MAnimals are documented here. The format follows
 - The content loader reads `species/`, `templates/`, `behaviors/` and `cosmetics/`, takes constants from `config.yml`,
   merges templates with the existing config engine, validates against the registered schemas, and writes warnings and
   errors to the server log. The plugin still starts without any content.
+- Curves for expressions: `curves.yml` names lists of `[x, y]` points, and `curve(name, x)` reads them with linear
+  interpolation. Broken curves and unknown curve names are errors with their file position. The plugin does not
+  compile expressions of content yet.

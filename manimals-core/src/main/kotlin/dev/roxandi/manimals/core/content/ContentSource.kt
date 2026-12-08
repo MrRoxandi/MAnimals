@@ -14,7 +14,10 @@ internal val CONTENT_CATEGORIES: List<String> = listOf("species", "templates", "
 
 private val YAML_EXTENSIONS = setOf("yml", "yaml")
 
-/** One content file: its kind, its id below the category, its text and where it came from. */
+// `curves.yml` lies in the content root, outside of any category.
+private const val CURVES_ID = "curves"
+
+/** One content file: its kind (empty for `curves.yml`), its id below the category, its text and where it came from. */
 public data class ContentFile(
     val category: String,
     val id: String,
@@ -24,7 +27,7 @@ public data class ContentFile(
     val extension: String = "yml",
 ) {
     /** The path from the content root, used in diagnostics. */
-    public val path: String get() = "$category/$id.$extension"
+    public val path: String get() = if (category.isEmpty()) "$id.$extension" else "$category/$id.$extension"
 }
 
 /** Where the content files come from: a folder of the server, a pack, or the jar of the plugin. */
@@ -33,7 +36,7 @@ public fun interface ContentSource {
     public fun files(): List<ContentFile>
 }
 
-/** The files of one folder: `<root>/<category>/<id>.yml`, ids may have subfolders. */
+/** The files of one folder: `<root>/curves.yml` and `<root>/<category>/<id>.yml`, ids may have subfolders. */
 public class DirectoryContentSource(
     private val root: Path,
     private val origin: FileOrigin = FileOrigin.SERVER,
@@ -41,6 +44,10 @@ public class DirectoryContentSource(
     public override fun files(): List<ContentFile> {
         if (!root.isDirectory()) return emptyList()
         val result = ArrayList<ContentFile>()
+        YAML_EXTENSIONS.forEach { extension ->
+            val file = root.resolve("$CURVES_ID.$extension")
+            if (file.isRegularFile()) result += ContentFile("", CURVES_ID, file.readText(), origin, extension)
+        }
         CONTENT_CATEGORIES.forEach { category ->
             val directory = root.resolve(category)
             if (!directory.isDirectory()) return@forEach
