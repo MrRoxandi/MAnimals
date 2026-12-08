@@ -2,7 +2,7 @@ package dev.roxandi.manimals.engine.expr
 
 import dev.roxandi.manimals.engine.random.RandomSource
 
-// TODO(Q-45): the engine does not limit radii.
+// The engine does not limit radii: the implementation of the words has to.
 
 /** The data of one animal for one evaluation. The engine never keeps it. */
 interface ConditionContext {

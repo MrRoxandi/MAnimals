@@ -2,7 +2,7 @@ package dev.roxandi.manimals.engine.expr
 
 import dev.roxandi.manimals.engine.config.DiagnosticCode
 
-// TODO(Q-40): the limit is not in the rules.
+// A limit of the config format.
 private const val MAX_LENGTH = 4_000
 
 // No nested repetition: the input comes from users.
