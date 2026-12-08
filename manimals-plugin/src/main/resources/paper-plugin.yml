@@ -1,0 +1,14 @@
+name: MAnimals
+version: "${version}"
+main: dev.roxandi.manimals.plugin.MAnimalsPlugin
+api-version: "1.21.4"
+authors: [Roxandi]
+description: Living animals for Paper, from bees to dragons.
+dependencies:
+  server:
+    BetterModel:
+      load: BEFORE
+      required: true
+    zMenu:
+      load: BEFORE
+      required: true

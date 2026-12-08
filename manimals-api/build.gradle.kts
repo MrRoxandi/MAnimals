@@ -1,0 +1,40 @@
+plugins {
+    `maven-publish`
+}
+
+kotlin {
+    explicitApi()
+}
+
+java {
+    withSourcesJar()
+}
+
+dependencies {
+    compileOnly(libs.paper.api)
+}
+
+publishing {
+    publications {
+        create<MavenPublication>("api") {
+            from(components["java"])
+            pom {
+                licenses {
+                    license {
+                        name = "LGPL-3.0-or-later"
+                        url = "https://www.gnu.org/licenses/lgpl-3.0.html"
+                    }
+                }
+            }
+        }
+    }
+    repositories {
+        maven("https://maven.pkg.github.com/MrRoxandi/MAnimals") {
+            name = "GitHubPackages"
+            credentials {
+                username = providers.environmentVariable("GITHUB_ACTOR").orNull
+                password = providers.environmentVariable("GITHUB_TOKEN").orNull
+            }
+        }
+    }
+}
