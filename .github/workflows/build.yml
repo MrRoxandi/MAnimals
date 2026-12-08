@@ -74,6 +74,7 @@ jobs:
           ./gradlew :manimals-plugin:shadowJar --stacktrace
           classes=$(unzip -Z1 manimals-plugin/build/libs/MAnimals-*.jar | grep '\.class$')
           grep -qx 'dev/roxandi/manimals/plugin/MAnimalsPlugin.class' <<< "$classes"
+          grep -q '^dev/roxandi/manimals/libs/snakeyaml/' <<< "$classes"
           if grep -v '^dev/roxandi/manimals/' <<< "$classes"; then
             echo "::error::classes above are neither ours nor relocated"
             exit 1

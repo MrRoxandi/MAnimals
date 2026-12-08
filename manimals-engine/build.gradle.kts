@@ -5,5 +5,6 @@ plugins {
 }
 
 dependencies {
+    implementation(libs.snakeyaml.engine)
     testImplementation(project(":manimals-testkit"))
 }

@@ -1,6 +1,6 @@
 package dev.roxandi.manimals.engine.time
 
-private const val TICKS_PER_GAME_DAY = 24_000L
+internal const val TICKS_PER_GAME_DAY = 24_000L
 
 /** Game time in server ticks. The only source of time for game logic (R-TIME-01). */
 @JvmDefaultWithoutCompatibility
