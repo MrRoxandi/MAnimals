@@ -8,3 +8,8 @@ dependencies {
     implementation(libs.snakeyaml.engine)
     testImplementation(project(":manimals-testkit"))
 }
+
+// A test compares the diagnostic codes with this file, so a change to it must run the tests again.
+tasks.test {
+    inputs.files(rootProject.file("docs/DSL.md"))
+}

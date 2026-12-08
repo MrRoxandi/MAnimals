@@ -98,16 +98,16 @@ class ValueParser(
     }
 }
 
-private fun describe(value: RawNode) =
+internal fun describe(value: RawNode) =
     when (value) {
         is ScalarNode -> "\"${shorten(value.value)}\""
         is ListNode -> "a list"
         is MapNode -> "a map"
     }
 
-private fun shorten(text: String) = if (text.length > SHOWN_LENGTH) text.take(SHOWN_LENGTH) + "…" else text
+internal fun shorten(text: String) = if (text.length > SHOWN_LENGTH) text.take(SHOWN_LENGTH) + "…" else text
 
-private fun readNumber(text: String): Double? = text.takeIf(NUMBER::matches)?.toDouble()?.takeIf { it.isFinite() }
+internal fun readNumber(text: String): Double? = text.takeIf(NUMBER::matches)?.toDouble()?.takeIf { it.isFinite() }
 
 private fun readPositive(text: String): Double? = readNumber(text)?.takeIf { it >= 0 }
 

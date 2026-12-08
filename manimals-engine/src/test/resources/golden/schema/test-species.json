@@ -1,0 +1,456 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "id": {},
+    "abstract": {},
+    "extends": {},
+    "params": {},
+    "config-version": {},
+    "name": {
+      "anyOf": [
+        {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ]
+        },
+        {
+          "$ref": "#/definitions/inherited"
+        }
+      ]
+    },
+    "body": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "anyOf": [
+                {
+                  "type": [
+                    "string",
+                    "number",
+                    "boolean"
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/inherited"
+                }
+              ]
+            },
+            "movement": {
+              "anyOf": [
+                {
+                  "type": [
+                    "string",
+                    "number",
+                    "boolean"
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/inherited"
+                }
+              ]
+            }
+          },
+          "patternProperties": {
+            "^.+[+!-]$": {}
+          },
+          "additionalProperties": false
+        },
+        {
+          "$ref": "#/definitions/inherited"
+        }
+      ]
+    },
+    "needs": {
+      "anyOf": [
+        {
+          "type": "object",
+          "patternProperties": {
+            "^.+[+!-]$": {}
+          },
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "decay": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^\\d+(\\.\\d+)?([eE][+-]?\\d+)?/(t|s|m|h|d|gd|(0|\\d+(\\.\\d+)?(t|s|m|h|d|gd)))$"
+                      },
+                      {
+                        "$ref": "#/definitions/inherited"
+                      }
+                    ]
+                  },
+                  "diet": {
+                    "anyOf": [
+                      {
+                        "type": "array",
+                        "items": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "pattern": "^[a-z0-9_./:-]+$"
+                            },
+                            {
+                              "$ref": "#/definitions/inherited"
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "$ref": "#/definitions/inherited"
+                      }
+                    ]
+                  },
+                  "crowding": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^\\d+(\\.\\d+)?([eE][+-]?\\d+)?/\\d+(\\.\\d+)?([eE][+-]?\\d+)?b$"
+                      },
+                      {
+                        "$ref": "#/definitions/inherited"
+                      }
+                    ]
+                  },
+                  "light": {
+                    "anyOf": [
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "$ref": "#/definitions/inherited"
+                      }
+                    ]
+                  }
+                },
+                "patternProperties": {
+                  "^.+[+!-]$": {}
+                },
+                "additionalProperties": false
+              },
+              {
+                "$ref": "#/definitions/inherited"
+              }
+            ]
+          }
+        },
+        {
+          "$ref": "#/definitions/inherited"
+        }
+      ]
+    },
+    "products": {
+      "anyOf": [
+        {
+          "type": "object",
+          "patternProperties": {
+            "^.+[+!-]$": {}
+          },
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "item": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^[a-z0-9_.-]+(:[a-z0-9_./-]+)+$"
+                      },
+                      {
+                        "$ref": "#/definitions/inherited"
+                      }
+                    ]
+                  },
+                  "every": {
+                    "anyOf": [
+                      {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^(0|\\d+(\\.\\d+)?(t|s|m|h|d|gd))$"
+                          },
+                          {
+                            "enum": [
+                              0
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "$ref": "#/definitions/inherited"
+                      }
+                    ]
+                  },
+                  "chance": {
+                    "anyOf": [
+                      {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^\\d+(\\.\\d+)?([eE][+-]?\\d+)?%?$"
+                          },
+                          {
+                            "type": "number"
+                          }
+                        ]
+                      },
+                      {
+                        "$ref": "#/definitions/inherited"
+                      }
+                    ]
+                  },
+                  "station": {
+                    "anyOf": [
+                      {
+                        "type": [
+                          "string",
+                          "number",
+                          "boolean"
+                        ]
+                      },
+                      {
+                        "$ref": "#/definitions/inherited"
+                      }
+                    ]
+                  }
+                },
+                "patternProperties": {
+                  "^.+[+!-]$": {}
+                },
+                "additionalProperties": false
+              },
+              {
+                "$ref": "#/definitions/inherited"
+              }
+            ]
+          }
+        },
+        {
+          "$ref": "#/definitions/inherited"
+        }
+      ]
+    },
+    "death_loot": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^[a-z0-9_.-]+(:[a-z0-9_./-]+)+$"
+        },
+        {
+          "$ref": "#/definitions/inherited"
+        }
+      ]
+    },
+    "worldguard": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "require_flag": {
+              "anyOf": [
+                {
+                  "type": [
+                    "string",
+                    "number",
+                    "boolean"
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/inherited"
+                }
+              ]
+            }
+          },
+          "patternProperties": {
+            "^.+[+!-]$": {}
+          },
+          "additionalProperties": false
+        },
+        {
+          "$ref": "#/definitions/inherited"
+        }
+      ],
+      "description": "Needs the plugin WorldGuard"
+    },
+    "reproduction": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "eggs",
+                    "live"
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/inherited"
+                }
+              ]
+            },
+            "clutch": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "$ref": "#/definitions/inherited"
+                }
+              ]
+            },
+            "cooldown": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^(0|\\d+(\\.\\d+)?(t|s|m|h|d|gd))$"
+                        },
+                        {
+                          "enum": [
+                            0
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "male": {
+                          "anyOf": [
+                            {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "pattern": "^(0|\\d+(\\.\\d+)?(t|s|m|h|d|gd))$"
+                                },
+                                {
+                                  "enum": [
+                                    0
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "$ref": "#/definitions/inherited"
+                            }
+                          ]
+                        }
+                      },
+                      "patternProperties": {
+                        "^.+[+!-]$": {}
+                      },
+                      "additionalProperties": false
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/inherited"
+                }
+              ]
+            },
+            "weight": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "$ref": "#/definitions/inherited"
+                }
+              ]
+            },
+            "litter": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?\\.\\.-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$"
+                },
+                {
+                  "$ref": "#/definitions/inherited"
+                }
+              ]
+            },
+            "wait": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^(0|\\d+(\\.\\d+)?(t|s|m|h|d|gd))\\.\\.(0|\\d+(\\.\\d+)?(t|s|m|h|d|gd))$"
+                },
+                {
+                  "$ref": "#/definitions/inherited"
+                }
+              ]
+            },
+            "size": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^(normal\\(.*,.*\\)|weighted\\{.*\\})$"
+                },
+                {
+                  "$ref": "#/definitions/inherited"
+                }
+              ]
+            },
+            "score": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^=.*\\S"
+                },
+                {
+                  "$ref": "#/definitions/inherited"
+                }
+              ]
+            },
+            "extra": {
+              "anyOf": [
+                {},
+                {
+                  "$ref": "#/definitions/inherited"
+                }
+              ]
+            }
+          },
+          "patternProperties": {
+            "^.+[+!-]$": {}
+          },
+          "additionalProperties": false
+        },
+        {
+          "$ref": "#/definitions/inherited"
+        }
+      ]
+    }
+  },
+  "patternProperties": {
+    "^.+[+!-]$": {}
+  },
+  "additionalProperties": false,
+  "definitions": {
+    "inherited": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "string",
+          "pattern": "^\\*\\d+(\\.\\d+)?$|\\$\\{"
+        }
+      ]
+    }
+  }
+}
