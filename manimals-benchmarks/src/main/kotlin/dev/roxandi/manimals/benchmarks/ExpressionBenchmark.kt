@@ -11,7 +11,7 @@ import dev.roxandi.manimals.testkit.VirtualClock
 private const val ROUNDS = 10
 private const val EVALUATIONS = 1_000_000
 
-// ponytail: a plain timing loop, enough to see the order of magnitude; JMH comes with the baseline (TODO(Q-44)).
+// ponytail: a plain timing loop, enough to see the order of magnitude; JMH comes with the baseline.
 fun main() {
     val compiler = ExpressionCompiler(FunctionRegistry { false }, VirtualClock()) { error(it) }
     val source = "need(hunger) > 0.7 & !night"

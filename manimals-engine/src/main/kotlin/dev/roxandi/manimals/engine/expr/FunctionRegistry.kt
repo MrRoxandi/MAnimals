@@ -84,7 +84,7 @@ private fun builtIns(): List<FunctionSignature> {
         words(ExprType.TEXT, "stage", "mood", "activity", "posture", "weather", "biome", "block_below") +
         words(ExprType.BOOL, "night", "sheltered", "in_water", "owner_online", "ridden") +
         listOf(
-            // TODO(Q-42): the types of var, trait and near are not in the rules.
+            // The types of var, trait and near.
             function("var", ExprType.ANY, ArgType.Name("var")),
             function("has_tag", ExprType.BOOL, ArgType.Name("tag")),
             function("near", ExprType.BOOL, ArgType.Target, number),

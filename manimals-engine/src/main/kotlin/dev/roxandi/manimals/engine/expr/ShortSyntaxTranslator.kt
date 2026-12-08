@@ -9,7 +9,7 @@ import dev.roxandi.manimals.engine.config.closest
 import dev.roxandi.manimals.engine.config.readNumber
 import dev.roxandi.manimals.engine.config.shorten
 
-// TODO(Q-40): the limits are not in the rules. Together they bound the work and the stack of one evaluation.
+// Together they bound the work and the stack of one evaluation.
 private const val MAX_DEPTH = 32
 private const val MAX_OPERATIONS = 512
 
@@ -63,7 +63,7 @@ internal class Translation(
     val missingPlugin: String?,
 )
 
-// TODO(Q-41): which part of JEXL is accepted, and the codes of syntax and type errors, are not in the rules.
+// Only this part of JEXL is accepted; syntax and type errors are MA-CFG-021.
 
 /**
  * The short syntax of R-EXP-01 into JEXL, with the names and types checked (R-EXP-04). This grammar is the first
@@ -318,7 +318,7 @@ private class Parser(
         return Term(ExprType.NUMBER, ticks.value.toString(), "${ticks.value.toDouble()}d")
     }
 
-    // TODO(Q-43): how ids and nested states are compared is not in the rules.
+    // How ids and states are compared.
     // Ids of the game are compared without the `minecraft:` namespace, see ConditionContext.
     private fun textValue(value: String) = quoted(value.removePrefix("minecraft:"))
 
