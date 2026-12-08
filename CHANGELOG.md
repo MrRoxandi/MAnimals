@@ -16,3 +16,6 @@ All notable changes to MAnimals are documented here. The format follows
   A parameter that only a child declares and nothing uses is reported as a likely typo. Packs can patch files of
   other packs and built-in files, never the files of the server owner.
 - Example template `ungulate`, so the example horse can be built.
+- Config validation: unknown keys are reported with the likely spelling, wrong values and missing keys are
+  errors, and rules that need an absent plugin are switched off with a warning. Sorted reports for the console
+  and the chat, and JSON Schema generation for editors.
