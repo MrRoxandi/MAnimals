@@ -37,18 +37,6 @@ class MAnimalsPluginTest {
     }
 
     @Test
-    fun `the ma command is registered`() {
-        MockBukkit.mock()
-        try {
-            val plugin = MockBukkit.load(MAnimalsPlugin::class.java)
-            val command = plugin.getCommand("ma")
-            if (command != null) assertInstanceOf(MaCommand::class.java, command.executor)
-        } finally {
-            MockBukkit.unmock()
-        }
-    }
-
-    @Test
     fun `a failed ma reload keeps the old snapshot`() {
         MockBukkit.mock()
         try {

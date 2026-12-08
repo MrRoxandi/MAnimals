@@ -4,11 +4,9 @@ import dev.roxandi.manimals.core.content.LoadReport
 import dev.roxandi.manimals.engine.config.MiniMessageStyle
 import dev.roxandi.manimals.engine.config.Severity
 import dev.roxandi.manimals.engine.config.format
+import io.papermc.paper.command.brigadier.BasicCommand
+import io.papermc.paper.command.brigadier.CommandSourceStack
 import net.kyori.adventure.text.minimessage.MiniMessage
-import org.bukkit.command.Command
-import org.bukkit.command.CommandExecutor
-import org.bukkit.command.CommandSender
-import org.bukkit.command.TabCompleter
 
 /**
  * `/ma reload` builds a new content snapshot and keeps the old one on an error; `/ma validate` runs the same pipeline
@@ -18,29 +16,25 @@ public class MaCommand(
     private val reload: () -> LoadReport,
     private val validate: () -> LoadReport,
     private val revision: () -> Long,
-) : CommandExecutor,
-    TabCompleter {
-    public override fun onCommand(
-        sender: CommandSender,
-        command: Command,
-        label: String,
+) : BasicCommand {
+    public override fun execute(
+        source: CommandSourceStack,
         args: Array<out String>,
-    ): Boolean {
-        handle(args.toList()).forEach { sender.sendMessage(MiniMessage.miniMessage().deserialize(it)) }
-        return true
+    ) {
+        handle(args.toList()).forEach { source.sender.sendMessage(MiniMessage.miniMessage().deserialize(it)) }
     }
 
-    public override fun onTabComplete(
-        sender: CommandSender,
-        command: Command,
-        alias: String,
+    public override fun suggest(
+        source: CommandSourceStack,
         args: Array<out String>,
-    ): List<String> =
+    ): Collection<String> =
         if (args.size <= 1) {
             SUBCOMMANDS.filter { it.startsWith(args.firstOrNull().orEmpty()) }
         } else {
             emptyList()
         }
+
+    public override fun permission(): String = "manimals.admin"
 
     /** The lines of one command; MiniMessage markup is already escaped by the report. */
     public fun handle(args: List<String>): List<String> =

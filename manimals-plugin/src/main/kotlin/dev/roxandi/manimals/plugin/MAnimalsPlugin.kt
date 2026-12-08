@@ -16,11 +16,7 @@ open class MAnimalsPlugin : JavaPlugin() {
 
     override fun onEnable() {
         core.onEnable()
-        getCommand("ma")?.let { command ->
-            val ma = MaCommand(core::reload, core::validate) { core.revision }
-            command.setExecutor(ma)
-            command.tabCompleter = ma
-        }
+        registerCommand("ma", "MAnimals administration", MaCommand(core::reload, core::validate) { core.revision })
         logger.info("MAnimals ${pluginMeta.version} enabled")
     }
 
