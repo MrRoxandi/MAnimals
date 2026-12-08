@@ -1,0 +1,59 @@
+id: horse
+body: { type: HORSE, movement: ground }
+extends: [ungulate]
+modules: [manimals:needs, manimals:genetics, manimals:riding, manimals:rp_trade, manimals:racing]
+genes:
+  speed:   { min: 0.18, max: 0.34, mutation: 0.01 }
+  jump:    { min: 0.4,  max: 1.0 }
+  stamina: { min: 60,   max: 140 }
+  draft:   { min: 0.5,  max: 1.5 }   # сила тяги для телег
+reproduction: { type: live, gestation: 5d, cooldown: { female: 3d, male: 0 } }
+hybrids: { donkey: mule }
+riding:
+  controllers: { ground: ground, harness: harness, leash: leash }
+  input: { gallop: SPRINT, ability_1: SWAP_HANDS }
+  gaits: { walk: 0.4, trot: 0.7, gallop: 1.0 }
+  requires: saddle
+behavior:
+  extends: [grazer, herd, prey, mount, worker]
+  params:
+    flee_speed: 1.9
+    graze_on: [grass_block, tall_grass, craftengine:farm:hay_bale]
+  override:
+    activity.idle.choose.options.graze: need(hunger)   # пасётся реже коровы
+  add:
+    activity.states.rear:
+      animation: rear
+      on_enter:
+        - sound{s=entity.horse.angry} @self
+        - throw_rider{chance=0.5}
+      after: 1.5s -> ^flee
+    mood.transitions:
+      - on: sense{tag=#predator, r=10} -> alert
+      - on: thunder -> panic ?bravery < 0.3
+    activity.interrupts:
+      - on: damaged{by=player} -> rear ?mood in [fear, anger] & !ridden
+  # сахар: разворачивается в те же переходы и анимации
+  emotions: { owner_return: excitement }
+  idle_variants: [snort, paw_ground, tail_swish]
+traits:
+  frost_hooves: { chance: 0.02, active: false }
+  dash:         { chance: 0.05, active: true, cost: 30, cooldown: 20s }
+skins:
+  default: by_breed
+  available: [bay, black, dapple_grey, palomino, pinto]
+  rare: { cremello: { gene: color=cc } }
+cosmetic_slots:
+  saddle:  { order: 2 }
+  blanket: { order: 1 }                        # под седлом
+  armor:   {}
+  bridle:  {}
+  cape:    {}
+  head:    { bone: cos#head@large }
+  neck:    {}
+  bags:    {}
+  harness: {}
+  bows:    { bones: [cos#ear_l, cos#ear_r, cos#tail, cos#mane], max: 3 }
+  decor:   {}
+max_attached: 5
+taming: [breaking, feeding]

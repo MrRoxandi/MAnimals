@@ -1,0 +1,16 @@
+abstract: true
+params: { egg_item: minecraft:egg, egg_every: 1d }
+body: { type: CHICKEN, movement: ground }
+personality: { bravery: 0.2, sociability: 0.9, docility: 0.7 }
+needs:
+  hunger: { decay: 4/h, diet: [grain, seeds] }
+  thirst: { decay: 3/h }
+  comfort: { crowding: 6/4b, light: true }
+reproduction: { type: eggs, clutch: 1, incubation: { days: 3, needs_warmth: true } }
+products:
+  egg:
+    item: ${egg_item}
+    every: ${egg_every}
+    station: nest
+taming: [feeding]
+behavior: { extends: [base/animal, herd, prey, farm_bird] }

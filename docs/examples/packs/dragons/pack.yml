@@ -1,0 +1,11 @@
+id: dragons
+version: 1.2.0
+authors: [Roxandi]
+requires:
+  manimals: ">=0.4"
+  craftengine: "*"
+  packs: { fantasy_base: ">=1.0" }
+assets:
+  bettermodel: models/        # .bbmodel копируются в папку BetterModel
+  craftengine: items/         # конфиги предметов и мебели — в CraftEngine
+priority: 10                  # кто побеждает при конфликте с другим паком

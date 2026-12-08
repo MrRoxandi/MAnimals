@@ -1,0 +1,10 @@
+id: bee
+body: { type: BEE, movement: hover }
+simulation: colony          # статы у улья, а не у каждой пчелы
+colony:
+  home: craftengine:farm:beehive
+  queen: true
+  max_workers: 6
+  forage_radius: 24
+products:
+  honey: { item: craftengine:farm:honeycomb, from: home, every: 1d, scales_with: flowers_nearby }
