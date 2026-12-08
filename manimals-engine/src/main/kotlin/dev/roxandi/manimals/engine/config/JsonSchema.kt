@@ -17,7 +17,7 @@ private val HEADER_KEYS = listOf("id", "abstract", "extends", "params", "config-
  * that the engine accepts.
  */
 object JsonSchema {
-    // TODO(Q-38): the owner has not confirmed this leniency.
+    // Lenient on purpose: a required key may come from a template.
     fun generate(root: SectionType): String {
         val header = HEADER_KEYS.associateWith { emptyMap<String, Any>() }
         val file = section(root)

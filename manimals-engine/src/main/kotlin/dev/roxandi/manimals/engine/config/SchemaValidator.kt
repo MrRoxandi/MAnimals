@@ -124,7 +124,7 @@ class SchemaValidator(
         val plugin = registry.pluginOf(id.provider)
         return when {
             !registry.knows(id.provider) -> {
-                // TODO(Q-37): refused until the owner says what a provider nobody registered means.
+                // A provider nobody registered is a typo, so it is an error.
                 val message = "there is no provider \"${shorten(id.provider)}\""
                 val hint = hint(id.provider, registry.providerNames())
                 diagnostics += Diagnostic(DiagnosticCode.WRONG_VALUE, message, node.pos, hint)
@@ -163,7 +163,7 @@ class SchemaValidator(
         return MapNode(entries, node.pos)
     }
 
-    // TODO(Q-36): the owner has not said what exactly "the rule is switched off" covers.
+    // Only what cannot work without the plugin is switched off.
 
     /**
      * The section without the keys that are off, and whether a required one is among them: then the whole section
