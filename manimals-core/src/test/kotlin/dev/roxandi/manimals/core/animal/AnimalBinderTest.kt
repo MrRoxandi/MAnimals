@@ -21,6 +21,8 @@ import org.bukkit.entity.LivingEntity
 import org.bukkit.entity.Mob
 import org.bukkit.entity.Pig
 import org.bukkit.event.entity.EntityDeathEvent
+import org.bukkit.event.entity.EntityPortalEvent
+import org.bukkit.event.entity.EntityTeleportEvent
 import org.bukkit.event.entity.EntityTransformEvent
 import org.bukkit.event.player.PlayerInteractEntityEvent
 import org.bukkit.event.world.EntitiesUnloadEvent
@@ -262,6 +264,18 @@ class AnimalBinderTest {
         clock.advanceTicks(1)
         assertEquals(101, live(body).loadedTicks)
         assertEquals(2, removed.size)
+    }
+
+    @Test
+    fun `an animal is saved before it moves to another world`() {
+        val body = spawn()
+        clock.advanceTicks(10)
+        mock.pluginManager.callEvent(EntityTeleportEvent(body, location, location))
+        assertEquals(10, saved(body).loadedTicks)
+
+        clock.advanceTicks(10)
+        mock.pluginManager.callEvent(EntityPortalEvent(body, location, location, 0))
+        assertEquals(20, saved(body).loadedTicks)
     }
 
     @Test
