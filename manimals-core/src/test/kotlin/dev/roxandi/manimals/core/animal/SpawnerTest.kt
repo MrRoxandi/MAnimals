@@ -1,0 +1,207 @@
+package dev.roxandi.manimals.core.animal
+
+import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.core.MAnimalsCore
+import dev.roxandi.manimals.testkit.SeededRandom
+import org.bukkit.Location
+import org.bukkit.NamespacedKey
+import org.bukkit.entity.EntityType
+import org.bukkit.entity.Horse
+import org.bukkit.entity.LivingEntity
+import org.bukkit.event.EventHandler
+import org.bukkit.event.Listener
+import org.bukkit.event.entity.CreatureSpawnEvent
+import org.bukkit.persistence.PersistentDataType
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Tag
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import org.mockbukkit.mockbukkit.MockBukkit
+import org.mockbukkit.mockbukkit.ServerMock
+import org.mockbukkit.mockbukkit.plugin.PluginMock
+import java.nio.file.Path
+import kotlin.io.path.createDirectories
+import kotlin.io.path.deleteExisting
+import kotlin.io.path.writeText
+
+private const val HORSE_FILE = """
+body: { type: HORSE, movement: ground }
+genes:
+  speed: { min: 0.18, max: 0.34 }
+  lifespan: { min: 1d, max: 2d }
+  color: { alleles: [W, B], dominance: W > B }
+breeds: [arab]
+"""
+
+class SpawnerTest {
+    @TempDir
+    lateinit var root: Path
+
+    private lateinit var mock: ServerMock
+    private lateinit var plugin: PluginMock
+    private lateinit var core: MAnimalsCore
+    private lateinit var location: Location
+    private val logs = mutableListOf<String>()
+    private val horse = NamespacedId.of("horse")
+    private val individualKey = NamespacedKey("manimals", "individual")
+
+    @BeforeEach
+    fun setUp() {
+        mock = MockBukkit.mock()
+        plugin = MockBukkit.createMockPlugin("MAnimals")
+        location = Location(mock.addSimpleWorld("world"), 0.0, 5.0, 0.0)
+        root.resolve("species").createDirectories()
+        root.resolve("species/horse.yml").writeText(HORSE_FILE)
+        root.resolve("species/drake.yml").writeText(
+            "body: { type: carrier, hitbox: { width: 3, height: 2 }, movement: flying }",
+        )
+        core = MAnimalsCore(plugin, root, SeededRandom(1)) { logs += it }
+        core.onLoad(emptyList())
+        core.onEnable()
+    }
+
+    @AfterEach
+    fun tearDown() {
+        MockBukkit.unmock()
+    }
+
+    private fun spawn(): Individual = core.spawner().spawn(horse, location, "arab") as Individual
+
+    private fun horses() = location.world.entities.filterIsInstance<Horse>()
+
+    @Test
+    @Tag("R-SPC-05")
+    fun `a spawn writes the individual on the body`() {
+        val animal = spawn()
+        val body = horses().single()
+
+        assertTrue(body.persistentDataContainer.has(individualKey, PersistentDataType.TAG_CONTAINER))
+        assertFalse((body as LivingEntity).removeWhenFarAway)
+        assertEquals(animal, core.animals().get(body))
+        assertEquals(horse, animal.species)
+        assertEquals("arab", animal.breed)
+        assertEquals(setOf("speed", "lifespan", "color"), animal.genes.keys)
+    }
+
+    @Test
+    @Tag("R-SPC-01")
+    fun `genes of a spawned animal stay inside the bounds of the species`() {
+        val animals = List(200) { spawn() }
+        animals.forEach { animal ->
+            assertTrue((animal.genes["speed"] as Gene.Number).value in 0.18..0.34)
+            val lifespan = (animal.genes["lifespan"] as Gene.Number).value
+            assertTrue(lifespan in 1_728_000.0..3_456_000.0)
+            assertEquals(lifespan, Math.floor(lifespan))
+        }
+        val colors = animals.map { it.genes["color"] as Gene.Alleles }.flatMap { listOf(it.first, it.second) }
+        assertEquals(setOf("W", "B"), colors.toSet())
+        assertEquals(200, animals.map { it.id }.toSet().size)
+        assertTrue(animals.map { it.genes["speed"] }.toSet().size > 100)
+    }
+
+    @Test
+    @Tag("R-SPC-01")
+    fun `narrowed bounds limit what is read and leave the saved number`() {
+        val saved = (spawn().genes.getValue("speed") as Gene.Number).value
+        val body = horses().single()
+        root.resolve("species/horse.yml").writeText(HORSE_FILE.replace("min: 0.18, max: 0.34", "min: 0.5, max: 0.6"))
+        core.reload()
+
+        assertEquals(Gene.Number(0.5), (core.animals().get(body) as Individual).genes["speed"])
+        assertEquals(Gene.Number(saved), IndividualCodec().read(body.persistentDataContainer)?.genes?.get("speed"))
+    }
+
+    @Test
+    @Tag("R-SPC-05")
+    fun `a vanilla animal is not touched`() {
+        val vanilla = location.world.spawnEntity(location, EntityType.HORSE)
+        assertNull(core.animals().get(vanilla))
+        assertTrue(vanilla.persistentDataContainer.keys.isEmpty())
+        assertTrue(logs.none { "frozen" in it })
+    }
+
+    @Test
+    @Tag("R-SPC-05")
+    fun `broken data is not an animal, is kept and is reported once`() {
+        val entity = location.world.spawnEntity(location, EntityType.HORSE)
+        entity.persistentDataContainer.set(individualKey, PersistentDataType.STRING, "broken")
+        assertNull(core.animals().get(entity))
+        assertNull(core.animals().get(entity))
+        assertEquals("broken", entity.persistentDataContainer.get(individualKey, PersistentDataType.STRING))
+        assertEquals(1, logs.count { entity.uniqueId.toString() in it }, logs.toString())
+    }
+
+    @Test
+    @Tag("R-SPC-06")
+    fun `an animal of a removed species is frozen and lives again when it returns`() {
+        val animal = spawn()
+        val body = horses().single()
+        val saved = body.persistentDataContainer.get(individualKey, PersistentDataType.TAG_CONTAINER)
+
+        root.resolve("species/horse.yml").deleteExisting()
+        core.reload()
+        assertNull(core.animals().get(body))
+        assertNull(core.animals().get(body))
+        assertEquals(1, logs.count { "frozen" in it }, logs.toString())
+        assertEquals(saved, body.persistentDataContainer.get(individualKey, PersistentDataType.TAG_CONTAINER))
+        assertTrue(body.isValid)
+
+        root.resolve("species/horse.yml").writeText(HORSE_FILE)
+        core.reload()
+        assertEquals(animal, core.animals().get(body))
+    }
+
+    @Test
+    fun `a spawn that cannot work gives nothing`() {
+        assertNull(core.spawner().spawn(NamespacedId.of("yeti"), location))
+        assertNull(core.spawner().spawn(horse, location, "shire"))
+        assertNull(core.spawner().spawn(NamespacedId.of("drake"), location))
+        assertTrue(location.world.entities.isEmpty())
+        assertEquals(3, logs.count { "cannot spawn" in it }, logs.toString())
+    }
+
+    @Test
+    fun `a spawn cancelled by another plugin gives nothing`() {
+        mock.pluginManager.registerEvents(
+            object : Listener {
+                @EventHandler
+                fun cancel(event: CreatureSpawnEvent) {
+                    event.isCancelled = true
+                }
+            },
+            plugin,
+        )
+        assertNull(core.spawner().spawn(horse, location))
+    }
+
+    @Test
+    fun `the species service shows the content`() {
+        assertNotNull(core.species().get(horse))
+        assertEquals(
+            setOf("drake", "horse"),
+            core
+                .species()
+                .all()
+                .map { it.id.path }
+                .toSet(),
+        )
+    }
+
+    @Test
+    fun `the game time moves with the server and survives a restart`() {
+        mock.scheduler.performTicks(1_500)
+        assertEquals(1_500, core.clock.tick)
+        core.onDisable()
+
+        val restarted = MAnimalsCore(plugin, root) { logs += it }
+        restarted.onLoad(emptyList())
+        restarted.onEnable()
+        assertEquals(1_500, restarted.clock.tick)
+    }
+}

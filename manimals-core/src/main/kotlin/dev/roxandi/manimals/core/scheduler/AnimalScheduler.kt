@@ -25,4 +25,10 @@ public interface AnimalScheduler {
 
     /** Runs [task] on the global server thread. */
     public fun runGlobal(task: () -> Unit)
+
+    /** Runs [task] on the global server thread every [period] ticks until the plugin stops. */
+    public fun runGlobalRepeating(
+        period: Long,
+        task: () -> Unit,
+    )
 }

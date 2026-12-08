@@ -48,13 +48,6 @@ class NamespacedIdTest {
     }
 
     @Test
-    fun `every kind of registry has a name`() {
-        assertEquals(RegistryKinds.ALL.size, RegistryKinds.ALL.toSet().size)
-        assertTrue(RegistryKinds.NEED in RegistryKinds.ALL)
-        assertTrue(RegistryKinds.STORAGE in RegistryKinds.ALL)
-    }
-
-    @Test
     fun `a registry entry has priority zero by default`() {
         val entry =
             object : RegistryEntry {
@@ -73,7 +66,7 @@ class NamespacedIdTest {
         assertTrue(module.replaces.isEmpty())
         val registries =
             object : Registries {
-                override fun <T : RegistryEntry> registry(kind: String): Registry<T> = error("not used")
+                override val moduleData: Registry<ModuleDataCodec<*>> get() = error("not used")
             }
         module.onLoad(registries)
         val snapshot =

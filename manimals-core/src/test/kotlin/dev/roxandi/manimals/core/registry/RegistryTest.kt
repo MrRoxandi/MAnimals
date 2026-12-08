@@ -2,7 +2,6 @@ package dev.roxandi.manimals.core.registry
 
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.RegistryEntry
-import dev.roxandi.manimals.api.RegistryKinds
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -80,14 +79,9 @@ class RegistryTest {
     }
 
     @Test
-    fun `the core registries know every kind and refuse a typo`() {
+    fun `the core registries freeze every typed registry`() {
         val registries = CoreRegistries()
-        val need = registries.registry<Entry>(RegistryKinds.NEED)
-        need.register(Entry(id))
-        assertEquals("hunger", need.get(id)?.label)
-        assertThrows<IllegalArgumentException> { registries.registry<Entry>("needs") }
-
         registries.freeze()
-        assertThrows<IllegalStateException> { need.register(Entry(NamespacedId.of("thirst"))) }
+        assertTrue(registries.moduleData.isFrozen)
     }
 }

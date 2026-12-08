@@ -1,0 +1,108 @@
+package dev.roxandi.manimals.core.animal
+
+import dev.roxandi.manimals.api.NamespacedId
+import org.bukkit.NamespacedKey
+import org.bukkit.persistence.PersistentDataContainer
+import org.bukkit.persistence.PersistentDataType
+import java.util.UUID
+
+private fun key(name: String) = NamespacedKey(NamespacedId.DEFAULT_NAMESPACE, name)
+
+private val INDIVIDUAL = key("individual")
+private val VERSION = key("version")
+private val ID = key("id")
+private val SPECIES = key("species")
+private val BREED = key("breed")
+private val SEED = key("seed")
+private val GENES = key("genes")
+private val MODULES = key("modules")
+
+/** Rewrites the data of one format version into the next, in place. */
+public typealias IndividualMigration = (PersistentDataContainer) -> Unit
+
+/**
+ * Saves an [Individual] under `manimals:individual`. The data carries its format version; [migrations] bring older
+ * data up to date, the first one from version 1 to 2. A change of the format adds a migration here.
+ */
+public class IndividualCodec(
+    private val migrations: List<IndividualMigration> = emptyList(),
+) {
+    /** The version [write] produces. */
+    public val version: Int = migrations.size + 1
+
+    /** Replaces the individual saved in [holder]. */
+    public fun write(
+        holder: PersistentDataContainer,
+        individual: Individual,
+    ) {
+        val context = holder.adapterContext
+        val data = context.newPersistentDataContainer()
+        data.set(VERSION, PersistentDataType.INTEGER, version)
+        data.set(ID, PersistentDataType.STRING, individual.id.toString())
+        data.set(SPECIES, PersistentDataType.STRING, individual.species.value)
+        individual.breed?.let { data.set(BREED, PersistentDataType.STRING, it) }
+        data.set(SEED, PersistentDataType.LONG, individual.seed)
+        val genes = context.newPersistentDataContainer()
+        individual.genes.forEach { (name, gene) ->
+            when (gene) {
+                is Gene.Number -> {
+                    genes.set(key(name), PersistentDataType.DOUBLE, gene.value)
+                }
+
+                is Gene.Alleles -> {
+                    genes.set(key(name), PersistentDataType.LIST.strings(), listOf(gene.first, gene.second))
+                }
+            }
+        }
+        data.set(GENES, PersistentDataType.TAG_CONTAINER, genes)
+        val modules = context.newPersistentDataContainer()
+        individual.sections.forEach { (id, section) ->
+            modules.set(NamespacedKey(id.namespace, id.path), PersistentDataType.TAG_CONTAINER, section)
+        }
+        data.set(MODULES, PersistentDataType.TAG_CONTAINER, modules)
+        holder.set(INDIVIDUAL, PersistentDataType.TAG_CONTAINER, data)
+    }
+
+    /**
+     * The individual of [holder], or null when there is none. Data that is broken or was written by a newer version
+     * of the plugin throws [IllegalArgumentException]. Reading never changes [holder].
+     */
+    public fun read(holder: PersistentDataContainer): Individual? {
+        if (INDIVIDUAL !in holder.keys) return null
+        val data = holder.required(INDIVIDUAL, PersistentDataType.TAG_CONTAINER)
+        val stored = data.required(VERSION, PersistentDataType.INTEGER)
+        require(stored in 1..version) { "format $stored is not supported, this version reads 1..$version" }
+        migrations.drop(stored - 1).forEach { it(data) }
+        val genes = data.required(GENES, PersistentDataType.TAG_CONTAINER)
+        val modules = data.required(MODULES, PersistentDataType.TAG_CONTAINER)
+        val species = data.required(SPECIES, PersistentDataType.STRING)
+        return Individual(
+            id = UUID.fromString(data.required(ID, PersistentDataType.STRING)),
+            species = requireNotNull(NamespacedId.parse(species)) { "not a species id: $species" },
+            breed = data.get(BREED, PersistentDataType.STRING),
+            seed = data.required(SEED, PersistentDataType.LONG),
+            genes = genes.keys.associate { it.key to gene(genes, it) },
+            sections =
+                modules.keys.associate {
+                    NamespacedId.of(it.namespace, it.key) to modules.required(it, PersistentDataType.TAG_CONTAINER)
+                },
+        )
+    }
+
+    private fun gene(
+        genes: PersistentDataContainer,
+        name: NamespacedKey,
+    ): Gene {
+        if (genes.has(name, PersistentDataType.DOUBLE)) {
+            return Gene.Number(genes.required(name, PersistentDataType.DOUBLE))
+        }
+        val alleles = genes.required(name, PersistentDataType.LIST.strings())
+        require(alleles.size == 2) { "gene ${name.key} has ${alleles.size} alleles" }
+        return Gene.Alleles(alleles[0], alleles[1])
+    }
+}
+
+private fun <C : Any> PersistentDataContainer.required(
+    key: NamespacedKey,
+    type: PersistentDataType<*, C>,
+): C = requireNotNull(if (has(key, type)) get(key, type) else null) { "${key.key} is missing or of a wrong type" }

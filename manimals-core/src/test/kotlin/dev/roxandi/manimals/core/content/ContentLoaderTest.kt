@@ -38,9 +38,9 @@ class ContentLoaderTest {
     private fun loader(
         sources: List<ContentSource> = listOf(DirectoryContentSource(root)),
         schemas: SchemaRegistry = SchemaRegistry { false },
-        compilers: List<ContentCompiler> = emptyList(),
+        compiler: ContentCompiler = ContentCompiler { _, _ -> emptyMap() },
         config: () -> String? = { null },
-    ) = ContentLoader(sources, schemas, compilers, config) { log += it }
+    ) = ContentLoader(sources, schemas, compiler, config) { log += it }
 
     private fun value(
         report: LoadReport,
@@ -192,24 +192,23 @@ class ContentLoaderTest {
     }
 
     @Test
-    fun `a compiler sees every merged file and can fail the load`() {
+    fun `a compiler sees the concrete files without errors and can fail the load`() {
         file("species/horse.yml", "name: horse")
+        file("species/base.yml", "abstract: true")
+        file("species/other.yml", "id: wrong")
         file("behaviors/grazer.yml", "id: grazer")
         val seen = mutableListOf<String>()
         val report =
             loader(
-                compilers =
-                    listOf(
-                        ContentCompiler { category, id, _, diagnostics ->
-                            seen += "$category/$id"
-                            if (category == "behaviors") {
-                                diagnostics +=
-                                    Diagnostic(DiagnosticCode.WRONG_VALUE, "no", SourcePos("x", 1, 1))
-                            }
-                        },
-                    ),
+                compiler =
+                    ContentCompiler { files, diagnostics ->
+                        seen += files.keys
+                        diagnostics += Diagnostic(DiagnosticCode.WRONG_VALUE, "no", SourcePos("x", 1, 1))
+                        emptyMap()
+                    },
             ).reload()
-        assertEquals(listOf("species/horse", "behaviors/grazer"), seen)
+        assertEquals(setOf("species/horse", "behaviors/grazer"), seen.toSet())
+        assertTrue(report.diagnostics.any { it.code == DiagnosticCode.ID_MISMATCH })
         assertTrue(report.failed)
         assertNull(report.snapshot)
     }

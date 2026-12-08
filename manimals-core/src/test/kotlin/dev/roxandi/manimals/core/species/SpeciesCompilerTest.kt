@@ -1,0 +1,186 @@
+package dev.roxandi.manimals.core.species
+
+import dev.roxandi.manimals.api.BodySpec
+import dev.roxandi.manimals.api.CompiledSpecies
+import dev.roxandi.manimals.api.GeneSpec
+import dev.roxandi.manimals.api.MovementClass
+import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.core.content.ContentFile
+import dev.roxandi.manimals.core.content.ContentLoader
+import dev.roxandi.manimals.core.content.ContentSource
+import dev.roxandi.manimals.core.content.LoadReport
+import dev.roxandi.manimals.engine.config.FileOrigin
+import dev.roxandi.manimals.engine.config.SchemaRegistry
+import dev.roxandi.manimals.testkit.Fixtures
+import dev.roxandi.manimals.testkit.GoldenFile
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Tag
+import org.junit.jupiter.api.Test
+
+private const val GROUND = "body: { type: HORSE, movement: ground }\n"
+
+class SpeciesCompilerTest {
+    private fun load(files: Map<String, String>): LoadReport {
+        val source =
+            ContentSource {
+                files.map { (path, text) ->
+                    val name = path.substringAfter('/').removeSuffix(".yml")
+                    ContentFile(path.substringBefore('/'), name, text, FileOrigin.SERVER)
+                }
+            }
+        val schemas = SchemaRegistry { false }.apply { registerSpecies() }
+        return ContentLoader(listOf(source), schemas, SpeciesCompiler()).reload()
+    }
+
+    private fun examples() = Fixtures.all().filterKeys { it.startsWith("species/") || it.startsWith("templates/") }
+
+    private fun species(
+        report: LoadReport,
+        id: String,
+    ): CompiledSpecies {
+        assertTrue(!report.failed, report.diagnostics.toString())
+        return checkNotNull(report.snapshot?.species?.get(NamespacedId.of(id)))
+    }
+
+    private fun dump(species: CompiledSpecies): String =
+        buildString {
+            appendLine("id: ${species.id}")
+            appendLine("name: ${species.name}")
+            appendLine("body: ${species.body}")
+            appendLine("movement: ${species.movement}")
+            species.stages.forEach { appendLine("stage: $it") }
+            appendLine("modules: ${species.modules}")
+            appendLine("animations: ${species.animations}")
+            appendLine("fallback: ${species.animationFallback}")
+            appendLine("tags: ${species.tags}")
+            species.genes.forEach { (name, gene) -> appendLine("gene $name: $gene") }
+            species.breeds.values.forEach { appendLine("breed: $it") }
+            species.cosmeticSlots.forEach { (name, slot) -> appendLine("slot $name: $slot") }
+            appendLine("max attached: ${species.maxAttached}")
+        }
+
+    @Test
+    @Tag("R-SPC-01")
+    @Tag("R-SPC-02")
+    @Tag("R-SPC-03")
+    fun `the example horse and chicken compile as recorded`() {
+        val report = load(examples())
+        GoldenFile.assertMatches("species-horse.txt", dump(species(report, "horse")))
+        GoldenFile.assertMatches("species-chicken.txt", dump(species(report, "chicken")))
+    }
+
+    @Test
+    fun `every example species compiles without a diagnostic and templates are not species`() {
+        val report = load(examples())
+        assertEquals(emptyList<Any>(), report.diagnostics)
+        assertEquals(
+            listOf("bee", "chicken", "drake", "duck", "horse"),
+            report.snapshot
+                ?.species
+                ?.keys
+                ?.map { it.path }
+                ?.sorted(),
+        )
+    }
+
+    @Test
+    @Tag("R-SPC-02")
+    @Tag("R-SPC-03")
+    fun `a carrier body has a hitbox and every movement class is known`() {
+        val files =
+            MovementClass.entries.associate {
+                val movement = it.name.lowercase()
+                "species/$movement.yml" to
+                    "body: { type: carrier, hitbox: { width: 1, height: 2.5 }, movement: $movement }"
+            }
+        val report = load(files)
+        MovementClass.entries.forEach {
+            val compiled = species(report, it.name.lowercase())
+            assertEquals(it, compiled.movement)
+            assertEquals(BodySpec.Carrier(1.0, 2.5), compiled.body)
+        }
+    }
+
+    @Test
+    @Tag("R-SPC-01")
+    fun `a breed moves the mean of a gene, inline and in its own file`() {
+        val report =
+            load(
+                mapOf(
+                    "species/horse.yml" to
+                        GROUND +
+                        "genes: { speed: { min: 0.1, max: 0.3 }, lifespan: { min: 1d, max: 3d } }\n" +
+                        "breeds: { arab: { name: Arab, genes: { speed: { mean: 0.25 } } } }",
+                    "breeds/horse/arab.yml" to "genes: { lifespan: { mean: 2d } }",
+                    "breeds/horse/shire.yml" to "id: horse/shire\nname: Shire",
+                ),
+            )
+        val horse = species(report, "horse")
+        assertEquals(mapOf("speed" to 0.25, "lifespan" to 2.0 * 24 * 60 * 60 * 20), horse.breeds["arab"]?.geneMeans)
+        assertEquals("Arab", horse.breeds["arab"]?.name)
+        assertEquals("Shire", horse.breeds["shire"]?.name)
+        assertEquals(GeneSpec.Range(0.1, 0.3, 0.0, false), horse.genes["speed"])
+    }
+
+    @Test
+    fun `a breed file without its species is reported and not read`() {
+        val report = load(mapOf("breeds/yeti/white.yml" to "name: x", "breeds/lost.yml" to "name: x"))
+        assertTrue(!report.failed)
+        assertEquals(listOf("MA-CFG-003", "MA-CFG-003"), report.diagnostics.map { it.code.id })
+    }
+
+    @Test
+    @Tag("R-SPC-01")
+    fun `what a species cannot mean fails the load`() {
+        val cases =
+            listOf(
+                "body: { type: UNICORN, movement: ground }",
+                "body: { type: ARROW, movement: ground }",
+                "body: { type: carrier, movement: ground }",
+                "body: { type: HORSE, movement: crawling }",
+                "name: no body",
+                GROUND + "genes: { speed: { min: 2, max: 1 } }",
+                GROUND + "genes: { speed: { min: 1 } }",
+                GROUND + "genes: { speed: { max: 1 } }",
+                GROUND + "genes: { speed: { min: 1, max: 2d } }",
+                GROUND + "genes: { speed: { min: 1, max: 2, mutation: -1 } }",
+                GROUND + "genes: { Speed: { min: 1, max: 2 } }",
+                GROUND + "genes: { color: { alleles: [W, B], dominance: W } }",
+                GROUND + "genes: { color: { alleles: [W, W], dominance: W > W } }",
+                GROUND + "genes: { color: { alleles: [W] } }",
+                GROUND + "genes: { color: { alleles: [W], dominance: W, min: 1 } }",
+                GROUND + "genes: { speed: { min: 1, max: 2 } }\nbreeds: { a: { genes: { speed: { mean: 3 } } } }",
+                GROUND + "breeds: { a: { genes: { speed: { mean: 1 } } } }",
+                GROUND + "breeds: [Bad Name]",
+                GROUND + "modules: [Bad Module]",
+            )
+        cases.forEach { text ->
+            val report = load(mapOf("species/x.yml" to text))
+            assertTrue(report.failed, text)
+            assertNull(report.snapshot, text)
+        }
+    }
+
+    @Test
+    fun `module ids, tags, fallbacks and slots are read`() {
+        val text =
+            """
+            body: { type: HORSE, movement: ground }
+            modules: [needs, truffles:hunting]
+            tags: [predator]
+            model: { animations: { peck: eat, fallback: { run: walk } } }
+            cosmetic_slots: { bows: { bones: [a, b], max: 3 }, head: { bone: c, order: 2 } }
+            max_attached: 3000000000
+            """.trimIndent()
+        val compiled = species(load(mapOf("species/x.yml" to text)), "x")
+        assertEquals(listOf("manimals:needs", "truffles:hunting"), compiled.modules.map { it.value })
+        assertEquals(setOf("predator"), compiled.tags)
+        assertEquals(mapOf("peck" to "eat"), compiled.animations)
+        assertEquals(mapOf("run" to "walk"), compiled.animationFallback)
+        assertEquals(listOf("a", "b"), compiled.cosmeticSlots.getValue("bows").bones)
+        assertEquals(2, compiled.cosmeticSlots.getValue("head").order)
+        assertEquals(Int.MAX_VALUE, compiled.maxAttached)
+    }
+}

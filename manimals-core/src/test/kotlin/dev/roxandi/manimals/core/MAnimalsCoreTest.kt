@@ -4,8 +4,6 @@ import dev.roxandi.manimals.api.AnimalModule
 import dev.roxandi.manimals.api.ContentSnapshot
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.Registries
-import dev.roxandi.manimals.api.RegistryEntry
-import dev.roxandi.manimals.api.RegistryKinds
 import dev.roxandi.manimals.core.module.ModuleException
 import dev.roxandi.manimals.engine.config.ScalarNode
 import org.junit.jupiter.api.AfterEach
@@ -24,9 +22,7 @@ import java.nio.file.Path
 import kotlin.io.path.createDirectories
 import kotlin.io.path.writeText
 
-private class Entry(
-    override val id: NamespacedId,
-) : RegistryEntry
+private const val HORSE = "body: { type: HORSE, movement: ground }\n"
 
 private class RecordingModule(
     id: String,
@@ -95,8 +91,7 @@ class MAnimalsCoreTest {
         assertEquals(listOf(a, b), core.modules().all())
         assertTrue(a.loaded === core.registries)
         assertTrue(b.loaded === core.registries)
-        val registry = core.registries.registry<Entry>(RegistryKinds.NEED)
-        assertThrows<IllegalStateException> { registry.register(Entry(NamespacedId.of("hunger"))) }
+        assertTrue(core.registries.moduleData.isFrozen)
     }
 
     @Test
@@ -110,7 +105,7 @@ class MAnimalsCoreTest {
 
     @Test
     fun `enable publishes the snapshot and gives it to the modules`() {
-        file("species/horse.yml", "name: horse\n")
+        file("species/horse.yml", HORSE)
         val module = RecordingModule("a")
         val core = core()
         core.onLoad(listOf(module))
@@ -141,7 +136,7 @@ class MAnimalsCoreTest {
 
     @Test
     fun `a failed reload keeps the snapshot and does not reload the modules`() {
-        file("species/horse.yml", "name: horse\n")
+        file("species/horse.yml", HORSE)
         val module = RecordingModule("a")
         val core = core()
         core.onLoad(listOf(module))
@@ -161,7 +156,7 @@ class MAnimalsCoreTest {
         val core = core()
         core.onLoad(listOf(module))
         core.onEnable()
-        file("species/horse.yml", "name: horse\n")
+        file("species/horse.yml", HORSE)
 
         val report = core.reload()
         assertFalse(report.failed)
@@ -175,7 +170,7 @@ class MAnimalsCoreTest {
     @Test
     fun `the core reads the constants of config yml`() {
         file("config.yml", "constants: { egg: minecraft:egg }\n")
-        file("species/duck.yml", "name: '${'$'}{egg}'\n")
+        file("species/duck.yml", HORSE + "name: '${'$'}{egg}'\n")
         val core = core()
         core.onLoad(emptyList())
         core.onEnable()

@@ -2,12 +2,16 @@ package dev.roxandi.manimals.core
 
 import dev.roxandi.manimals.api.AnimalModule
 import dev.roxandi.manimals.api.Animals
+import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.ContentSnapshot
 import dev.roxandi.manimals.api.MAnimals
 import dev.roxandi.manimals.api.Modules
+import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.Spawner
 import dev.roxandi.manimals.api.Species
-import dev.roxandi.manimals.core.content.ContentCompiler
+import dev.roxandi.manimals.core.animal.CoreAnimals
+import dev.roxandi.manimals.core.animal.CoreSpawner
+import dev.roxandi.manimals.core.animal.IndividualCodec
 import dev.roxandi.manimals.core.content.ContentLoader
 import dev.roxandi.manimals.core.content.CoreSnapshot
 import dev.roxandi.manimals.core.content.DirectoryContentSource
@@ -16,13 +20,19 @@ import dev.roxandi.manimals.core.module.ModuleRegistry
 import dev.roxandi.manimals.core.registry.CoreRegistries
 import dev.roxandi.manimals.core.scheduler.AnimalScheduler
 import dev.roxandi.manimals.core.scheduler.PaperScheduler
+import dev.roxandi.manimals.core.species.SpeciesCompiler
+import dev.roxandi.manimals.core.species.registerSpecies
+import dev.roxandi.manimals.core.time.ClockFile
 import dev.roxandi.manimals.core.time.ServerGameClock
 import dev.roxandi.manimals.engine.config.SchemaRegistry
 import dev.roxandi.manimals.engine.config.Severity
+import dev.roxandi.manimals.engine.random.RandomSource
+import dev.roxandi.manimals.engine.random.SeededRandom
 import dev.roxandi.manimals.engine.time.GameClock
 import org.bukkit.plugin.Plugin
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.UUID
 import kotlin.io.path.readText
 
 /**
@@ -32,11 +42,17 @@ import kotlin.io.path.readText
 public class MAnimalsCore(
     private val plugin: Plugin,
     private val contentRoot: Path = plugin.dataFolder.toPath(),
-    compilers: List<ContentCompiler> = emptyList(),
+    random: RandomSource = SeededRandom(UUID.randomUUID().mostSignificantBits),
     private val log: (String) -> Unit = { message -> plugin.logger.info(message) },
 ) : MAnimals {
-    /** The game time of the animals; the tick loop moves it. */
-    public val clock: GameClock = ServerGameClock()
+    private val gameClock = ServerGameClock()
+
+    private val clockFile = ClockFile(contentRoot.resolve("data/game-time"), log)
+
+    private var clockLoaded = false
+
+    /** The game time of the animals; it moves with the server ticks and survives a restart. */
+    public val clock: GameClock get() = gameClock
 
     /** The only way the runtime reaches the world's threads. */
     public val scheduler: AnimalScheduler = PaperScheduler(plugin)
@@ -47,7 +63,8 @@ public class MAnimalsCore(
     /** The modules and their load order. */
     public val modules: ModuleRegistry = ModuleRegistry(log)
 
-    private val schemas: SchemaRegistry = SchemaRegistry { name -> plugin.server.pluginManager.getPlugin(name) != null }
+    private val schemas: SchemaRegistry =
+        SchemaRegistry { name -> plugin.server.pluginManager.getPlugin(name) != null }.apply { registerSpecies() }
 
     /** The text of `config.yml`, or null when there is none; its constants go into templates. */
     private val configText: () -> String? = {
@@ -59,14 +76,23 @@ public class MAnimalsCore(
         ContentLoader(
             sources = listOf(DirectoryContentSource(contentRoot)),
             schemas = schemas,
-            compilers = compilers,
+            compiler = SpeciesCompiler(),
             config = configText,
             log = log,
         )
 
-    private val noAnimals: Animals = NoAnimals
-    private val noSpecies: Species = NoSpecies
-    private val noSpawner: Spawner = NoSpawner
+    private val speciesService: Species =
+        object : Species {
+            override fun get(id: NamespacedId): CompiledSpecies? = snapshot()?.species?.get(id)
+
+            override fun all(): Collection<CompiledSpecies> = snapshot()?.species?.values.orEmpty()
+        }
+
+    private val codec = IndividualCodec()
+
+    private val animalService = CoreAnimals(speciesService, codec, log)
+
+    private val spawnerService = CoreSpawner(speciesService, codec, random, log)
 
     /** The snapshot in use, or null before the first successful load. */
     public fun snapshot(): CoreSnapshot? = loader.snapshot()
@@ -86,6 +112,12 @@ public class MAnimalsCore(
 
     /** Loads the content and enables the modules with the snapshot; a failed first load gives an empty one. */
     public fun onEnable() {
+        gameClock.advance(clockFile.load())
+        clockLoaded = true
+        scheduler.runGlobalRepeating(1) {
+            gameClock.advance()
+            if (gameClock.tick % CLOCK_SAVE_PERIOD == 0L) clockFile.save(gameClock.tick)
+        }
         val report = loader.reload()
         logSummary("load", report)
         val snapshot = report.snapshot ?: loader.snapshot() ?: CoreSnapshot.empty()
@@ -109,13 +141,14 @@ public class MAnimalsCore(
     /** Stops the modules; the snapshot stays for whoever reads it while the plugin goes down. */
     public fun onDisable() {
         modules.all().forEach { it.onDisable() }
+        if (clockLoaded) clockFile.save(gameClock.tick)
     }
 
-    public override fun animals(): Animals = noAnimals
+    public override fun animals(): Animals = animalService
 
-    public override fun species(): Species = noSpecies
+    public override fun species(): Species = speciesService
 
-    public override fun spawner(): Spawner = noSpawner
+    public override fun spawner(): Spawner = spawnerService
 
     public override fun modules(): Modules = modules
 
@@ -133,9 +166,8 @@ public class MAnimalsCore(
         }
     }
 
-    private object NoAnimals : Animals
-
-    private object NoSpecies : Species
-
-    private object NoSpawner : Spawner
+    private companion object {
+        // A crash loses at most a minute of game time.
+        private const val CLOCK_SAVE_PERIOD = 1_200L
+    }
 }

@@ -1,0 +1,20 @@
+id: manimals:chicken
+name: <white>Курица
+body: Vanilla(type=CHICKEN)
+movement: GROUND
+stage: StageSpec(name=egg, model=null, item=craftengine:farm:chicken_egg, scale=1.0, duration=null, rideable=null)
+stage: StageSpec(name=baby, model=chick, item=null, scale=0.6, duration=3456000, rideable=null)
+stage: StageSpec(name=adult, model=chicken, item=null, scale=1.0, duration=69120000, rideable=null)
+stage: StageSpec(name=old, model=chicken_old, item=null, scale=1.0, duration=null, rideable=null)
+modules: []
+animations: {peck=eat, flap=jump, nest=lay_egg}
+fallback: {}
+tags: []
+gene size: Range(min=0.85, max=1.15, mutation=0.03, isDuration=false)
+gene yield: Range(min=0.5, max=1.5, mutation=0.05, isDuration=false)
+gene lifespan: Range(min=5.184E7, max=1.0368E8, mutation=0.0, isDuration=true)
+gene color: Alleles(alleles=[W, B, s])
+breed: CompiledBreed(id=leghorn, name=null, geneMeans={})
+breed: CompiledBreed(id=orpington, name=null, geneMeans={})
+breed: CompiledBreed(id=silkie, name=null, geneMeans={})
+max attached: null
