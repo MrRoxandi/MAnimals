@@ -5,7 +5,22 @@ private const val PATH_PARTS = 3
 // A patch changes values; what the file is and what it extends stays.
 private val FORBIDDEN = listOf("id", "extends", "abstract")
 
-/** A file of `packs/[pack]/patches/`; [path] is below that folder, such as `fantasy_base/species/griffin.yml`. */
+/** Where a config file comes from. */
+enum class FileOrigin {
+    /** Shipped in the jar of the plugin. */
+    BUILTIN,
+
+    /** A file of a content pack. */
+    PACK,
+
+    /** Written or replaced by the server owner: packs never change it. */
+    SERVER,
+}
+
+/**
+ * A file of `packs/[pack]/patches/`. [path] is below that folder: `<pack>/<category>/<file>.yml` for a file of
+ * another pack, such as `fantasy_base/species/griffin.yml`, and `manimals/<category>/<file>.yml` for a built-in one.
+ */
 data class PackPatch(
     val pack: String,
     val priority: Int,
@@ -20,40 +35,51 @@ private data class Target(
 
 /**
  * Patches of content packs (R-CFG-08): each one is a layer right after the file it patches, in the order of
- * priority, so the pack with the higher priority wins.
+ * priority, so the pack with the higher priority wins. [origin] tells whose the file [id] of a category is,
+ * null when there is no such file.
  */
 class PatchApplier(
     patches: List<PackPatch>,
     diagnostics: MutableList<Diagnostic>,
+    private val origin: (category: String, id: String) -> FileOrigin?,
 ) {
-    // TODO(Q-34): packs of equal priority apply in the order of their ids.
+    // Packs of equal priority apply in the order of their ids.
     private val byTarget: Map<Target, List<MapNode>> =
         patches
             .sortedWith(compareBy(PackPatch::priority, PackPatch::pack))
             .mapNotNull { patch -> target(patch, diagnostics)?.let { it to allowed(patch.root, diagnostics) } }
             .groupBy({ it.first }, { it.second })
 
-    // TODO(Q-34): a patched template changes its children, and breeds and worlds still override a patch.
-
-    /** [layer] of the file [id] of [category], followed by its patches. */
+    /**
+     * [layer] of the file [id] of [category], followed by its patches unless the server owner wrote it. So a patched
+     * template changes its children, and breeds and worlds still override a patch.
+     */
     fun apply(
         category: String,
         id: String,
         layer: Layer,
-    ): List<Layer> = listOf(layer) + byTarget[Target(category, id)].orEmpty().map { Layer(layer.kind, it) }
+    ): List<Layer> {
+        val trees = byTarget[Target(category, id)].takeIf { origin(category, id) != FileOrigin.SERVER }
+        return listOf(layer) + trees.orEmpty().map { Layer(layer.kind, it) }
+    }
 
-    // TODO(Q-34): not an error, so a patch for a pack that is not installed does not stop a reload.
+    /**
+     * Warnings for the patches that apply to nothing: the file is missing or belongs to the server owner. Not
+     * errors, so a patch for a pack that is not installed does not stop a reload.
+     */
+    fun skippedPatches(): List<Diagnostic> =
+        byTarget.flatMap { (target, trees) ->
+            val name = "${target.category} file ${target.id}"
+            val reason =
+                when (origin(target.category, target.id)) {
+                    null -> "there is no $name to patch"
+                    FileOrigin.SERVER -> "the $name belongs to the server and is not patched"
+                    else -> null
+                }
+            reason?.let { message -> trees.map { Diagnostic(DiagnosticCode.SKIPPED_PATCH, message, it.pos) } }.orEmpty()
+        }
 
-    /** Warnings for patches of files that [exists] does not know. */
-    fun missingTargets(exists: (category: String, id: String) -> Boolean): List<Diagnostic> =
-        byTarget
-            .filterKeys { !exists(it.category, it.id) }
-            .flatMap { (target, trees) ->
-                val message = "there is no ${target.category} file ${target.id} to patch"
-                trees.map { Diagnostic(DiagnosticCode.UNKNOWN_PATCH_TARGET, message, it.pos) }
-            }
-
-    // `<pack>/<category>/<path>`: only files of packs can be patched.
+    // `<pack or manimals>/<category>/<file>`.
     private fun target(
         patch: PackPatch,
         diagnostics: MutableList<Diagnostic>,
@@ -67,7 +93,8 @@ class PatchApplier(
         val (pack, category, file) = parts
         // The root only gives the diagnostic the place of the patch; patches have no `id`.
         val place = MapNode(emptyMap(), patch.root.pos)
-        return IdResolver.resolve(file, place, pack, diagnostics)?.let { Target(category, it) }
+        val namespace = pack.takeUnless { it == BUILTIN_NAMESPACE }
+        return IdResolver.resolve(file, place, namespace, diagnostics)?.let { Target(category, it) }
     }
 
     private fun allowed(

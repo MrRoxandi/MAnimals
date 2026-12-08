@@ -13,4 +13,6 @@ All notable changes to MAnimals are documented here. The format follows
 - The plugin loads the Kotlin standard library through Paper and logs its version on enable.
 - Config engine: templates (`extends`, `abstract`), parameters (`${name}`), merge operators (`key+`, `key-`,
   `key!`, `~`, `"*1.5"`), realism preset multipliers and content pack patches. The plugin does not load configs yet.
+  A parameter that only a child declares and nothing uses is reported as a likely typo. Packs can patch files of
+  other packs and built-in files, never the files of the server owner.
 - Example template `ungulate`, so the example horse can be built.
