@@ -5,11 +5,6 @@ loader: dev.roxandi.manimals.plugin.MAnimalsLoader
 api-version: "1.21.4"
 authors: [Roxandi]
 description: Living animals for Paper, from bees to dragons.
-commands:
-  ma:
-    description: MAnimals administration
-    usage: /ma <reload|validate>
-    permission: manimals.admin
 dependencies:
   server:
     BetterModel:

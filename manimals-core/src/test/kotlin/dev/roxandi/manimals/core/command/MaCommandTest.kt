@@ -5,8 +5,10 @@ import dev.roxandi.manimals.core.content.LoadReport
 import dev.roxandi.manimals.engine.config.Diagnostic
 import dev.roxandi.manimals.engine.config.DiagnosticCode
 import dev.roxandi.manimals.engine.config.SourcePos
-import org.bukkit.command.Command
+import io.papermc.paper.command.brigadier.CommandSourceStack
+import org.bukkit.Location
 import org.bukkit.command.CommandSender
+import org.bukkit.entity.Entity
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -15,12 +17,18 @@ import org.junit.jupiter.api.Test
 import org.mockbukkit.mockbukkit.MockBukkit
 import org.mockbukkit.mockbukkit.ServerMock
 
-private class TestCommand : Command("ma") {
-    override fun execute(
-        sender: CommandSender,
-        commandLabel: String,
-        args: Array<out String>,
-    ): Boolean = true
+private class Source(
+    private val target: CommandSender,
+) : CommandSourceStack {
+    override fun getSender(): CommandSender = target
+
+    override fun getLocation(): Location = error("not used")
+
+    override fun getExecutor(): Entity? = null
+
+    override fun withLocation(location: Location): CommandSourceStack = this
+
+    override fun withExecutor(entity: Entity): CommandSourceStack = this
 }
 
 class MaCommandTest {
@@ -77,16 +85,16 @@ class MaCommandTest {
     @Test
     fun `tab completion offers both subcommands and then nothing`() {
         val ma = command(LoadReport(emptyList(), null))
-        val command = TestCommand()
-        val sender = server.consoleSender
-        assertEquals(listOf("reload", "validate"), ma.onTabComplete(sender, command, "ma", emptyArray()))
-        assertEquals(listOf("reload"), ma.onTabComplete(sender, command, "ma", arrayOf("re")))
-        assertEquals(emptyList<String>(), ma.onTabComplete(sender, command, "ma", arrayOf("reload", "x")))
+        val source = Source(server.consoleSender)
+        assertEquals(listOf("reload", "validate"), ma.suggest(source, emptyArray()))
+        assertEquals(listOf("reload"), ma.suggest(source, arrayOf("re")))
+        assertEquals(emptyList<String>(), ma.suggest(source, arrayOf("reload", "x")))
+        assertEquals("manimals.admin", ma.permission())
     }
 
     @Test
     fun `the executor sends the lines to the sender`() {
         val ma = command(LoadReport(listOf(warning), CoreSnapshot(7, emptyMap(), emptyList())))
-        assertTrue(ma.onCommand(server.consoleSender, TestCommand(), "ma", arrayOf("reload")))
+        ma.execute(Source(server.consoleSender), arrayOf("reload"))
     }
 }
