@@ -283,21 +283,32 @@ class TemplateResolverTest {
 
     @Test
     @Tag("R-CFG-06")
-    fun `the duck example inherits the farm bird`() {
+    fun `the duck example inherits the farm bird`() = assertExample("duck", "farm_bird")
+
+    @Test
+    @Tag("R-CFG-04")
+    fun `the horse example inherits the ungulate`() = assertExample("horse", "ungulate")
+
+    /** The merged example with the source of every value. */
+    private fun assertExample(
+        species: String,
+        template: String,
+    ) {
         val fixtures = Fixtures.all()
 
         fun load(name: String) = yaml(fixtures.getValue(name), name)
         val resolver =
             TemplateResolver(
-                mapOf("farm_bird" to load("templates/farm_bird.yml")),
+                mapOf(template to load("templates/$template.yml")),
                 "templates",
                 PatchApplier(emptyList(), diagnostics),
                 emptyMap(),
             )
-        val duck = checkNotNull(resolver.resolve("species", "duck", load("species/duck.yml"), diagnostics))
-        val tree = LayerStack.merge(duck.layers, diagnostics)
+        val resolved = checkNotNull(resolver.resolve("species", species, load("species/$species.yml"), diagnostics))
+        assertEquals(false, resolved.abstract)
+        val tree = LayerStack.merge(resolved.layers, diagnostics)
         assertEquals(emptyList<Diagnostic>(), diagnostics)
-        GoldenFile.assertMatches("duck.txt", dump(tree, ""))
+        GoldenFile.assertMatches("$species.txt", dump(tree, ""))
     }
 
     @Test

@@ -1,6 +1,6 @@
 package dev.roxandi.manimals.engine.config
 
-// TODO(Q-35): a limit against broken configs; real chains are a few templates long.
+// A limit against broken configs; real chains are a few templates long.
 private const val MAX_CHAIN = 64
 
 // What describes a file itself rather than its values.
@@ -67,7 +67,7 @@ class TemplateResolver(
         /** The templates being visited now, to find cycles. */
         val path = ArrayList<String>()
 
-        // TODO(Q-35): a template reached twice applies once, where it is reached first.
+        // A template reached twice applies once, where it is reached first.
         private val done = HashSet<String>()
 
         fun parents(
@@ -84,7 +84,7 @@ class TemplateResolver(
             node: RawNode,
         ) {
             val name = (node as? ScalarNode)?.takeIf { it.type == ScalarType.STRING }?.value
-            // TODO(Q-35): a pack file finds a template of its own pack before a template without a prefix.
+            // A pack file finds a template of its own pack before a template without a prefix.
             val id = name?.let { "$pack:$it".takeIf { own -> own in templates } ?: it }
             val root = templates[id]
             when {

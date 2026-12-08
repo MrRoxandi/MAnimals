@@ -1,0 +1,137 @@
+body:
+  movement: ground  # species/horse.yml:2:32
+  type: HORSE  # species/horse.yml:2:15
+personality:
+  bravery: 0.4  # templates/ungulate.yml:3:25
+  sociability: 0.8  # templates/ungulate.yml:3:43
+  docility: 0.6  # templates/ungulate.yml:3:58
+needs:
+  hunger:
+    decay: 3/h  # templates/ungulate.yml:5:20
+    diet:
+      - grass  # templates/ungulate.yml:5:32
+      - hay  # templates/ungulate.yml:5:39
+  thirst:
+    decay: 3/h  # templates/ungulate.yml:6:20
+taming:
+  - breaking  # species/horse.yml:59:10
+  - feeding  # species/horse.yml:59:20
+behavior:
+  extends:
+    - grazer  # species/horse.yml:18:13
+    - herd  # species/horse.yml:18:21
+    - prey  # species/horse.yml:18:27
+    - mount  # species/horse.yml:18:33
+    - worker  # species/horse.yml:18:40
+  params:
+    flee_speed: 1.9  # species/horse.yml:20:17
+    graze_on:
+      - grass_block  # species/horse.yml:21:16
+      - tall_grass  # species/horse.yml:21:29
+      - craftengine:farm:hay_bale  # species/horse.yml:21:41
+  override:
+    activity.idle.choose.options.graze: need(hunger)  # species/horse.yml:23:41
+  add:
+    activity.states.rear:
+      animation: rear  # species/horse.yml:26:18
+      on_enter:
+        - sound{s=entity.horse.angry} @self  # species/horse.yml:28:11
+        - throw_rider{chance=0.5}  # species/horse.yml:29:11
+      after: 1.5s -> ^flee  # species/horse.yml:30:14
+    mood.transitions:
+      -
+        on: sense{tag=#predator, r=10} -> alert  # species/horse.yml:32:13
+      -
+        on: thunder -> panic ?bravery < 0.3  # species/horse.yml:33:13
+    activity.interrupts:
+      -
+        on: damaged{by=player} -> rear ?mood in [fear, anger] & !ridden  # species/horse.yml:35:13
+  emotions:
+    owner_return: excitement  # species/horse.yml:37:29
+  idle_variants:
+    - snort  # species/horse.yml:38:19
+    - paw_ground  # species/horse.yml:38:26
+    - tail_swish  # species/horse.yml:38:38
+modules:
+  - manimals:needs  # species/horse.yml:4:11
+  - manimals:genetics  # species/horse.yml:4:27
+  - manimals:riding  # species/horse.yml:4:46
+  - manimals:rp_trade  # species/horse.yml:4:63
+  - manimals:racing  # species/horse.yml:4:82
+genes:
+  speed:
+    min: 0.18  # species/horse.yml:6:19
+    max: 0.34  # species/horse.yml:6:30
+    mutation: 0.01  # species/horse.yml:6:46
+  jump:
+    min: 0.4  # species/horse.yml:7:19
+    max: 1.0  # species/horse.yml:7:30
+  stamina:
+    min: 60  # species/horse.yml:8:19
+    max: 140  # species/horse.yml:8:30
+  draft:
+    min: 0.5  # species/horse.yml:9:19
+    max: 1.5  # species/horse.yml:9:30
+reproduction:
+  type: live  # species/horse.yml:10:23
+  gestation: 5d  # species/horse.yml:10:40
+  cooldown:
+    female: 3d  # species/horse.yml:10:64
+    male: 0  # species/horse.yml:10:74
+hybrids:
+  donkey: mule  # species/horse.yml:11:20
+riding:
+  controllers:
+    ground: ground  # species/horse.yml:13:26
+    harness: harness  # species/horse.yml:13:43
+    leash: leash  # species/horse.yml:13:59
+  input:
+    gallop: SPRINT  # species/horse.yml:14:20
+    ability_1: SWAP_HANDS  # species/horse.yml:14:39
+  gaits:
+    walk: 0.4  # species/horse.yml:15:18
+    trot: 0.7  # species/horse.yml:15:29
+    gallop: 1.0  # species/horse.yml:15:42
+  requires: saddle  # species/horse.yml:16:13
+traits:
+  frost_hooves:
+    chance: 0.02  # species/horse.yml:40:27
+    active: false  # species/horse.yml:40:41
+  dash:
+    chance: 0.05  # species/horse.yml:41:27
+    active: true  # species/horse.yml:41:41
+    cost: 30  # species/horse.yml:41:53
+    cooldown: 20s  # species/horse.yml:41:67
+skins:
+  default: by_breed  # species/horse.yml:43:12
+  available:
+    - bay  # species/horse.yml:44:15
+    - black  # species/horse.yml:44:20
+    - dapple_grey  # species/horse.yml:44:27
+    - palomino  # species/horse.yml:44:40
+    - pinto  # species/horse.yml:44:50
+  rare:
+    cremello:
+      gene: color=cc  # species/horse.yml:45:29
+cosmetic_slots:
+  saddle:
+    order: 2  # species/horse.yml:47:21
+  blanket:
+    order: 1  # species/horse.yml:48:21
+  armor:
+  bridle:
+  cape:
+  head:
+    bone: cos#head@large  # species/horse.yml:52:20
+  neck:
+  bags:
+  harness:
+  bows:
+    bones:
+      - cos#ear_l  # species/horse.yml:56:22
+      - cos#ear_r  # species/horse.yml:56:33
+      - cos#tail  # species/horse.yml:56:44
+      - cos#mane  # species/horse.yml:56:54
+    max: 3  # species/horse.yml:56:70
+  decor:
+max_attached: 5  # species/horse.yml:58:15
