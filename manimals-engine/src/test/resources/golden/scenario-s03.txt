@@ -1,0 +1,3 @@
+t=0 cow activity: - -> activity/idle
+t=0 bull activity: - -> activity/idle
+t=1 bull activity: activity/idle -> activity/approach

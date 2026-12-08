@@ -1,0 +1,4 @@
+t=0 cow activity: - -> activity/idle
+t=11 cow activity: activity/idle -> activity/rest/chew
+t=674 cow activity: activity/rest/chew -> activity/rest/doze
+t=3043 cow activity: activity/rest/doze -> activity/idle

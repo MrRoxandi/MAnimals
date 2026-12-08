@@ -1,0 +1,7 @@
+t=0 horse mood: - -> mood/calm
+t=0 horse activity: - -> activity/rest/chew
+t=5 horse activity: activity/rest/chew -> activity/rest/doze
+t=6 horse mood: mood/calm -> mood/fear
+t=6 horse activity: activity/rest/doze -> activity/flee
+t=16 horse mood: mood/fear -> mood/calm
+t=166 horse activity: activity/flee -> activity/rest/doze

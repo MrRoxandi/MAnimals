@@ -1,0 +1,25 @@
+{
+  "jmh": "1.37",
+  "jdk": "25.0.2",
+  "date": "2026-12-08",
+  "benchmarks": {
+    "ChooseBenchmark.choose": {
+      "mode": "avgt",
+      "score": 0.090,
+      "unit": "us/op",
+      "what": "utility choice of eight candidates, one tick of one animal"
+    },
+    "ExpressionBenchmark.evaluate": {
+      "mode": "avgt",
+      "score": 278.878,
+      "unit": "ns/op",
+      "what": "need(hunger) > 0.7 & !night"
+    },
+    "TickBenchmark.tick": {
+      "mode": "avgt",
+      "score": 2.118,
+      "unit": "us/op",
+      "what": "one tick of a grazer-shaped animal at virtual time"
+    }
+  }
+}
