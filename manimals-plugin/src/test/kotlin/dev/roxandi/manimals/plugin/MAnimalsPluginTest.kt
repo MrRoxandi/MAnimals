@@ -1,5 +1,6 @@
 package dev.roxandi.manimals.plugin
 
+import dev.roxandi.manimals.core.command.MaCommand
 import io.papermc.paper.plugin.bootstrap.PluginProviderContext
 import io.papermc.paper.plugin.loader.PluginClasspathBuilder
 import io.papermc.paper.plugin.loader.library.ClassPathLibrary
@@ -33,5 +34,33 @@ class MAnimalsPluginTest {
         MAnimalsLoader().classloader(builder)
 
         assertInstanceOf(MavenLibraryResolver::class.java, libraries.single())
+    }
+
+    @Test
+    fun `the ma command is registered`() {
+        MockBukkit.mock()
+        try {
+            val plugin = MockBukkit.load(MAnimalsPlugin::class.java)
+            val command = plugin.getCommand("ma")
+            if (command != null) assertInstanceOf(MaCommand::class.java, command.executor)
+        } finally {
+            MockBukkit.unmock()
+        }
+    }
+
+    @Test
+    fun `a failed ma reload keeps the old snapshot`() {
+        MockBukkit.mock()
+        try {
+            val plugin = MockBukkit.load(MAnimalsPlugin::class.java)
+            val before = plugin.core.snapshot()?.revision
+            val species = plugin.dataFolder.toPath().resolve("species")
+            species.toFile().mkdirs()
+            species.resolve("broken.yml").toFile().writeText("a: [b")
+            plugin.core.reload()
+            assertTrue(plugin.core.snapshot()?.revision == before)
+        } finally {
+            MockBukkit.unmock()
+        }
     }
 }

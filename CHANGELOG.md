@@ -31,3 +31,11 @@ All notable changes to MAnimals are documented here. The format follows
   signals between regions and animals, variables with decay and ttl, a guard against instant loops, and a snapshot
   that survives a restart or `/ma reload`. Actions leave the engine as intents for the server to apply. The plugin
   does not load behavior yet.
+- The first public API for addons: namespaced ids, typed registries with overrides, priorities, decorators and a freeze
+  after `onLoad`, the module lifecycle (`onLoad`, `onEnable`, `onReload`, `onDisable`, `onTick`, `onCatchUp`), base
+  events, services and provider interfaces. The core builds the plugin around it: module order by `requires` and
+  `replaces`, an atomic content snapshot that keeps the old one on a failed load, `/ma reload` and `/ma validate` that
+  report every diagnostic, wall-clock and server-tick clocks, and a scheduler abstraction.
+- The content loader reads `species/`, `templates/`, `behaviors/` and `cosmetics/`, takes constants from `config.yml`,
+  merges templates with the existing config engine, validates against the registered schemas, and writes warnings and
+  errors to the server log. The plugin still starts without any content.

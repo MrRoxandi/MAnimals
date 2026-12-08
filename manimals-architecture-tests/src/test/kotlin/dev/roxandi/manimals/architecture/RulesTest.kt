@@ -104,6 +104,27 @@ class RulesTest {
     }
 
     @Test
+    fun `module registration rule needs BuiltinModules and a test`() {
+        val implementation =
+            source(
+                "manimals-modules/src/main/kotlin/NeedsModule.kt",
+                "package a\nclass NeedsModule : AnimalModule { }",
+            )
+        assertCount(0, animalModulesAreRegisteredAndTested(engine("class NotAModule")))
+        assertCount(1, animalModulesAreRegisteredAndTested(implementation))
+
+        val builtin =
+            source(
+                "manimals-modules/src/main/kotlin/BuiltinModules.kt",
+                "val all = listOf(NeedsModule)",
+            )
+        assertCount(1, animalModulesAreRegisteredAndTested(implementation + builtin))
+
+        val test = source("manimals-modules/src/test/kotlin/NeedsModuleTest.kt", "class NeedsModuleTest")
+        assertCount(0, animalModulesAreRegisteredAndTested(implementation + builtin + test))
+    }
+
+    @Test
     fun `KDoc and singleton rules on fixtures`() {
         val fixtures = Konsist.scopeFromDirectory("manimals-architecture-tests/src/test/resources/fixtures")
 
