@@ -147,6 +147,18 @@ internal fun behaviorRegistries(hasPlugin: (String) -> Boolean = { false }): Beh
                 )
                 register(BehaviorWord("signal", schema { required("name", ValueType.TEXT) }))
                 register(BehaviorWord("command", schema { required("name", ValueType.TEXT) }))
+                register(BehaviorWord("timeout"))
+                register(BehaviorWord("need_low", schema { optional("need", ValueType.TEXT) }))
+                register(BehaviorWord("need_critical", schema { optional("need", ValueType.TEXT) }))
+                register(
+                    BehaviorWord(
+                        "emotion_above",
+                        schema {
+                            optional("type", ValueType.TEXT)
+                            optional("value", ValueType.NUMBER)
+                        },
+                    ),
+                )
                 register(BehaviorWord("season_change", plugin = "RealisticSeasons"))
             },
         states =

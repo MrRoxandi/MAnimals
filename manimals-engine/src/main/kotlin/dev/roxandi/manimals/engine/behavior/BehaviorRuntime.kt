@@ -1,0 +1,872 @@
+package dev.roxandi.manimals.engine.behavior
+
+import dev.roxandi.manimals.engine.config.Ticks
+import dev.roxandi.manimals.engine.config.ValueRange
+import dev.roxandi.manimals.engine.expr.ConditionContext
+import dev.roxandi.manimals.engine.expr.test
+import dev.roxandi.manimals.engine.random.RandomSource
+import dev.roxandi.manimals.engine.time.GameClock
+import java.util.Collections
+import java.util.IdentityHashMap
+
+// How many passes of events one tick takes before the runtime gives up (R-BHV-17).
+private const val MAX_EVENT_PASSES = 8
+
+// How many transitions one region may take in one tick before it is stopped (R-BHV-17).
+private const val MAX_TRANSITIONS = 8
+
+// An interrupt at or above this priority leaves a state before its `min_time` (R-BHV-10).
+// TODO(Q-53) the rule gives 100 but names no config key; ask where it is configured.
+private const val FORCE_PRIORITY = 100
+
+// Events that make `choose` run again at once (R-BHV-13).
+private val CHOOSE_EVENTS = setOf("need_low", "need_critical", "emotion_above")
+
+/**
+ * The executor of one [CompiledBehavior] at virtual time (P0-09, R-BHV-05 … R-BHV-17, R-BHV-21).
+ *
+ * One instance belongs to one animal and is ticked on that animal's thread; it is not thread safe. The world is
+ * never touched: the result of [tick] is a list of [Intent], and the host applies it. The engine still owns the
+ * variables, the history and the rising edges, so a restart or `/ma reload` resumes exactly where it was.
+ */
+@Suppress(
+    "TooManyFunctions",
+    "LargeClass",
+    "CyclomaticComplexMethod",
+    "ReturnCount",
+    "LoopWithTooManyJumpStatements",
+    "ComplexCondition",
+)
+class BehaviorRuntime(
+    behavior: CompiledBehavior,
+    private val clock: GameClock,
+    private val random: RandomSource,
+    private val host: BehaviorHost,
+    snapshot: BehaviorSnapshot? = null,
+) {
+    var behavior: CompiledBehavior = behavior
+        private set
+
+    private val context = Values()
+    private val regions = LinkedHashMap<String, RegionState>()
+    private val history = HashMap<String, String>()
+    private val conditions = HashMap<String, Boolean>()
+    private val lastExit = HashMap<String, Long>()
+    private val keys = IdentityHashMap<Transition, String>()
+    private var vars = BehaviorVariables(behavior.vars, clock, host::warn, snapshot?.vars)
+    private val pending = ArrayList<BehaviorEvent>()
+    private val delayed = ArrayList<PendingAction>()
+
+    /** Ticks when a delayed action has to be applied. */
+    private class PendingAction(
+        val at: Long,
+        val action: Action,
+    )
+
+    private class ActiveNode(
+        val state: State,
+        var enteredAt: Long,
+        /** A deadline for each `after` transition of [state] (transitions, then interrupts). */
+        val after: MutableList<Long>,
+        /** A next time for each `on_tick` of [state]. */
+        val ticks: MutableList<Long>,
+    )
+
+    private class RegionState(
+        val region: Region,
+        var chain: List<ActiveNode>,
+    ) {
+        /** Deadlines of the `after` transitions of the region itself, counted from entering the active leaf. */
+        val after = IdentityHashMap<Transition, Long>()
+
+        /** When the `choose` of a state has to run next. */
+        val chooseDue = HashMap<String, Long>()
+
+        /** Events already used by a transition of this region in this tick. */
+        val used = Collections.newSetFromMap(IdentityHashMap<BehaviorEvent, Boolean>())
+
+        var timeUsed = false
+        var steps = 0
+    }
+
+    /** A transition that can fire now. [event] is the event it takes, if its trigger is an event. */
+    private class Candidate(
+        val transition: Transition,
+        val event: BehaviorEvent? = null,
+    )
+
+    init {
+        index(behavior)
+        build(behavior)
+        snapshot?.let(::restore)
+    }
+
+    // ---- public ----
+
+    /** The full path of the active leaf of [region], or null when there is no such region. */
+    fun activePath(region: String): String? {
+        val state = regions[region] ?: return null
+        return state.chain
+            .last()
+            .state.path
+    }
+
+    /** The active states of [region], from its top-level state down to the leaf. */
+    fun activeStates(region: String): List<State> {
+        val state = regions[region] ?: return emptyList()
+        return state.chain.map { it.state }
+    }
+
+    /** A value of a variable, for the host and for tests. */
+    fun varValue(name: String): Any? = vars.get(name)
+
+    /** Sets a variable the way the `var` mechanic of DSL §6 does. */
+    fun setVar(
+        name: String,
+        value: Any?,
+    ) {
+        vars.set(name, value)
+    }
+
+    /** Queues an event for the next [tick], as a signal of another animal does (R-BHV-15). */
+    fun receive(event: BehaviorEvent) {
+        pending += event
+    }
+
+    /**
+     * Advances the behavior by one tick and returns what the host has to apply (ARCHITECTURE §6). [events] are the
+     * events of this tick, already filtered for this animal. Never throws on a compiled graph: a broken state stops
+     * its region until the next tick and is written to the host log (R-BHV-17).
+     */
+    fun tick(events: List<BehaviorEvent> = emptyList()): List<Intent> {
+        val intents = ArrayList<Intent>()
+        vars.advance()
+        val received = ArrayList(pending)
+        pending.clear()
+        regions.values.forEach {
+            it.used.clear()
+            it.timeUsed = false
+            it.steps = 0
+        }
+        var batch: List<BehaviorEvent> = received + events
+        var pass = 0
+        do {
+            val local = ArrayList<BehaviorEvent>()
+            behavior.regions.forEach { region ->
+                regions[region.name]?.let { step(it, batch, intents, local) }
+            }
+            reactions(batch, intents, local)
+            batch = local
+            pass++
+        } while (batch.isNotEmpty() && pass < MAX_EVENT_PASSES)
+        if (batch.isNotEmpty()) {
+            host.warn(
+                "the signals of tick ${clock.tick} did not settle after $MAX_EVENT_PASSES passes: " +
+                    batch.joinToString { it.name },
+            )
+        }
+        tickActions(intents)
+        delayedActions(intents)
+        return intents
+    }
+
+    /**
+     * Moves the animal to a new graph (R-BHV-21): a region keeps its path when that path still exists, otherwise it
+     * starts at `initial` with a warning. History and variables with the same name and type are kept.
+     */
+    fun rebind(behavior: CompiledBehavior) {
+        val now = clock.tick
+        val previous = LinkedHashMap(regions)
+        this.behavior = behavior
+        index(behavior)
+        conditions.keys.retainAll(keys.values.toSet())
+        regions.clear()
+        behavior.regions.forEach { region ->
+            val old = previous[region.name]
+            val oldPath =
+                previous[region.name]
+                    ?.chain
+                    ?.last()
+                    ?.state
+                    ?.path
+            val chain = oldPath?.let { chainFor(region, it, now) }
+            if (oldPath != null && chain == null) {
+                host.warn("the state $oldPath is gone: region ${region.name} starts at ${region.initial.path}")
+            }
+            val built = chain ?: chainFor(region, region.initial.path, now).orEmpty()
+            carry(old?.chain, built)
+            val state = RegionState(region, built)
+            resetRegionAfter(state)
+            chooseDueAfterEntry(state, built, now)
+            regions[region.name] = state
+        }
+        history.keys.retainAll { path -> behavior.states[path]?.history != null }
+        lastExit.keys.retainAll(behavior.states::containsKey)
+        vars.rebind(behavior.vars)
+    }
+
+    /** Everything needed to continue after a restart (R-BHV-21). */
+    fun snapshot(): BehaviorSnapshot {
+        val now = clock.tick
+        return BehaviorSnapshot(
+            behavior.id,
+            regions.mapValues { (_, state) ->
+                state.chain.map { node ->
+                    NodeSnapshot(
+                        node.state.path,
+                        now - node.enteredAt,
+                        node.after.map { it - now },
+                        node.ticks.map { it - now },
+                    )
+                }
+            },
+            history.toMap(),
+            vars.snapshot(),
+            conditions.filterValues { it }.keys.toSet(),
+        )
+    }
+
+    // ---- the tick of one region ----
+
+    private fun step(
+        state: RegionState,
+        events: List<BehaviorEvent>,
+        intents: MutableList<Intent>,
+        local: MutableList<BehaviorEvent>,
+    ) {
+        val visited = ArrayList<String>()
+        if (events.any { it.name in CHOOSE_EVENTS }) {
+            val now = clock.tick
+            state.chain.forEach { node ->
+                if (node.state.choose != null) state.chooseDue[node.state.path] = now
+            }
+        }
+        while (state.steps < MAX_TRANSITIONS) {
+            val forced = forcedTransition(state, intents, local)
+            if (forced) {
+                state.steps++
+                visited += leafPath(state)
+                continue
+            }
+            val candidate = candidate(state, events)
+            if (candidate != null) {
+                if (apply(state, candidate.transition, intents, local)) {
+                    candidate.event?.let(state.used::add)
+                    if (candidate.transition.trigger is Trigger.After) state.timeUsed = true
+                    state.steps++
+                    visited += leafPath(state)
+                    continue
+                }
+            }
+            if (choose(state, intents, local)) {
+                state.steps++
+                visited += leafPath(state)
+                continue
+            }
+            break
+        }
+        if (state.steps >= MAX_TRANSITIONS) {
+            host.warn(
+                "region ${state.region.name} is stopped until the next tick: " +
+                    (visited + leafPath(state)).joinToString(" -> "),
+            )
+        }
+    }
+
+    private fun forcedTransition(
+        state: RegionState,
+        intents: MutableList<Intent>,
+        local: MutableList<BehaviorEvent>,
+    ): Boolean {
+        val now = clock.tick
+        for (node in state.chain.asReversed()) {
+            val limit = node.state.maxTime ?: continue
+            if (now - node.enteredAt < limit.value) continue
+            val timeout =
+                node.state.transitions.firstOrNull {
+                    val trigger = it.trigger
+                    trigger is Trigger.On && trigger.event.name == "timeout"
+                }
+            // TODO(Q-58) a failing guard falls back to the initial of the parent, chance is ignored.
+            if (timeout != null && (timeout.guard == null || timeout.guard.test(context))) {
+                if (apply(state, timeout, intents, local)) {
+                    state.timeUsed = true
+                    return true
+                }
+            }
+            val parent = node.state.parentPath
+            val target =
+                if (parent == null) {
+                    state.region.initial.path
+                } else {
+                    behavior.states[parent]?.initial?.path ?: parent
+                }
+            if (apply(state, Move(target, emptyList()), intents, local)) {
+                state.timeUsed = true
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun candidate(
+        state: RegionState,
+        events: List<BehaviorEvent>,
+    ): Candidate? {
+        val region = state.region
+        val groups = ArrayList<Pair<Transition, Boolean>>()
+        groups += ordered(region.interrupts).map { it to true }
+        state.chain.forEach { node -> groups += ordered(node.state.interrupts).map { it to true } }
+        state.chain.asReversed().forEach { node -> groups += ordered(node.state.transitions).map { it to false } }
+        groups += ordered(region.transitions).map { it to false }
+        for ((transition, interrupt) in groups) {
+            // A blocked transition does not consume its event or its rising edge: it gets its chance later.
+            if (blocked(state, transition.target, interrupt && transition.priority >= FORCE_PRIORITY)) continue
+            if (!due(state, transition, events)) continue
+            val target = if (transition.history) history[transition.target] ?: transition.target else transition.target
+            if (chainFor(state.region, target, clock.tick) == null) continue
+            val event =
+                (transition.trigger as? Trigger.On)?.let { trigger ->
+                    events.firstOrNull { it !in state.used && matches(trigger.event, it) }
+                }
+            return Candidate(transition, event)
+        }
+        return null
+    }
+
+    private fun ordered(transitions: List<Transition>): List<Transition> =
+        if (transitions.size < 2) transitions else transitions.sortedByDescending { it.priority }
+
+    private fun due(
+        state: RegionState,
+        transition: Transition,
+        events: List<BehaviorEvent>,
+    ): Boolean {
+        val now = clock.tick
+        val event =
+            (transition.trigger as? Trigger.On)?.let { trigger ->
+                events.firstOrNull { it !in state.used && matches(trigger.event, it) }
+            }
+        val triggered =
+            when (val trigger = transition.trigger) {
+                is Trigger.After -> {
+                    !state.timeUsed && now >= deadline(state, transition)
+                }
+
+                Trigger.Done -> {
+                    state.chain
+                        .lastOrNull()
+                        ?.state
+                        ?.final == true
+                }
+
+                is Trigger.On -> {
+                    event != null
+                }
+
+                is Trigger.When -> {
+                    val key = keys[transition]
+                    val value = trigger.condition.test(context)
+                    if (key == null) {
+                        value
+                    } else {
+                        val was = conditions[key] ?: false
+                        conditions[key] = value
+                        value && !was
+                    }
+                }
+            }
+        if (!triggered) return false
+        // A transition that cannot fire keeps its event and its rising edge for the next one.
+        if (transition.guard?.test(context) == false) return false
+        val chance = transition.chance
+        if (chance != null && random.nextDouble() >= chance) return false
+        return true
+    }
+
+    private fun blocked(
+        state: RegionState,
+        target: String,
+        bypass: Boolean,
+    ): Boolean {
+        val now = clock.tick
+        if (!bypass) {
+            state.chain.forEach { node ->
+                val min = node.state.minTime ?: return@forEach
+                if (now - node.enteredAt < min.value && !inside(node.state.path, target)) return true
+            }
+        }
+        val chain = chainFor(state.region, target, now) ?: return false
+        return chain.any { node ->
+            val cooldown = node.state.cooldown ?: return@any false
+            val exit = lastExit[node.state.path] ?: return@any false
+            now - exit < cooldown.value
+        }
+    }
+
+    private fun choose(
+        state: RegionState,
+        intents: MutableList<Intent>,
+        local: MutableList<BehaviorEvent>,
+    ): Boolean {
+        val now = clock.tick
+        // TODO(Q-52) the options of a composite `choose` are its siblings in the graph; confirm the intent.
+        for (node in state.chain.asReversed()) {
+            val choose = node.state.choose ?: continue
+            if (state.chooseDue.getOrDefault(node.state.path, now) > now) continue
+            state.chooseDue[node.state.path] = now + choose.every.value
+            val target = pick(state, choose) ?: continue
+            if (target == leafPath(state)) continue
+            if (apply(state, Move(target, emptyList()), intents, local)) return true
+        }
+        return false
+    }
+
+    private fun pick(
+        state: RegionState,
+        choose: Choose,
+    ): String? {
+        val current = leafPath(state)
+        var best: String? = null
+        var bestScore = Double.NEGATIVE_INFINITY
+        choose.options.forEach { option ->
+            if (option.condition?.test(context) == false) return@forEach
+            if (blocked(state, option.target, false)) return@forEach
+            var score = option.score.evaluate(context, Double.NEGATIVE_INFINITY)
+            if (!score.isFinite() || score < choose.threshold) return@forEach
+            if (option.target == current) score += choose.inertia
+            score += (random.nextDouble() * 2 - 1) * choose.noise
+            if (score > bestScore) {
+                bestScore = score
+                best = option.target
+            }
+        }
+        return best
+    }
+
+    // ---- applying a move ----
+
+    private class Move(
+        val target: String,
+        val actions: List<Action>,
+        val history: Boolean = false,
+    )
+
+    private fun apply(
+        state: RegionState,
+        transition: Transition,
+        intents: MutableList<Intent>,
+        local: MutableList<BehaviorEvent>,
+    ): Boolean = apply(state, Move(transition.target, transition.actions, transition.history), intents, local)
+
+    private fun apply(
+        state: RegionState,
+        move: Move,
+        intents: MutableList<Intent>,
+        local: MutableList<BehaviorEvent>,
+    ): Boolean {
+        val now = clock.tick
+        val remembered = move.history || behavior.states[move.target]?.history != null
+        // TODO(Q-57) entering a composite with `history` restores it, as R-BHV-04 reads; confirm.
+        val target = if (remembered) history[move.target] ?: move.target else move.target
+        val moved = chainFor(state.region, target, now) ?: return false
+        val old = state.chain
+        // A transition to the state it is already in leaves it and enters it again, so its timers restart.
+        val common =
+            if (old.last().state.path == moved.last().state.path) {
+                maxOf(0, old.size - 1)
+            } else {
+                common(old, moved)
+            }
+        for (index in old.indices.reversed()) {
+            if (index < common) break
+            val node = old[index]
+            lastExit[node.state.path] = now
+            when (node.state.history) {
+                History.SHALLOW -> {
+                    history[node.state.path] = old.getOrNull(index + 1)?.state?.path ?: node.state.path
+                }
+
+                History.DEEP -> {
+                    history[node.state.path] = old.last().state.path
+                }
+
+                null -> {
+                }
+            }
+            perform(node.state.onExit, intents, local)
+            // TODO(Q-54) the transition cannot wait for the animation: the engine knows no animation length.
+            node.state.exitAnim?.let { intents += Intent.Animation(it) }
+        }
+        perform(move.actions, intents, local)
+        state.chain = old.subList(0, common) + moved.subList(common, moved.size)
+        val entered = state.chain.drop(common)
+        entered.forEach { perform(it.state.onEnter, intents, local) }
+        entered.forEach { node ->
+            node.state.enterAnim?.let { intents += Intent.Animation(it) }
+            animation(node.state)?.let { intents += Intent.Animation(it) }
+        }
+        chooseDueAfterEntry(state, entered, now)
+        resetRegionAfter(state)
+        return true
+    }
+
+    private fun animation(state: State): String? {
+        val variants = state.animationVariants
+        if (variants.isNotEmpty()) return variants[random.nextInt(variants.size)]
+        return state.animation
+    }
+
+    private fun chooseDueAfterEntry(
+        state: RegionState,
+        entered: List<ActiveNode>,
+        now: Long,
+    ) {
+        entered.forEach { node ->
+            if (node.state.choose != null) state.chooseDue[node.state.path] = now
+        }
+    }
+
+    private fun resetRegionAfter(state: RegionState) {
+        state.after.clear()
+        val leaf = state.chain.lastOrNull() ?: return
+        (state.region.transitions + state.region.interrupts).forEach { transition ->
+            val trigger = transition.trigger as? Trigger.After ?: return@forEach
+            state.after[transition] = leaf.enteredAt + pick(trigger.ticks)
+        }
+    }
+
+    // ---- actions, reactions, timers ----
+
+    private fun perform(
+        actions: List<Action>,
+        intents: MutableList<Intent>,
+        local: MutableList<BehaviorEvent>,
+    ) {
+        val now = clock.tick
+        actions.forEach { action ->
+            val delay = action.delay
+            if (delay == null) {
+                perform(action, intents, local)
+            } else {
+                if (action.condition?.test(context) != false) delayed += PendingAction(now + delay.value, action)
+            }
+        }
+    }
+
+    private fun perform(
+        action: Action,
+        intents: MutableList<Intent>,
+        local: MutableList<BehaviorEvent>,
+    ) {
+        if (action.condition?.test(context) == false) return
+        val name = action.mechanic.args["name"] as? String
+        if (action.mechanic.name == "signal" && (action.targeter == null || action.targeter.name == "self")) {
+            if (name == null) {
+                host.warn("signal without a name at ${action.source}")
+            } else {
+                // A signal to itself is an event of the other regions, in this same tick (R-BHV-14).
+                local += BehaviorEvent("signal", mapOf("name" to name))
+            }
+            return
+        }
+        intents += Intent.Action(action.mechanic, action.targeter)
+    }
+
+    private fun reactions(
+        events: List<BehaviorEvent>,
+        intents: MutableList<Intent>,
+        local: MutableList<BehaviorEvent>,
+    ) {
+        if (events.isEmpty()) return
+        behavior.triggers.forEach { reaction ->
+            if (events.any { matches(reaction.event, it) } && reaction.guard?.test(context) != false) {
+                perform(reaction.actions, intents, local)
+            }
+        }
+    }
+
+    private fun tickActions(intents: MutableList<Intent>) {
+        val now = clock.tick
+        regions.values.forEach { state ->
+            state.chain.forEach { node ->
+                node.state.onTick.forEachIndexed { index, timer ->
+                    if (now < node.ticks[index]) return@forEachIndexed
+                    node.ticks[index] = now + timer.every.value
+                    perform(timer.actions, intents, pending)
+                }
+            }
+        }
+    }
+
+    private fun delayedActions(intents: MutableList<Intent>) {
+        val now = clock.tick
+        val due = delayed.filter { it.at <= now }
+        if (due.isEmpty()) return
+        delayed.removeAll(due.toSet())
+        due.forEach { perform(it.action, intents, pending) }
+    }
+
+    // ---- building, restoring, reloading ----
+
+    private fun index(behavior: CompiledBehavior) {
+        keys.clear()
+        behavior.regions.forEach { region ->
+            region.transitions.forEachIndexed { index, transition -> keys[transition] = "${region.name}#t$index" }
+            region.interrupts.forEachIndexed { index, transition -> keys[transition] = "${region.name}#i$index" }
+
+            fun walk(state: State) {
+                state.transitions.forEachIndexed { index, transition -> keys[transition] = "${state.path}#t$index" }
+                state.interrupts.forEachIndexed { index, transition -> keys[transition] = "${state.path}#i$index" }
+                state.children.forEach(::walk)
+            }
+            region.states.forEach(::walk)
+        }
+    }
+
+    private fun build(behavior: CompiledBehavior) {
+        val now = clock.tick
+        regions.clear()
+        behavior.regions.forEach { region ->
+            val state = RegionState(region, chainFor(region, region.initial.path, now).orEmpty())
+            resetRegionAfter(state)
+            chooseDueAfterEntry(state, state.chain, now)
+            regions[region.name] = state
+        }
+    }
+
+    private fun restore(snapshot: BehaviorSnapshot) {
+        if (snapshot.behaviorId != behavior.id) {
+            host.warn("the snapshot is of behavior ${snapshot.behaviorId}, the behavior is ${behavior.id}")
+        }
+        val now = clock.tick
+        snapshot.regions.forEach { (name, nodes) ->
+            val state = regions[name] ?: return@forEach
+            val region = state.region
+            val chain = restoreChain(region, nodes, now)
+            if (chain == null) {
+                host.warn("the snapshot of region $name does not fit the graph: it starts at ${region.initial.path}")
+                return@forEach
+            }
+            state.chain = chain
+            state.chooseDue.clear()
+            chooseDueAfterEntry(state, chain, now)
+            resetRegionAfter(state)
+        }
+        snapshot.history.forEach { (path, child) ->
+            if (behavior.states[path]?.history != null &&
+                behavior.states[child] != null &&
+                (child == path || child.startsWith("$path/"))
+            ) {
+                history[path] = child
+            }
+        }
+        val known = keys.values.toSet()
+        snapshot.conditions.forEach { if (it in known) conditions[it] = true }
+    }
+
+    private fun restoreChain(
+        region: Region,
+        nodes: List<NodeSnapshot>,
+        now: Long,
+    ): List<ActiveNode>? {
+        if (nodes.isEmpty()) return null
+        val result = ArrayList<ActiveNode>(nodes.size)
+        nodes.forEachIndexed { index, snapshot ->
+            val state = behavior.states[snapshot.path] ?: return null
+            if (index == 0) {
+                if (state.parentPath != null || region.states.none { it.path == state.path }) return null
+            } else if (state.parentPath != nodes[index - 1].path) {
+                return null
+            }
+            result += restored(state, snapshot, now)
+        }
+        if (result
+                .last()
+                .state.children
+                .isEmpty()
+        ) {
+            return result
+        }
+        // A snapshot may stop at a composite state: entering it goes on to its `initial`, as always (R-BHV-04).
+        val below = chainFor(region, result.last().state.path, now) ?: return null
+        return result + below.drop(result.size)
+    }
+
+    private fun restored(
+        state: State,
+        snapshot: NodeSnapshot,
+        now: Long,
+    ): ActiveNode {
+        val enteredAt = now - snapshot.enteredAgo.coerceAtLeast(0)
+        val after = ArrayList<Long>()
+        afterTransitions(state).forEachIndexed { index, transition ->
+            val trigger = transition.trigger as Trigger.After
+            after += snapshot.afterIn.getOrNull(index)?.let { now + it } ?: (enteredAt + pick(trigger.ticks))
+        }
+        val ticks =
+            state.onTick
+                .mapIndexed { index, timer ->
+                    snapshot.ticksIn.getOrNull(index)?.let { now + it } ?: (enteredAt + timer.every.value)
+                }.toMutableList()
+        return ActiveNode(state, enteredAt, after, ticks)
+    }
+
+    private fun chainFor(
+        region: Region,
+        path: String,
+        now: Long,
+    ): List<ActiveNode>? {
+        val state = behavior.states[path] ?: return null
+        val up = ArrayList<State>()
+        var cursor: State? = state
+        while (cursor != null) {
+            up += cursor
+            cursor = cursor.parentPath?.let(behavior.states::get)
+        }
+        up.reverse()
+        if (up.first().parentPath != null || region.states.none { it.path == up.first().path }) return null
+        val down = ArrayList<State>()
+        var leaf = state
+        var guard = 0
+        while (leaf.children.isNotEmpty() && guard++ <= behavior.states.size) {
+            leaf = leaf.initial ?: break
+            down += leaf
+        }
+        return (up + down).map { node(it, now) }
+    }
+
+    private fun node(
+        state: State,
+        now: Long,
+    ): ActiveNode {
+        val after = afterTransitions(state).map { now + pick((it.trigger as Trigger.After).ticks) }.toMutableList()
+        val ticks = state.onTick.map { now + it.every.value }.toMutableList()
+        return ActiveNode(state, now, after, ticks)
+    }
+
+    private fun afterTransitions(state: State): List<Transition> =
+        (state.transitions + state.interrupts).filter { it.trigger is Trigger.After }
+
+    private fun deadline(
+        state: RegionState,
+        transition: Transition,
+    ): Long {
+        behavior.regions.forEach { region ->
+            if (region.transitions.any { it === transition } || region.interrupts.any { it === transition }) {
+                return state.after.getOrDefault(transition, Long.MAX_VALUE)
+            }
+        }
+        state.chain.forEach { node ->
+            val index = afterTransitions(node.state).indexOfFirst { it === transition }
+            if (index >= 0) return node.after.getOrElse(index) { Long.MAX_VALUE }
+        }
+        return Long.MAX_VALUE
+    }
+
+    private fun carry(
+        previous: List<ActiveNode>?,
+        chain: List<ActiveNode>,
+    ) {
+        if (previous == null) return
+        chain.forEach { node ->
+            val old = previous.firstOrNull { it.state.path == node.state.path } ?: return@forEach
+            node.enteredAt = old.enteredAt
+            old.after.forEachIndexed { index, deadline -> if (index < node.after.size) node.after[index] = deadline }
+            old.ticks.forEachIndexed { index, deadline -> if (index < node.ticks.size) node.ticks[index] = deadline }
+        }
+    }
+
+    private fun pick(range: ValueRange<Ticks>): Long {
+        val span = range.to.value - range.from.value
+        return if (span <= 0) {
+            range.from.value
+        } else {
+            range.from.value + (random.nextDouble() * (span + 1)).toLong().coerceAtMost(span)
+        }
+    }
+
+    private fun common(
+        old: List<ActiveNode>,
+        moved: List<ActiveNode>,
+    ): Int {
+        var same = 0
+        while (same < old.size && same < moved.size && old[same].state.path == moved[same].state.path) same++
+        return same
+    }
+
+    private fun leafPath(state: RegionState): String =
+        state.chain
+            .last()
+            .state.path
+
+    private fun inside(
+        prefix: String,
+        path: String,
+    ): Boolean = path == prefix || path.startsWith("$prefix/")
+
+    private fun matches(
+        call: Call,
+        event: BehaviorEvent,
+    ): Boolean {
+        if (call.name != event.name) return false
+        return call.args.all { (key, value) ->
+            val found = event.args[key] ?: return@all false
+            same(value, found)
+        }
+    }
+
+    private fun same(
+        left: Any?,
+        right: Any?,
+    ): Boolean = if (left is Number && right is Number) left.toDouble() == right.toDouble() else left == right
+
+    // ---- read-only view of the animal for expressions ----
+
+    private inner class Values : ConditionContext {
+        override val random: RandomSource get() = this@BehaviorRuntime.random
+
+        override fun value(
+            name: String,
+            args: List<Any>,
+        ): Any? =
+            when (name) {
+                "activity" -> {
+                    top("activity")
+                }
+
+                "mood" -> {
+                    top("mood")
+                }
+
+                "posture" -> {
+                    top("posture")
+                }
+
+                "state_time" -> {
+                    val state = regions["activity"] ?: regions.values.firstOrNull() ?: return null
+                    (clock.tick - state.chain.last().enteredAt).toDouble()
+                }
+
+                "var" -> {
+                    vars.get(args.first() as String)
+                }
+
+                "has_tag" -> {
+                    val tag = args.first() as String
+                    regions.values.any { state -> state.chain.any { tag in it.state.tags } }
+                }
+
+                else -> {
+                    host.value(name, args)
+                }
+            }
+
+        private fun top(region: String): String? {
+            val state = regions[region] ?: return null
+            return state.chain
+                .first()
+                .state.name
+        }
+    }
+}

@@ -26,3 +26,8 @@ All notable changes to MAnimals are documented here. The format follows
   one-line transition and action forms, checks for targets, unknown words, animations, unreachable and dead-end states,
   instant cycles and abstract states not marked `abstract: false`, the `emotions`/`idle_variants` sugar, and Mermaid and DOT graph export.
   The plugin does not load behavior yet.
+- Behavior runtime: one parallel region per `mood`/`activity`/`posture` and of addons with exactly one active leaf,
+  event, condition, time and `done` transitions, `min_time`/`max_time`/`cooldown`, `history`, utility `choose`,
+  signals between regions and animals, variables with decay and ttl, a guard against instant loops, and a snapshot
+  that survives a restart or `/ma reload`. Actions leave the engine as intents for the server to apply. The plugin
+  does not load behavior yet.

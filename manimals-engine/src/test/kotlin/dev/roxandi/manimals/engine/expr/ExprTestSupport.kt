@@ -32,6 +32,8 @@ internal fun testRegistry() =
         register(FunctionSignature("season", emptyList(), ExprType.TEXT, plugin = "RealisticSeasons"))
         register(FunctionSignature("region", listOf(ArgType.Name("region")), ExprType.BOOL, plugin = "WorldGuard"))
         register(FunctionSignature("papi", listOf(ArgType.Text), ExprType.ANY))
+        register(FunctionSignature("flag", emptyList(), ExprType.BOOL))
+        register(FunctionSignature("brave", emptyList(), ExprType.BOOL))
     }
 
 internal class Compiling {
