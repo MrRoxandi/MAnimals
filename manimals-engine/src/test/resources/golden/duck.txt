@@ -1,0 +1,46 @@
+body:
+  type: CHICKEN  # templates/farm_bird.yml:3:15
+  movement: ground  # templates/farm_bird.yml:3:34
+personality:
+  bravery: 0.2  # templates/farm_bird.yml:4:25
+  sociability: 0.9  # templates/farm_bird.yml:4:43
+  docility: 0.7  # templates/farm_bird.yml:4:58
+needs:
+  hunger:
+    decay: 4/h  # templates/farm_bird.yml:6:20
+    diet:
+      - grain  # templates/farm_bird.yml:6:32
+      - seeds  # templates/farm_bird.yml:6:39
+  thirst:
+    decay: 3/h  # templates/farm_bird.yml:7:20
+  comfort:
+    crowding: 6/4b  # templates/farm_bird.yml:8:24
+    light: true  # templates/farm_bird.yml:8:37
+reproduction:
+  type: eggs  # templates/farm_bird.yml:9:23
+  clutch: 1  # templates/farm_bird.yml:9:37
+  incubation:
+    days: 3  # templates/farm_bird.yml:9:60
+    needs_warmth: true  # templates/farm_bird.yml:9:77
+products:
+  egg:
+    item: craftengine:farm:duck_egg  # species/duck.yml:2:21
+    every: 1d  # templates/farm_bird.yml:2:47
+    station: nest  # templates/farm_bird.yml:14:14
+taming:
+  - feeding  # templates/farm_bird.yml:15:10
+behavior:
+  extends:
+    - base/animal  # templates/farm_bird.yml:16:23
+    - herd  # templates/farm_bird.yml:16:36
+    - prey  # templates/farm_bird.yml:16:42
+    - farm_bird  # templates/farm_bird.yml:16:48
+  add_templates:
+    - swimmer  # species/duck.yml:4:29
+model:
+  stages:
+    baby:
+      model: duckling  # species/duck.yml:3:35
+      duration: 2d  # species/duck.yml:3:55
+    adult:
+      model: duck  # species/duck.yml:3:77
