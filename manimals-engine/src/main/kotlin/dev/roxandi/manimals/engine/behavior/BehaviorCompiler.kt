@@ -87,7 +87,7 @@ private val EVERY = Ticks(40)
  * Compiles behavior files and the `behavior` section of a species into an immutable [CompiledBehavior]
  * (DSL §5, R-BHV-01 … R-BHV-04, R-BHV-09, R-BHV-17, R-BHV-18, R-BHV-22). [files] are the behavior templates by id.
  * [speciesParams] are the parameters of the species file: the `behavior` section is substituted with them and with
- * the parameters of its behavior templates (Q-33). [animations] is what the model has, or null to skip that check.
+ * the parameters of its behavior templates. [animations] is what the model has, or null to skip that check.
  */
 class BehaviorCompiler(
     private val files: Map<String, MapNode>,
@@ -133,9 +133,10 @@ class BehaviorCompiler(
             speciesParams: Map<String, RawNode>,
         ): CompiledBehavior? {
             val before = diagnostics.size
-            val resolver = TemplateResolver(files, "behaviors", patches, constants + speciesParams)
-            val resolved = resolver.resolve("behaviors", id, addTemplates(behavior), diagnostics) ?: return null
-            // Behavior templates compose: every one may add transitions to the same state (Q-46).
+            val resolver = TemplateResolver(files, "behaviors", patches, constants)
+            val resolved =
+                resolver.resolve("behaviors", id, addTemplates(behavior), diagnostics, speciesParams) ?: return null
+            // Behavior templates compose: every one may add transitions to the same state.
             val layers = resolved.layers.map { Layer(it.kind, appendTransitions(it.tree)) }
             val merged = LayerStack.merge(layers, diagnostics)
             checkKeys(merged, ROOT_KEYS, "behavior")
@@ -173,7 +174,7 @@ class BehaviorCompiler(
         // ---- templates and the changes of a species ----
 
         // Transitions and interrupts of a region or a state are collected from every template instead of replacing
-        // one another, as R-CFG-07 does for other lists (Q-46).
+        // one another, as R-CFG-07 does for other lists. `~` still removes the inherited ones.
         private fun appendTransitions(tree: MapNode): MapNode =
             MapNode(
                 tree.entries.mapValues { (name, entry) ->
@@ -187,9 +188,16 @@ class BehaviorCompiler(
                 is MapNode -> {
                     val entries = LinkedHashMap<String, MapEntry>()
                     node.entries.forEach { (name, entry) ->
-                        val key = if (name == "transitions" || name == "interrupts") "$name+" else name
+                        val removed = (entry.value as? ScalarNode)?.type == ScalarType.NULL
+                        val collected = (name == "transitions" || name == "interrupts") && !removed
+                        val key = if (collected) "$name+" else name
                         val written = if (key == name) entry.key else ScalarNode(key, ScalarType.STRING, entry.key.pos)
-                        entries[key] = MapEntry(written, appended(entry.value))
+                        var value = appended(entry.value)
+                        // `transitions` and `transitions+` of one map end up under one key.
+                        if (key == "transitions+" || key == "interrupts+") {
+                            value = ListNode(items(entries[key]?.value) + items(value), value.pos)
+                        }
+                        entries[key] = MapEntry(written, value)
                     }
                     MapNode(entries, node.pos)
                 }
@@ -202,6 +210,9 @@ class BehaviorCompiler(
                     node
                 }
             }
+
+        private fun items(node: RawNode?): List<RawNode> =
+            if (node == null) emptyList() else (node as? ListNode)?.items ?: listOf(node)
 
         private fun addTemplates(root: MapNode): MapNode {
             val extra = root["add_templates"] ?: return root
@@ -402,44 +413,12 @@ class BehaviorCompiler(
                 }
             }
 
+        // `override` replaces what is there: a misspelled name must not become a new state or do nothing.
         private fun replaceChild(
             node: RawNode,
             key: String,
             value: RawNode,
-        ): RawNode? =
-            when (node) {
-                is MapNode -> {
-                    when {
-                        key in node.entries -> {
-                            withEntry(node, key, value)
-                        }
-
-                        else -> {
-                            (node["states"] as? MapNode)?.let {
-                                withEntry(
-                                    node,
-                                    "states",
-                                    withEntry(it, key, value),
-                                )
-                            }
-                        }
-                    }
-                }
-
-                is ListNode -> {
-                    node.copy(
-                        items =
-                            node.items.map { item ->
-                                val found = item as? MapNode
-                                if (found != null && itemOf(found, key) != null) withEntry(found, key, value) else item
-                            },
-                    )
-                }
-
-                is ScalarNode -> {
-                    null
-                }
-            }
+        ): RawNode? = if (childAt(node, key) == null) null else withChild(node, key, value)
 
         private fun addChild(
             node: RawNode,
@@ -610,7 +589,7 @@ class BehaviorCompiler(
                         null
                     }
                 }
-            val abstract = flag(node["abstract"]) && node.entries.keys.all { it == "abstract" }
+            val abstract = flag(node["abstract"])
             val siblingParent = parentPath ?: region
             val classNode = node["class"]
             val classId =
@@ -1296,10 +1275,13 @@ class BehaviorCompiler(
 
         private fun checkReachable(region: Region) {
             val seen = HashSet<String>()
+            // The parents of a visited state are active too, though their own initial state is not entered.
+            val around = HashSet<String>()
             val queue = ArrayDeque<State>()
 
             fun visit(state: State) {
                 if (seen.add(state.path)) queue.add(state)
+                generateSequence(state.parentPath) { all[it]?.parentPath }.forEach(around::add)
             }
             visit(region.initial)
             while (queue.isNotEmpty()) {
@@ -1312,7 +1294,7 @@ class BehaviorCompiler(
                 state: State,
                 parentReachable: Boolean,
             ) {
-                val reachable = state.path in seen
+                val reachable = state.path in seen || state.path in around
                 if (!reachable && parentReachable) {
                     diagnostics +=
                         Diagnostic(

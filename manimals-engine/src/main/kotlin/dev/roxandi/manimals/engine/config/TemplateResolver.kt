@@ -30,17 +30,21 @@ class TemplateResolver(
         id: String,
         root: MapNode,
         diagnostics: MutableList<Diagnostic>,
+        /** Parameters from outside: stronger than the templates, weaker than [root]. */
+        inherited: Map<String, RawNode> = emptyMap(),
     ): Resolved? {
         val before = diagnostics.size
         val chain = Chain(diagnostics)
         if (category == templateCategory) chain.path += id
         chain.parents(id, root)
+        val own = chain.layers.size
         chain.add(category, id, Layer(LayerKind.SPECIES, root))
         val abstract = flag(root["abstract"], diagnostics)
 
         // All parameters first: a template uses the values of its children.
         val substitutor = ParamSubstitutor(constants, diagnostics)
         chain.layers.forEachIndexed { index, layer ->
+            if (index == own) substitutor.inherit(inherited)
             layer.tree["params"]?.let { substitutor.declare(it, chain.children[index]) }
         }
         if (failed(diagnostics, before)) return null
