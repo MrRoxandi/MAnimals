@@ -1,0 +1,31 @@
+id: chicken
+name: '<white>Курица'
+body: { type: CHICKEN, movement: ground }
+model:
+  stages:
+    egg:   { item: craftengine:farm:chicken_egg }
+    baby:  { model: chick, scale: 0.6, duration: 2d }
+    adult: { model: chicken, duration: 40d }
+    old:   { model: chicken_old }
+  animations: { peck: eat, flap: jump, nest: lay_egg }
+breeds: [leghorn, orpington, silkie]
+genes:
+  size:      { min: 0.85, max: 1.15, mutation: 0.03 }
+  yield:     { min: 0.5,  max: 1.5,  mutation: 0.05 }
+  lifespan:  { min: 30d,  max: 60d }
+  color:     { alleles: [W, B, s], dominance: W > B > s }
+personality: { bravery: 0.2, sociability: 0.9, docility: 0.7 }
+needs:
+  hunger: { decay: 4/h, diet: [grain, seeds] }
+  thirst: { decay: 3/h }
+  comfort: { crowding: 6/4b, light: true }
+reproduction:
+  type: eggs
+  clutch: 1
+  incubation: { days: 3, needs_warmth: true }
+  cooldown: 1d
+products:
+  egg:     { item: craftengine:farm:egg, every: 1d, station: nest }
+  feather: { item: minecraft:feather, chance: 0.1, every: 12h }
+taming: [feeding]
+death_loot: roseloot:chicken

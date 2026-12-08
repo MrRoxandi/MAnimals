@@ -1,0 +1,18 @@
+id: drake
+body: { type: carrier, hitbox: { width: 3.0, height: 2.5 }, movement: flying }
+model:
+  stages:
+    egg:      { item: craftengine:dragons:drake_egg, incubation: { days: 7, heat: lava_nearby } }
+    hatchling: { model: drake_baby, scale: 0.3, duration: 10d }
+    juvenile: { model: drake, scale: 0.6, duration: 20d, rideable: false }
+    adult:    { model: drake, scale: 1.0 }
+riding:
+  controllers: { air: flying, ground: ground, water: swimming }
+  seats: [seat#rider, seat#passenger]
+  flight: { max_height: 220, stamina_drain: 2/s, glide: true, dive: true }
+skins: { available: [emerald, obsidian, frost], owner_bound: true }
+cosmetics: [saddle, armor, head, decor]
+taming: [imprinting]
+abilities:
+  fire_breath: { key: F, from_bone: fx#mouth, cost: 40, cooldown: 15s }
+worldguard: { require_flag: manimals-fly }

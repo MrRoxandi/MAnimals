@@ -1,0 +1,10 @@
+items:
+  craftengine:decor:bow_red: { variant: red }
+  craftengine:decor:bow_blue: { variant: blue }
+slot: bows
+render:
+  default: { mode: attach, model: cosmetics/bow, size_from_bone: true }
+variants:
+  red: { texture: bow_red }
+  blue: { texture: bow_blue }
+animations: { run: bow_flutter }

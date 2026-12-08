@@ -1,0 +1,18 @@
+items: [minecraft:saddle, craftengine:stable:leather_saddle]
+slot: saddle
+render:
+  templates:
+    ungulate: { mode: part, part: saddle/leather }   # лошадь, осёл, мул
+  species:
+    camel: { mode: part, part: saddle/camel }
+    drake:
+      mode: attach
+      model: cosmetics/drake_saddle
+      bone: cos#saddle
+      fit: { offset: [0, 0.12, -0.3], rotation: [0, 0, 0], scale: 1.0 }
+  default: ~                                          # остальным не надеть
+variants:
+  color: { from: item_dye, tint: [strap, seat] }     # какие кости красятся
+hides: [mane_back]
+enables: [riding]
+requires: { stage: adult }
