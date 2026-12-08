@@ -11,6 +11,9 @@ dependencies {
     implementation(project(":manimals-modules"))
     implementation(project(":manimals-adapter-bettermodel"))
     implementation(project(":manimals-adapter-zmenu"))
+
+    testImplementation(libs.paper.api)
+    testImplementation(libs.mockbukkit)
 }
 
 tasks.processResources {
