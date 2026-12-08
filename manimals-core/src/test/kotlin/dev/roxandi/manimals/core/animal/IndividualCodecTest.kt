@@ -71,6 +71,8 @@ class IndividualCodecTest {
                 breed = if (random.nextInt(2) == 0) null else "breed${random.nextInt(9)}",
                 seed = random.nextInt(Int.MAX_VALUE) - Int.MAX_VALUE / 2L,
                 genes = genes,
+                loadedTicks = random.nextInt(1_000_000).toLong(),
+                seenAt = if (random.nextInt(2) == 0) null else random.nextInt(1_000_000).toLong(),
             )
         if (random.nextInt(2) == 0) return individual
         return individual.with(CounterCodec(2), random.nextInt(100), holder().adapterContext)
@@ -126,30 +128,34 @@ class IndividualCodecTest {
         assertEquals(42L, read.seed)
         assertEquals(expectedGenes, read.genes)
         assertEquals(3, read.read(CounterCodec(1)))
+        // Version 1 had no time of the animal.
+        assertEquals(0, read.loadedTicks)
+        assertNull(read.seenAt)
     }
 
     @Test
     @Tag("R-SIM-07")
-    fun `version 1 data is migrated by a version 2 codec and nothing is lost`() {
-        val second =
+    fun `old data goes through every migration and nothing is lost`() {
+        val third =
             IndividualCodec(
-                listOf { data ->
-                    val seed = checkNotNull(data.get(key("seed"), PersistentDataType.LONG))
-                    data.remove(key("seed"))
-                    data.set(key("seed"), PersistentDataType.LONG, seed + 1)
-                },
+                INDIVIDUAL_MIGRATIONS +
+                    listOf<IndividualMigration> { data ->
+                        val seed = checkNotNull(data.get(key("seed"), PersistentDataType.LONG))
+                        data.remove(key("seed"))
+                        data.set(key("seed"), PersistentDataType.LONG, seed + 1)
+                    },
             )
-        assertEquals(2, second.version)
+        assertEquals(3, third.version)
         val holder = versionOne()
-        val read = checkNotNull(second.read(holder))
+        val read = checkNotNull(third.read(holder))
         assertEquals(43L, read.seed)
         assertEquals("arab", read.breed)
         assertEquals(expectedGenes, read.genes)
         assertEquals(3, read.read(CounterCodec(1)))
 
-        second.write(holder, read)
-        // Data of version 2 is not migrated again.
-        assertEquals(read, second.read(holder))
+        third.write(holder, read)
+        // Data of version 3 is not migrated again.
+        assertEquals(read, third.read(holder))
         assertThrows<IllegalArgumentException> { codec.read(holder) }
     }
 

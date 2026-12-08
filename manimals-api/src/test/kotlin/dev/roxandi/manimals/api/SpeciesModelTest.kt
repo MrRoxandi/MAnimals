@@ -26,6 +26,7 @@ class SpeciesModelTest {
                 breeds = mapOf("arab" to CompiledBreed("arab", null, mapOf("speed" to 0.15))),
                 cosmeticSlots = mapOf("saddle" to CosmeticSlotSpec(2, listOf("cos#saddle"), 1)),
                 maxAttached = 5,
+                removedGoals = emptySet(),
             )
         assertEquals(species, species.copy())
         assertEquals(EntityType.HORSE, (species.body as BodySpec.Vanilla).type)

@@ -40,7 +40,7 @@ public interface Species {
 public interface Spawner {
     /**
      * Spawns a new animal with genes rolled inside the bounds of [species]. Null when the species or the [breed] is
-     * unknown, the body is not supported yet or the server refused the spawn. Call it on the thread of [location].
+     * unknown or the server refused the spawn. Call it on the thread of [location].
      */
     public fun spawn(
         species: NamespacedId,

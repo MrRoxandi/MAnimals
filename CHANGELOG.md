@@ -51,3 +51,15 @@ All notable changes to MAnimals are documented here. The format follows
 - Game time now advances with the server ticks and is kept across restarts in `data/game-time`.
 - API changes: `Registries` has typed properties (`moduleData`) instead of `registry(kind)` and `RegistryKinds`;
   `Animals`, `Species` and `Spawner` have methods; new `CompiledSpecies` types and `ModuleDataCodec`.
+- Bodies: animals are taken up when their chunk loads and saved when it unloads, when the server stops and every
+  `storage.flush` of `config.yml` (default 30s). The body loses the vanilla goals that wander, panic, breed or look for
+  and follow food; `body.remove_goals` of a species replaces the list. See `docs/configuration/species.md`.
+- Carrier bodies can be spawned: an invisible, silent pig without AI, scaled to fit into the hitbox.
+- A gene added to a species is rolled for the existing animals from their own seed.
+- The body of an animal no longer transforms into another mob.
+- Individual data format 2 keeps the time an animal has spent loaded; format 1 is migrated when read.
+
+### Changed
+
+- `body.type` accepts only mobs or `carrier`; other living entities such as `ARMOR_STAND` are now an error.
+- API: `CompiledSpecies` has `removedGoals`.

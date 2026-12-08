@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.io.TempDir
@@ -181,6 +182,25 @@ class MAnimalsCoreTest {
                 ?.get("species/duck")
                 ?.get("name") as? ScalarNode
         assertEquals("minecraft:egg", name?.value)
+    }
+
+    @Test
+    @Tag("R-SIM-08")
+    fun `storage flush of config yml sets how often animals are saved`() {
+        val core = core()
+        core.onLoad(emptyList())
+        core.onEnable()
+        assertEquals(600, core.snapshot()?.flushPeriod)
+
+        file("config.yml", "storage: { flush: 2m }\n")
+        assertFalse(core.reload().failed)
+        assertEquals(2_400, core.snapshot()?.flushPeriod)
+
+        listOf("0s", "often").forEach {
+            file("config.yml", "storage: { flush: $it }\n")
+            assertTrue(core.reload().failed)
+            assertEquals(2_400, core.snapshot()?.flushPeriod)
+        }
     }
 
     @Test

@@ -55,13 +55,14 @@ class SpawnerTest {
     fun setUp() {
         mock = MockBukkit.mock()
         plugin = MockBukkit.createMockPlugin("MAnimals")
-        location = Location(mock.addSimpleWorld("world"), 0.0, 5.0, 0.0)
+        val world = BodyWorld(mock).also(mock::addWorld)
+        location = Location(world, 0.0, 5.0, 0.0)
         root.resolve("species").createDirectories()
         root.resolve("species/horse.yml").writeText(HORSE_FILE)
         root.resolve("species/drake.yml").writeText(
             "body: { type: carrier, hitbox: { width: 3, height: 2 }, movement: flying }",
         )
-        core = MAnimalsCore(plugin, root, SeededRandom(1)) { logs += it }
+        core = MAnimalsCore(plugin, root, SeededRandom(1), { _, _ -> }) { logs += it }
         core.onLoad(emptyList())
         core.onEnable()
     }
@@ -161,9 +162,8 @@ class SpawnerTest {
     fun `a spawn that cannot work gives nothing`() {
         assertNull(core.spawner().spawn(NamespacedId.of("yeti"), location))
         assertNull(core.spawner().spawn(horse, location, "shire"))
-        assertNull(core.spawner().spawn(NamespacedId.of("drake"), location))
         assertTrue(location.world.entities.isEmpty())
-        assertEquals(3, logs.count { "cannot spawn" in it }, logs.toString())
+        assertEquals(2, logs.count { "cannot spawn" in it }, logs.toString())
     }
 
     @Test
@@ -199,7 +199,7 @@ class SpawnerTest {
         assertEquals(1_500, core.clock.tick)
         core.onDisable()
 
-        val restarted = MAnimalsCore(plugin, root) { logs += it }
+        val restarted = MAnimalsCore(plugin, root, goals = { _, _ -> }) { logs += it }
         restarted.onLoad(emptyList())
         restarted.onEnable()
         assertEquals(1_500, restarted.clock.tick)

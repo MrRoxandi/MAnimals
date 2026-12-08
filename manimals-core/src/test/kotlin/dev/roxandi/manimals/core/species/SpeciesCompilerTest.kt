@@ -59,6 +59,7 @@ class SpeciesCompilerTest {
             species.breeds.values.forEach { appendLine("breed: $it") }
             species.cosmeticSlots.forEach { (name, slot) -> appendLine("slot $name: $slot") }
             appendLine("max attached: ${species.maxAttached}")
+            appendLine("removed goals: ${species.removedGoals.map { it.value }}")
         }
 
     @Test
@@ -138,6 +139,10 @@ class SpeciesCompilerTest {
             listOf(
                 "body: { type: UNICORN, movement: ground }",
                 "body: { type: ARROW, movement: ground }",
+                // Alive, but not a mob.
+                "body: { type: ARMOR_STAND, movement: ground }",
+                "body: { type: HORSE, movement: ground, remove_goals: [panik] }",
+                "body: { type: HORSE, movement: ground, remove_goals: [Bad Goal] }",
                 "body: { type: carrier, movement: ground }",
                 "body: { type: HORSE, movement: crawling }",
                 "name: no body",
@@ -161,6 +166,20 @@ class SpeciesCompilerTest {
             assertTrue(report.failed, text)
             assertNull(report.snapshot, text)
         }
+    }
+
+    @Test
+    @Tag("R-SPC-04")
+    fun `a species replaces the goals that are taken away`() {
+        val own = "body: { type: HORSE, movement: ground, remove_goals: [float, minecraft:panic, truffles:dig] }"
+        val report = load(mapOf("species/x.yml" to own, "species/y.yml" to GROUND))
+        assertEquals(
+            listOf("minecraft:float", "minecraft:panic", "truffles:dig"),
+            species(report, "x").removedGoals.map { it.value },
+        )
+        assertEquals(DEFAULT_REMOVED_GOALS, species(report, "y").removedGoals)
+        // A misspelled default would silently stay on every body.
+        assertEquals(emptySet<NamespacedId>(), DEFAULT_REMOVED_GOALS - VANILLA_GOALS)
     }
 
     @Test

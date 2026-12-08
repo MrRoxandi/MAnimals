@@ -62,6 +62,7 @@ internal fun SchemaRegistry.registerSpecies() {
         schema {
             required("type", ValueType.TEXT)
             required("movement", choice(*MovementClass.entries.map { it.name.lowercase() }.toTypedArray()))
+            optional("remove_goals", list(ValueType.TEXT))
             optional(
                 "hitbox",
                 schema {

@@ -18,6 +18,7 @@ import dev.roxandi.manimals.engine.config.SchemaValidator
 import dev.roxandi.manimals.engine.config.Severity
 import dev.roxandi.manimals.engine.config.SourcePos
 import dev.roxandi.manimals.engine.config.TemplateResolver
+import dev.roxandi.manimals.engine.config.ValueParser
 import dev.roxandi.manimals.engine.config.YamlLoader
 import dev.roxandi.manimals.engine.config.format
 import dev.roxandi.manimals.engine.expr.Curve
@@ -45,6 +46,9 @@ public class LoadReport(
     public val failed: Boolean get() = diagnostics.any { it.severity == Severity.ERROR }
 }
 
+// TODO(Q-88): the default of `storage.flush`, 30 seconds.
+internal const val DEFAULT_FLUSH_PERIOD = 600L
+
 /** The snapshot the core publishes: the merged trees of all files, plus what the compilers built. */
 public class CoreSnapshot(
     public override val revision: Long,
@@ -53,6 +57,8 @@ public class CoreSnapshot(
     /** The curves of all `curves.yml`, for the expression compiler. */
     public val curves: Map<String, Curve> = emptyMap(),
     public val species: Map<NamespacedId, CompiledSpecies> = emptyMap(),
+    /** `storage.flush` of `config.yml` in ticks: how often loaded animals are saved. */
+    public val flushPeriod: Long = DEFAULT_FLUSH_PERIOD,
 ) : ContentSnapshot {
     public companion object {
         /** The snapshot before any content was loaded; a failed first load still gives modules something. */
@@ -108,7 +114,9 @@ public class ContentLoader(
         val patches = PatchApplier(emptyList(), diagnostics) { category, id -> origins["$category/$id"] }
         val templates =
             parsed.values.filter { it.file.category == "templates" }.associate { it.file.id to it.root }
-        val constants = constants(diagnostics)
+        val settings = settings(diagnostics)
+        val constants = (settings?.get("constants") as? MapNode)?.entries?.mapValues { it.value.value }.orEmpty()
+        val flushPeriod = flushPeriod(settings, diagnostics)
         val merged = LinkedHashMap<String, MapNode>()
         val compilable = LinkedHashMap<String, MapNode>()
         parsed.forEach { (key, file) ->
@@ -123,7 +131,8 @@ public class ContentLoader(
         val snapshot =
             if (publish && !errors) {
                 revision++
-                CoreSnapshot(revision, merged, diagnostics.toList(), curves, species).also { published = it }
+                CoreSnapshot(revision, merged, diagnostics.toList(), curves, species, flushPeriod)
+                    .also { published = it }
             } else {
                 null
             }
@@ -216,8 +225,8 @@ public class ContentLoader(
         }
     }
 
-    /** The `constants:` of `config.yml`; a broken config is a diagnostic like any other. */
-    private fun constants(diagnostics: MutableList<Diagnostic>): Map<String, RawNode> {
+    /** The tree of `config.yml`; a broken config is a diagnostic like any other. */
+    private fun settings(diagnostics: MutableList<Diagnostic>): MapNode? {
         val text =
             try {
                 config()
@@ -229,11 +238,10 @@ public class ContentLoader(
                         SourcePos("config.yml", 1, 1),
                     )
                 null
-            } ?: return emptyMap()
+            } ?: return null
         val loaded = YamlLoader.load("config.yml", text)
         diagnostics += loaded.diagnostics
-        val node = (loaded.root as? MapNode)?.get("constants") as? MapNode
-        return node?.entries?.mapValues { it.value.value } ?: emptyMap()
+        return loaded.root as? MapNode
     }
 
     private fun validate(
@@ -258,6 +266,18 @@ public class ContentLoader(
         // A behavior file is resolved by the behavior compiler, which has its own template registry.
         private val TEMPLATED: Set<String> = setOf("species", "templates")
     }
+}
+
+private fun flushPeriod(
+    settings: MapNode?,
+    diagnostics: MutableList<Diagnostic>,
+): Long {
+    val node = (settings?.get("storage") as? MapNode)?.get("flush") ?: return DEFAULT_FLUSH_PERIOD
+    val ticks = ValueParser(diagnostics).duration(node)?.value
+    if (ticks == 0L) {
+        diagnostics += Diagnostic(DiagnosticCode.WRONG_VALUE, "storage.flush must be longer than 0", node.pos)
+    }
+    return ticks?.takeIf { it > 0 } ?: DEFAULT_FLUSH_PERIOD
 }
 
 private fun ignored(

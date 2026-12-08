@@ -2,6 +2,7 @@ package dev.roxandi.manimals.core.animal
 
 import dev.roxandi.manimals.api.NamespacedId
 import org.bukkit.NamespacedKey
+import org.bukkit.entity.Entity
 import org.bukkit.persistence.PersistentDataContainer
 import org.bukkit.persistence.PersistentDataType
 import java.util.UUID
@@ -16,16 +17,26 @@ private val BREED = key("breed")
 private val SEED = key("seed")
 private val GENES = key("genes")
 private val MODULES = key("modules")
+private val LOADED_TICKS = key("loaded_ticks")
+private val SEEN_AT = key("seen_at")
+
+/** Whether something is saved as an individual on this entity, readable or not. */
+internal val Entity.hasIndividual: Boolean
+    get() = INDIVIDUAL in persistentDataContainer.keys
 
 /** Rewrites the data of one format version into the next, in place. */
 public typealias IndividualMigration = (PersistentDataContainer) -> Unit
+
+/** The migrations of the plugin. Version 2 added the time of the animal. */
+internal val INDIVIDUAL_MIGRATIONS: List<IndividualMigration> =
+    listOf { data -> data.set(LOADED_TICKS, PersistentDataType.LONG, 0) }
 
 /**
  * Saves an [Individual] under `manimals:individual`. The data carries its format version; [migrations] bring older
  * data up to date, the first one from version 1 to 2. A change of the format adds a migration here.
  */
 public class IndividualCodec(
-    private val migrations: List<IndividualMigration> = emptyList(),
+    private val migrations: List<IndividualMigration> = INDIVIDUAL_MIGRATIONS,
 ) {
     /** The version [write] produces. */
     public val version: Int = migrations.size + 1
@@ -60,6 +71,8 @@ public class IndividualCodec(
             modules.set(NamespacedKey(id.namespace, id.path), PersistentDataType.TAG_CONTAINER, section)
         }
         data.set(MODULES, PersistentDataType.TAG_CONTAINER, modules)
+        data.set(LOADED_TICKS, PersistentDataType.LONG, individual.loadedTicks)
+        individual.seenAt?.let { data.set(SEEN_AT, PersistentDataType.LONG, it) }
         holder.set(INDIVIDUAL, PersistentDataType.TAG_CONTAINER, data)
     }
 
@@ -86,6 +99,8 @@ public class IndividualCodec(
                 modules.keys.associate {
                     NamespacedId.of(it.namespace, it.key) to modules.required(it, PersistentDataType.TAG_CONTAINER)
                 },
+            loadedTicks = data.required(LOADED_TICKS, PersistentDataType.LONG),
+            seenAt = data.get(SEEN_AT, PersistentDataType.LONG),
         )
     }
 

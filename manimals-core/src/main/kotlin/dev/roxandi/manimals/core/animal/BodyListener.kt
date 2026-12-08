@@ -1,0 +1,51 @@
+package dev.roxandi.manimals.core.animal
+
+import com.destroystokyo.paper.event.entity.EntityAddToWorldEvent
+import com.destroystokyo.paper.event.entity.EntityRemoveFromWorldEvent
+import org.bukkit.event.EventHandler
+import org.bukkit.event.EventPriority
+import org.bukkit.event.Listener
+import org.bukkit.event.entity.EntityDeathEvent
+import org.bukkit.event.entity.EntityTransformEvent
+import org.bukkit.event.player.PlayerInteractEntityEvent
+import org.bukkit.event.world.EntitiesUnloadEvent
+
+/** Follows the bodies of animals through the world, and keeps vanilla from using them as something else. */
+public class BodyListener(
+    private val binder: AnimalBinder,
+) : Listener {
+    @EventHandler
+    public fun added(event: EntityAddToWorldEvent) {
+        binder.bind(event.entity)
+    }
+
+    /** Runs before the entities of a chunk are written to disk, so this save is the one that stays. */
+    @EventHandler
+    public fun unloading(event: EntitiesUnloadEvent) {
+        event.entities.forEach(binder::release)
+    }
+
+    @EventHandler
+    public fun removed(event: EntityRemoveFromWorldEvent) {
+        binder.release(event.entity)
+    }
+
+    // TODO(Q-89): a transformed entity is a new one without the animal, so a body does not transform.
+    @EventHandler(ignoreCancelled = true)
+    public fun transforming(event: EntityTransformEvent) {
+        if (event.entity.hasIndividual) event.isCancelled = true
+    }
+
+    // TODO(Q-87): a carrier is not a pig to players: no saddle, food or lead, and no pork.
+    @EventHandler(priority = EventPriority.LOW)
+    public fun interacting(event: PlayerInteractEntityEvent) {
+        if (event.rightClicked.isCarrier) event.isCancelled = true
+    }
+
+    @EventHandler
+    public fun died(event: EntityDeathEvent) {
+        if (!event.entity.isCarrier) return
+        event.drops.clear()
+        event.droppedExp = 0
+    }
+}

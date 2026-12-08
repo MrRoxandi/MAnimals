@@ -29,6 +29,10 @@ public data class Individual(
     public val genes: Map<String, Gene>,
     /** The data of modules by codec id, as saved; read it with [read]. */
     public val sections: Map<NamespacedId, PersistentDataContainer> = emptyMap(),
+    /** The game ticks this animal has spent loaded. */
+    public val loadedTicks: Long = 0,
+    /** The tick of the game clock when the animal was last saved while loaded, null before the first time. */
+    public val seenAt: Long? = null,
 ) : Animal {
     /**
      * This animal with its numbers inside the bounds [spec] has now, which a config change may have narrowed. A gene
