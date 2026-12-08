@@ -123,3 +123,25 @@ class ModuleRegistryTest {
         assertEquals(listOf("a", "b", "c"), calls)
     }
 }
+
+class ModuleReplacesCycleTest {
+    private fun module(
+        name: String,
+        replaced: String,
+    ): AnimalModule = FakeModule(name, replaces = setOf(NamespacedId.of(replaced)))
+
+    @Test
+    fun `modules that replace each other are an error, not two missing modules`() {
+        val registry = ModuleRegistry {}
+        registry.register(module("a", "b"))
+        registry.register(module("b", "a"))
+        assertThrows<ModuleException> { registry.resolve() }
+    }
+
+    @Test
+    fun `a module that replaces itself is an error`() {
+        val registry = ModuleRegistry {}
+        registry.register(module("a", "a"))
+        assertThrows<ModuleException> { registry.resolve() }
+    }
+}

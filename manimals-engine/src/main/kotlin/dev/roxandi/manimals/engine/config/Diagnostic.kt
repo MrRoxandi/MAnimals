@@ -8,6 +8,7 @@ enum class DiagnosticCode(
 ) {
     YAML_SYNTAX("MA-CFG-001", Severity.ERROR),
     ID_MISMATCH("MA-CFG-002", Severity.ERROR),
+    IGNORED_FILE("MA-CFG-003", Severity.WARNING),
     EXTENDS_CYCLE("MA-CFG-010", Severity.ERROR),
     UNKNOWN_PARAM("MA-CFG-011", Severity.ERROR),
     UNUSED_PARAM("MA-CFG-012", Severity.WARNING),

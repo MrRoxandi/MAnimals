@@ -53,7 +53,7 @@ public interface Registries {
     public fun <T : RegistryEntry> registry(kind: String): Registry<T>
 }
 
-/** The names of the registries of `ARCHITECTURE` §4. */
+/** The names of the registries. */
 public object RegistryKinds {
     public const val NEED: String = "need"
     public const val GENE: String = "gene"
