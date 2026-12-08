@@ -161,7 +161,7 @@ private class TreeBuilder(
         tag: String?,
         pos: SourcePos,
     ) {
-        // TODO(Q-28): explicit tags are refused until the format says what they mean.
+        // Explicit tags are not part of the config format.
         if (tag != null) reject(pos, "YAML tags are not supported: $tag", TAG_HINT)
     }
 
