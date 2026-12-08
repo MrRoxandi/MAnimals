@@ -10,7 +10,7 @@ data class BehaviorEvent(
 )
 
 /**
- * What the host has to do after a tick: the engine itself never touches the world (ARCHITECTURE §6).
+ * What the host has to do after a tick: the engine itself never touches the world.
  * A [Action] of `signal` with a targeter is resolved by the host and sent as a [BehaviorEvent] to the receivers.
  */
 sealed interface Intent {

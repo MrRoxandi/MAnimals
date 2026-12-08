@@ -653,7 +653,8 @@ class BehaviorCompiler(
                 final = flag(node["final"]),
                 classId = classId,
                 goal = node["goal"]?.let { actions.loose(it) },
-                choose = node["choose"]?.let { choose(it, siblingParent, region) },
+                // A composite state chooses among its children, a leaf among its siblings (R-BHV-12).
+                choose = node["choose"]?.let { choose(it, if (children.isEmpty()) siblingParent else path, region) },
                 onEnter = actions.actions(node["on_enter"]),
                 onExit = actions.actions(node["on_exit"]),
                 onTick = onTick(node),

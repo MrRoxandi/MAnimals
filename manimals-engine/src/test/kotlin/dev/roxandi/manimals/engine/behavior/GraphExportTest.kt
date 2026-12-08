@@ -58,7 +58,7 @@ class GraphExportTest {
                             states: { x: { final: true } }
                             choose:
                               options:
-                                - b: 1.0 ?night
+                                - x: 1.0 ?night
                           b:
                             after: 1s -> ^b
                     """,

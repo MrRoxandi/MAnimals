@@ -166,7 +166,7 @@ class BehaviorMoreTest {
                             initial: chew
                             choose:
                               options:
-                                - rest: 1.0
+                                - chew: 1.0
                             states:
                               chew: {}
                     """.trimIndent(),

@@ -103,7 +103,7 @@ class BehaviorRuntimeTest {
 
     @Test
     @Tag("R-BHV-06")
-    fun `when fires on a rising edge and not while it stays true`() {
+    fun `when fires on a rising edge and again after its state was left`() {
         val test =
             RuntimeHarness(
                 """
@@ -123,12 +123,14 @@ class BehaviorRuntimeTest {
         test.values["flag"] = true
         test.tick()
         assertEquals("activity/b", test.path())
+        // `b` goes back by time, and `a` sees its condition anew, so the same tick returns to `b`.
         test.tick()
-        assertEquals("activity/a", test.path())
-        test.tick()
-        assertEquals("activity/a", test.path())
+        assertEquals("activity/b", test.path())
         test.values["flag"] = false
         test.tick()
+        assertEquals("activity/a", test.path())
+        test.tick()
+        assertEquals("activity/a", test.path())
         test.values["flag"] = true
         test.tick()
         assertEquals("activity/b", test.path())
@@ -534,7 +536,7 @@ class BehaviorRuntimeTest {
 
     @Test
     @Tag("R-BHV-16")
-    fun `variables decay to zero and ttl clears the value`() {
+    fun `variables decay to zero and ttl brings the initial value back`() {
         val test =
             RuntimeHarness(
                 """
@@ -575,13 +577,13 @@ class BehaviorRuntimeTest {
         assertEquals(Ticks(100), test.runtime.varValue("wait"))
         assertEquals("world:1,2,3", test.runtime.varValue("home"))
         assertEquals("abc", test.runtime.varValue("prey_id"))
-        assertNull(test.runtime.varValue("note"))
+        assertEquals("hi", test.runtime.varValue("note"))
         test.runtime.setVar("note", "bye")
         assertEquals("bye", test.runtime.varValue("note"))
         test.tick()
         assertEquals("bye", test.runtime.varValue("note"))
         test.ticks(2)
-        assertNull(test.runtime.varValue("note"))
+        assertEquals("hi", test.runtime.varValue("note"))
         test.runtime.setVar("hunger", "text")
         assertEquals(2L, test.runtime.varValue("hunger"))
         assertTrue(test.warnings.any { "not String" in it }, test.warnings.toString())

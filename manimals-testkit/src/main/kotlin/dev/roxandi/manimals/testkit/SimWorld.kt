@@ -8,7 +8,7 @@ import dev.roxandi.manimals.engine.behavior.CompiledBehavior
 import dev.roxandi.manimals.engine.behavior.Intent
 
 /**
- * Several animals on one virtual clock with fake needs, emotions and character (P0-09). It is the host of the
+ * Several animals on one virtual clock with fake needs, emotions and character. It is the host of the
  * runtimes: it applies their intents, delivers signals on the next tick and writes a journal of every region whose
  * path changed, which is what the golden scenarios compare. No world, no Bukkit.
  */

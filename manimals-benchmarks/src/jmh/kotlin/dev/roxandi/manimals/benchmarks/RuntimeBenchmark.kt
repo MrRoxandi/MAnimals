@@ -105,7 +105,7 @@ private object BenchHost : BehaviorHost {
     override fun warn(message: String) = Unit
 }
 
-/** The tick of one animal of the grazer shape at virtual time (TESTING §7). */
+/** The tick of one animal of the grazer shape at virtual time. */
 @State(Scope.Thread)
 @BenchmarkMode(Mode.AverageTime)
 @OutputTimeUnit(TimeUnit.MICROSECONDS)
@@ -126,7 +126,7 @@ open class TickBenchmark {
     }
 }
 
-/** The utility choice of eight candidates, evaluated every tick (TESTING §7). */
+/** The utility choice of eight candidates, evaluated every tick. */
 @State(Scope.Thread)
 @BenchmarkMode(Mode.AverageTime)
 @OutputTimeUnit(TimeUnit.MICROSECONDS)
