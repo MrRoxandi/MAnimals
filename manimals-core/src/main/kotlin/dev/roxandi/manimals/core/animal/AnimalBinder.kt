@@ -21,6 +21,10 @@ private class LiveAnimal(
     /** The tick from which the loaded time is not yet in [data]; null while the animal is frozen. */
     var since: Long? = null
 
+    /** What plays the animations of the drawn model; null while there is none. */
+    @Volatile
+    var animator: Animator? = null
+
     fun at(tick: Long): Individual = since?.let { data.copy(loadedTicks = data.loadedTicks + tick - it) } ?: data
 
     /** Writes the animal on its body; a frozen one has nothing new and is left alone. */
@@ -73,6 +77,7 @@ private class AnimalReader(
  * animal whose species left the content is frozen: the data stays, its time stops, a warning is logged once, and it
  * lives again when the species returns. A kept animal wears the model of its species.
  */
+@Suppress("TooManyFunctions")
 public class AnimalBinder(
     species: Species,
     private val codec: IndividualCodec,
@@ -81,7 +86,7 @@ public class AnimalBinder(
     private val scheduler: AnimalScheduler,
     private val flushPeriod: () -> Long,
     log: (String) -> Unit,
-    private val appearance: Appearance = Appearance({ null }, log),
+    private val appearance: Appearance = Appearance({ null }, log = log),
 ) : Animals {
     private val live = ConcurrentHashMap<UUID, LiveAnimal>()
 
@@ -139,6 +144,14 @@ public class AnimalBinder(
         }
     }
 
+    /** Changes the animation of every drawn animal whose movement or state asks for another one. */
+    public fun animate() {
+        // ponytail: one task for every drawn animal each period; the levels of detail can thin this out.
+        live.values.filter { it.animator != null }.forEach { animal ->
+            onBody(animal) { animal.animator?.tick(clock.tick) }
+        }
+    }
+
     private fun onBody(
         animal: LiveAnimal,
         task: () -> Unit,
@@ -159,6 +172,9 @@ public class AnimalBinder(
 
     /** Gives the body what its species asks for now, or freezes the animal when there is no species. */
     private fun apply(animal: LiveAnimal) {
+        // The next drawing starts its own animation; the one that plays must not stay under it.
+        animal.animator?.stop()
+        animal.animator = null
         val spec = reader.spec(animal.data)
         if (spec == null) {
             animal.save(codec, clock.tick)
@@ -173,7 +189,7 @@ public class AnimalBinder(
             val shape = spec.body
             if (shape is BodySpec.Carrier && body.isCarrier) dressCarrier(body, shape)
         }
-        appearance.draw(body, spec)
+        animal.animator = appearance.draw(body, spec, animal.data.seed, clock.tick)
         val grown = animal.data.withNewGenes(spec)
         if (grown != animal.data) {
             animal.data = grown

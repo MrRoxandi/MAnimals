@@ -3,10 +3,17 @@ package dev.roxandi.manimals.core.animal
 import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.providers.ModelBackend
+import dev.roxandi.manimals.engine.model.AnimationPlayer
+import dev.roxandi.manimals.engine.model.AnimationResolver
+import dev.roxandi.manimals.engine.model.AnimationSettings
 import dev.roxandi.manimals.engine.model.BoneTagParser
+import dev.roxandi.manimals.engine.random.SeededRandom
 import org.bukkit.entity.Entity
 import org.bukkit.entity.LivingEntity
 import java.util.concurrent.ConcurrentHashMap
+
+// The random stream of an animal that picks its idle variants.
+private const val ANIMATION_STREAM = 2L
 
 // TODO(Q-91): animals have no stage yet, so the adult model is drawn, or that of the last stage that has one.
 private val CompiledSpecies.drawnModel: String?
@@ -18,17 +25,23 @@ private val CompiledSpecies.drawnModel: String?
  */
 public class Appearance(
     private val backend: () -> ModelBackend?,
+    private val settings: () -> AnimationSettings = { AnimationSettings() },
     private val log: (String) -> Unit,
 ) {
     // The models that were warned about already.
     private val missing = ConcurrentHashMap.newKeySet<String>()
 
-    /** Draws the model of [spec] on [body]; call it on the thread of the entity. */
+    /**
+     * Draws the model of [spec] on [body] and gives what animates it, or null when no model is drawn. [seed] is that
+     * of the animal and [now] the game tick; call it on the thread of the entity.
+     */
     internal fun draw(
         body: Entity,
         spec: CompiledSpecies,
-    ) {
-        val models = backend() ?: return
+        seed: Long,
+        now: Long,
+    ): Animator? {
+        val models = backend() ?: return null
         val name = spec.drawnModel
         val id = name?.let { NamespacedId.parse(if (':' in it) it else "${NamespacedId.DEFAULT_NAMESPACE}:$it") }
         val tracker = id?.let { models.spawnTracker(body, it) }
@@ -42,6 +55,17 @@ public class Appearance(
             models.listBones(id).filter(BoneTagParser::isPart).forEach { models.setPartVisible(tracker, it, false) }
         }
         showCarrier(body, tracker != null)
+        return tracker?.let {
+            val animations = models.listAnimations(checkNotNull(id))
+            val player =
+                AnimationPlayer(
+                    AnimationResolver(animations.keys, spec.animations, spec.animationFallback),
+                    animations::get,
+                    settings,
+                    SeededRandom(seed).stream(ANIMATION_STREAM),
+                )
+            Animator(models, it, body, spec.movement, player, settings, now)
+        }
     }
 
     /** Takes the model off [body]; call it on the thread of the entity. */

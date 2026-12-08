@@ -95,7 +95,16 @@ class BehaviorRuntime(
 
         var timeUsed = false
         var steps = 0
+
+        /** The second half of a transition that waits for an exit animation, and what came in the meantime. */
+        var waiting: Waiting? = null
+        val held = ArrayList<BehaviorEvent>()
     }
+
+    private class Waiting(
+        val until: Long,
+        val finish: (MutableList<Intent>, MutableList<BehaviorEvent>) -> Unit,
+    )
 
     /** A transition that can fire now. [event] is the event it takes, if its trigger is an event. */
     private class Candidate(
@@ -239,10 +248,21 @@ class BehaviorRuntime(
 
     private fun step(
         state: RegionState,
-        events: List<BehaviorEvent>,
+        batch: List<BehaviorEvent>,
         intents: MutableList<Intent>,
         local: MutableList<BehaviorEvent>,
     ) {
+        // TODO(Q-102): a region that waits takes no transition; its events are kept until it has moved.
+        state.waiting?.let { waiting ->
+            if (clock.tick < waiting.until) {
+                state.held += batch
+                return
+            }
+            state.waiting = null
+            waiting.finish(intents, local)
+        }
+        val events = state.held + batch
+        state.held.clear()
         val visited = ArrayList<String>()
         if (events.any { it.name in CHOOSE_EVENTS }) {
             val now = clock.tick
@@ -250,7 +270,7 @@ class BehaviorRuntime(
                 if (node.state.choose != null) state.chooseDue[node.state.path] = now
             }
         }
-        while (state.steps < MAX_TRANSITIONS) {
+        while (state.steps < MAX_TRANSITIONS && state.waiting == null) {
             val forced = forcedTransition(state, intents, local)
             if (forced) {
                 state.steps++
@@ -275,6 +295,7 @@ class BehaviorRuntime(
             }
             break
         }
+        if (state.waiting != null) state.held += events.filterNot { it in state.used }
         if (state.steps >= MAX_TRANSITIONS) {
             host.warn(
                 "region ${state.region.name} is stopped until the next tick: " +
@@ -530,27 +551,47 @@ class BehaviorRuntime(
                 }
             }
             perform(node.state.onExit, intents, local)
-            // The transition does not wait for the animation yet: the engine knows no animation length.
-            node.state.exitAnim?.let { intents += Intent.Animation(it) }
+            node.state.exitAnim?.let { intents += Intent.Animation(it, once = true) }
+        }
+        // The outermost exit animation is the last one asked for, so it is the one to wait for.
+        val exit = old.drop(common).firstNotNullOfOrNull { it.state.exitAnim }
+        val wait = exit?.let(host::animationWait) ?: 0
+        if (wait > 0) {
+            state.waiting =
+                Waiting(now + wait) { later, signals -> enter(state, move, moved, common, later, signals) }
+        } else {
+            enter(state, move, moved, common, intents, local)
+        }
+        return true
+    }
+
+    private fun enter(
+        state: RegionState,
+        move: Move,
+        moved: List<ActiveNode>,
+        common: Int,
+        intents: MutableList<Intent>,
+        local: MutableList<BehaviorEvent>,
+    ) {
+        val now = clock.tick
+        // After a wait the states are entered later than the transition began, and their timers with them.
+        moved.drop(common).forEach { node ->
+            val late = now - node.enteredAt
+            node.enteredAt = now
+            node.after.replaceAll { it + late }
+            node.ticks.replaceAll { it + late }
         }
         perform(move.actions, intents, local)
-        state.chain = old.subList(0, common) + moved.subList(common, moved.size)
+        state.chain = state.chain.subList(0, common) + moved.subList(common, moved.size)
         val entered = state.chain.drop(common)
         entered.forEach { perform(it.state.onEnter, intents, local) }
         entered.forEach { node ->
-            node.state.enterAnim?.let { intents += Intent.Animation(it) }
-            animation(node.state)?.let { intents += Intent.Animation(it) }
+            node.state.enterAnim?.let { intents += Intent.Animation(it, once = true) }
+            node.state.animation?.let { intents += Intent.Animation(it) }
         }
         chooseDueAfterEntry(state, entered, now)
         resetRegionAfter(state)
         state.refused.clear()
-        return true
-    }
-
-    private fun animation(state: State): String? {
-        val variants = state.animationVariants
-        if (variants.isNotEmpty()) return variants[random.nextInt(variants.size)]
-        return state.animation
     }
 
     private fun chooseDueAfterEntry(
@@ -624,7 +665,7 @@ class BehaviorRuntime(
 
     private fun tickActions(intents: MutableList<Intent>) {
         val now = clock.tick
-        regions.values.forEach { state ->
+        regions.values.filter { it.waiting == null }.forEach { state ->
             state.chain.forEach { node ->
                 node.state.onTick.forEachIndexed { index, timer ->
                     if (now < node.ticks[index]) return@forEachIndexed

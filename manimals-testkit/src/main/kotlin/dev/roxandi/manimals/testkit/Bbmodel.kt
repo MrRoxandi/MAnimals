@@ -15,10 +15,11 @@ data class Bbmodel(
     val animations: List<String> = emptyList(),
 )
 
-/** What can be read back from a `.bbmodel`: bone names in outline order and animation names. */
+/** What can be read back from a `.bbmodel`: bone names in outline order, animation names and their seconds. */
 data class BbmodelContents(
     val bones: List<String>,
     val animations: List<String>,
+    val lengths: Map<String, Double> = emptyMap(),
 )
 
 private val ORIGIN = listOf(0, 0, 0)
@@ -76,6 +77,7 @@ fun readBbmodel(json: String): BbmodelContents {
             .filterIsInstance<Map<*, *>>()
             .flatMap { listOf(it["name"] as String) + bones(it["children"]) }
 
-    val animations = (model["animations"] as List<*>).map { (it as Map<*, *>)["name"] as String }
-    return BbmodelContents(bones(model["outliner"]), animations)
+    val animations = (model["animations"] as List<*>).map { it as Map<*, *> }
+    val lengths = animations.associate { it["name"] as String to (it["length"] as String).toDouble() }
+    return BbmodelContents(bones(model["outliner"]), lengths.keys.toList(), lengths)
 }

@@ -24,11 +24,15 @@ import org.bukkit.persistence.PersistentDataType
 import org.bukkit.plugin.Plugin
 import org.joml.Vector3f
 import java.util.function.Predicate
+import kotlin.math.roundToLong
 
 // BetterModel keeps a tracker on the entity across restarts; this remembers which one is ours.
 private val MODEL = NamespacedKey(NamespacedId.DEFAULT_NAMESPACE, "model")
 
 private const val NO_TINT = 0xFFFFFF
+
+// BetterModel measures animations in seconds.
+private const val TICKS_PER_SECOND = 20
 
 // Where a bone is from its entity, and how it is turned.
 internal class BonePlace(
@@ -194,12 +198,11 @@ public class BetterModelBackend internal constructor(
             ?.toSet()
             .orEmpty()
 
-    public override fun listAnimations(model: NamespacedId): Set<String> =
+    public override fun listAnimations(model: NamespacedId): Map<String, Long> =
         BetterModel
             .modelOrNull(model.path)
             ?.animations()
-            ?.keys
-            ?.toSet()
+            ?.mapValues { (it.value.length() * TICKS_PER_SECOND).roundToLong() }
             .orEmpty()
 }
 

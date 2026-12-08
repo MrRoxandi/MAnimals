@@ -60,9 +60,15 @@ All notable changes to MAnimals are documented here. The format follows
 - Individual data format 2 keeps the time an animal has spent loaded; format 1 is migrated when read.
 - Models: animals wear the BetterModel model of their species (the `adult` stage), `part#` bones start hidden, and a
   missing model leaves the vanilla look with a warning. See `docs/features/models.md`.
+- Animations: the model plays `idle`, `walk`, `run`, `swim`, `fly` or `fly_idle` after the movement of the body, with
+  idle variants, fallbacks and the `model.animations` names of the species; the `animation` section of `config.yml`
+  sets the speeds, the pause between variants and `anim_timeout`.
+- Behavior runtime: a transition waits for the `exit_anim` of the state it leaves, at most `anim_timeout`, and
+  `idle_variants` no longer replace the loop animation of a state. The plugin does not load behavior yet.
 
 ### Changed
 
 - `body.type` accepts only mobs or `carrier`; other living entities such as `ARMOR_STAND` are now an error.
 - API: `CompiledSpecies` has `removedGoals`.
 - API: `ModelBackend` has `removeTracker(entity)`, and `boneWorldTransform` returns null for a missing bone.
+- API: `ModelBackend.listAnimations` returns the animation names with their length in ticks (a map, was a set).

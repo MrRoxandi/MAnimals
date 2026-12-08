@@ -29,6 +29,7 @@ internal class RuntimeHarness(
     seed: Long = 1,
     snapshot: BehaviorSnapshot? = null,
     val values: MutableMap<String, Any?> = LinkedHashMap(),
+    waits: Map<String, Long> = emptyMap(),
 ) {
     val clock = VirtualClock()
     val warnings = mutableListOf<String>()
@@ -44,6 +45,8 @@ internal class RuntimeHarness(
             override fun warn(message: String) {
                 warnings += message
             }
+
+            override fun animationWait(name: String): Long = waits[name] ?: 0
         }
 
     val runtime = BehaviorRuntime(behavior, clock, SeededRandom(seed), host, snapshot)

@@ -6,6 +6,9 @@ import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.Registries
 import dev.roxandi.manimals.core.module.ModuleException
 import dev.roxandi.manimals.engine.config.ScalarNode
+import dev.roxandi.manimals.engine.config.Ticks
+import dev.roxandi.manimals.engine.config.ValueRange
+import dev.roxandi.manimals.engine.model.AnimationSettings
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -201,6 +204,34 @@ class MAnimalsCoreTest {
             assertTrue(core.reload().failed)
             assertEquals(2_400, core.snapshot()?.flushPeriod)
         }
+    }
+
+    @Test
+    fun `animation of config yml sets the speeds, the variants and the timeout`() {
+        val core = core()
+        core.onLoad(emptyList())
+        core.onEnable()
+        assertEquals(AnimationSettings(), core.snapshot()?.animation)
+
+        file(
+            "config.yml",
+            "animation: { walk_speed: 0.5, run_speed: 4, idle_variants: { every: 1s..2s }, anim_timeout: 5s }\n",
+        )
+        assertFalse(core.reload().failed)
+        val set = AnimationSettings(0.5, 4.0, ValueRange(Ticks(20), Ticks(40)), Ticks(100))
+        assertEquals(set, core.snapshot()?.animation)
+
+        listOf(
+            "walk_speed: fast",
+            "run_speed: -1",
+            "idle_variants: { every: 0s..2s }",
+            "idle_variants: { every: often }",
+            "anim_timeout: long",
+        ).forEach {
+            file("config.yml", "animation: { $it }\n")
+            assertTrue(core.reload().failed, it)
+        }
+        assertEquals(set, core.snapshot()?.animation)
     }
 
     @Test

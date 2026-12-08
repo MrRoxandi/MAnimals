@@ -9,6 +9,8 @@ import org.bukkit.Color
 import org.bukkit.entity.Entity
 import java.util.UUID
 
+private const val TICKS_PER_SECOND = 20
+
 private class FakeTracker(
     val entity: UUID,
     val model: String,
@@ -107,7 +109,8 @@ class FakeModelBackend : ModelBackend {
 
     override fun listBones(model: NamespacedId): Set<String> = read(model)?.bones?.toSet().orEmpty()
 
-    override fun listAnimations(model: NamespacedId): Set<String> = read(model)?.animations?.toSet().orEmpty()
+    override fun listAnimations(model: NamespacedId): Map<String, Long> =
+        read(model)?.lengths?.mapValues { (it.value * TICKS_PER_SECOND).toLong() }.orEmpty()
 
     private val note: (ModelTracker, String, (String) -> String) -> Unit = { tracker, bone, entry ->
         live(tracker)?.takeIf { bone in it.contents.bones }?.let { journal += entry(it.model) }

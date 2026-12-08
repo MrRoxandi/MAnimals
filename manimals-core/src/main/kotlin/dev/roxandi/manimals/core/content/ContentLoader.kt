@@ -23,6 +23,7 @@ import dev.roxandi.manimals.engine.config.YamlLoader
 import dev.roxandi.manimals.engine.config.format
 import dev.roxandi.manimals.engine.expr.Curve
 import dev.roxandi.manimals.engine.expr.readCurves
+import dev.roxandi.manimals.engine.model.AnimationSettings
 import java.io.IOException
 import java.nio.file.FileSystemException
 
@@ -59,6 +60,8 @@ public class CoreSnapshot(
     public val species: Map<NamespacedId, CompiledSpecies> = emptyMap(),
     /** `storage.flush` of `config.yml` in ticks: how often loaded animals are saved. */
     public val flushPeriod: Long = DEFAULT_FLUSH_PERIOD,
+    /** `animation` of `config.yml`. */
+    public val animation: AnimationSettings = AnimationSettings(),
 ) : ContentSnapshot {
     public companion object {
         /** The snapshot before any content was loaded; a failed first load still gives modules something. */
@@ -117,6 +120,7 @@ public class ContentLoader(
         val settings = settings(diagnostics)
         val constants = (settings?.get("constants") as? MapNode)?.entries?.mapValues { it.value.value }.orEmpty()
         val flushPeriod = flushPeriod(settings, diagnostics)
+        val animation = animationSettings(settings, diagnostics)
         val merged = LinkedHashMap<String, MapNode>()
         val compilable = LinkedHashMap<String, MapNode>()
         parsed.forEach { (key, file) ->
@@ -131,7 +135,7 @@ public class ContentLoader(
         val snapshot =
             if (publish && !errors) {
                 revision++
-                CoreSnapshot(revision, merged, diagnostics.toList(), curves, species, flushPeriod)
+                CoreSnapshot(revision, merged, diagnostics.toList(), curves, species, flushPeriod, animation)
                     .also { published = it }
             } else {
                 null
@@ -278,6 +282,50 @@ private fun flushPeriod(
         diagnostics += Diagnostic(DiagnosticCode.WRONG_VALUE, "storage.flush must be longer than 0", node.pos)
     }
     return ticks?.takeIf { it > 0 } ?: DEFAULT_FLUSH_PERIOD
+}
+
+/** A key that is absent or wrong keeps its default; a wrong one is an error. */
+private fun animationSettings(
+    settings: MapNode?,
+    diagnostics: MutableList<Diagnostic>,
+): AnimationSettings {
+    val section = settings?.get("animation") as? MapNode ?: return AnimationSettings()
+    val values = ValueParser(diagnostics)
+    val defaults = AnimationSettings()
+
+    val every =
+        (section["idle_variants"] as? MapNode)?.get("every")?.let { node ->
+            val range = values.durationRange(node)
+            val usable = range != null && range.from.value > 0 && range.to.value < Int.MAX_VALUE
+            if (range != null && !usable) {
+                diagnostics.wrongValue(node, "animation.idle_variants.every must be longer than 0")
+            }
+            range?.takeIf { usable }
+        }
+    return AnimationSettings(
+        walkSpeed = speed(section, "walk_speed", diagnostics) ?: defaults.walkSpeed,
+        runSpeed = speed(section, "run_speed", diagnostics) ?: defaults.runSpeed,
+        idleVariantsEvery = every ?: defaults.idleVariantsEvery,
+        timeout = section["anim_timeout"]?.let { values.duration(it) } ?: defaults.timeout,
+    )
+}
+
+private fun speed(
+    section: MapNode,
+    key: String,
+    diagnostics: MutableList<Diagnostic>,
+): Double? {
+    val node = section[key] ?: return null
+    val speed = (node as? ScalarNode)?.value?.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 }
+    if (speed == null) diagnostics.wrongValue(node, "animation.$key is a speed in blocks per second")
+    return speed
+}
+
+private fun MutableList<Diagnostic>.wrongValue(
+    node: RawNode,
+    message: String,
+) {
+    add(Diagnostic(DiagnosticCode.WRONG_VALUE, message, node.pos))
 }
 
 private fun ignored(
