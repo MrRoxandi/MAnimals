@@ -1,6 +1,5 @@
 package dev.roxandi.manimals.engine.config
 
-// TODO(Q-29): the characters of an id are not specified; the ones of `provider:id` are used.
 private val SEGMENT = Regex("[a-z0-9_.-]+")
 private val EXTENSIONS = listOf(".yml", ".yaml")
 
@@ -26,7 +25,7 @@ object IdResolver {
         }
         val id = if (pack == null) local else "$pack:$local"
         val written = root?.get("id")
-        // TODO(Q-29): a pack file may write its id with or without the prefix.
+        // A pack file may write its id with or without the prefix.
         val matches = written == null || (written as? ScalarNode)?.value.let { it == local || it == id }
         if (!matches) {
             diagnostics += Diagnostic(DiagnosticCode.ID_MISMATCH, "id must match the file path: $local", written.pos)

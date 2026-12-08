@@ -17,20 +17,61 @@ class PatchAndLayerTest {
     @Test
     @Tag("R-CFG-03")
     fun `layers apply in the order of the rule, whatever the order of the list`() {
-        val kinds = LayerKind.entries
+        val kinds = LayerKind.entries - LayerKind.PRESET
         // Each layer sets its own key and the keys of all later kinds: the last one must win.
         val layers =
-            kinds.map { kind ->
-                val keys = kinds.drop(kind.ordinal).joinToString { "k${it.ordinal}: ${kind.name}" }
+            kinds.mapIndexed { index, kind ->
+                val keys = kinds.indices.drop(index).joinToString { "k$it: ${kind.name}" }
                 Layer(kind, yaml("{ $keys, order+: [${kind.name}] }"))
             }
         val result = plain(LayerStack.merge(layers.reversed(), diagnostics)) as Map<*, *>
-        assertEquals(
-            listOf("DEFAULTS", "PRESET", "TEMPLATE", "SPECIES", "BREED", "WORLD"),
-            result["order"],
-        )
-        kinds.forEach { assertEquals(it.name, result["k${it.ordinal}"]) }
+        assertEquals(listOf("DEFAULTS", "TEMPLATE", "SPECIES", "BREED", "WORLD"), result["order"])
+        kinds.forEachIndexed { index, kind -> assertEquals(kind.name, result["k$index"]) }
         assertEquals(emptyMap<String, Any>(), plain(LayerStack.merge(emptyList(), diagnostics)))
+    }
+
+    @Test
+    @Tag("R-CFG-03")
+    fun `the preset multiplies what all other layers gave and adds nothing`() {
+        val preset =
+            """
+            config-version: 1
+            id: hardcore
+            needs:
+              hunger: { decay: '*1.5' }
+              energy: { decay: '*2' }
+            genes: { speed: '*2' }
+            absent: '*2'
+            """
+        val layers =
+            listOf(
+                Layer(LayerKind.PRESET, yaml(preset, "presets/hardcore.yml")),
+                Layer(LayerKind.TEMPLATE, yaml("needs: { hunger: { decay: 4/h }, thirst: { decay: 3/h } }")),
+                Layer(LayerKind.WORLD, yaml("{ needs: { hunger: { decay: 2/h } }, genes: none }")),
+            )
+        val result = LayerStack.merge(layers, diagnostics)
+        assertEquals(
+            mapOf(
+                "needs" to mapOf("hunger" to mapOf("decay" to "3/h"), "thirst" to mapOf("decay" to "3/h")),
+                "genes" to "none",
+            ),
+            plain(result),
+        )
+        val decay = ((result["needs"] as MapNode)["hunger"] as MapNode)["decay"]
+        assertEquals("presets/hardcore.yml", decay?.pos?.file)
+        assertEquals(emptyList<Diagnostic>(), diagnostics)
+    }
+
+    @Test
+    @Tag("R-CFG-03")
+    fun `a preset that does more than multiply is MA-CFG-021`() {
+        val base = Layer(LayerKind.SPECIES, yaml("{ a: 1, b: text }"))
+        listOf("a: 5", "a: [x]", "a: ~", "a+: [x]", "a!: { c: '*2' }", "b: '*2'", "c: { d: 5 }").forEach { text ->
+            diagnostics.clear()
+            val result = LayerStack.merge(listOf(base, Layer(LayerKind.PRESET, yaml(text))), diagnostics)
+            assertEquals(listOf("MA-CFG-021"), diagnostics.codes(), text)
+            assertEquals(mapOf("a" to "1", "b" to "text"), plain(result), text)
+        }
     }
 
     @Test

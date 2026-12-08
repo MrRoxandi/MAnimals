@@ -3,31 +3,73 @@ package dev.roxandi.manimals.engine.config
 import java.math.BigDecimal
 
 private const val OPERATORS = "+-!"
+private const val RENDER = "render"
 private val FACTOR = Regex("""\*(\d{1,19}(?:\.\d{1,19})?)""")
 
 /**
  * Merges one tree over another by R-CFG-07. Maps merge deeply, lists and scalars replace; the key suffixes
  * `+ - !`, `~` and `"*1.5"` change that. Every value keeps the position of the layer that set it last.
+ * In the `render` section of a [cosmetic] `~` is a value that forbids wearing (R-COS-04), so it stays.
  */
 class Merger(
     private val diagnostics: MutableList<Diagnostic>,
+    private val cosmetic: Boolean = false,
 ) {
     fun merge(
         base: MapNode,
         over: MapNode,
+    ): MapNode = merge(base, over, keepNulls = false, nullsUnder = RENDER.takeIf { cosmetic })
+
+    /** A realism preset: each `"*1.5"` multiplies what [base] has; keys that [base] lacks are not added. */
+    fun scale(
+        base: MapNode,
+        preset: MapNode,
     ): MapNode {
         val entries = LinkedHashMap(base.entries)
-        over.entries.values.forEach { apply(entries, it) }
+        preset.entries.forEach { (key, entry) ->
+            val old = entries[key]
+            val value = entry.value
+            val result =
+                when {
+                    value is MapNode && key.last() !in OPERATORS -> {
+                        val under = old?.value as? MapNode
+                        scale(under ?: MapNode(emptyMap(), value.pos), value).takeIf { under != null }
+                    }
+
+                    key.last() in OPERATORS || factorOf(value) == null -> {
+                        wrong(value, "a preset only multiplies, such as \"*1.5\"")
+                    }
+
+                    else -> {
+                        old?.let { multiplied(it.value, value) }
+                    }
+                }
+            if (old != null && result != null) entries[key] = old.copy(value = result)
+        }
+        return MapNode(entries, base.pos)
+    }
+
+    private fun merge(
+        base: MapNode,
+        over: MapNode,
+        keepNulls: Boolean,
+        nullsUnder: String?,
+    ): MapNode {
+        val entries = LinkedHashMap(base.entries)
+        over.entries.values.forEach { apply(entries, it, keepNulls, nullsUnder) }
         return MapNode(entries, over.pos)
     }
 
     private fun apply(
         entries: LinkedHashMap<String, MapEntry>,
         entry: MapEntry,
+        keepNulls: Boolean,
+        nullsUnder: String?,
     ) {
         val written = entry.key.value
         val operator = written.last().takeIf { written.length > 1 && it in OPERATORS }
         val key = if (operator == null) written else written.dropLast(1)
+        val keeps = keepNulls || key == nullsUnder
         val value = entry.value
         val old = entries[key]?.value?.takeUnless(::isNull)
         val result =
@@ -37,14 +79,13 @@ class Merger(
                 }
 
                 isNull(value) -> {
-                    // TODO(Q-30): `~` with nothing to delete stays: in cosmetics it forbids wearing.
-                    if (old != null) entries.remove(key)
-                    value.takeIf { old == null }
+                    if (!keeps) entries.remove(key)
+                    value.takeIf { keeps }
                 }
 
                 value is MapNode -> {
                     val under = (old as? MapNode).takeIf { operator != '!' }
-                    merge(under ?: MapNode(emptyMap(), value.pos), value)
+                    merge(under ?: MapNode(emptyMap(), value.pos), value, keeps, nullsUnder = null)
                 }
 
                 else -> {
@@ -80,43 +121,19 @@ class Merger(
         }
     }
 
-    /** [value] itself, or the inherited number or speed multiplied when it is `*1.5`. */
+    /** [value] itself, or the inherited value multiplied when it is `*1.5`. */
     private fun multiplied(
         old: RawNode?,
         value: RawNode,
     ): RawNode? {
-        val factor = (value as? ScalarNode)?.let { FACTOR.matchEntire(it.value) } ?: return value
-        val result = (old as? ScalarNode)?.let { times(it, factor.groupValues[1].toDouble(), value.pos) }
-        return result ?: wrong(value, "${value.value} needs an inherited number or speed")
+        val factor = factorOf(value) ?: return value
+        val result = (old as? ScalarNode)?.let { multiply(it, factor, (value as ScalarNode).pos) }
+        return result ?: wrong(
+            value,
+            "cannot apply ${(value as ScalarNode).value}: it needs an inherited number, speed, density, duration, " +
+                "range or percent, and gives whole ticks and at most 100%",
+        )
     }
-
-    // TODO(Q-31): only numbers and speeds are multiplied; durations and ranges are refused.
-    private fun times(
-        inherited: ScalarNode,
-        factor: Double,
-        pos: SourcePos,
-    ): ScalarNode? {
-        val isSpeed = ValueParser(mutableListOf()).rate(inherited) != null
-        val isNumber = inherited.type == ScalarType.INT || inherited.type == ScalarType.FLOAT
-        val number = if (isSpeed) inherited.value.substringBefore('/') else inherited.value.takeIf { isNumber }
-        val product = number?.toDoubleOrNull()?.let { product(it, factor) } ?: return null
-        return when {
-            isSpeed -> ScalarNode(product + "/" + inherited.value.substringAfter('/'), ScalarType.STRING, pos)
-            '.' in product -> ScalarNode(product, ScalarType.FLOAT, pos)
-            else -> ScalarNode(product, ScalarType.INT, pos)
-        }
-    }
-
-    // Decimal arithmetic, so that 0.1 * 3 is 0.3.
-    private fun product(
-        number: Double,
-        factor: Double,
-    ): String? =
-        if ((number * factor).isFinite()) {
-            (BigDecimal.valueOf(number) * BigDecimal.valueOf(factor)).stripTrailingZeros().toPlainString()
-        } else {
-            null
-        }
 
     private fun wrong(
         value: RawNode,
@@ -126,6 +143,13 @@ class Merger(
         return null
     }
 }
+
+private fun factorOf(node: RawNode): BigDecimal? =
+    (node as? ScalarNode)
+        ?.let { FACTOR.matchEntire(it.value) }
+        ?.groupValues
+        ?.get(1)
+        ?.toBigDecimal()
 
 private fun isNull(node: RawNode) = node is ScalarNode && node.type == ScalarType.NULL
 

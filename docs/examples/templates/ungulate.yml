@@ -1,0 +1,8 @@
+abstract: true
+body: { movement: ground }
+personality: { bravery: 0.4, sociability: 0.8, docility: 0.6 }
+needs:
+  hunger: { decay: 3/h, diet: [grass, hay] }
+  thirst: { decay: 3/h }
+taming: [feeding]
+behavior: { extends: [base/animal, herd, prey, grazer] }
