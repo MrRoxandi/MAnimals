@@ -84,4 +84,6 @@ public data class CompiledSpecies(
     public val cosmeticSlots: Map<String, CosmeticSlotSpec>,
     /** The most separate models attached at once, or null for no limit. */
     public val maxAttached: Int?,
+    /** The vanilla AI goals taken away from the body, such as `minecraft:panic`. */
+    public val removedGoals: Set<NamespacedId>,
 )

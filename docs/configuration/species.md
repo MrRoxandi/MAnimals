@@ -31,8 +31,9 @@ The plugin reads these keys now; nothing draws a model, grows a stage or uses a 
 
 | Key | Meaning |
 | --- | --- |
-| `body.type` | Required. A living entity type such as `HORSE` or `CHICKEN`, or `carrier`. |
-| `body.hitbox` | `{ width, height }` in blocks, required for `carrier`. Carrier animals cannot be spawned yet. |
+| `body.type` | Required. A mob such as `HORSE` or `CHICKEN`, or `carrier`. `ARMOR_STAND` and other non-mobs are an error. |
+| `body.hitbox` | `{ width, height }` in blocks, required for `carrier`; see [Carrier bodies](#carrier-bodies). |
+| `body.remove_goals` | Vanilla AI goals taken from the body, replacing the default list; see [Vanilla AI](#vanilla-ai). |
 | `body.movement` | Required: `ground`, `flying`, `water`, `amphibious` or `hover`. |
 | `model.stages.<name>` | `model`, `item`, `scale` (default 1), `duration`, `rideable`. |
 | `model.animations` | Names of the model mapped to standard names; `fallback` maps a standard name to another. |
@@ -44,7 +45,35 @@ The plugin reads these keys now; nothing draws a model, grows a stage or uses a 
 | `max_attached` | The most separate models attached at once. |
 
 A new animal gets every gene at random, evenly between the bounds of its species. If you narrow the bounds later,
-animals outside them are treated as being at the nearest bound; what is saved on them is not rewritten.
+animals outside them are treated as being at the nearest bound; what is saved on them is not rewritten. A gene you add
+later is rolled for the existing animals the next time they are loaded or the content is reloaded.
+
+## Vanilla AI
+
+By default the body of an animal loses the vanilla goals that wander, panic, breed, look for food or follow food, so
+until behaviors drive it an animal stands where it is. It still floats, looks around and keeps goals such as following
+its parent.
+
+`body.remove_goals` replaces the default list as a whole. Names are those of Paper's `VanillaGoal`, in lower case;
+goals of other plugins are written as `plugin:name`. An empty list keeps every vanilla goal:
+
+```yaml
+body:
+  type: SHEEP
+  movement: ground
+  remove_goals: [water_avoiding_random_stroll, panic, breed]   # sheep keep eating grass and following food
+```
+
+Goats, frogs, axolotls, camels and other mobs that vanilla drives with a "brain" instead of goals keep their AI.
+Goals that were removed come back only when the chunk is loaded again, also after you shorten the list.
+
+## Carrier bodies
+
+A `carrier` is an invisible, silent pig without AI. The hitbox of a pig can only be scaled as a whole, so a carrier
+gets the largest cube that fits into `width` and `height`: `{ width: 3, height: 2 }` gives 2 x 2 blocks. Players cannot
+saddle, feed or leash it, and it drops nothing. Until models are drawn, carrier animals cannot be seen.
+
+Changing `body.type` of a species affects only newly spawned animals.
 
 ## Breeds
 
@@ -62,9 +91,15 @@ The mean is checked and stored but does not change newly spawned animals yet.
 
 ## Removing a species
 
-Animals of a species that is no longer in the content are frozen: they stay in the world as vanilla entities, their
-data is kept, and the server log has a warning. Restore the species file and run `/ma reload` to bring them back.
+Animals of a species that is no longer in the content are frozen: they stay in the world as vanilla entities (carriers
+stay invisible), their data is kept, their time stops, and the server log has a warning. Restore the species file and run `/ma reload` to bring them back.
 Keep the file name: renaming it makes a different species.
+
+## Animals in the world
+
+An animal lives on its entity. The plugin takes it up when the chunk loads, and saves it when the chunk unloads, when
+the server stops and every [`storage.flush`](config.md) in between. Only the time an animal spends loaded counts as
+its own. The body of an animal never turns into another mob (lightning on a pig, shearing a mooshroom).
 
 ## Game time
 

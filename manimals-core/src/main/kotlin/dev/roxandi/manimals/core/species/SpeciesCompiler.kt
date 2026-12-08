@@ -24,6 +24,7 @@ import dev.roxandi.manimals.engine.config.Severity
 import dev.roxandi.manimals.engine.config.SourcePos
 import dev.roxandi.manimals.engine.config.ValueParser
 import org.bukkit.entity.EntityType
+import org.bukkit.entity.Mob
 
 private const val CARRIER = "carrier"
 
@@ -95,6 +96,7 @@ private class SpeciesBuilder(
             breeds = breeds(genes, breedFiles),
             cosmeticSlots = slots(),
             maxAttached = tree.int("max_attached"),
+            removedGoals = removedGoals(body["remove_goals"] as ListNode?, diagnostics),
         )
     }
 
@@ -105,7 +107,7 @@ private class SpeciesBuilder(
         if (spec == null && carrier) {
             diagnostics.wrong(body, "a carrier body needs a hitbox with a positive width and height")
         } else if (spec == null) {
-            diagnostics.wrong(type, "body type must be $CARRIER or a living entity type such as HORSE")
+            diagnostics.wrong(type, "body type must be $CARRIER or a mob such as HORSE")
         }
         return spec
     }
@@ -242,8 +244,11 @@ private fun carrier(hitbox: MapNode?): BodySpec.Carrier? {
 
 private fun vanilla(type: String): BodySpec.Vanilla? =
     EntityType.entries
-        .firstOrNull { it.name == type && it.isSpawnable && it.isAlive }
+        .firstOrNull { it.name == type && it.isSpawnable && it.isMob() }
         ?.let { BodySpec.Vanilla(it) }
+
+// Only a mob has the AI and the physics an animal needs; an armor stand is alive but is not one.
+private fun EntityType.isMob(): Boolean = entityClass?.let(Mob::class.java::isAssignableFrom) == true
 
 private fun MutableList<Diagnostic>.wrong(
     node: RawNode,

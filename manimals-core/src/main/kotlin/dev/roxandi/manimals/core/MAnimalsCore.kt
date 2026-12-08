@@ -9,11 +9,15 @@ import dev.roxandi.manimals.api.Modules
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.Spawner
 import dev.roxandi.manimals.api.Species
-import dev.roxandi.manimals.core.animal.CoreAnimals
+import dev.roxandi.manimals.core.animal.AnimalBinder
+import dev.roxandi.manimals.core.animal.BodyListener
 import dev.roxandi.manimals.core.animal.CoreSpawner
+import dev.roxandi.manimals.core.animal.GoalController
 import dev.roxandi.manimals.core.animal.IndividualCodec
+import dev.roxandi.manimals.core.animal.PaperGoalController
 import dev.roxandi.manimals.core.content.ContentLoader
 import dev.roxandi.manimals.core.content.CoreSnapshot
+import dev.roxandi.manimals.core.content.DEFAULT_FLUSH_PERIOD
 import dev.roxandi.manimals.core.content.DirectoryContentSource
 import dev.roxandi.manimals.core.content.LoadReport
 import dev.roxandi.manimals.core.module.ModuleRegistry
@@ -43,6 +47,7 @@ public class MAnimalsCore(
     private val plugin: Plugin,
     private val contentRoot: Path = plugin.dataFolder.toPath(),
     random: RandomSource = SeededRandom(UUID.randomUUID().mostSignificantBits),
+    goals: GoalController = PaperGoalController { plugin.server.mobGoals },
     private val log: (String) -> Unit = { message -> plugin.logger.info(message) },
 ) : MAnimals {
     private val gameClock = ServerGameClock()
@@ -90,7 +95,16 @@ public class MAnimalsCore(
 
     private val codec = IndividualCodec()
 
-    private val animalService = CoreAnimals(speciesService, codec, log)
+    private val binder =
+        AnimalBinder(
+            species = speciesService,
+            codec = codec,
+            goals = goals,
+            clock = gameClock,
+            scheduler = scheduler,
+            flushPeriod = { snapshot()?.flushPeriod ?: DEFAULT_FLUSH_PERIOD },
+            log = log,
+        )
 
     private val spawnerService = CoreSpawner(speciesService, codec, random, log)
 
@@ -116,12 +130,16 @@ public class MAnimalsCore(
         clockLoaded = true
         scheduler.runGlobalRepeating(1) {
             gameClock.advance()
+            binder.flushDue()
             if (gameClock.tick % CLOCK_SAVE_PERIOD == 0L) clockFile.save(gameClock.tick)
         }
         val report = loader.reload()
         logSummary("load", report)
         val snapshot = report.snapshot ?: loader.snapshot() ?: CoreSnapshot.empty()
         modules.all().forEach { it.onEnable(snapshot) }
+        plugin.server.pluginManager.registerEvents(BodyListener(binder), plugin)
+        // The animals of chunks that were loaded before the plugin listened.
+        plugin.server.worlds.forEach { world -> world.entities.forEach(binder::bind) }
     }
 
     /**
@@ -131,7 +149,10 @@ public class MAnimalsCore(
     public fun reload(): LoadReport {
         val report = loader.reload()
         logSummary("reload", report)
-        report.snapshot?.let { snapshot -> modules.all().forEach { it.onReload(snapshot) } }
+        report.snapshot?.let { snapshot ->
+            binder.refresh()
+            modules.all().forEach { it.onReload(snapshot) }
+        }
         return report
     }
 
@@ -141,10 +162,11 @@ public class MAnimalsCore(
     /** Stops the modules; the snapshot stays for whoever reads it while the plugin goes down. */
     public fun onDisable() {
         modules.all().forEach { it.onDisable() }
+        binder.releaseAll()
         if (clockLoaded) clockFile.save(gameClock.tick)
     }
 
-    public override fun animals(): Animals = animalService
+    public override fun animals(): Animals = binder
 
     public override fun species(): Species = speciesService
 
