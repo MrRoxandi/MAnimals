@@ -44,6 +44,19 @@ tasks.shadowJar {
     relocate("org.snakeyaml.engine", "$libs.snakeyaml")
     relocate("org.apache.commons.jexl3", "$libs.jexl")
     relocate("org.apache.commons.logging", "$libs.logging")
+
+    // JEXL would offer itself as a javax.script engine of the whole server, under a class name that is gone.
+    exclude("META-INF/services/javax.script.ScriptEngineFactory")
+    // Module descriptors of the libraries, which describe packages that are gone.
+    exclude("META-INF/versions/*/module-info.class")
+}
+
+// ShadedJarTest runs the relocated libraries from the built jar.
+tasks.test {
+    dependsOn(tasks.shadowJar)
+    val jar = tasks.shadowJar.flatMap { it.archiveFile }
+    inputs.file(jar)
+    doFirst { systemProperty("plugin.jar", jar.get().asFile.absolutePath) }
 }
 
 tasks.assemble {
