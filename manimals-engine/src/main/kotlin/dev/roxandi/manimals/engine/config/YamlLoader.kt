@@ -33,7 +33,7 @@ object YamlLoader {
         file: String,
         text: String,
     ): YamlResult {
-        val source = text.removePrefix("")
+        val source = text.removePrefix("\uFEFF")
         val settings = LoadSettings.builder().setLabel(file).build()
         forbiddenCharacter(file, source)?.let { return it }
         var builder: TreeBuilder? = null
