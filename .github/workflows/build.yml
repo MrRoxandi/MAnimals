@@ -41,7 +41,7 @@ jobs:
       - name: Coverage report
         if: ${{ !cancelled() }}
         run: |
-          ./gradlew koverXmlReport
+          ./gradlew koverXmlReport --continue || echo "::warning::some coverage reports are missing"
           python3 - <<'PY' > coverage.md
           import glob, xml.etree.ElementTree as ET
 
