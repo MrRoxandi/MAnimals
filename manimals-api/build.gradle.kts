@@ -9,6 +9,11 @@ kotlin {
     explicitApi()
 }
 
+dependencies {
+    // The events extend the event system of the server.
+    testImplementation(libs.paper.api)
+}
+
 java {
     withSourcesJar()
 }

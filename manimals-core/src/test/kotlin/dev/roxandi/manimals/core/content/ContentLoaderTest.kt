@@ -1,0 +1,225 @@
+package dev.roxandi.manimals.core.content
+
+import dev.roxandi.manimals.engine.config.Diagnostic
+import dev.roxandi.manimals.engine.config.DiagnosticCode
+import dev.roxandi.manimals.engine.config.FileOrigin
+import dev.roxandi.manimals.engine.config.ScalarNode
+import dev.roxandi.manimals.engine.config.SchemaRegistry
+import dev.roxandi.manimals.engine.config.SourcePos
+import dev.roxandi.manimals.engine.config.ValueType
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.Path
+import kotlin.io.path.createDirectories
+import kotlin.io.path.writeText
+
+class ContentLoaderTest {
+    @TempDir
+    lateinit var root: Path
+
+    private val log = mutableListOf<String>()
+
+    private fun file(
+        path: String,
+        text: String,
+    ) {
+        val target = root.resolve(path)
+        target.parent?.createDirectories()
+        target.writeText(text.trimIndent() + "\n")
+    }
+
+    private fun loader(
+        sources: List<ContentSource> = listOf(DirectoryContentSource(root)),
+        schemas: SchemaRegistry = SchemaRegistry { false },
+        compilers: List<ContentCompiler> = emptyList(),
+        config: () -> String? = { null },
+    ) = ContentLoader(sources, schemas, compilers, config) { log += it }
+
+    private fun value(
+        report: LoadReport,
+        key: String,
+        field: String,
+    ) = (
+        report.snapshot
+            ?.files
+            ?.get(key)
+            ?.get(field) as? ScalarNode
+    )?.value
+
+    @Test
+    fun `an empty folder is a valid snapshot`() {
+        val report = loader().reload()
+        assertFalse(report.failed)
+        assertEquals(1, report.snapshot?.revision)
+        assertTrue(report.snapshot?.files?.isEmpty() == true)
+    }
+
+    @Test
+    fun `a species is merged with its template`() {
+        file("templates/base.yml", "name: base\nbody: { type: HORSE }")
+        file("species/horse.yml", "extends: base\nname: horse")
+        val report = loader().reload()
+        assertTrue(!report.failed, report.diagnostics.toString())
+        assertEquals("horse", value(report, "species/horse", "name"))
+        assertEquals(1, report.snapshot?.revision)
+    }
+
+    @Test
+    fun `a file of a later source wins`() {
+        val server = root.resolve("server")
+        val pack = root.resolve("pack")
+        val loader =
+            loader(
+                sources =
+                    listOf(
+                        DirectoryContentSource(pack, FileOrigin.PACK),
+                        DirectoryContentSource(server, FileOrigin.SERVER),
+                    ),
+            )
+        val packFile = pack.resolve("species/horse.yml")
+        packFile.parent.createDirectories()
+        packFile.writeText("name: pack\n")
+        val serverFile = server.resolve("species/horse.yml")
+        serverFile.parent.createDirectories()
+        serverFile.writeText("name: server\n")
+        val report = loader.reload()
+        assertEquals("server", value(report, "species/horse", "name"))
+    }
+
+    @Test
+    fun `a broken yaml keeps the old snapshot and is logged`() {
+        file("species/horse.yml", "name: horse")
+        val loader = loader()
+        assertEquals(1, loader.reload().snapshot?.revision)
+
+        file("species/broken.yml", "a: [b")
+        val failed = loader.reload()
+        assertTrue(failed.failed)
+        assertEquals(listOf("MA-CFG-001"), failed.diagnostics.map { it.code.id }.distinct())
+        assertEquals(1, loader.snapshot()?.revision)
+        assertTrue(log.any { "MA-CFG-001" in it }, log.toString())
+    }
+
+    @Test
+    fun `a warning is published and written to the log`() {
+        val schemas = SchemaRegistry { false }
+        schemas.section("name", ValueType.TEXT)
+        file("species/horse.yml", "name: horse\nnmae: typo")
+        val report = loader(schemas = schemas).reload()
+        assertFalse(report.failed)
+        assertTrue(report.diagnostics.any { it.code == DiagnosticCode.UNKNOWN_KEY })
+        assertTrue(log.any { "warning MA-CFG-020" in it }, log.toString())
+    }
+
+    @Test
+    fun `a missing template is an error with a position`() {
+        file("species/horse.yml", "extends: lost\nname: horse")
+        val report = loader().reload()
+        assertTrue(report.failed)
+        val found = report.diagnostics.first { it.code == DiagnosticCode.WRONG_VALUE }
+        assertEquals("species/horse.yml", found.source.file)
+        assertEquals(1, found.source.line)
+    }
+
+    @Test
+    fun `validate runs the pipeline without publishing`() {
+        file("species/horse.yml", "name: horse")
+        val loader = loader()
+        val report = loader.validate()
+        assertFalse(report.failed)
+        assertNull(report.snapshot)
+        assertNull(loader.snapshot())
+
+        loader.reload()
+        assertEquals(1, loader.snapshot()?.revision)
+        assertNull(loader.validate().snapshot)
+        assertEquals(1, loader.snapshot()?.revision)
+    }
+
+    @Test
+    fun `a compiler sees every merged file and can fail the load`() {
+        file("species/horse.yml", "name: horse")
+        file("behaviors/grazer.yml", "id: grazer")
+        val seen = mutableListOf<String>()
+        val report =
+            loader(
+                compilers =
+                    listOf(
+                        ContentCompiler { category, id, _, diagnostics ->
+                            seen += "$category/$id"
+                            if (category == "behaviors") {
+                                diagnostics +=
+                                    Diagnostic(DiagnosticCode.WRONG_VALUE, "no", SourcePos("x", 1, 1))
+                            }
+                        },
+                    ),
+            ).reload()
+        assertEquals(listOf("species/horse", "behaviors/grazer"), seen)
+        assertTrue(report.failed)
+        assertNull(report.snapshot)
+    }
+
+    @Test
+    fun `an unreadable source is a diagnostic, not an exception`() {
+        val report = loader(sources = listOf(ContentSource { throw IOException("denied") })).reload()
+        assertTrue(report.failed)
+        assertEquals(1, report.diagnostics.size)
+        assertTrue("denied" in report.diagnostics.single().message)
+    }
+
+    @Test
+    fun `every category is a part of the snapshot`() {
+        file("cosmetics/saddle.yml", "items: [minecraft:saddle]")
+        file("behaviors/base.yml", "id: base")
+        val report = loader().reload()
+        assertNotNull(report.snapshot)
+        assertEquals(setOf("cosmetics/saddle", "behaviors/base"), report.snapshot?.files?.keys)
+    }
+
+    @Test
+    fun `a constant of config yml fills a template`() {
+        file("species/duck.yml", "name: '${'$'}{egg}'")
+        val report =
+            loader(sources = listOf(DirectoryContentSource(root)), config = {
+                "constants: { egg: minecraft:egg }"
+            }).reload()
+        assertFalse(report.failed, report.diagnostics.toString())
+        assertEquals("minecraft:egg", value(report, "species/duck", "name"))
+    }
+
+    @Test
+    fun `a broken or unreadable config is a diagnostic`() {
+        val broken = loader(config = { "constants: [a" }).reload()
+        assertTrue(broken.failed)
+        assertEquals(listOf("MA-CFG-001"), broken.diagnostics.map { it.code.id })
+
+        val unreadable = loader(config = { throw IOException("denied") }).reload()
+        assertTrue(unreadable.failed)
+        assertTrue("denied" in unreadable.diagnostics.single().message)
+    }
+
+    @Test
+    fun `a server without schemas says that keys are not checked`() {
+        loader().reload()
+        assertTrue(log.any { "keys are not checked" in it }, log.toString())
+    }
+
+    @Test
+    fun `a folder without content categories is empty`() {
+        Files.createDirectory(root.resolve("other"))
+        assertTrue(
+            loader()
+                .reload()
+                .snapshot
+                ?.files
+                ?.isEmpty() == true,
+        )
+    }
+}

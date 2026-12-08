@@ -7,6 +7,7 @@ plugins {
 }
 
 dependencies {
+    implementation(project(":manimals-api"))
     implementation(project(":manimals-core"))
     implementation(project(":manimals-modules"))
     implementation(project(":manimals-adapter-bettermodel"))

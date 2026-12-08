@@ -8,4 +8,6 @@ dependencies {
     implementation(project(":manimals-api"))
     implementation(project(":manimals-engine"))
     testImplementation(project(":manimals-testkit"))
+    testImplementation(libs.paper.api)
+    testImplementation(libs.mockbukkit)
 }

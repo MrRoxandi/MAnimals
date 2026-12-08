@@ -1,0 +1,28 @@
+package dev.roxandi.manimals.core.scheduler
+
+import org.bukkit.Location
+import org.bukkit.entity.Entity
+
+/**
+ * Runs work where the server expects it. Nothing in the plugin touches the world outside these methods, so the
+ * scheduler is the only place that knows about the server's threads.
+ */
+public interface AnimalScheduler {
+    /** Runs [task] in the context of [entity], the only place its world may change. */
+    public fun runOnEntity(
+        entity: Entity,
+        task: () -> Unit,
+    )
+
+    /** Runs [task] in the context of the region of [location]. */
+    public fun runAtRegion(
+        location: Location,
+        task: () -> Unit,
+    )
+
+    /** Runs [task] away from the server thread; [task] must not touch the world. */
+    public fun runAsync(task: () -> Unit)
+
+    /** Runs [task] on the global server thread. */
+    public fun runGlobal(task: () -> Unit)
+}

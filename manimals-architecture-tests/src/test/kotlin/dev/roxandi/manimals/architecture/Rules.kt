@@ -150,6 +150,68 @@ fun bukkitSchedulerOnlyInPaperScheduler(sources: List<Source>) =
         Regex("""\bBukkit\.getScheduler\b|\bBukkitRunnable\b|\b(server|getServer\(\))\.(scheduler|getScheduler)\b"""),
     ) { !it.path.endsWith("/PaperScheduler.kt") }
 
+// Rule 10.
+fun animalModulesAreRegisteredAndTested(sources: List<Source>): List<String> {
+    val declarations =
+        sources
+            .filter { it.isMain }
+            .flatMap { source -> supertypes(source, "AnimalModule").map { it to source } }
+    val builtin = sources.filter { it.path.substringAfterLast('/').startsWith("BuiltinModules") }
+    val tests =
+        sources
+            .filter { !it.isMain }
+            .flatMap { Regex("""\bclass\s+(\w+)""").findAll(it.code) }
+            .map { it.groupValues[1] }
+            .toSet()
+    return when {
+        declarations.isEmpty() -> {
+            emptyList()
+        }
+
+        builtin.isEmpty() -> {
+            declarations.map { (name, source) -> "${source.path}: $name has no BuiltinModules" }
+        }
+
+        else -> {
+            declarations.flatMap { (name, source) ->
+                when {
+                    builtin.none { Regex("""\b${Regex.escape(name)}\b""").containsMatchIn(it.code) } -> {
+                        listOf("${source.path}: $name is not registered in BuiltinModules")
+                    }
+
+                    "${name}Test" !in tests -> {
+                        listOf("${source.path}: $name has no ${name}Test")
+                    }
+
+                    else -> {
+                        emptyList()
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** The names of the classes and objects of [source] whose header names [type]. */
+private fun supertypes(
+    source: Source,
+    type: String,
+): List<String> =
+    Regex("""\b(?:class|object)\s+(\w+)""")
+        .findAll(source.code)
+        .mapNotNull { declaration ->
+            val end = source.code.indexOf('{', declaration.range.last + 1)
+            val header =
+                if (end <
+                    0
+                ) {
+                    source.code.substring(declaration.range.last + 1)
+                } else {
+                    source.code.substring(declaration.range.last + 1, end)
+                }
+            declaration.groupValues[1].takeIf { Regex("""\b${Regex.escape(type)}\b""").containsMatchIn(header) }
+        }.toList()
+
 // Rule 12.
 fun publicApiHasKDoc(api: KoScope): List<String> {
     val classes = api.classes().filter { it.hasPublicOrDefaultModifier && !it.hasKDoc }.map { it.location }

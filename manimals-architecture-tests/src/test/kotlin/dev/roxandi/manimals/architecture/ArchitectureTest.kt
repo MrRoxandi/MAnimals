@@ -65,6 +65,9 @@ class ArchitectureTest {
         assertNone(bukkitSchedulerOnlyInPaperScheduler(sources))
 
     @Test
+    fun `built-in modules are registered and tested`() = assertNone(animalModulesAreRegisteredAndTested(sources))
+
+    @Test
     fun `public API types have KDoc`() =
         assertNone(publicApiHasKDoc(production().slice { "/manimals-api/" in it.path.replace('\\', '/') }))
 
