@@ -9,3 +9,5 @@ All notable changes to MAnimals are documented here. The format follows
 ### Added
 
 - Project skeleton: Gradle modules, CI and release workflows.
+- All base modules, shared build conventions, ktlint, detekt and Kover.
+- The plugin loads the Kotlin standard library through Paper and logs its version on enable.

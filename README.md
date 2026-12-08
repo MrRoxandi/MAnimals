@@ -40,12 +40,32 @@ described in YAML, and features are modules on an open API.
 
 The plugin jar is written to `manimals-plugin/build/libs/`.
 
-| Module            | Contents                                   |
-| ----------------- | ------------------------------------------ |
-| `manimals-api`    | Public API for addons                      |
-| `manimals-engine` | Logic without any Minecraft dependency     |
-| `manimals-core`   | Paper runtime                              |
-| `manimals-plugin` | Plugin entry point and the distributed jar |
+### Running a test server
+
+```bash
+./gradlew :manimals-plugin:runServer
+```
+
+This starts Paper 1.21.11 with the plugin in `run/`. Before the first start, put these jars into
+`run/plugins/`:
+
+- `bettermodel-<version>-paper.jar` from the [BetterModel releases](https://github.com/toxicity188/BetterModel/releases) (3.8.0+)
+- `zMenu-<version>.jar` from the [zMenu releases](https://github.com/Maxlego08/zMenu/releases)
+
+The first start stops until you accept the [Minecraft EULA](https://aka.ms/MinecraftEULA) in `run/eula.txt`.
+
+| Module                         | Contents                                   |
+| ------------------------------ | ------------------------------------------ |
+| `manimals-api`                 | Public API for addons                      |
+| `manimals-engine`              | Logic without any Minecraft dependency     |
+| `manimals-core`                | Paper runtime                              |
+| `manimals-modules`             | Built-in features, written against the API |
+| `manimals-adapter-bettermodel` | Models through BetterModel                 |
+| `manimals-adapter-zmenu`       | Menus through zMenu                        |
+| `manimals-plugin`              | Plugin entry point and the distributed jar |
+| `manimals-testkit`             | Shared test helpers                        |
+| `manimals-architecture-tests`  | Rules on module boundaries                 |
+| `manimals-benchmarks`          | Benchmarks                                 |
 
 ## License
 
