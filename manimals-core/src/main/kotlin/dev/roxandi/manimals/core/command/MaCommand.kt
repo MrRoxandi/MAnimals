@@ -68,7 +68,13 @@ public class MaCommand(
             } else {
                 "$success (${result.diagnostics.size - warnings} errors, $warnings warnings)"
             }
-        return listOf("MAnimals: $headline") + format(result.diagnostics, MiniMessageStyle)
+        val note =
+            if (result.keysChecked) {
+                emptyList()
+            } else {
+                listOf("MAnimals: no section schemas are registered yet; content keys are not checked")
+            }
+        return listOf("MAnimals: $headline") + note + format(result.diagnostics, MiniMessageStyle)
     }
 
     private companion object {

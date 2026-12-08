@@ -80,6 +80,8 @@ public class ModuleRegistry(
             result += module
         }
 
+        // Modules of a cycle are all replaced, so nothing below would visit them.
+        replacements.keys.forEach { replaced(it) }
         active.filter { it.id !in replacements }.forEach { visit(it, emptyList()) }
         return result
     }

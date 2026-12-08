@@ -3,6 +3,7 @@ package dev.roxandi.manimals.core.content
 import dev.roxandi.manimals.engine.config.FileOrigin
 import java.nio.file.Files
 import java.nio.file.Path
+import kotlin.io.path.extension
 import kotlin.io.path.invariantSeparatorsPathString
 import kotlin.io.path.isDirectory
 import kotlin.io.path.isRegularFile
@@ -11,15 +12,19 @@ import kotlin.io.path.readText
 // What the content pipeline reads: one folder per kind of file, and files by id below it.
 internal val CONTENT_CATEGORIES: List<String> = listOf("species", "templates", "behaviors", "cosmetics")
 
+private val YAML_EXTENSIONS = setOf("yml", "yaml")
+
 /** One content file: its kind, its id below the category, its text and where it came from. */
 public data class ContentFile(
     val category: String,
     val id: String,
     val text: String,
     val origin: FileOrigin,
+    /** Only `yml` files are read; another spelling is kept to be reported. */
+    val extension: String = "yml",
 ) {
     /** The path from the content root, used in diagnostics. */
-    public val path: String get() = "$category/$id.yml"
+    public val path: String get() = "$category/$id.$extension"
 }
 
 /** Where the content files come from: a folder of the server, a pack, or the jar of the plugin. */
@@ -41,14 +46,14 @@ public class DirectoryContentSource(
             if (!directory.isDirectory()) return@forEach
             Files.walk(directory).use { paths ->
                 paths
-                    .filter { it.isRegularFile() && it.fileName.toString().endsWith(".yml") }
+                    .filter { it.isRegularFile() && it.extension.lowercase() in YAML_EXTENSIONS }
                     .forEach { file ->
                         val id =
                             directory
                                 .relativize(file)
                                 .invariantSeparatorsPathString
-                                .removeSuffix(".yml")
-                        result += ContentFile(category, id, file.readText(), origin)
+                                .removeSuffix(".${file.extension}")
+                        result += ContentFile(category, id, file.readText(), origin, file.extension)
                     }
             }
         }

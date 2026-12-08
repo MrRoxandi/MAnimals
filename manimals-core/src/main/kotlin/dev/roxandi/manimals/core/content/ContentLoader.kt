@@ -8,6 +8,8 @@ import dev.roxandi.manimals.engine.config.LayerStack
 import dev.roxandi.manimals.engine.config.MapNode
 import dev.roxandi.manimals.engine.config.PatchApplier
 import dev.roxandi.manimals.engine.config.RawNode
+import dev.roxandi.manimals.engine.config.ScalarNode
+import dev.roxandi.manimals.engine.config.ScalarType
 import dev.roxandi.manimals.engine.config.SchemaRegistry
 import dev.roxandi.manimals.engine.config.SchemaValidator
 import dev.roxandi.manimals.engine.config.Severity
@@ -32,6 +34,8 @@ public fun interface ContentCompiler {
 public class LoadReport(
     public val diagnostics: List<Diagnostic>,
     public val snapshot: CoreSnapshot?,
+    /** False while no section schema is registered, so a misspelled key goes unnoticed. */
+    public val keysChecked: Boolean = true,
 ) {
     /** True when at least one error keeps the content from being published. */
     public val failed: Boolean get() = diagnostics.any { it.severity == Severity.ERROR }
@@ -101,7 +105,7 @@ public class ContentLoader(
             val category = file.file.category
             val id = file.file.id
             val tree = resolve(category, id, file.root, templates, patches, constants, diagnostics) ?: return@forEach
-            merged[key] = validate(tree, diagnostics)
+            merged[key] = tree
         }
         merged.entries.forEach { (key, tree) ->
             val category = key.substringBefore('/')
@@ -121,8 +125,13 @@ public class ContentLoader(
 
     private fun mergeSources(): List<ContentFile> {
         val byKey = LinkedHashMap<String, ContentFile>()
-        sources.forEach { source -> source.files().forEach { byKey["${it.category}/${it.id}"] = it } }
-        return byKey.values.toList()
+        val ignored = ArrayList<ContentFile>()
+        sources.forEach { source ->
+            source.files().forEach {
+                if (it.extension == "yml") byKey["${it.category}/${it.id}"] = it else ignored += it
+            }
+        }
+        return byKey.values.toList() + ignored
     }
 
     private class Parsed(
@@ -136,13 +145,39 @@ public class ContentLoader(
     ): Map<String, Parsed> {
         val result = LinkedHashMap<String, Parsed>()
         files.forEach { file ->
+            if (file.extension != "yml") {
+                diagnostics += ignored(file, "the file is not read: content files end with .yml")
+                return@forEach
+            }
             val loaded = YamlLoader.load(file.path, file.text)
             diagnostics += loaded.diagnostics
-            val root = loaded.root as? MapNode ?: return@forEach
-            result["${file.category}/${file.id}"] = Parsed(file, root)
+            val root = loaded.root
+            when {
+                root is MapNode -> {
+                    result["${file.category}/${file.id}"] = Parsed(file, root)
+                }
+
+                loaded.diagnostics.isNotEmpty() -> {
+                    // The syntax error is reported already.
+                }
+
+                root == null || (root is ScalarNode && root.type == ScalarType.NULL) -> {
+                    diagnostics += ignored(file, "the file is empty")
+                }
+
+                else -> {
+                    diagnostics +=
+                        Diagnostic(DiagnosticCode.WRONG_VALUE, "a content file is a map of keys", root.pos)
+                }
+            }
         }
         return result
     }
+
+    private fun ignored(
+        file: ContentFile,
+        message: String,
+    ) = Diagnostic(DiagnosticCode.IGNORED_FILE, message, SourcePos(file.path, 1, 1))
 
     private fun resolve(
         category: String,
@@ -154,10 +189,13 @@ public class ContentLoader(
         diagnostics: MutableList<Diagnostic>,
     ): MapNode? {
         if (category !in TEMPLATED) return root
-        return TemplateResolver(templates, "templates", patches, constants)
-            .resolve(category, id, root, diagnostics)
-            ?.layers
-            ?.let { LayerStack.merge(it, diagnostics) }
+        val resolved =
+            TemplateResolver(templates, "templates", patches, constants).resolve(category, id, root, diagnostics)
+        // The sections are those of a species: a template or an abstract species is only a part of one.
+        return resolved?.let {
+            val merged = LayerStack.merge(it.layers, diagnostics)
+            if (category == "species" && !it.abstract) validate(merged, diagnostics) else merged
+        }
     }
 
     /** The `constants:` of `config.yml`; a broken config is a diagnostic like any other. */
@@ -195,7 +233,7 @@ public class ContentLoader(
         snapshot: CoreSnapshot?,
     ): LoadReport {
         format(diagnostics, AnsiStyle).forEach(log)
-        return LoadReport(diagnostics, snapshot)
+        return LoadReport(diagnostics, snapshot, schemas.root.fields.isNotEmpty())
     }
 
     private companion object {

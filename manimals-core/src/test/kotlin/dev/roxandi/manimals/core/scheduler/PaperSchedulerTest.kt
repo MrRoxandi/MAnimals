@@ -8,6 +8,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.mockbukkit.mockbukkit.MockBukkit
 import org.mockbukkit.mockbukkit.ServerMock
+import java.util.concurrent.CopyOnWriteArrayList
 
 class PaperSchedulerTest {
     private lateinit var mock: ServerMock
@@ -28,13 +29,15 @@ class PaperSchedulerTest {
         val scheduler = PaperScheduler(plugin)
         val world = mock.addSimpleWorld("world")
         val entity = world.spawnEntity(Location(world, 0.0, 0.0, 0.0), EntityType.PIG)
-        val calls = mutableListOf<String>()
+        // The async task adds from its own thread.
+        val calls = CopyOnWriteArrayList<String>()
 
         scheduler.runOnEntity(entity) { calls += "entity" }
         scheduler.runAtRegion(Location(world, 0.0, 0.0, 0.0)) { calls += "region" }
         scheduler.runGlobal { calls += "global" }
         scheduler.runAsync { calls += "async" }
         mock.scheduler.performTicks(2)
+        mock.scheduler.waitAsyncTasksFinished()
         assertEquals(setOf("entity", "region", "global", "async"), calls.toSet())
     }
 }
