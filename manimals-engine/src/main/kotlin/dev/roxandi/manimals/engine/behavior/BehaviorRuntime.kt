@@ -18,6 +18,9 @@ private const val MAX_TRANSITIONS = 8
 // An interrupt at or above this priority leaves a state before its `min_time` (R-BHV-10).
 private const val FORCE_PRIORITY = 100
 
+// The event of the `goto` mechanic; no config can write this name.
+private const val GOTO = "@goto"
+
 // Events that make `choose` run again at once (R-BHV-13).
 // The deadline of a time transition whose chance failed: far enough, and a snapshot can still add to it.
 private const val NEVER = Long.MAX_VALUE / 4
@@ -45,6 +48,8 @@ class BehaviorRuntime(
     private val random: RandomSource,
     private val host: BehaviorHost,
     snapshot: BehaviorSnapshot? = null,
+    /** `force_priority` of `config.yml` (R-BHV-10). */
+    private val forcePriority: () -> Int = { FORCE_PRIORITY },
 ) {
     var behavior: CompiledBehavior = behavior
         private set
@@ -54,6 +59,9 @@ class BehaviorRuntime(
     private val history = HashMap<String, String>()
     private val conditions = HashMap<String, Boolean>()
     private val lastExit = HashMap<String, Long>()
+
+    // States closed by the `cooldown` mechanic, with the tick when they open.
+    private val closed = HashMap<String, Long>()
     private val keys = IdentityHashMap<Transition, String>()
     private var vars = BehaviorVariables(behavior.vars, clock, host::warn, snapshot?.vars)
     private val pending = ArrayList<BehaviorEvent>()
@@ -103,7 +111,9 @@ class BehaviorRuntime(
 
     private class Waiting(
         val until: Long,
-        val finish: (MutableList<Intent>, MutableList<BehaviorEvent>) -> Unit,
+        val move: Move,
+        val moved: List<ActiveNode>,
+        val common: Int,
     )
 
     /** A transition that can fire now. [event] is the event it takes, if its trigger is an event. */
@@ -194,6 +204,7 @@ class BehaviorRuntime(
      */
     fun rebind(behavior: CompiledBehavior) {
         val now = clock.tick
+        val entering = snapshot().entering
         val previous = LinkedHashMap(regions)
         this.behavior = behavior
         index(behavior)
@@ -201,12 +212,8 @@ class BehaviorRuntime(
         regions.clear()
         behavior.regions.forEach { region ->
             val old = previous[region.name]
-            val oldPath =
-                previous[region.name]
-                    ?.chain
-                    ?.last()
-                    ?.state
-                    ?.path
+            val target = old?.waiting?.moved ?: old?.chain
+            val oldPath = target?.last()?.state?.path
             val chain = oldPath?.let { chainFor(region, it, now) }
             if (oldPath != null && chain == null) {
                 host.warn("the state $oldPath is gone: region ${region.name} starts at ${region.initial.path}")
@@ -217,7 +224,9 @@ class BehaviorRuntime(
             resetRegionAfter(state)
             chooseDueAfterEntry(state, built, now)
             regions[region.name] = state
+            if (chain != null) entering[region.name]?.let { resume(state, it) }
         }
+        closed.keys.retainAll(behavior.states::containsKey)
         history.keys.retainAll { path -> behavior.states[path]?.history != null }
         lastExit.keys.retainAll(behavior.states::containsKey)
         vars.rebind(behavior.vars)
@@ -226,21 +235,35 @@ class BehaviorRuntime(
     /** Everything needed to continue after a restart (R-BHV-21). */
     fun snapshot(): BehaviorSnapshot {
         val now = clock.tick
-        return BehaviorSnapshot(
-            behavior.id,
-            regions.mapValues { (_, state) ->
-                state.chain.map { node ->
+        val entering = LinkedHashMap<String, EnteringSnapshot>()
+        val nodes =
+            regions.mapValues { (name, state) ->
+                // A region that waits has left its old states for good: what it enters is saved, with fresh timers.
+                val waiting = state.waiting
+                val chain =
+                    if (waiting == null) {
+                        state.chain
+                    } else {
+                        entering[name] = EnteringSnapshot(waiting.common, waiting.move.transition?.let(keys::get))
+                        state.chain.subList(0, waiting.common) + waiting.moved.drop(waiting.common)
+                    }
+                chain.mapIndexed { index, node ->
+                    val from = if (waiting != null && index >= waiting.common) node.enteredAt else now
                     NodeSnapshot(
                         node.state.path,
-                        now - node.enteredAt,
-                        node.after.map { it - now },
-                        node.ticks.map { it - now },
+                        from - node.enteredAt,
+                        node.after.map { it - from },
+                        node.ticks.map { it - from },
                     )
                 }
-            },
+            }
+        return BehaviorSnapshot(
+            behavior.id,
+            nodes,
             history.toMap(),
             vars.snapshot(),
             conditions.filterValues { it }.keys.toSet(),
+            entering,
         )
     }
 
@@ -259,7 +282,7 @@ class BehaviorRuntime(
                 return
             }
             state.waiting = null
-            waiting.finish(intents, local)
+            enter(state, waiting.move, waiting.moved, waiting.common, intents, local)
         }
         val events = state.held + batch
         state.held.clear()
@@ -273,6 +296,11 @@ class BehaviorRuntime(
         while (state.steps < MAX_TRANSITIONS && state.waiting == null) {
             val forced = forcedTransition(state, intents, local)
             if (forced) {
+                state.steps++
+                visited += leafPath(state)
+                continue
+            }
+            if (goTo(state, events, intents, local)) {
                 state.steps++
                 visited += leafPath(state)
                 continue
@@ -321,7 +349,7 @@ class BehaviorRuntime(
                 }
             // The way out is forced: a failing guard falls back to the initial of the parent, chance is ignored.
             if (timeout != null && (timeout.guard == null || timeout.guard.test(context))) {
-                val move = Move(timeout.target, timeout.actions, timeout.history, depth)
+                val move = Move(timeout.target, timeout.actions, timeout.history, depth, timeout)
                 if (apply(state, move, intents, local)) {
                     state.timeUsed = true
                     return true
@@ -342,6 +370,22 @@ class BehaviorRuntime(
         return false
     }
 
+    // The `goto` mechanic: a move like any other, so `min_time` and `cooldown` hold it back.
+    private fun goTo(
+        state: RegionState,
+        events: List<BehaviorEvent>,
+        intents: MutableList<Intent>,
+        local: MutableList<BehaviorEvent>,
+    ): Boolean {
+        val event =
+            events.firstOrNull {
+                it.name == GOTO && it !in state.used && (it.args["state"] as String).startsWith("${state.region.name}/")
+            } ?: return false
+        state.used += event
+        val target = event.args["state"] as String
+        return !blocked(state, target, false) && apply(state, Move(target, emptyList()), intents, local)
+    }
+
     private fun candidate(
         state: RegionState,
         events: List<BehaviorEvent>,
@@ -354,7 +398,7 @@ class BehaviorRuntime(
         groups += ordered(region.transitions).map { it to false }
         for ((transition, interrupt) in groups) {
             // A blocked transition does not consume its event or its rising edge: it gets its chance later.
-            if (blocked(state, transition.target, interrupt && transition.priority >= FORCE_PRIORITY)) continue
+            if (blocked(state, transition.target, interrupt && transition.priority >= forcePriority())) continue
             if (!due(state, transition, events)) continue
             val target = if (transition.history) history[transition.target] ?: transition.target else transition.target
             if (chainFor(state.region, target, clock.tick) == null) continue
@@ -449,6 +493,7 @@ class BehaviorRuntime(
         }
         val chain = chainFor(state.region, target, now) ?: return false
         return chain.any { node ->
+            if (now < (closed[node.state.path] ?: now)) return@any true
             val cooldown = node.state.cooldown ?: return@any false
             val exit = lastExit[node.state.path] ?: return@any false
             now - exit < cooldown.value
@@ -503,6 +548,8 @@ class BehaviorRuntime(
         val history: Boolean = false,
         /** At most this many states of the active chain stay: the ones below are left even if entered again. */
         val keep: Int = Int.MAX_VALUE,
+        /** The transition the move comes from, to find its actions again after a restart. */
+        val transition: Transition? = null,
     )
 
     private fun apply(
@@ -510,7 +557,10 @@ class BehaviorRuntime(
         transition: Transition,
         intents: MutableList<Intent>,
         local: MutableList<BehaviorEvent>,
-    ): Boolean = apply(state, Move(transition.target, transition.actions, transition.history), intents, local)
+    ): Boolean {
+        val move = Move(transition.target, transition.actions, transition.history, transition = transition)
+        return apply(state, move, intents, local)
+    }
 
     private fun apply(
         state: RegionState,
@@ -557,8 +607,7 @@ class BehaviorRuntime(
         val exit = old.drop(common).firstNotNullOfOrNull { it.state.exitAnim }
         val wait = exit?.let(host::animationWait) ?: 0
         if (wait > 0) {
-            state.waiting =
-                Waiting(now + wait) { later, signals -> enter(state, move, moved, common, later, signals) }
+            state.waiting = Waiting(now + wait, move, moved, common)
         } else {
             enter(state, move, moved, common, intents, local)
         }
@@ -636,9 +685,17 @@ class BehaviorRuntime(
         intents: MutableList<Intent>,
         local: MutableList<BehaviorEvent>,
     ) {
-        if (action.condition?.test(context) == false) return
-        val name = action.mechanic.args["name"] as? String
-        if (action.mechanic.name == "signal" && (action.targeter == null || action.targeter.name == "self")) {
+        if (action.condition?.test(context) == false) {
+            perform(action.otherwise, intents, local)
+            return
+        }
+        if (action.branches.isNotEmpty()) {
+            pickBranch(action.branches)?.let { perform(it.actions, intents, local) }
+            return
+        }
+        val self = action.targeter == null || action.targeter.name == "self"
+        if (action.mechanic.name == "signal" && self) {
+            val name = action.mechanic.args["name"] as? String
             if (name == null) {
                 host.warn("signal without a name at ${action.source}")
             } else {
@@ -647,7 +704,44 @@ class BehaviorRuntime(
             }
             return
         }
-        intents += Intent.Action(action.mechanic, action.targeter)
+        if (!own(action.mechanic, local)) intents += Intent.Action(action.mechanic, action.targeter)
+    }
+
+    private fun pickBranch(branches: List<Branch>): Branch? {
+        if (branches.size == 1) return branches.first()
+        var roll = random.nextDouble() * branches.sumOf { it.weight }
+        return branches.firstOrNull {
+            roll -= it.weight
+            roll < 0
+        }
+    }
+
+    // TODO(Q-109): `goto`, `cooldown` and `var` change the behavior itself, so a targeter does not move them elsewhere.
+    private fun own(
+        call: Call,
+        local: MutableList<BehaviorEvent>,
+    ): Boolean {
+        val args = call.args
+        when (call.name) {
+            "goto" -> {
+                (args["state"] as? String)?.let { local += BehaviorEvent(GOTO, mapOf("state" to it)) }
+            }
+
+            "cooldown" -> {
+                val path = args["state"] as? String
+                val time = args["time"] as? Ticks
+                if (path != null && time != null) closed[path] = clock.tick + time.value
+            }
+
+            "var" -> {
+                (args["name"] as? String)?.let { name -> vars.change(name, args["set"] as? String, args["add"]) }
+            }
+
+            else -> {
+                return false
+            }
+        }
+        return true
     }
 
     private fun reactions(
@@ -729,6 +823,7 @@ class BehaviorRuntime(
             state.chooseDue.clear()
             chooseDueAfterEntry(state, chain, now)
             resetRegionAfter(state)
+            snapshot.entering[name]?.let { resume(state, it) }
         }
         snapshot.history.forEach { (path, child) ->
             if (behavior.states[path]?.history != null &&
@@ -740,6 +835,18 @@ class BehaviorRuntime(
         }
         val known = keys.values.toSet()
         snapshot.conditions.forEach { if (it in known) conditions[it] = true }
+    }
+
+    // The second half of a transition that was waiting for an animation: it runs at the next tick.
+    private fun resume(
+        state: RegionState,
+        entering: EnteringSnapshot,
+    ) {
+        val transition = keys.entries.firstOrNull { it.value == entering.transition }?.key
+        val chain = state.chain
+        val common = entering.common.coerceIn(0, chain.size)
+        val move = Move(leafPath(state), transition?.actions.orEmpty(), transition = transition)
+        state.waiting = Waiting(clock.tick, move, chain, common)
     }
 
     private fun restoreChain(

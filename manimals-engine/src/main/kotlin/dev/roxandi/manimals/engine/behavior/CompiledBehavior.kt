@@ -20,6 +20,14 @@ class CompiledBehavior(
     fun region(name: String): Region? = regions.firstOrNull { it.name == name }
 
     fun state(path: String): State? = states[path]
+
+    /** Every event a transition or a reaction listens to, for the host that has to raise them. */
+    fun events(): List<Call> {
+        val transitions =
+            regions.flatMap { it.transitions + it.interrupts } +
+                states.values.flatMap { it.transitions + it.interrupts }
+        return transitions.mapNotNull { (it.trigger as? Trigger.On)?.event } + triggers.map { it.event }
+    }
 }
 
 /** One parallel region. [transitions] and [interrupts] belong to the whole region and apply from any of its states. */
@@ -63,6 +71,8 @@ data class State(
     val onTick: List<TickActions>,
     val transitions: List<Transition>,
     val interrupts: List<Transition>,
+    /** `params:` of a `class:` state, given to its code as written (R-BHV-19). */
+    val params: Map<String, String> = emptyMap(),
 )
 
 enum class History { SHALLOW, DEEP }
@@ -128,13 +138,30 @@ class Call(
     val source: SourcePos,
 )
 
-/** One action of an action list (DSL §6). Without [targeter] it applies to the animal itself. */
+/**
+ * One action of an action list (DSL §6). Without [targeter] it applies to the animal itself. A flow (`sequence`,
+ * `random`, `chance`, `repeat`, `if`) has [branches]: one of them is picked by weight and run. [otherwise] runs when
+ * [condition] is false, the `else` of an `if`.
+ */
 class Action(
     val mechanic: Call,
     val targeter: Call?,
     val condition: CompiledExpr<Boolean>?,
     val delay: Ticks?,
     val source: SourcePos,
+    val branches: List<Branch> = emptyList(),
+    val otherwise: List<Action> = emptyList(),
+) {
+    /** The same action [extra] ticks later. */
+    fun later(extra: Long): Action {
+        if (extra == 0L) return this
+        return Action(mechanic, targeter, condition, Ticks((delay?.value ?: 0) + extra), source, branches, otherwise)
+    }
+}
+
+class Branch(
+    val weight: Double,
+    val actions: List<Action>,
 )
 
 class TickActions(
