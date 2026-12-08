@@ -20,7 +20,7 @@ import java.util.concurrent.TimeUnit
 
 private const val SOURCE = "need(hunger) > 0.7 & !night"
 
-/** The evaluation of a simple condition (P0-07), for the baseline. */
+/** The evaluation of a simple condition, for the baseline. */
 @State(Scope.Thread)
 @BenchmarkMode(Mode.AverageTime)
 @OutputTimeUnit(TimeUnit.NANOSECONDS)

@@ -16,14 +16,16 @@ private const val MAX_EVENT_PASSES = 8
 private const val MAX_TRANSITIONS = 8
 
 // An interrupt at or above this priority leaves a state before its `min_time` (R-BHV-10).
-// TODO(Q-53) the rule gives 100 but names no config key; ask where it is configured.
 private const val FORCE_PRIORITY = 100
 
 // Events that make `choose` run again at once (R-BHV-13).
+// The deadline of a time transition whose chance failed: far enough, and a snapshot can still add to it.
+private const val NEVER = Long.MAX_VALUE / 4
+
 private val CHOOSE_EVENTS = setOf("need_low", "need_critical", "emotion_above")
 
 /**
- * The executor of one [CompiledBehavior] at virtual time (P0-09, R-BHV-05 … R-BHV-17, R-BHV-21).
+ * The executor of one [CompiledBehavior] at virtual time (R-BHV-05 … R-BHV-17, R-BHV-21).
  *
  * One instance belongs to one animal and is ticked on that animal's thread; it is not thread safe. The world is
  * never touched: the result of [tick] is a list of [Intent], and the host applies it. The engine still owns the
@@ -85,6 +87,12 @@ class BehaviorRuntime(
         /** Events already used by a transition of this region in this tick. */
         val used = Collections.newSetFromMap(IdentityHashMap<BehaviorEvent, Boolean>())
 
+        /** Condition transitions that fired in this tick: leaving a state arms them again, but for the next one. */
+        val fired = Collections.newSetFromMap(IdentityHashMap<Transition, Boolean>())
+
+        /** `done` transitions whose chance failed since the last move. */
+        val refused = Collections.newSetFromMap(IdentityHashMap<Transition, Boolean>())
+
         var timeUsed = false
         var steps = 0
     }
@@ -134,7 +142,7 @@ class BehaviorRuntime(
     }
 
     /**
-     * Advances the behavior by one tick and returns what the host has to apply (ARCHITECTURE §6). [events] are the
+     * Advances the behavior by one tick and returns what the host has to apply. [events] are the
      * events of this tick, already filtered for this animal. Never throws on a compiled graph: a broken state stops
      * its region until the next tick and is written to the host log (R-BHV-17).
      */
@@ -145,6 +153,7 @@ class BehaviorRuntime(
         pending.clear()
         regions.values.forEach {
             it.used.clear()
+            it.fired.clear()
             it.timeUsed = false
             it.steps = 0
         }
@@ -253,6 +262,7 @@ class BehaviorRuntime(
                 if (apply(state, candidate.transition, intents, local)) {
                     candidate.event?.let(state.used::add)
                     if (candidate.transition.trigger is Trigger.After) state.timeUsed = true
+                    if (candidate.transition.trigger is Trigger.When) state.fired += candidate.transition
                     state.steps++
                     visited += leafPath(state)
                     continue
@@ -278,8 +288,9 @@ class BehaviorRuntime(
         intents: MutableList<Intent>,
         local: MutableList<BehaviorEvent>,
     ): Boolean {
+        if (state.timeUsed) return false
         val now = clock.tick
-        for (node in state.chain.asReversed()) {
+        for ((depth, node) in state.chain.withIndex().reversed()) {
             val limit = node.state.maxTime ?: continue
             if (now - node.enteredAt < limit.value) continue
             val timeout =
@@ -287,9 +298,10 @@ class BehaviorRuntime(
                     val trigger = it.trigger
                     trigger is Trigger.On && trigger.event.name == "timeout"
                 }
-            // TODO(Q-58) a failing guard falls back to the initial of the parent, chance is ignored.
+            // The way out is forced: a failing guard falls back to the initial of the parent, chance is ignored.
             if (timeout != null && (timeout.guard == null || timeout.guard.test(context))) {
-                if (apply(state, timeout, intents, local)) {
+                val move = Move(timeout.target, timeout.actions, timeout.history, depth)
+                if (apply(state, move, intents, local)) {
                     state.timeUsed = true
                     return true
                 }
@@ -301,7 +313,7 @@ class BehaviorRuntime(
                 } else {
                     behavior.states[parent]?.initial?.path ?: parent
                 }
-            if (apply(state, Move(target, emptyList()), intents, local)) {
+            if (apply(state, Move(target, emptyList(), keep = depth), intents, local)) {
                 state.timeUsed = true
                 return true
             }
@@ -354,10 +366,11 @@ class BehaviorRuntime(
                 }
 
                 Trigger.Done -> {
-                    state.chain
-                        .lastOrNull()
-                        ?.state
-                        ?.final == true
+                    transition !in state.refused &&
+                        state.chain
+                            .lastOrNull()
+                            ?.state
+                            ?.final == true
                 }
 
                 is Trigger.On -> {
@@ -365,6 +378,7 @@ class BehaviorRuntime(
                 }
 
                 is Trigger.When -> {
+                    if (transition in state.fired) return false
                     val key = keys[transition]
                     val value = trigger.condition.test(context)
                     if (key == null) {
@@ -380,8 +394,24 @@ class BehaviorRuntime(
         // A transition that cannot fire keeps its event and its rising edge for the next one.
         if (transition.guard?.test(context) == false) return false
         val chance = transition.chance
-        if (chance != null && random.nextDouble() >= chance) return false
-        return true
+        if (chance == null || random.nextDouble() < chance) return true
+        refuse(state, transition)
+        return false
+    }
+
+    // One roll for one moment (R-BHV-07): time and `done` come once until the state is entered again. An event and
+    // the edge of a condition are over by themselves.
+    private fun refuse(
+        state: RegionState,
+        transition: Transition,
+    ) {
+        if (transition.trigger == Trigger.Done) state.refused += transition
+        if (transition.trigger !is Trigger.After) return
+        if (transition in state.after) state.after[transition] = NEVER
+        state.chain.forEach { node ->
+            val index = afterTransitions(node.state).indexOfFirst { it === transition }
+            if (index >= 0) node.after[index] = NEVER
+        }
     }
 
     private fun blocked(
@@ -410,13 +440,13 @@ class BehaviorRuntime(
         local: MutableList<BehaviorEvent>,
     ): Boolean {
         val now = clock.tick
-        // TODO(Q-52) the options of a composite `choose` are its siblings in the graph; confirm the intent.
         for (node in state.chain.asReversed()) {
             val choose = node.state.choose ?: continue
             if (state.chooseDue.getOrDefault(node.state.path, now) > now) continue
             state.chooseDue[node.state.path] = now + choose.every.value
             val target = pick(state, choose) ?: continue
-            if (target == leafPath(state)) continue
+            // The option that is active already, itself or through a child of it.
+            if (inside(target, leafPath(state))) continue
             if (apply(state, Move(target, emptyList()), intents, local)) return true
         }
         return false
@@ -434,7 +464,7 @@ class BehaviorRuntime(
             if (blocked(state, option.target, false)) return@forEach
             var score = option.score.evaluate(context, Double.NEGATIVE_INFINITY)
             if (!score.isFinite() || score < choose.threshold) return@forEach
-            if (option.target == current) score += choose.inertia
+            if (inside(option.target, current)) score += choose.inertia
             score += (random.nextDouble() * 2 - 1) * choose.noise
             if (score > bestScore) {
                 bestScore = score
@@ -450,6 +480,8 @@ class BehaviorRuntime(
         val target: String,
         val actions: List<Action>,
         val history: Boolean = false,
+        /** At most this many states of the active chain stay: the ones below are left even if entered again. */
+        val keep: Int = Int.MAX_VALUE,
     )
 
     private fun apply(
@@ -467,21 +499,24 @@ class BehaviorRuntime(
     ): Boolean {
         val now = clock.tick
         val remembered = move.history || behavior.states[move.target]?.history != null
-        // TODO(Q-57) entering a composite with `history` restores it, as R-BHV-04 reads; confirm.
+        // Entering a composite state with `history` restores it (R-BHV-04, R-BHV-11).
         val target = if (remembered) history[move.target] ?: move.target else move.target
         val moved = chainFor(state.region, target, now) ?: return false
         val old = state.chain
         // A transition to the state it is already in leaves it and enters it again, so its timers restart.
-        val common =
+        val shared =
             if (old.last().state.path == moved.last().state.path) {
                 maxOf(0, old.size - 1)
             } else {
                 common(old, moved)
             }
+        val common = minOf(shared, move.keep)
         for (index in old.indices.reversed()) {
             if (index < common) break
             val node = old[index]
             lastExit[node.state.path] = now
+            // A condition of a state that was left counts again when the state is entered next (R-BHV-06).
+            (node.state.transitions + node.state.interrupts).forEach { conditions.remove(keys[it]) }
             when (node.state.history) {
                 History.SHALLOW -> {
                     history[node.state.path] = old.getOrNull(index + 1)?.state?.path ?: node.state.path
@@ -495,7 +530,7 @@ class BehaviorRuntime(
                 }
             }
             perform(node.state.onExit, intents, local)
-            // TODO(Q-54) the transition cannot wait for the animation: the engine knows no animation length.
+            // The transition does not wait for the animation yet: the engine knows no animation length.
             node.state.exitAnim?.let { intents += Intent.Animation(it) }
         }
         perform(move.actions, intents, local)
@@ -508,6 +543,7 @@ class BehaviorRuntime(
         }
         chooseDueAfterEntry(state, entered, now)
         resetRegionAfter(state)
+        state.refused.clear()
         return true
     }
 

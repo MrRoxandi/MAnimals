@@ -7,7 +7,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * The typed variables of one animal (R-BHV-16): `decay` moves numbers to zero, `ttl` removes the value. Hidden
+ * The typed variables of one animal (R-BHV-16): `decay` moves numbers to zero, `ttl` brings `initial` back. Hidden
  * from the runtime: it only advances them and reads their values.
  */
 internal class BehaviorVariables(
@@ -42,8 +42,7 @@ internal class BehaviorVariables(
             decay(entry, elapsed)
             val expiresAt = entry.expiresAt
             if (expiresAt != null && now >= expiresAt) {
-                // The declaration stays: a value whose ttl is over can be set again.
-                entry.value = null
+                entry.value = entry.declaration.initial
                 entry.expiresAt = null
                 entry.carry = 0.0
             }

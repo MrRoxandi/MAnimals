@@ -42,7 +42,7 @@ class BehaviorWordRegistry(
     override fun missing(plugin: String?): Boolean = plugin != null && !hasPlugin(plugin)
 }
 
-/** The four registries of Behavior DSL (ARCHITECTURE §4). */
+/** The four registries of Behavior DSL. */
 class BehaviorRegistries(
     val mechanics: BehaviorWords,
     val targeters: BehaviorWords,
