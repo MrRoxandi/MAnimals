@@ -105,7 +105,7 @@ class SandboxTest {
     @Test
     fun `the JEXL engine refuses on its own`() {
         val engine = newSandbox()
-        val view = AnimalView(emptyList(), FakeContext())
+        val view = AnimalView(emptyList(), emptyMap(), FakeContext())
         val context: JexlContext = MapContext(mutableMapOf<String, Any>("_" to view, "s" to "text"))
         val attacks =
             listOf(

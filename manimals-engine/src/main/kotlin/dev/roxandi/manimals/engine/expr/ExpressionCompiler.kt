@@ -22,14 +22,16 @@ private const val WARNING_PERIOD = 1_200L
 
 /**
  * Compiles conditions and formulas once, at load (R-EXP-05). A wrong one gives a diagnostic and null.
+ * [curves] are the ones `curve(name, x)` may use; a compiled expression keeps them.
  * [warn] gets the failures of evaluation, at most once a minute of [clock] for each expression (R-EXP-06).
  */
 class ExpressionCompiler(
     registry: FunctionRegistry,
     private val clock: GameClock,
+    private val curves: Map<String, Curve> = emptyMap(),
     private val warn: (String) -> Unit,
 ) {
-    private val translator = ShortSyntaxTranslator(registry)
+    private val translator = ShortSyntaxTranslator(registry, curves.keys)
     private val jexl = newSandbox()
 
     fun condition(
@@ -66,7 +68,8 @@ class ExpressionCompiler(
             val plugin = translation.missingPlugin
             if (plugin == null) {
                 val script = jexl.createExpression(translation.code)
-                CompiledExpr(translation.text, script, translation.calls, read, clock) { reason ->
+                val view = { context: ConditionContext -> AnimalView(translation.calls, curves, context) }
+                CompiledExpr(translation.text, script, view, read, clock) { reason ->
                     // A line break from a config or the host must not start a line of the log.
                     val message = "$at: \"${shorten(source)}\" failed: $reason"
                     warn(message.map { if (it.isISOControl()) ' ' else it }.joinToString(""))
@@ -88,7 +91,7 @@ class CompiledExpr<T : Any> internal constructor(
     /** The JEXL of R-EXP-01. */
     val jexl: String,
     private val script: JexlExpression,
-    private val calls: List<FunctionSignature>,
+    private val view: (ConditionContext) -> AnimalView,
     private val read: (Any?) -> T?,
     private val clock: GameClock,
     private val failed: (String) -> Unit,
@@ -102,7 +105,7 @@ class CompiledExpr<T : Any> internal constructor(
         fallback: T,
     ): T =
         try {
-            read(script.evaluate(SingleValue(AnimalView(calls, context)))) ?: fail("no usable result", fallback)
+            read(script.evaluate(SingleValue(view(context)))) ?: fail("no usable result", fallback)
         } catch (e: Exception) {
             val cause = generateSequence<Throwable>(e) { it.cause }.last()
             fail(cause.message ?: cause.javaClass.simpleName, fallback)

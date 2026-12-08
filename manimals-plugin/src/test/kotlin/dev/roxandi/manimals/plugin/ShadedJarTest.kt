@@ -33,10 +33,11 @@ class ShadedJarTest {
             val clock = type("$ENGINE.time.GameClock")
             val compiler =
                 type("$ENGINE.expr.ExpressionCompiler")
-                    .getConstructor(registry, clock, type(function))
+                    .getConstructor(registry, clock, Map::class.java, type(function))
                     .newInstance(
                         registry.getConstructor(type(function)).newInstance(fake(function, false)),
                         fake("$ENGINE.time.GameClock", 0L),
+                        emptyMap<String, Any>(),
                         fake(function, null),
                     )
             val position = type("$ENGINE.config.SourcePos")

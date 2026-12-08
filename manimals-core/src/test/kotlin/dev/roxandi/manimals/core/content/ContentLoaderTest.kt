@@ -94,6 +94,54 @@ class ContentLoaderTest {
     }
 
     @Test
+    fun `curves of a later source replace the same names and keep the others`() {
+        file("pack/curves.yml", "bite: [[0, 0], [1, 1]]\nkick: [[0, 0], [1, 2]]")
+        file("server/curves.yml", "bite: [[0, 5], [1, 5]]")
+        val sources = listOf("pack", "server").map { DirectoryContentSource(root.resolve(it)) }
+
+        val curves = loader(sources = sources).reload().snapshot!!.curves
+
+        assertEquals(5.0, curves.getValue("bite").at(0.5))
+        assertEquals(1.0, curves.getValue("kick").at(0.5))
+    }
+
+    @Test
+    fun `a broken curve keeps the old snapshot and names its place`() {
+        file("curves.yml", "bite: [[0, 0], [1, 1]]")
+        val loader = loader()
+        loader.reload()
+        file("curves.yml", "bite: [[1, 0], [0, 1]]")
+
+        val report = loader.reload()
+
+        assertTrue(report.failed)
+        assertEquals(
+            "curves.yml:1:16",
+            report.diagnostics
+                .single()
+                .source
+                .toString(),
+        )
+        assertEquals(setOf("bite"), loader.snapshot()?.curves?.keys)
+    }
+
+    @Test
+    fun `a curves file with the other extension is reported`() {
+        file("curves.yaml", "bite: [[0, 0], [1, 1]]")
+
+        val report = loader().reload()
+
+        assertEquals(
+            "curves.yaml:1:1",
+            report.diagnostics
+                .single()
+                .source
+                .toString(),
+        )
+        assertTrue(report.snapshot!!.curves.isEmpty())
+    }
+
+    @Test
     fun `a broken yaml keeps the old snapshot and is logged`() {
         file("species/horse.yml", "name: horse")
         val loader = loader()

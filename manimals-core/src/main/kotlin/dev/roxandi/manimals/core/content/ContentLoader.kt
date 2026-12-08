@@ -17,6 +17,8 @@ import dev.roxandi.manimals.engine.config.SourcePos
 import dev.roxandi.manimals.engine.config.TemplateResolver
 import dev.roxandi.manimals.engine.config.YamlLoader
 import dev.roxandi.manimals.engine.config.format
+import dev.roxandi.manimals.engine.expr.Curve
+import dev.roxandi.manimals.engine.expr.readCurves
 import java.io.IOException
 import java.nio.file.FileSystemException
 
@@ -46,6 +48,8 @@ public class CoreSnapshot(
     public override val revision: Long,
     public val files: Map<String, MapNode>,
     public val diagnostics: List<Diagnostic>,
+    /** The curves of all `curves.yml`, for the expression compiler. */
+    public val curves: Map<String, Curve> = emptyMap(),
 ) : ContentSnapshot {
     public companion object {
         /** The snapshot before any content was loaded; a failed first load still gives modules something. */
@@ -89,7 +93,9 @@ public class ContentLoader(
                 diagnostics += Diagnostic(DiagnosticCode.YAML_SYNTAX, "cannot read content: ${e.message}", place)
                 return finish(diagnostics, null)
             }
-        val parsed = parse(files, diagnostics)
+        val (curveFiles, categoryFiles) = files.partition { it.category.isEmpty() }
+        val curves = curves(curveFiles, diagnostics)
+        val parsed = parse(categoryFiles, diagnostics)
         if (schemas.root.fields.isEmpty()) {
             log(
                 "MAnimals: no section schemas are registered; content keys are not checked",
@@ -116,7 +122,7 @@ public class ContentLoader(
         val snapshot =
             if (publish && !errors) {
                 revision++
-                CoreSnapshot(revision, merged, diagnostics.toList()).also { published = it }
+                CoreSnapshot(revision, merged, diagnostics.toList(), curves).also { published = it }
             } else {
                 null
             }
@@ -125,13 +131,27 @@ public class ContentLoader(
 
     private fun mergeSources(): List<ContentFile> {
         val byKey = LinkedHashMap<String, ContentFile>()
-        val ignored = ArrayList<ContentFile>()
+        // Kept as they are: ignored files to be reported, and every `curves.yml`, which merge curve by curve.
+        val others = ArrayList<ContentFile>()
         sources.forEach { source ->
             source.files().forEach {
-                if (it.extension == "yml") byKey["${it.category}/${it.id}"] = it else ignored += it
+                val replaces = it.extension == "yml" && it.category.isNotEmpty()
+                if (replaces) byKey["${it.category}/${it.id}"] = it else others += it
             }
         }
-        return byKey.values.toList() + ignored
+        return byKey.values.toList() + others
+    }
+
+    /** A later source replaces a curve as a whole; points of two files are never mixed. */
+    private fun curves(
+        files: List<ContentFile>,
+        diagnostics: MutableList<Diagnostic>,
+    ): Map<String, Curve> {
+        val result = LinkedHashMap<String, Curve>()
+        files.forEach { file ->
+            parse(listOf(file), diagnostics).values.forEach { result += readCurves(it.root, diagnostics) }
+        }
+        return result
     }
 
     private class Parsed(
@@ -173,11 +193,6 @@ public class ContentLoader(
         }
         return result
     }
-
-    private fun ignored(
-        file: ContentFile,
-        message: String,
-    ) = Diagnostic(DiagnosticCode.IGNORED_FILE, message, SourcePos(file.path, 1, 1))
 
     private fun resolve(
         category: String,
@@ -241,3 +256,8 @@ public class ContentLoader(
         private val TEMPLATED: Set<String> = setOf("species", "templates")
     }
 }
+
+private fun ignored(
+    file: ContentFile,
+    message: String,
+) = Diagnostic(DiagnosticCode.IGNORED_FILE, message, SourcePos(file.path, 1, 1))

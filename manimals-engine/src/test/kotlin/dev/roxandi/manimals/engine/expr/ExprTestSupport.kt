@@ -36,11 +36,13 @@ internal fun testRegistry() =
         register(FunctionSignature("brave", emptyList(), ExprType.BOOL))
     }
 
+internal val TEST_CURVES = mapOf("bite" to Curve(listOf(0.0 to 0.0, 4.0 to 16.0)))
+
 internal class Compiling {
     val clock = VirtualClock()
     val warnings = mutableListOf<String>()
     val diagnostics = mutableListOf<Diagnostic>()
-    val compiler = ExpressionCompiler(testRegistry(), clock) { synchronized(warnings) { warnings += it } }
+    val compiler = ExpressionCompiler(testRegistry(), clock, TEST_CURVES) { synchronized(warnings) { warnings += it } }
 
     fun condition(source: String) = compiler.condition(source, AT, diagnostics)
 

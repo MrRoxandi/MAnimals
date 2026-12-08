@@ -64,7 +64,7 @@ class EvaluationTest {
         assertEquals(1.0E30, number("1e30"))
         assertEquals(1.0E-7, number("0.0000001"))
         assertEquals(2.0, number("var(count) - 1", values))
-        assertEquals(9.0, number("curve(bite, 2) + 1", mapOf("curve(bite, 2.0)" to 8)))
+        assertEquals(9.0, number("curve(bite, 2) + 1"))
         assertEquals(emptyList<Any>(), compiling.warnings)
     }
 

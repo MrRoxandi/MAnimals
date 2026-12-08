@@ -71,12 +71,13 @@ internal class Translation(
  */
 internal class ShortSyntaxTranslator(
     private val registry: FunctionRegistry,
+    private val curves: Set<String>,
 ) {
     fun translate(
         source: String,
         expected: ExprType,
     ): Translation {
-        val parser = Parser(registry, tokenize(source))
+        val parser = Parser(registry, curves, tokenize(source))
         val term = parser.whole()
         val code = if (expected == ExprType.BOOL) term.flag() else term.number()
         return Translation(term.text, code, parser.calls, parser.missingPlugin)
@@ -87,6 +88,7 @@ internal class ShortSyntaxTranslator(
 @Suppress("TooManyFunctions")
 private class Parser(
     private val registry: FunctionRegistry,
+    private val curves: Set<String>,
     private val tokens: List<Token>,
 ) {
     val calls = ArrayList<FunctionSignature>()
@@ -404,7 +406,8 @@ private class Parser(
     ): Term {
         if (!isName()) badArgument("$function takes a name")
         val name = take().text
-        val known = registry.vocabularyOf(kind)
+        // Curves are content, not words of a module: they come with the compiler.
+        val known = if (kind == "curve") curves else registry.vocabularyOf(kind)
         if (known != null && name !in known) {
             val hint = closest(name, known)?.let { "did you mean \"$it\"?" }
             badArgument("there is no $kind ${shorten(name)}", hint)
