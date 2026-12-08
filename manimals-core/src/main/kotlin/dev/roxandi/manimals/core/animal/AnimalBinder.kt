@@ -98,6 +98,11 @@ public class AnimalBinder(
         if (find(entity) == null) track(entity)
     }
 
+    /** Saves the animal of [entity] now. Call it on the thread of the entity. */
+    public fun save(entity: Entity) {
+        find(entity)?.save(codec, clock.tick)
+    }
+
     /** Saves the animal of [entity] and forgets it. Call it on the thread of the entity. */
     public fun release(entity: Entity) {
         val animal = find(entity) ?: return

@@ -6,6 +6,8 @@ import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
 import org.bukkit.event.Listener
 import org.bukkit.event.entity.EntityDeathEvent
+import org.bukkit.event.entity.EntityPortalEvent
+import org.bukkit.event.entity.EntityTeleportEvent
 import org.bukkit.event.entity.EntityTransformEvent
 import org.bukkit.event.player.PlayerInteractEntityEvent
 import org.bukkit.event.world.EntitiesUnloadEvent
@@ -28,6 +30,18 @@ public class BodyListener(
     @EventHandler
     public fun removed(event: EntityRemoveFromWorldEvent) {
         binder.release(event.entity)
+    }
+
+    // Another world gets a copy of the body that is made before the old one is removed, so the animal is saved first.
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public fun teleporting(event: EntityTeleportEvent) {
+        binder.save(event.entity)
+    }
+
+    // A portal has a handler list of its own.
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public fun portaling(event: EntityPortalEvent) {
+        binder.save(event.entity)
     }
 
     // TODO(Q-89): a transformed entity is a new one without the animal, so a body does not transform.
