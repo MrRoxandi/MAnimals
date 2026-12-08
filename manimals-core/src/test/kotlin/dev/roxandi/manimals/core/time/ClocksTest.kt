@@ -5,6 +5,10 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import org.junit.jupiter.api.io.TempDir
+import java.nio.file.Path
+import kotlin.io.path.readText
+import kotlin.io.path.writeText
 
 class ClocksTest {
     @Test
@@ -28,5 +32,39 @@ class ClocksTest {
     fun `the system clock is real time`() {
         val clock = SystemClock()
         assertTrue(clock.tick > 0)
+    }
+
+    @Test
+    fun `the clock file keeps the time and never overwrites what it cannot read`(
+        @TempDir root: Path,
+    ) {
+        val logs = mutableListOf<String>()
+        val path = root.resolve("data/game-time")
+        val file = ClockFile(path) { logs += it }
+        assertEquals(0, file.load())
+        file.save(42)
+        assertEquals(42, ClockFile(path) { logs += it }.load())
+        assertTrue(logs.isEmpty(), logs.toString())
+
+        listOf("soon", "-1").forEach { text ->
+            path.writeText(text)
+            val broken = ClockFile(path) { logs += it }
+            assertEquals(0, broken.load())
+            broken.save(7)
+            assertEquals(text, path.readText())
+        }
+    }
+
+    @Test
+    fun `a clock file that cannot be read or written is reported`(
+        @TempDir root: Path,
+    ) {
+        val logs = mutableListOf<String>()
+        // A directory in the place of the file.
+        val unreadable = ClockFile(root) { logs += it }
+        assertEquals(0, unreadable.load())
+        val taken = root.resolve("taken").also { it.writeText("x") }
+        ClockFile(taken.resolve("game-time")) { logs += it }.save(1)
+        assertTrue(logs.any { "cannot read" in it } && logs.any { "cannot save" in it }, logs.toString())
     }
 }

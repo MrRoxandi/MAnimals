@@ -42,3 +42,12 @@ All notable changes to MAnimals are documented here. The format follows
 - Curves for expressions: `curves.yml` names lists of `[x, y]` points, and `curve(name, x)` reads them with linear
   interpolation. Broken curves and unknown curve names are errors with their file position. The plugin does not
   compile expressions of content yet.
+- Species and breeds: `species/` and `breeds/<species>/` are compiled and checked (body, movement, stages,
+  animations, tags, genes, cosmetic slots); see `docs/configuration/species.md`. Keys of species files are now
+  validated, and an unknown body, a broken gene or a species without a body is an error.
+- Animals: the API can read species, spawn an animal with random genes inside the species bounds, and read an animal
+  back from its entity. The data is saved on the entity under `manimals:individual` with a format version. Animals of
+  a removed species are frozen with their data kept. There is no spawn command yet.
+- Game time now advances with the server ticks and is kept across restarts in `data/game-time`.
+- API changes: `Registries` has typed properties (`moduleData`) instead of `registry(kind)` and `RegistryKinds`;
+  `Animals`, `Species` and `Spawner` have methods; new `CompiledSpecies` types and `ModuleDataCodec`.

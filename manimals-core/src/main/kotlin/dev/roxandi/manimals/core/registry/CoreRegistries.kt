@@ -1,10 +1,10 @@
 package dev.roxandi.manimals.core.registry
 
+import dev.roxandi.manimals.api.ModuleDataCodec
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.Registries
 import dev.roxandi.manimals.api.Registry
 import dev.roxandi.manimals.api.RegistryEntry
-import dev.roxandi.manimals.api.RegistryKinds
 
 /**
  * A registry of one kind. A second registration of an id needs `override = true`; two overrides are decided by their
@@ -81,22 +81,14 @@ public class SimpleRegistry<T : RegistryEntry>(
     }
 }
 
-/** The registries of the core: one of every kind in [RegistryKinds]. */
+/** The registries of the core. */
 public class CoreRegistries(
-    private val log: (String) -> Unit = {},
+    log: (String) -> Unit = {},
 ) : Registries {
-    private val registries: Map<String, SimpleRegistry<RegistryEntry>> =
-        RegistryKinds.ALL.associateWith { kind -> SimpleRegistry<RegistryEntry>(kind, log) }
-
-    @Suppress("UNCHECKED_CAST")
-    public override fun <T : RegistryEntry> registry(kind: String): Registry<T> =
-        (registries[kind] as? Registry<T>)
-            ?: throw IllegalArgumentException(
-                "unknown registry \"$kind\"; known: ${RegistryKinds.ALL.joinToString()}",
-            )
+    public override val moduleData: SimpleRegistry<ModuleDataCodec<*>> = SimpleRegistry("module data", log)
 
     /** Freezes every registry after the modules have registered their types. */
     public fun freeze() {
-        registries.values.forEach { it.freeze() }
+        moduleData.freeze()
     }
 }

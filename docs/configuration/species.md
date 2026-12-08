@@ -1,0 +1,72 @@
+# Species and breeds
+
+One species is one file in `plugins/MAnimals/species/`. The path is its id: `species/horse.yml` is `manimals:horse`,
+`species/fantasy/griffin.yml` is `manimals:fantasy/griffin`. A species may take values from `templates/` with
+`extends`.
+
+```yaml
+name: '<white>Horse'
+body: { type: HORSE, movement: ground }
+modules: [manimals:needs, manimals:riding]
+tags: [prey]
+model:
+  stages:
+    baby:  { model: foal, scale: 0.6, duration: 2d }
+    adult: { model: horse }
+  animations:
+    peck: eat                   # the model's `peck` stands for `eat`
+    fallback: { run: walk }     # played when the model has no `run`
+genes:
+  speed:    { min: 0.18, max: 0.34, mutation: 0.01 }
+  lifespan: { min: 30d, max: 60d }
+  color:    { alleles: [W, B, s], dominance: W > B > s }
+breeds: [arab, shire]
+cosmetic_slots:
+  saddle: { order: 2 }
+  bows:   { bones: [cos#ear_l, cos#ear_r], max: 3 }
+max_attached: 5
+```
+
+The plugin reads these keys now; nothing draws a model, grows a stage or uses a slot yet.
+
+| Key | Meaning |
+| --- | --- |
+| `body.type` | Required. A living entity type such as `HORSE` or `CHICKEN`, or `carrier`. |
+| `body.hitbox` | `{ width, height }` in blocks, required for `carrier`. Carrier animals cannot be spawned yet. |
+| `body.movement` | Required: `ground`, `flying`, `water`, `amphibious` or `hover`. |
+| `model.stages.<name>` | `model`, `item`, `scale` (default 1), `duration`, `rideable`. |
+| `model.animations` | Names of the model mapped to standard names; `fallback` maps a standard name to another. |
+| `modules` | Module ids; a name without `:` belongs to `manimals`. |
+| `tags` | Tags of the species. |
+| `genes.<name>` | Either `min` and `max` (numbers, or durations) with an optional `mutation`, or `alleles` with a `dominance` order that lists each allele. Names use `a-z`, `0-9`, `_`, `-`, `.`. |
+| `breeds` | Breed names, or a map of breeds. |
+| `cosmetic_slots.<name>` | `order` (default 0), `bone` or `bones`, `max` (default 1). |
+| `max_attached` | The most separate models attached at once. |
+
+A new animal gets every gene at random, evenly between the bounds of its species. If you narrow the bounds later,
+animals outside them are treated as being at the nearest bound; what is saved on them is not rewritten.
+
+## Breeds
+
+A breed can be declared in the species file or in its own file `breeds/<species>/<breed>.yml`; both are merged and
+the file wins. A breed may set a display name and the mean of numeric genes, inside the bounds of the species:
+
+```yaml
+# breeds/horse/arab.yml
+name: Arabian
+genes:
+  speed: { mean: 0.3 }
+```
+
+The mean is checked and stored but does not change newly spawned animals yet.
+
+## Removing a species
+
+Animals of a species that is no longer in the content are frozen: they stay in the world as vanilla entities, their
+data is kept, and the server log has a warning. Restore the species file and run `/ma reload` to bring them back.
+Keep the file name: renaming it makes a different species.
+
+## Game time
+
+The plugin counts the ticks the server has run and keeps the count in `plugins/MAnimals/data/game-time`, so game time
+does not start over after a restart. Do not delete or edit the file.

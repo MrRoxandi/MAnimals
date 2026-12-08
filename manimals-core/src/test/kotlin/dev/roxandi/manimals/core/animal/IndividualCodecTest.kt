@@ -1,0 +1,212 @@
+package dev.roxandi.manimals.core.animal
+
+import dev.roxandi.manimals.api.ModuleDataCodec
+import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.testkit.SeededRandom
+import org.bukkit.NamespacedKey
+import org.bukkit.persistence.PersistentDataContainer
+import org.bukkit.persistence.PersistentDataType
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Tag
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
+import org.mockbukkit.mockbukkit.MockBukkit
+import org.mockbukkit.mockbukkit.persistence.PersistentDataContainerMock
+import java.util.UUID
+
+private fun key(name: String) = NamespacedKey("manimals", name)
+
+/** Version 1 stored a count; version 2 renamed it. */
+private class CounterCodec(
+    override val version: Int,
+) : ModuleDataCodec<Int> {
+    override val id: NamespacedId = NamespacedId.of("truffles", "hunting")
+
+    override fun encode(
+        value: Int,
+        into: PersistentDataContainer,
+    ) {
+        into.set(key(if (version == 1) "count" else "found"), PersistentDataType.INTEGER, value)
+    }
+
+    override fun decode(
+        version: Int,
+        from: PersistentDataContainer,
+    ): Int = checkNotNull(from.get(key(if (version == 1) "count" else "found"), PersistentDataType.INTEGER))
+}
+
+class IndividualCodecTest {
+    private val codec = IndividualCodec()
+
+    @BeforeEach
+    fun setUp() {
+        MockBukkit.mock()
+    }
+
+    @AfterEach
+    fun tearDown() {
+        MockBukkit.unmock()
+    }
+
+    private fun holder(): PersistentDataContainer = PersistentDataContainerMock()
+
+    private fun random(random: SeededRandom): Individual {
+        val genes =
+            (0 until random.nextInt(5)).associate { index ->
+                val gene =
+                    if (random.nextInt(2) == 0) {
+                        Gene.Number((random.nextDouble() - 0.5) * 1e9)
+                    } else {
+                        Gene.Alleles("W".repeat(1 + random.nextInt(3)), "s")
+                    }
+                "gene_$index.x-y" to gene
+            }
+        val individual =
+            Individual(
+                id = UUID(random.nextInt(1_000_000).toLong(), random.nextInt(1_000_000).toLong()),
+                species = NamespacedId.of(if (random.nextInt(2) == 0) "horse" else "fantasy/griffin"),
+                breed = if (random.nextInt(2) == 0) null else "breed${random.nextInt(9)}",
+                seed = random.nextInt(Int.MAX_VALUE) - Int.MAX_VALUE / 2L,
+                genes = genes,
+            )
+        if (random.nextInt(2) == 0) return individual
+        return individual.with(CounterCodec(2), random.nextInt(100), holder().adapterContext)
+    }
+
+    @Test
+    @Tag("R-SIM-07")
+    fun `decoding what was encoded gives the same individual`() {
+        val random = SeededRandom(7)
+        repeat(300) {
+            val individual = random(random)
+            val holder = holder()
+            codec.write(holder, individual)
+            assertEquals(individual, codec.read(holder))
+        }
+    }
+
+    /** Written key by key, as version 1 of the plugin saves it: this must stay readable. */
+    private fun versionOne(): PersistentDataContainer {
+        val holder = holder()
+        val context = holder.adapterContext
+        val data = context.newPersistentDataContainer()
+        data.set(key("version"), PersistentDataType.INTEGER, 1)
+        data.set(key("id"), PersistentDataType.STRING, "00000000-0000-0001-0000-000000000002")
+        data.set(key("species"), PersistentDataType.STRING, "manimals:horse")
+        data.set(key("breed"), PersistentDataType.STRING, "arab")
+        data.set(key("seed"), PersistentDataType.LONG, 42L)
+        val genes = context.newPersistentDataContainer()
+        genes.set(key("speed"), PersistentDataType.DOUBLE, 0.25)
+        genes.set(key("color"), PersistentDataType.LIST.strings(), listOf("W", "s"))
+        data.set(key("genes"), PersistentDataType.TAG_CONTAINER, genes)
+        val modules = context.newPersistentDataContainer()
+        val section = context.newPersistentDataContainer()
+        section.set(key("version"), PersistentDataType.INTEGER, 1)
+        val hunting = context.newPersistentDataContainer()
+        hunting.set(key("count"), PersistentDataType.INTEGER, 3)
+        section.set(key("data"), PersistentDataType.TAG_CONTAINER, hunting)
+        modules.set(NamespacedKey("truffles", "hunting"), PersistentDataType.TAG_CONTAINER, section)
+        data.set(key("modules"), PersistentDataType.TAG_CONTAINER, modules)
+        holder.set(key("individual"), PersistentDataType.TAG_CONTAINER, data)
+        return holder
+    }
+
+    private val expectedGenes = mapOf("speed" to Gene.Number(0.25), "color" to Gene.Alleles("W", "s"))
+
+    @Test
+    @Tag("R-SIM-07")
+    fun `the format of version 1 is read`() {
+        val read = checkNotNull(codec.read(versionOne()))
+        assertEquals(UUID(1, 2), read.id)
+        assertEquals(NamespacedId.of("horse"), read.species)
+        assertEquals("arab", read.breed)
+        assertEquals(42L, read.seed)
+        assertEquals(expectedGenes, read.genes)
+        assertEquals(3, read.read(CounterCodec(1)))
+    }
+
+    @Test
+    @Tag("R-SIM-07")
+    fun `version 1 data is migrated by a version 2 codec and nothing is lost`() {
+        val second =
+            IndividualCodec(
+                listOf { data ->
+                    val seed = checkNotNull(data.get(key("seed"), PersistentDataType.LONG))
+                    data.remove(key("seed"))
+                    data.set(key("seed"), PersistentDataType.LONG, seed + 1)
+                },
+            )
+        assertEquals(2, second.version)
+        val holder = versionOne()
+        val read = checkNotNull(second.read(holder))
+        assertEquals(43L, read.seed)
+        assertEquals("arab", read.breed)
+        assertEquals(expectedGenes, read.genes)
+        assertEquals(3, read.read(CounterCodec(1)))
+
+        second.write(holder, read)
+        // Data of version 2 is not migrated again.
+        assertEquals(read, second.read(holder))
+        assertThrows<IllegalArgumentException> { codec.read(holder) }
+    }
+
+    @Test
+    @Tag("R-SIM-07")
+    fun `a module section has its own version`() {
+        val old = checkNotNull(codec.read(versionOne()))
+        val upgraded =
+            object : ModuleDataCodec<Int> by CounterCodec(2) {
+                override fun decode(
+                    version: Int,
+                    from: PersistentDataContainer,
+                ): Int = CounterCodec(2).decode(version, from) * if (version == 1) 10 else 1
+            }
+        assertEquals(30, old.read(upgraded))
+        val saved = old.with(upgraded, 5, holder().adapterContext)
+        assertEquals(5, saved.read(upgraded))
+        // An older codec neither reads nor overwrites newer data.
+        assertThrows<IllegalArgumentException> { saved.read(CounterCodec(1)) }
+        assertThrows<IllegalArgumentException> { saved.with(CounterCodec(1), 1, holder().adapterContext) }
+        assertNull(old.copy(sections = emptyMap()).read(upgraded))
+    }
+
+    @Test
+    fun `data of a module nobody knows is written back`() {
+        val holder = versionOne()
+        codec.write(holder, checkNotNull(codec.read(holder)))
+        assertEquals(3, codec.read(holder)?.read(CounterCodec(1)))
+    }
+
+    @Test
+    @Tag("R-SPC-05")
+    fun `no key is no individual and broken data is refused`() {
+        assertNull(codec.read(holder()))
+        val text = holder()
+        text.set(key("individual"), PersistentDataType.STRING, "horse")
+        assertThrows<IllegalArgumentException> { codec.read(text) }
+
+        val breakers: List<(PersistentDataContainer) -> Unit> =
+            listOf(
+                { it.remove(key("version")) },
+                { it.set(key("version"), PersistentDataType.INTEGER, 0) },
+                { it.set(key("id"), PersistentDataType.STRING, "no uuid") },
+                { it.set(key("species"), PersistentDataType.STRING, "No Species") },
+                { it.remove(key("seed")) },
+                { data ->
+                    val genes = data.adapterContext.newPersistentDataContainer()
+                    genes.set(key("color"), PersistentDataType.LIST.strings(), listOf("W"))
+                    data.set(key("genes"), PersistentDataType.TAG_CONTAINER, genes)
+                },
+            )
+        breakers.forEach { breaker ->
+            val holder = versionOne()
+            val data = checkNotNull(holder.get(key("individual"), PersistentDataType.TAG_CONTAINER))
+            breaker(data)
+            holder.set(key("individual"), PersistentDataType.TAG_CONTAINER, data)
+            assertThrows<IllegalArgumentException> { codec.read(holder) }
+        }
+    }
+}

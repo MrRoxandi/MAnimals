@@ -2,6 +2,13 @@ package dev.roxandi.manimals.core.time
 
 import dev.roxandi.manimals.engine.config.TimeUnit
 import dev.roxandi.manimals.engine.time.GameClock
+import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.StandardCopyOption
+import kotlin.io.path.createParentDirectories
+import kotlin.io.path.readText
+import kotlin.io.path.writeText
 
 /**
  * The clock of real time, in ticks of 20 per second. It is used where the game time does not matter, such as a
@@ -32,5 +39,50 @@ public class ServerGameClock : GameClock {
     public fun advance(ticks: Long = 1) {
         require(ticks >= 0) { "a clock does not run backwards" }
         current += ticks
+    }
+}
+
+/**
+ * Keeps the game time between restarts in a small file. A file that cannot be read is reported and never written
+ * over, so the owner can repair it.
+ */
+public class ClockFile(
+    private val path: Path,
+    private val log: (String) -> Unit,
+) {
+    private var writable = true
+
+    /** The saved tick; 0 when there is none yet. */
+    public fun load(): Long {
+        if (Files.notExists(path)) return 0
+        val tick =
+            try {
+                path
+                    .readText()
+                    .trim()
+                    .toLongOrNull()
+                    ?.takeIf { it >= 0 }
+            } catch (e: IOException) {
+                log("MAnimals: cannot read $path: ${e.message}")
+                null
+            }
+        if (tick == null) {
+            writable = false
+            log("MAnimals: $path has no valid game time; it starts from 0 and is not saved until the file is fixed")
+        }
+        return tick ?: 0
+    }
+
+    /** Replaces the file in one step, so a crash leaves the old value or the new one. */
+    public fun save(tick: Long) {
+        if (!writable) return
+        try {
+            path.createParentDirectories()
+            val temporary = path.resolveSibling("${path.fileName}.tmp")
+            temporary.writeText(tick.toString())
+            Files.move(temporary, path, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+        } catch (e: IOException) {
+            log("MAnimals: cannot save $path: ${e.message}")
+        }
     }
 }

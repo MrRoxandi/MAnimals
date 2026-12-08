@@ -117,7 +117,7 @@ class ModuleRegistryTest {
         val ordered = registry.resolve()
         val registries =
             object : Registries {
-                override fun <T : dev.roxandi.manimals.api.RegistryEntry> registry(kind: String) = error("not used")
+                override val moduleData get() = error("not used")
             }
         ordered.forEach { it.onLoad(registries) }
         assertEquals(listOf("a", "b", "c"), calls)

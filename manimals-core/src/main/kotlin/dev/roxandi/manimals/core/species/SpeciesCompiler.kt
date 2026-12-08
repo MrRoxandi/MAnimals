@@ -1,0 +1,279 @@
+package dev.roxandi.manimals.core.species
+
+import dev.roxandi.manimals.api.BodySpec
+import dev.roxandi.manimals.api.CompiledBreed
+import dev.roxandi.manimals.api.CompiledSpecies
+import dev.roxandi.manimals.api.CosmeticSlotSpec
+import dev.roxandi.manimals.api.GeneSpec
+import dev.roxandi.manimals.api.MovementClass
+import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.api.StageSpec
+import dev.roxandi.manimals.core.content.ContentCompiler
+import dev.roxandi.manimals.engine.config.Diagnostic
+import dev.roxandi.manimals.engine.config.DiagnosticCode
+import dev.roxandi.manimals.engine.config.Layer
+import dev.roxandi.manimals.engine.config.LayerKind
+import dev.roxandi.manimals.engine.config.LayerStack
+import dev.roxandi.manimals.engine.config.ListNode
+import dev.roxandi.manimals.engine.config.MapNode
+import dev.roxandi.manimals.engine.config.RawNode
+import dev.roxandi.manimals.engine.config.ScalarNode
+import dev.roxandi.manimals.engine.config.ScalarType
+import dev.roxandi.manimals.engine.config.SchemaValidator
+import dev.roxandi.manimals.engine.config.Severity
+import dev.roxandi.manimals.engine.config.SourcePos
+import dev.roxandi.manimals.engine.config.ValueParser
+import org.bukkit.entity.EntityType
+
+private const val CARRIER = "carrier"
+
+// Gene and breed names become keys of the saved data.
+private val NAME = Regex("[a-z0-9_.-]+")
+
+/**
+ * Builds [CompiledSpecies] from merged `species/` trees and the `breeds/<species>/<breed>.yml` files. The trees have
+ * passed the species schema, so only what a schema cannot say is checked here. A species with an error is left out;
+ * the error keeps the whole content from being published anyway.
+ */
+public class SpeciesCompiler : ContentCompiler {
+    private val breedSchema = breedFileSchema()
+
+    public override fun compile(
+        files: Map<String, MapNode>,
+        diagnostics: MutableList<Diagnostic>,
+    ): Map<NamespacedId, CompiledSpecies> {
+        val breedFiles = LinkedHashMap<String, MutableMap<String, MapNode>>()
+        files.filterKeys { it.startsWith("breeds/") }.forEach { (key, tree) ->
+            val path = key.removePrefix("breeds/")
+            val species = path.substringBeforeLast('/', "")
+            if (species.isNotEmpty() && "species/$species" in files) {
+                val checked = SchemaValidator(breedSchema, diagnostics).validate(tree)
+                breedFiles.getOrPut(species) { LinkedHashMap() }[path.substringAfterLast('/')] =
+                    MapNode(checked.entries - "id", checked.pos)
+            } else if (diagnostics.none { it.severity == Severity.ERROR }) {
+                // After an error the species may be missing only because it is broken.
+                val message = "not read: a breed file is breeds/<species>/<breed>.yml of an existing species"
+                diagnostics += Diagnostic(DiagnosticCode.IGNORED_FILE, message, SourcePos("$key.yml", 1, 1))
+            }
+        }
+        val result = LinkedHashMap<NamespacedId, CompiledSpecies>()
+        files.filterKeys { it.startsWith("species/") }.forEach { (key, tree) ->
+            val path = key.removePrefix("species/")
+            val before = diagnostics.size
+            val species = SpeciesBuilder(path, tree, diagnostics).build(breedFiles[path].orEmpty())
+            val failed = diagnostics.drop(before).any { it.severity == Severity.ERROR }
+            if (species != null && !failed) result[species.id] = species
+        }
+        return result
+    }
+}
+
+private class SpeciesBuilder(
+    private val path: String,
+    private val tree: MapNode,
+    private val diagnostics: MutableList<Diagnostic>,
+) {
+    private val values = ValueParser(diagnostics)
+
+    fun build(breedFiles: Map<String, MapNode>): CompiledSpecies? {
+        val body = tree["body"] as MapNode
+        val spec = body(body) ?: return null
+        val model = tree["model"] as MapNode?
+        val animations = model?.get("animations") as MapNode?
+        val genes = genes()
+        return CompiledSpecies(
+            id = NamespacedId.of(path),
+            name = tree.text("name"),
+            body = spec,
+            movement = MovementClass.valueOf(checkNotNull(body.text("movement")).uppercase()),
+            stages = stages(model?.get("stages") as MapNode?),
+            modules = modules(),
+            animations = texts(animations, skip = "fallback"),
+            animationFallback = texts(animations?.get("fallback") as? MapNode),
+            tags = strings(tree["tags"]).toSet(),
+            genes = genes,
+            breeds = breeds(genes, breedFiles),
+            cosmeticSlots = slots(),
+            maxAttached = tree.int("max_attached"),
+        )
+    }
+
+    private fun body(body: MapNode): BodySpec? {
+        val type = body["type"] as ScalarNode
+        val carrier = type.value == CARRIER
+        val spec = if (carrier) carrier(body["hitbox"] as MapNode?) else vanilla(type.value)
+        if (spec == null && carrier) {
+            diagnostics.wrong(body, "a carrier body needs a hitbox with a positive width and height")
+        } else if (spec == null) {
+            diagnostics.wrong(type, "body type must be $CARRIER or a living entity type such as HORSE")
+        }
+        return spec
+    }
+
+    private fun stages(stages: MapNode?): List<StageSpec> =
+        stages?.entries.orEmpty().map { (name, entry) ->
+            val stage = entry.value as MapNode
+            StageSpec(
+                name = name,
+                model = stage.text("model"),
+                item = stage.text("item"),
+                scale = stage.text("scale")?.toDouble() ?: 1.0,
+                duration = stage["duration"]?.let { values.duration(it) }?.value,
+                rideable = stage.text("rideable")?.toBoolean(),
+            )
+        }
+
+    private fun modules(): List<NamespacedId> =
+        (tree["modules"] as ListNode?)?.items.orEmpty().mapNotNull { node ->
+            val text = (node as ScalarNode).value
+            val full = if (':' in text) text else "${NamespacedId.DEFAULT_NAMESPACE}:$text"
+            NamespacedId.parse(full).also { if (it == null) diagnostics.wrong(node, "not a module id") }
+        }
+
+    private fun genes(): Map<String, GeneSpec> {
+        val result = LinkedHashMap<String, GeneSpec>()
+        (tree["genes"] as MapNode?)?.entries.orEmpty().forEach { (name, entry) ->
+            val gene = entry.value as MapNode
+            if (!NAME.matches(name)) {
+                diagnostics.wrong(entry.key, "a gene name uses only a-z, 0-9, _, - and .")
+            } else {
+                val spec = if (gene["alleles"] != null) alleles(gene) else range(gene)
+                if (spec != null) result[name] = spec
+            }
+        }
+        return result
+    }
+
+    private fun alleles(gene: MapNode): GeneSpec.Alleles? {
+        val alleles = strings(gene["alleles"])
+        val order =
+            gene
+                .text("dominance")
+                ?.split('>')
+                ?.map { it.trim() }
+                .orEmpty()
+        val complete = order.size == alleles.size && order.toSet() == alleles.toSet()
+        val distinct = alleles.isNotEmpty() && alleles.toSet().size == alleles.size
+        val numeric = listOf("min", "max", "mutation").any { gene[it] != null }
+        val valid = distinct && complete && !numeric
+        if (!valid) {
+            diagnostics.wrong(
+                gene,
+                "an allele gene takes distinct alleles and a dominance such as W > B that lists each",
+            )
+        }
+        return if (valid) GeneSpec.Alleles(order) else null
+    }
+
+    private fun range(gene: MapNode): GeneSpec.Range? {
+        val min = gene["min"] as ScalarNode?
+        val max = gene["max"] as ScalarNode?
+        val mutation = gene.text("mutation")?.toDouble() ?: 0.0
+        val from = min?.let(::geneValue)
+        val to = max?.let(::geneValue)
+        val ordered = from != null && to != null && from <= to
+        val duration = min?.isDuration() == true
+        val valid = ordered && duration == max.isDuration() && mutation >= 0
+        if (!valid) {
+            val message = "a gene takes min and max of one kind with min <= max, and a mutation that is not negative"
+            diagnostics.wrong(gene, message)
+        }
+        return if (valid) GeneSpec.Range(checkNotNull(from), checkNotNull(to), mutation, duration) else null
+    }
+
+    private fun geneValue(node: ScalarNode): Double? =
+        if (node.isDuration()) values.duration(node)?.value?.toDouble() else node.value.toDouble()
+
+    private fun breeds(
+        genes: Map<String, GeneSpec>,
+        files: Map<String, MapNode>,
+    ): Map<String, CompiledBreed> {
+        val inline = LinkedHashMap<String, MapNode>()
+        when (val node = tree["breeds"]) {
+            is ListNode -> node.items.forEach { inline[(it as ScalarNode).value] = MapNode(emptyMap(), it.pos) }
+            is MapNode -> node.entries.forEach { (name, entry) -> inline[name] = entry.value as MapNode }
+            else -> Unit
+        }
+        return (inline.keys + files.keys).associateWith { name ->
+            val layers = listOfNotNull(inline[name], files[name]).map { Layer(LayerKind.BREED, it) }
+            val breed = LayerStack.merge(layers, diagnostics)
+            if (!NAME.matches(name)) diagnostics.wrong(breed, "a breed name uses only a-z, 0-9, _, - and .")
+            CompiledBreed(name, breed.text("name"), means(genes, breed["genes"] as? MapNode))
+        }
+    }
+
+    private fun means(
+        genes: Map<String, GeneSpec>,
+        node: MapNode?,
+    ): Map<String, Double> {
+        val result = LinkedHashMap<String, Double>()
+        node?.entries.orEmpty().forEach { (name, entry) ->
+            val mean = (entry.value as? MapNode)?.get("mean") as? ScalarNode ?: return@forEach
+            val gene = genes[name] as? GeneSpec.Range
+            val value = gene?.takeIf { it.isDuration == mean.isDuration() }?.let { geneValue(mean) }
+            if (value != null && value >= gene.min && value <= gene.max) {
+                result[name] = value
+            } else {
+                diagnostics.wrong(
+                    mean,
+                    "a breed mean needs a numeric gene of the species and a value inside its bounds",
+                )
+            }
+        }
+        return result
+    }
+
+    private fun slots(): Map<String, CosmeticSlotSpec> =
+        (tree["cosmetic_slots"] as MapNode?)?.entries.orEmpty().mapValues { (_, entry) ->
+            val slot = entry.value as MapNode
+            CosmeticSlotSpec(
+                order = slot.int("order") ?: 0,
+                bones = listOfNotNull(slot.text("bone")) + strings(slot["bones"]),
+                max = slot.int("max") ?: 1,
+            )
+        }
+}
+
+private fun carrier(hitbox: MapNode?): BodySpec.Carrier? {
+    val width = hitbox?.text("width")?.toDouble() ?: 0.0
+    val height = hitbox?.text("height")?.toDouble() ?: 0.0
+    return if (width > 0 && height > 0) BodySpec.Carrier(width, height) else null
+}
+
+private fun vanilla(type: String): BodySpec.Vanilla? =
+    EntityType.entries
+        .firstOrNull { it.name == type && it.isSpawnable && it.isAlive }
+        ?.let { BodySpec.Vanilla(it) }
+
+private fun MutableList<Diagnostic>.wrong(
+    node: RawNode,
+    message: String,
+) {
+    this += Diagnostic(DiagnosticCode.WRONG_VALUE, message, node.pos)
+}
+
+private fun MapNode.text(key: String): String? = (get(key) as? ScalarNode)?.value
+
+// A whole number too big for an Int is as good as the biggest one.
+private fun MapNode.int(key: String): Int? =
+    text(key)?.toLong()?.coerceIn(Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong())?.toInt()
+
+private fun ScalarNode.isDuration(): Boolean = type == ScalarType.STRING
+
+private fun strings(node: RawNode?): List<String> =
+    (node as? ListNode)
+        ?.items
+        .orEmpty()
+        .filterIsInstance<ScalarNode>()
+        .map { it.value }
+
+private fun texts(
+    node: MapNode?,
+    skip: String? = null,
+): Map<String, String> =
+    node
+        ?.entries
+        .orEmpty()
+        .filterKeys { it != skip }
+        .mapNotNull { (name, entry) -> (entry.value as? ScalarNode)?.let { name to it.value } }
+        .toMap()

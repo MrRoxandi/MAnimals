@@ -1,0 +1,49 @@
+package dev.roxandi.manimals.core.animal
+
+import dev.roxandi.manimals.api.Animal
+import dev.roxandi.manimals.api.CompiledSpecies
+import dev.roxandi.manimals.api.GeneSpec
+import dev.roxandi.manimals.api.NamespacedId
+import org.bukkit.persistence.PersistentDataContainer
+import java.util.UUID
+
+/** The value one animal has for a gene. */
+public sealed interface Gene {
+    public data class Number(
+        public val value: Double,
+    ) : Gene
+
+    public data class Alleles(
+        public val first: String,
+        public val second: String,
+    ) : Gene
+}
+
+/** Everything saved about one animal. */
+public data class Individual(
+    public override val id: UUID,
+    public override val species: NamespacedId,
+    public val breed: String?,
+    /** The root of the random streams of this animal. */
+    public val seed: Long,
+    public val genes: Map<String, Gene>,
+    /** The data of modules by codec id, as saved; read it with [read]. */
+    public val sections: Map<NamespacedId, PersistentDataContainer> = emptyMap(),
+) : Animal {
+    /**
+     * This animal with its numbers inside the bounds [spec] has now, which a config change may have narrowed. A gene
+     * the species does not have is kept as it is.
+     */
+    public fun within(spec: CompiledSpecies): Individual =
+        copy(
+            genes =
+                genes.mapValues { (name, gene) ->
+                    val bounds = spec.genes[name] as? GeneSpec.Range
+                    if (gene is Gene.Number && bounds != null) {
+                        Gene.Number(gene.value.coerceIn(bounds.min, bounds.max))
+                    } else {
+                        gene
+                    }
+                },
+        )
+}

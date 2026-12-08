@@ -34,6 +34,13 @@ public class PaperScheduler(
         runOnMain(task)
     }
 
+    public override fun runGlobalRepeating(
+        period: Long,
+        task: () -> Unit,
+    ) {
+        Bukkit.getScheduler().runTaskTimer(plugin, Runnable(task), period, period)
+    }
+
     private fun runOnMain(task: () -> Unit) {
         Bukkit.getScheduler().runTask(plugin, Runnable(task))
     }
