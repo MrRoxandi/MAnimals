@@ -80,7 +80,7 @@ class ValueParser(
         read: (String) -> T?,
     ): T? {
         val name = (node as? ScalarNode)?.let { CONSTANT.matchEntire(it.value) }?.groupValues?.get(1)
-        // TODO(Q-28): a constant that refers to another constant is a wrong value, not followed.
+        // A constant that refers to another constant is a wrong value, not followed.
         val value = if (name == null) node else constants[name]
         val scalar = (value as? ScalarNode)?.takeIf { it.type != ScalarType.NULL && it.type != ScalarType.BOOL }
         val result = scalar?.let { read(it.value) }
@@ -117,10 +117,10 @@ private fun readDuration(text: String): Ticks? {
         match?.destructured?.let { (number, symbol) ->
             BigDecimal(number) * BigDecimal(TimeUnit.entries.first { it.symbol == symbol }.ticks)
         }
-    // TODO(Q-28): a part of a tick is refused rather than rounded.
+    // A part of a tick is refused rather than rounded.
     val whole = ticks != null && ticks.stripTrailingZeros().scale() <= 0 && ticks <= BigDecimal(Long.MAX_VALUE)
     return when {
-        // TODO(Q-27): a bare 0 has no unit, but species/horse.yml uses it.
+        // A bare 0 is the only duration allowed without a unit.
         text == "0" -> Ticks(0)
 
         whole -> Ticks(ticks.toLong())

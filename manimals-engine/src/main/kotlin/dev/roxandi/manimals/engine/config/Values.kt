@@ -12,7 +12,7 @@ enum class TimeUnit(
     val symbol: String,
     val ticks: Long,
 ) {
-    // The order is the preference of Ticks.format. TODO(Q-26): `d` is a real day, also for ages and pregnancy.
+    // The order is the preference of Ticks.format. `d` is a real day, also for ages and pregnancy.
     DAY("d", TICKS_PER_DAY),
     HOUR("h", TICKS_PER_HOUR),
     GAME_DAY("gd", TICKS_PER_GAME_DAY),
