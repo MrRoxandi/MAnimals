@@ -15,8 +15,16 @@ dependencies {
     testRuntimeOnly(libs.findLibrary("junit-platform-launcher").get())
 }
 
+val goldenUpdate = providers.gradleProperty("golden.update").orNull.toBoolean()
+
 tasks.withType<Test>().configureEach {
     useJUnitPlatform()
+    systemProperty("golden.update", goldenUpdate)
+    // An update run writes into the sources, so it must really run.
+    if (goldenUpdate) {
+        outputs.upToDateWhen { false }
+        outputs.doNotCacheIf("golden files are being updated") { true }
+    }
 }
 
 val coverage =

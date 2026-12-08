@@ -1,0 +1,4 @@
+extends: farm_bird
+params: { egg_item: craftengine:farm:duck_egg }
+model: { stages: { baby: { model: duckling, duration: 2d }, adult: { model: duck } } }
+behavior: { add_templates: [swimmer] }

@@ -1,0 +1,10 @@
+items: [craftengine:stable:cart_harness]
+slot: harness
+render:
+  templates:
+    ungulate:
+      mode: composite
+      pieces:
+        - { mode: part, part: harness/collar }
+        - { mode: attach, model: cosmetics/reins, bone: cos#head }
+enables: [harness]

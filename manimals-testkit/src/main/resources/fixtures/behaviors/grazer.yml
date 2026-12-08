@@ -1,0 +1,47 @@
+id: grazer
+extends: [base/animal]
+params:
+  graze_on: [grass_block]
+  chew_time: 20s..40s
+regions:
+  activity:
+    states:
+      idle:
+        animation: idle
+        choose:
+          inertia: 0.15
+          noise: 0.05
+          options:                       # состояние: оценка ?условие
+            - graze: need(hunger) * 1.2 ?block_below in ${graze_on}
+            - seek_food: need(hunger) ?!(block_below in ${graze_on})
+            - seek_water: need(thirst) * 1.3
+            - rest: 0.25 + state_time / 60s ?mood=calm
+            - sleep: 1.0 ?night & need(energy) > 0.6 & sheltered
+            - wander: 0.2 * curiosity
+      graze:
+        goal: graze{blocks=${graze_on}}
+        animation: graze
+        on_tick{every=2s}:
+          - need{type=hunger, add=-0.04}
+        transitions:
+          - when: need(hunger) < 0.1 -> idle
+          - on: goal_failed -> seek_food
+      rest:
+        posture: lie
+        enter_anim: lie_down
+        exit_anim: stand_up
+        history: shallow
+        initial: chew
+        states:
+          chew:
+            animation: chew
+            after: ${chew_time} -> doze
+          doze:
+            animation: lie_idle
+            max_time: 3m
+        transitions:
+          - after: 2m..4m -> ^idle
+    interrupts:
+      - on: signal:panic -> ^flee
+        priority: 100
+      - when: mood=alert -> ^idle ?activity in [rest, sleep]
