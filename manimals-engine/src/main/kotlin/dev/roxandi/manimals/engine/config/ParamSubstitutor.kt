@@ -28,50 +28,78 @@ private enum class Kind {
  * reference becomes the parameter itself, whatever its type. One instance serves one file with its templates.
  */
 class ParamSubstitutor(
-    // TODO(Q-33): a parameter hides a constant of the same name.
+    // A parameter hides a constant of the same name.
     private val constants: Map<String, RawNode>,
     private val diagnostics: MutableList<Diagnostic>,
 ) {
     private val params = HashMap<String, RawNode>()
     private val kinds = HashMap<String, Set<Kind>>()
+
+    // Names that a child declares first, and every name referred to: together they show misspellings.
+    private val introduced = LinkedHashMap<String, SourcePos>()
+    private val used = HashSet<String>()
     private var addedNodes = 0
     private var addedChars = 0
     private var overflow = false
 
-    /** A `params:` block. Call from the base template to the file: the first value of a name fixes its type. */
-    fun declare(block: RawNode) {
+    /**
+     * A `params:` block. Call from the base template to the file: the first value of a name fixes its type.
+     * [child] tells that the block belongs to a file that extends or patches another.
+     */
+    fun declare(
+        block: RawNode,
+        child: Boolean = false,
+    ) {
         if (block !is MapNode) {
             wrong(block.pos, "params must be a map of names to values")
             return
         }
-        block.entries.forEach { (name, entry) ->
-            val value = entry.value
-            val expected = kinds[name].orEmpty()
-            val given = kindsOf(value)
-            when {
-                !NAME.matches(name) -> {
-                    wrong(entry.key.pos, "not a parameter name: $name")
-                }
+        block.entries.values.forEach { declare(it, child) }
+    }
 
-                // TODO(Q-33): a parameter that refers to another one is refused, as it is for constants.
-                refers(value) -> {
-                    wrong(value.pos, "the value of a parameter cannot contain \${…}")
-                }
-
-                expected.isNotEmpty() && Kind.TEXT !in expected && expected.none(given::contains) -> {
-                    wrong(value.pos, "parameter $name has another type than its default")
-                }
-
-                // A text parameter takes any single value, but not nothing.
-                Kind.TEXT in expected && (given.isEmpty() || value !is ScalarNode) -> {
-                    wrong(value.pos, "parameter $name must be a single value")
-                }
-
-                else -> {
-                    params[name] = value
-                    if (expected.isEmpty()) kinds[name] = given
-                }
+    private fun declare(
+        entry: MapEntry,
+        child: Boolean,
+    ) {
+        val name = entry.key.value
+        val value = entry.value
+        val expected = kinds[name].orEmpty()
+        val given = kindsOf(value)
+        when {
+            !NAME.matches(name) -> {
+                wrong(entry.key.pos, "not a parameter name: $name")
             }
+
+            // A parameter that refers to another one is refused, as it is for constants.
+            refers(value) -> {
+                wrong(value.pos, "the value of a parameter cannot contain \${…}")
+            }
+
+            expected.isNotEmpty() && Kind.TEXT !in expected && expected.none(given::contains) -> {
+                wrong(value.pos, "parameter $name has another type than its default")
+            }
+
+            // A text parameter takes any single value, but not nothing.
+            Kind.TEXT in expected && (given.isEmpty() || value !is ScalarNode) -> {
+                wrong(value.pos, "parameter $name must be a single value")
+            }
+
+            else -> {
+                if (child && name !in params) introduced[name] = entry.key.pos
+                params[name] = value
+                if (expected.isEmpty()) kinds[name] = given
+            }
+        }
+    }
+
+    /**
+     * Warnings for the names a child added that nothing refers to: most likely a misspelled parameter of a
+     * template. Call after all layers are substituted.
+     */
+    fun warnUnused() {
+        introduced.filterKeys { it !in used }.forEach { (name, pos) ->
+            val message = "parameter $name is not declared by a template and is never used"
+            diagnostics += Diagnostic(DiagnosticCode.UNUSED_PARAM, message, pos, "check the spelling")
         }
     }
 
@@ -106,6 +134,7 @@ class ParamSubstitutor(
         name: String,
         at: SourcePos,
     ): RawNode? {
+        used += name
         val found = params[name] ?: constants[name]
         return when {
             found == null -> {
@@ -129,7 +158,7 @@ class ParamSubstitutor(
         }
     }
 
-    // TODO(Q-33): inside a longer string a list is written as `[a, b]`; maps and nested lists are refused.
+    // Inside a longer string a list is written as `[a, b]`; maps and nested lists are refused.
     private fun textOf(
         name: String,
         at: SourcePos,

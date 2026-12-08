@@ -20,7 +20,7 @@ class TemplateResolverTest {
     ) = TemplateResolver(
         templates.mapValues { (id, text) -> yaml(text, "templates/$id.yml") },
         "templates",
-        PatchApplier(patches, diagnostics),
+        PatchApplier(patches, diagnostics, noServerFiles),
         yaml(constants, "config.yml").entries.mapValues { it.value.value },
     )
 
@@ -270,6 +270,41 @@ class TemplateResolverTest {
 
     @Test
     @Tag("R-CFG-06")
+    fun `a parameter that only a child declares and nobody uses is the warning MA-CFG-012`() {
+        val base = mapOf("base" to "{ params: { egg_item: 'a:egg' }, item: '${'$'}{egg_item}' }")
+        val resolved = resolve("extends: base\nparams: { egg_itme: 'a:duck_egg' }", base)
+        assertEquals(mapOf("item" to "a:egg"), plain(LayerStack.merge(checkNotNull(resolved).layers, diagnostics)))
+        assertEquals(listOf("MA-CFG-012"), diagnostics.codes())
+        assertEquals(Severity.WARNING, diagnostics.single().severity)
+        assertEquals(SourcePos("species/test.yml", 2, 11), diagnostics.single().source)
+
+        // A template in the middle of a chain is a child too.
+        diagnostics.clear()
+        resolve("extends: mid", base + ("mid" to "{ extends: base, params: { lost: 1 } }"))
+        assertEquals("templates/mid.yml", diagnostics.single().source.file)
+    }
+
+    @Test
+    @Tag("R-CFG-06")
+    fun `parameters of a file for its own use are not warned about`() {
+        val base = mapOf("base" to "{ a: '${'$'}{from_child}', params: { known: 1 } }")
+        val files =
+            listOf(
+                // Used by the file itself, also inside a longer string and in a value that is overridden later.
+                "{ extends: base, params: { from_child: 1, own: 2, part: x }, b: '${'$'}{own}', c: 'in ${'$'}{part}' }",
+                // Used only by the template, which leaves it to the child.
+                "{ extends: base, params: { from_child: 1 } }",
+                // An abstract file may declare what its children will use.
+                "{ extends: base, abstract: true, params: { from_child: 1, later: 2 } }",
+            )
+        files.forEach { assertTrue(resolve(it, base) != null, it) }
+        // Without templates there is nothing a name could be a misspelling of.
+        resolve("params: { unused: 1 }")
+        assertEquals(emptyList<Diagnostic>(), diagnostics)
+    }
+
+    @Test
+    @Tag("R-CFG-06")
     fun `substitutions that blow up are refused quickly`() {
         val long = "x".repeat(10_000)
         val text = "params: { a: $long }\nb: '${"\${a}".repeat(10_000)}'"
@@ -301,7 +336,7 @@ class TemplateResolverTest {
             TemplateResolver(
                 mapOf(template to load("templates/$template.yml")),
                 "templates",
-                PatchApplier(emptyList(), diagnostics),
+                PatchApplier(emptyList(), diagnostics, noServerFiles),
                 emptyMap(),
             )
         val resolved = checkNotNull(resolver.resolve("species", species, load("species/$species.yml"), diagnostics))

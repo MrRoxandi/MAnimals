@@ -21,3 +21,6 @@ internal fun plain(node: RawNode?): Any? =
     }
 
 internal fun List<Diagnostic>.codes() = map { it.code.id }
+
+/** For tests where no file belongs to the server owner. */
+internal val noServerFiles: (String, String) -> FileOrigin? = { _, _ -> FileOrigin.PACK }

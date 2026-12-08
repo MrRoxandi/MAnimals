@@ -3,6 +3,9 @@ package dev.roxandi.manimals.engine.config
 private val SEGMENT = Regex("[a-z0-9_.-]+")
 private val EXTENSIONS = listOf(".yml", ".yaml")
 
+/** Stands for the built-in files in the paths of patches, so no content pack may have this id. */
+internal const val BUILTIN_NAMESPACE = "manimals"
+
 /** The id of a config file (R-CFG-02). */
 object IdResolver {
     /**
@@ -17,7 +20,9 @@ object IdResolver {
     ): String? {
         val extension = EXTENSIONS.firstOrNull(path::endsWith)
         val local = extension?.let(path::removeSuffix)
-        val valid = local != null && local.split('/').all(::isName) && (pack == null || isName(pack))
+        val valid =
+            local != null && local.split('/').all(::isName) &&
+                (pack == null || (isName(pack) && pack != BUILTIN_NAMESPACE))
         if (!valid) {
             val message = """not a config path: only a-z, 0-9, "_", "-", "." and folders inside the category"""
             diagnostics += Diagnostic(DiagnosticCode.WRONG_VALUE, message, root?.pos ?: SourcePos(path, 1, 1))

@@ -86,7 +86,8 @@ class PatchAndLayerTest {
                 patch("other", 99, "base/species/horse.yml", "a: other"),
                 patch("other", 99, "base/templates/griffin.yml", "a: template"),
             )
-        val resolver = TemplateResolver(emptyMap(), "templates", PatchApplier(patches, diagnostics), emptyMap())
+        val resolver =
+            TemplateResolver(emptyMap(), "templates", PatchApplier(patches, diagnostics, noServerFiles), emptyMap())
         val file = yaml("{ a: file, b: file, list: [file] }")
         val resolved = checkNotNull(resolver.resolve("species", "base:griffin", file, diagnostics))
         val breed = Layer(LayerKind.BREED, yaml("b: breed"))
@@ -110,7 +111,8 @@ class PatchAndLayerTest {
                 ),
             )
         val templates = mapOf("base:mount" to yaml("{ params: { speed: 1 }, a: t, speed: '${'$'}{speed}' }"))
-        val resolver = TemplateResolver(templates, "templates", PatchApplier(patches, diagnostics), emptyMap())
+        val resolver =
+            TemplateResolver(templates, "templates", PatchApplier(patches, diagnostics, noServerFiles), emptyMap())
         val resolved =
             checkNotNull(resolver.resolve("species", "base:horse", yaml("{ extends: mount, b: own }"), diagnostics))
         assertEquals(
@@ -130,7 +132,7 @@ class PatchAndLayerTest {
             "base/species/griffin.txt",
         ).forEach { path ->
             diagnostics.clear()
-            PatchApplier(listOf(patch("mod", 0, path, "a: 1")), diagnostics)
+            PatchApplier(listOf(patch("mod", 0, path, "a: 1")), diagnostics, noServerFiles)
             assertEquals(listOf("MA-CFG-021"), diagnostics.codes(), path)
             assertEquals("packs/mod/patches/$path", diagnostics.single().source.file)
         }
@@ -139,6 +141,7 @@ class PatchAndLayerTest {
             PatchApplier(
                 listOf(patch("mod", 0, "base/species/x.yml", "{ extends: a, id: b, abstract: true, c: 1 }")),
                 diagnostics,
+                noServerFiles,
             )
         assertEquals(List(3) { "MA-CFG-021" }, diagnostics.codes())
         val layers = applier.apply("species", "base:x", Layer(LayerKind.SPECIES, yaml("{}")))
@@ -147,18 +150,48 @@ class PatchAndLayerTest {
 
     @Test
     @Tag("R-CFG-08")
-    fun `a patch of a file that does not exist is the warning MA-CFG-041`() {
+    fun `built-in and pack files can be patched, files of the server owner cannot`() {
+        val origins =
+            mapOf(
+                "horse" to FileOrigin.BUILTIN,
+                "mine" to FileOrigin.SERVER,
+                "base:x" to FileOrigin.PACK,
+            )
         val applier =
             PatchApplier(
-                listOf(
-                    patch("mod", 0, "base/species/x.yml", "a: 1"),
-                    patch("mod", 0, "base/species/gone.yml", "a: 1"),
-                ),
+                listOf("manimals/species/horse", "manimals/species/mine", "base/species/x", "base/species/gone")
+                    .map { patch("mod", 0, "$it.yml", "a: patched") },
                 diagnostics,
-            )
-        val missing = applier.missingTargets { category, id -> category == "species" && id == "base:x" }
-        assertEquals(listOf("MA-CFG-041"), missing.codes())
-        assertEquals(Severity.WARNING, missing.single().severity)
-        assertEquals("packs/mod/patches/base/species/gone.yml", missing.single().source.file)
+            ) { category, id -> origins[id].takeIf { category == "species" } }
+        val resolver = TemplateResolver(emptyMap(), "templates", applier, emptyMap())
+
+        fun value(id: String): Any? {
+            val resolved = checkNotNull(resolver.resolve("species", id, yaml("a: own"), diagnostics))
+            return (plain(LayerStack.merge(resolved.layers, diagnostics)) as Map<*, *>)["a"]
+        }
+        assertEquals("patched", value("horse"))
+        assertEquals("patched", value("base:x"))
+        assertEquals("own", value("mine"))
+        assertEquals(emptyList<Diagnostic>(), diagnostics)
+
+        val skipped = applier.skippedPatches()
+        assertEquals(List(2) { "MA-CFG-041" }, skipped.codes())
+        assertEquals(Severity.WARNING, skipped.first().severity)
+        assertEquals(
+            listOf("manimals/species/mine.yml", "base/species/gone.yml"),
+            skipped.map { it.source.file.removePrefix("packs/mod/patches/") },
+        )
+    }
+
+    @Test
+    @Tag("R-CFG-08")
+    fun `a patch may declare a parameter it uses, an unused new one is warned about`() {
+        val patches =
+            listOf(patch("mod", 0, "manimals/species/x.yml", "{ params: { own: 1, typo: 2 }, b: '${'$'}{own}' }"))
+        val resolver =
+            TemplateResolver(emptyMap(), "templates", PatchApplier(patches, diagnostics, noServerFiles), emptyMap())
+        checkNotNull(resolver.resolve("species", "x", yaml("a: 1"), diagnostics))
+        assertEquals(listOf("MA-CFG-012"), diagnostics.codes())
+        assertEquals("packs/mod/patches/manimals/species/x.yml", diagnostics.single().source.file)
     }
 }

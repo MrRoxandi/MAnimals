@@ -58,7 +58,7 @@ class IdResolverTest {
             assertEquals(listOf("MA-CFG-021"), diagnostics.codes(), path)
             assertEquals(SourcePos(path, 1, 1), diagnostics.single().source)
         }
-        listOf("..", "a/b", "A", "").forEach { pack ->
+        listOf("..", "a/b", "A", "", "manimals").forEach { pack ->
             diagnostics.clear()
             assertNull(resolve("horse.yml", pack = pack), pack)
             assertEquals(listOf("MA-CFG-021"), diagnostics.codes(), pack)

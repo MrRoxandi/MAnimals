@@ -22,7 +22,7 @@ class TemplateResolver(
     private val patches: PatchApplier,
     private val constants: Map<String, RawNode>,
 ) {
-    /** Null when anything is wrong; [diagnostics] tells what. */
+    /** Null on an error; [diagnostics] tells what, and may also get warnings. */
     fun resolve(
         category: String,
         id: String,
@@ -33,19 +33,28 @@ class TemplateResolver(
         val chain = Chain(diagnostics)
         if (category == templateCategory) chain.path += id
         chain.parents(id, root)
-        chain.layers += patches.apply(category, id, Layer(LayerKind.SPECIES, root))
+        chain.add(category, id, Layer(LayerKind.SPECIES, root))
         val abstract = flag(root["abstract"], diagnostics)
 
         // All parameters first: a template uses the values of its children.
         val substitutor = ParamSubstitutor(constants, diagnostics)
-        chain.layers.forEach { layer -> layer.tree["params"]?.let(substitutor::declare) }
-        if (diagnostics.size > before) return null
+        chain.layers.forEachIndexed { index, layer ->
+            layer.tree["params"]?.let { substitutor.declare(it, chain.children[index]) }
+        }
+        if (failed(diagnostics, before)) return null
         val layers =
             chain.layers.map { (kind, tree) ->
                 Layer(kind, substitutor.substitute(MapNode(tree.entries - HEADER, tree.pos)))
             }
-        return Resolved(abstract, layers).takeIf { diagnostics.size == before }
+        // The children of an abstract file may be the ones that use its parameters.
+        if (!abstract) substitutor.warnUnused()
+        return Resolved(abstract, layers).takeUnless { failed(diagnostics, before) }
     }
+
+    private fun failed(
+        diagnostics: List<Diagnostic>,
+        before: Int,
+    ) = diagnostics.drop(before).any { it.severity == Severity.ERROR }
 
     private fun flag(
         node: RawNode?,
@@ -64,11 +73,27 @@ class TemplateResolver(
         /** From the base templates to the closest ones. */
         val layers = ArrayList<Layer>()
 
+        /** For each of [layers], whether it extends or patches another file. */
+        val children = ArrayList<Boolean>()
+
         /** The templates being visited now, to find cycles. */
         val path = ArrayList<String>()
 
         // A template reached twice applies once, where it is reached first.
         private val done = HashSet<String>()
+
+        /** The layer of one file and its patches. */
+        fun add(
+            category: String,
+            id: String,
+            layer: Layer,
+        ) {
+            val extends = "extends" in layer.tree.entries
+            patches.apply(category, id, layer).forEachIndexed { index, added ->
+                layers += added
+                children += index > 0 || extends
+            }
+        }
 
         fun parents(
             id: String,
@@ -108,7 +133,7 @@ class TemplateResolver(
                     parents(id, root)
                     path.removeLast()
                     done += id
-                    layers += patches.apply(templateCategory, id, Layer(LayerKind.TEMPLATE, root))
+                    add(templateCategory, id, Layer(LayerKind.TEMPLATE, root))
                 }
             }
         }
