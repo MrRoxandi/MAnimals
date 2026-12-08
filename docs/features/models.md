@@ -1,0 +1,47 @@
+# Models
+
+[BetterModel](https://github.com/toxicity188/BetterModel) 3.8.0 or newer draws the animals. Put the `.bbmodel` files
+into `plugins/BetterModel/models/` and run `/bettermodel reload`; players need BetterModel's resource pack.
+
+## Which model an animal wears
+
+A species names a model per stage:
+
+```yaml
+model:
+  stages:
+    baby:  { model: foal }
+    adult: { model: horse }
+```
+
+`horse` is the file `horse.bbmodel`. BetterModel knows a model by its file name only, so write the name without
+folders, using `a-z`, `0-9`, `_` and `.`.
+
+Animals do not grow yet: every animal wears the model of the `adult` stage, or, without one, the model of the last
+stage that names one. The `scale` of a stage is not applied yet.
+
+When BetterModel has no model of that name, the animal looks like its vanilla body and the server log has one warning
+per model. A [carrier](../configuration/species.md#carrier-bodies) without a model cannot be seen. Models added later
+appear after `/bettermodel reload`. Models are taken off the animals when the server stops and put back on start.
+
+## Bone names
+
+A bone named `<type>#<name>` or `<type>#<name>@<size>` is a tag; other bones are ordinary parts of the model. The size
+is `small`, `medium` or `large`.
+
+| Type | Example | Meant for |
+| --- | --- | --- |
+| `cos` | `cos#head@large` | A place where a cosmetic is attached |
+| `part` | `part#saddle/leather` | A built-in detail, written `part#<slot>/<variant>` |
+| `seat` | `seat#rider` | A seat |
+| `fx` | `fx#mouth` | A place for effects |
+| `lead` | `lead#neck` | Where the lead is tied |
+| `harness` | `harness#back` | Where a cart or a plough is hitched |
+| `hit` | `hit#head` | A zone that can be hit or clicked |
+| `hide` | `hide#mane` | Bones hidden under a cosmetic |
+| `scar` | `scar#flank` | A place for scars and brands |
+
+Only `part` bones do something now: they are hidden, together with the bones inside them. The other tags are for
+features that are not there yet.
+
+Give every bone of a model its own name. BetterModel ignores case, so `Head` and `head` are the same bone.

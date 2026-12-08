@@ -1,0 +1,153 @@
+package dev.roxandi.manimals.adapter.bettermodel
+
+import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.api.providers.AnimationMode
+import dev.roxandi.manimals.api.providers.ModelTracker
+import dev.roxandi.manimals.api.providers.ModelTransform
+import dev.roxandi.manimals.api.providers.Vec3
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.mockkStatic
+import io.mockk.slot
+import io.mockk.verify
+import io.mockk.verifyOrder
+import kr.toxicity.model.api.animation.AnimationIterator
+import kr.toxicity.model.api.animation.AnimationModifier
+import kr.toxicity.model.api.bukkit.BetterModelBukkit
+import kr.toxicity.model.api.event.PluginEndReloadEvent
+import kr.toxicity.model.api.util.TransformedItemStack
+import org.bukkit.Color
+import org.bukkit.plugin.Plugin
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import java.util.function.Consumer
+
+private const val MODEL = "test_quadruped"
+private val QUADRUPED = NamespacedId.of(MODEL)
+private val BOW = NamespacedId.of("test_cosmetic_bow")
+private const val HEAD = "cos#head@large"
+
+class BetterModelBackendTest {
+    private val world = BetterModelWorld(empty = setOf("hit#head"))
+    private val warnings = mutableListOf<String>()
+    private val backend = world.backend { warnings += it }
+
+    private fun spawn(): ModelTracker = checkNotNull(backend.spawnTracker(world.entity, QUADRUPED))
+
+    private val tracker get() = world.trackers.getValue(MODEL)
+
+    @AfterEach
+    fun tearDown() = world.close()
+
+    @Test
+    fun `the same model is drawn once and another one closes it`() {
+        spawn()
+        val first = tracker
+        spawn()
+        verify(exactly = 0) { first.close() }
+
+        backend.spawnTracker(world.entity, NamespacedId.of("test_bird"))
+        verify { first.close() }
+        assertEquals(setOf("test_bird"), world.trackers.keys)
+    }
+
+    @Test
+    fun `an animation replaces the one before it`() {
+        val handle = spawn()
+        val modifier = slot<AnimationModifier>()
+        backend.playAnimation(handle, "walk", AnimationMode.LOOP)
+        backend.playAnimation(handle, "swim", AnimationMode.LOOP)
+        backend.playAnimation(handle, "lie_down", AnimationMode.ONCE)
+        backend.stopAnimation(handle)
+        backend.stopAnimation(handle)
+
+        verifyOrder {
+            tracker.animate("walk", any<AnimationModifier>())
+            tracker.stopAnimation("walk")
+            tracker.animate("lie_down", capture(modifier))
+            tracker.stopAnimation("lie_down")
+        }
+        assertEquals(AnimationIterator.Type.PLAY_ONCE, modifier.captured.type())
+        verify(exactly = 1) { tracker.stopAnimation("lie_down") }
+        verify(exactly = 0) { tracker.animate("swim", any<AnimationModifier>()) }
+    }
+
+    @Test
+    fun `tint is set on the named bone, ignoring case, and removed with white`() {
+        val handle = spawn()
+        backend.setTint(handle, "Seat#Rider", Color.RED)
+        backend.setTint(handle, "seat#rider", null)
+
+        val seat = world.bone(MODEL, "seat#rider")
+        verify { seat.tint(any(), 0xFF0000) }
+        verify { seat.tint(any(), 0xFFFFFF) }
+    }
+
+    @Test
+    fun `a hidden part has no item and a shown one has its own`() {
+        val handle = spawn()
+        val part = world.bone(MODEL, "part#saddle/war")
+        val items = mutableListOf<TransformedItemStack>()
+
+        backend.setPartVisible(handle, "part#saddle/war", false)
+        backend.setPartVisible(handle, "part#saddle/war", true)
+
+        verify { part.itemStack(any(), capture(items)) }
+        assertEquals(listOf(true, false), items.map { it.isAir })
+    }
+
+    @Test
+    fun `an attached model is moved and scaled and detach restores the bone`() {
+        val handle = spawn()
+        val head = world.bone(MODEL, HEAD)
+        val items = mutableListOf<TransformedItemStack>()
+
+        backend.attach(handle, HEAD, BOW, ModelTransform(offset = Vec3(0.0, 1.0, 0.0), scale = 2.0))
+        backend.detach(handle, HEAD)
+
+        verify { head.itemStack(any(), capture(items)) }
+        assertEquals(1f, items[0].offset().y)
+        assertEquals(2f, items[0].scale().x)
+        assertEquals(head.group.itemStack.itemStack(), items[1].itemStack())
+        verify { tracker.forceUpdate(true) }
+        assertEquals(emptyList<String>(), warnings)
+    }
+
+    @Test
+    fun `a bone without cubes and a missing model are warned about`() {
+        val handle = spawn()
+        backend.attach(handle, "hit#head", BOW, ModelTransform())
+        backend.attach(handle, HEAD, NamespacedId.of("nothing"), ModelTransform())
+
+        assertTrue("hit#head" in warnings[0])
+        assertTrue("nothing" in warnings[1])
+    }
+
+    @Test
+    fun `a bone is placed from the entity`() {
+        val place = checkNotNull(backend.boneWorldTransform(spawn(), "seat#rider"))
+
+        assertEquals(Vec3(11.0, 66.0, 0.0), place.offset)
+        assertEquals(Vec3(0.0, 90.0, 0.0), place.rotation)
+    }
+
+    @Test
+    fun `a reload of BetterModel is passed on`() {
+        mockkStatic(BetterModelBukkit::class)
+        val platform = mockk<BetterModelBukkit>()
+        val listener = slot<Consumer<PluginEndReloadEvent>>()
+        val plugin = mockk<Plugin>()
+        every { BetterModelBukkit.platform() } returns platform
+        every {
+            platform.eventBus().subscribe(plugin, PluginEndReloadEvent::class.java, capture(listener))
+        } returns mockk()
+        var reloads = 0
+
+        onBetterModelReload(plugin) { reloads++ }
+        listener.captured.accept(mockk())
+
+        assertEquals(1, reloads)
+    }
+}

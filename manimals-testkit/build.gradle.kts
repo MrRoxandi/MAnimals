@@ -3,6 +3,8 @@ import manimals.build.mirror
 plugins {
     id("manimals.kotlin")
     id("manimals.test")
+    // The fake model backend implements an interface of the API that takes entities.
+    id("manimals.paper")
 }
 
 dependencies {

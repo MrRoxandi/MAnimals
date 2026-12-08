@@ -58,8 +58,11 @@ All notable changes to MAnimals are documented here. The format follows
 - A gene added to a species is rolled for the existing animals from their own seed.
 - The body of an animal no longer transforms into another mob.
 - Individual data format 2 keeps the time an animal has spent loaded; format 1 is migrated when read.
+- Models: animals wear the BetterModel model of their species (the `adult` stage), `part#` bones start hidden, and a
+  missing model leaves the vanilla look with a warning. See `docs/features/models.md`.
 
 ### Changed
 
 - `body.type` accepts only mobs or `carrier`; other living entities such as `ARMOR_STAND` are now an error.
 - API: `CompiledSpecies` has `removedGoals`.
+- API: `ModelBackend` has `removeTracker(entity)`, and `boneWorldTransform` returns null for a missing bone.
