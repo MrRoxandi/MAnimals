@@ -20,6 +20,9 @@ triggers:
   - { on: petted, do: [ "emotion{type=fear, add=0.9}" ] }
 """
 
+private const val LONGING = """  - { on: damaged, do: [ "emotion{type=longing, add=1}" ] }
+"""
+
 class PersonalityAndEmotionsTest {
     private var rig: BehaviorRig? = null
 
@@ -62,6 +65,37 @@ class PersonalityAndEmotionsTest {
         rig.run(10)
 
         assertEquals("mood/fear", rig.state(body, "mood"))
+    }
+
+    @Test
+    fun `a change of emotions does not add to the age of the animal`() {
+        val rig = load(BEHAVIOR, "personality: { bravery: 0.9 }")
+        val body = rig.spawn("horse")
+        rig.run(100)
+        val before = checkNotNull(rig.binder.get(body)).loadedTicks
+
+        repeat(3) {
+            rig.behaviors.raise(body, BehaviorEvent("petted"))
+            rig.run(10)
+        }
+
+        assertEquals(before + 30, checkNotNull(rig.binder.get(body)).loadedTicks)
+    }
+
+    @Test
+    @Tag("R-EMO-02")
+    fun `a leading emotion without a mood state leaves the animal calm`() {
+        val rig = load(BEHAVIOR.replace("type=fear, add=0.9", "type=fear, add=0.5") + LONGING, "")
+        val body = rig.spawn("horse")
+        rig.run()
+        rig.behaviors.raise(body, BehaviorEvent("petted"))
+        rig.run(10)
+        assertEquals("mood/fear", rig.state(body, "mood"))
+
+        rig.behaviors.raise(body, BehaviorEvent("damaged"))
+        rig.run(10)
+
+        assertEquals("mood/calm", rig.state(body, "mood"))
     }
 
     @Test

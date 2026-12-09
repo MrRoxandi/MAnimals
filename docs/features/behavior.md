@@ -126,7 +126,7 @@ triggers:
 ```
 
 The strongest emotion above `emotions.threshold` (0.2 by default) leads, otherwise the animal is `calm`. The `mood`
-region follows the leading emotion when it has a state of that name (`calm`, `fear`, `panic`…); give it those states to
+region follows the leading emotion when it has a state of that name, else it goes to `calm` (`calm`, `fear`, `panic`…); give it those states to
 let animations and conditions react. Fear above `emotions.panic.threshold` turns into `panic` for an animal with
 `bravery` below `emotions.panic.bravery_max`; a braver animal stays afraid. The numbers are in the
 [`emotions` section of config.yml](../configuration/config.md).

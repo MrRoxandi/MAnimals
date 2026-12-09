@@ -160,7 +160,8 @@ internal class Brain(
                 val leading = leading()
                 if (leading != mood) {
                     mood = leading
-                    runtime.goto(MOOD, leading)
+                    // An emotion without a state of its own must not leave the mood of an earlier one.
+                    if (!runtime.goto(MOOD, leading)) runtime.goto(MOOD, "calm")
                 }
             }
             val intents = runtime.tick(events)
