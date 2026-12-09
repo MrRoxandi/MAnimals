@@ -91,6 +91,10 @@ All notable changes to MAnimals are documented here. The format follows
   player within 96 blocks sleeps (no decisions, needs once a minute). A tick budget (`simulation.budget`) serves
   the animals round-robin and no animal waits more than `max_skip` ticks. `/ma debug lod` shows the levels.
 - A load of an animal catches up on the game time it was not loaded, at most `simulation.catchup.max` (3 game days).
+- Built-in content ships in the jar: the templates `farm_bird` and `ungulate`, the behaviors `base/animal`, `herd`,
+  `prey` and `grazer`, and the species `chicken`, `cow` and `horse`. Files of the server replace them one by one.
+  Without their models the species look vanilla, with a warning in the log.
+- `behavior.vanilla_tags` of `config.yml`: wolves and foxes are `predator`, so `sense`, `near` and `@nearest` find them.
 
 ### Changed
 
