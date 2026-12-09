@@ -73,6 +73,15 @@ class BuiltinContentTest {
 
     @Test
     @Tag("R-BHV-12")
+    fun `the wander state of a built-in animal has the wander goal, or the animal never moves`() {
+        withContent { snapshot ->
+            val wander = behavior(snapshot, "cow").states["activity/wander"]
+            assertEquals("wander", wander?.goal?.name)
+        }
+    }
+
+    @Test
+    @Tag("R-BHV-12")
     fun `a cow told to idle and then resting starts its rest from chewing, not from the doze it left`() {
         withContent { snapshot ->
             val world = SimWorld(seed = 5)
