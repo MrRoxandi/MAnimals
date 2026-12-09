@@ -17,6 +17,8 @@ import dev.roxandi.manimals.core.content.ContentSource
 import dev.roxandi.manimals.core.content.LoadReport
 import dev.roxandi.manimals.core.registry.CoreRegistries
 import dev.roxandi.manimals.core.scheduler.AnimalScheduler
+import dev.roxandi.manimals.core.simulation.LodSettings
+import dev.roxandi.manimals.core.simulation.SimulationSettings
 import dev.roxandi.manimals.core.species.SpeciesCompiler
 import dev.roxandi.manimals.core.species.registerSpecies
 import dev.roxandi.manimals.engine.config.FileOrigin
@@ -231,6 +233,8 @@ internal class BehaviorRig(
             log = { logs += it },
             appearance = Appearance({ models }) { logs += it },
             behaviors = behaviors,
+            // The tests run the animals at full detail; the levels have their own tests (LodTest).
+            simulation = { SimulationSettings(lod = LodSettings(fullRadius = Double.POSITIVE_INFINITY)) },
         )
 
     private val spawner = CoreSpawner(service, codec, SeededRandom(1)) { logs += it }
@@ -258,11 +262,14 @@ internal class BehaviorRig(
             world.entities.filterIsInstance<Mob>().first { binder.get(it)?.id == animal.id }
         }
 
+    // The server ticks of the rig; the levels of detail count them.
+    private var serverTick = 0L
+
     /** [ticks] server ticks of the animals. */
     fun run(ticks: Int = 5) {
         repeat(ticks) {
             clock.advanceTicks(1)
-            binder.think()
+            binder.think(++serverTick)
         }
     }
 
