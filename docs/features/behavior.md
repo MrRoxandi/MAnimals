@@ -44,6 +44,7 @@ movement mechanics and `leap` the targeter says where to.
 | `goal` | `name` and the arguments of that goal |
 | `move_to`, `look_at`, `follow`, `flee`, `stop` | the arguments of the goal |
 | `jump`, `leap` | `power` |
+| `emotion` | `type`, `add`; raises the emotion of the animal or of the target by `add` (0…1) |
 | `signal` | `name`; the receiver gets the event `signal:<name>` and learns who the sender fears |
 | `goto` | `state` |
 | `cooldown` | `state`, `time` |
@@ -51,7 +52,7 @@ movement mechanics and `leap` the targeter says where to.
 | `message`, `actionbar` | `text` (MiniMessage), sent to a targeted player |
 | `command` | `cmd`, run **by the console** once per target. Check what content packs run. |
 
-`emotion`, `need`, `trust`, `give_item`, `drop`, `loot`, `place_block`, `break_block`, `damage`, `heal`, `effect`,
+`need`, `trust`, `give_item`, `drop`, `loot`, `place_block`, `break_block`, `damage`, `heal`, `effect`,
 `chat_emote`, `throw_rider` and `notify_owner` are accepted and do nothing yet. A load names the words of this kind
 that your behaviors use, targeters and events included.
 
@@ -95,9 +96,40 @@ are not raised yet.
 
 ## Conditions
 
-`night`, `time`, `weather`, `biome`, `block_below`, `light`, `sheltered`, `in_water`, `ridden`, `age`, `gene(...)`
-and `near(tag, r)` have values. Needs, emotions, personality, stage, trust and owners are not there yet; the console
-says so when a condition first asks for one.
+`night`, `time`, `weather`, `biome`, `block_below`, `light`, `sheltered`, `in_water`, `ridden`, `age`, `gene(...)`,
+`bravery`, `aggression`, `sociability`, `curiosity`, `docility`, `emotion(...)` and `near(tag, r)` have values. Needs,
+stage, trust and owners are not there yet; the console says so when a condition first asks for one.
+
+## Personality and emotions
+
+Every animal has five axes from 0 to 1: `bravery`, `aggression`, `sociability`, `curiosity` and `docility`. A species
+sets the mean of an axis with [`personality`](../configuration/species.md#character); a newborn animal gets a random
+value around that mean, `personality.spread` wide (0.15 by default), and keeps it. Conditions use the axes directly:
+
+```yaml
+choose:
+  options:
+    - wander: 0.2 * curiosity
+    - flee: 1.0 ?bravery < 0.3
+```
+
+An emotion has a strength from 0 to 1 and fades away: every `emotions.<name>.half_life` its strength is halved
+(30 seconds by default, a game day for `longing`). Behaviors raise emotions with the `emotion` mechanic, and
+`emotion(name)` in a condition reads the strength at that moment:
+
+```yaml
+triggers:
+  - on: damaged
+    do: [ "emotion{type=fear, add=0.4}" ]
+  - on: petted
+    do: [ "emotion{type=fear, add=-0.2}" ]
+```
+
+The strongest emotion above `emotions.threshold` (0.2 by default) leads, otherwise the animal is `calm`. The `mood`
+region follows the leading emotion when it has a state of that name (`calm`, `fear`, `panic`…); give it those states to
+let animations and conditions react. Fear above `emotions.panic.threshold` turns into `panic` for an animal with
+`bravery` below `emotions.panic.bravery_max`; a braver animal stays afraid. The numbers are in the
+[`emotions` section of config.yml](../configuration/config.md).
 
 ## States in code
 

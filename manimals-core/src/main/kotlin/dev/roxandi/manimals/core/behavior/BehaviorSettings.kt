@@ -27,7 +27,7 @@ private const val CARRIER_SPEED = 0.15
 // A search of blocks grows with the cube of its radius.
 private const val MOST_BLOCK_RADIUS = 16
 
-/** The `behavior` section of `config.yml`. Radii are in blocks. */
+/** The `behavior`, `personality` and `emotions` sections of `config.yml`. Radii are in blocks. */
 public data class BehaviorSettings(
     /** How often an animal decides, in ticks. */
     val period: Long = PERIOD,

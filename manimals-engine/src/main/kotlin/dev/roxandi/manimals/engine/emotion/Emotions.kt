@@ -7,6 +7,8 @@ import kotlin.math.pow
 
 /** The five axes of character (R-PERS-01). */
 public object Personality {
+    private const val MIDDLE = 0.5
+
     /** The axes every animal has; addons add their own to the registry of the API. */
     public val AXES: List<String> = listOf("bravery", "aggression", "sociability", "curiosity", "docility")
 
@@ -33,7 +35,7 @@ public object Personality {
         random: RandomSource,
     ): Map<String, Double> =
         AXES.associateWith { axis ->
-            val mean = means[axis] ?: 0.5
+            val mean = means[axis] ?: MIDDLE
             (mean + (random.nextDouble() * 2 - 1) * spread).coerceIn(0.0, 1.0)
         }
 
@@ -48,7 +50,7 @@ public object Personality {
     ): String? {
         if (values.isEmpty()) return null
         return values.keys
-            .sortedWith(compareByDescending<String> { abs(values.getValue(it) - 0.5) }.thenBy { it })
+            .sortedWith(compareByDescending<String> { abs(values.getValue(it) - MIDDLE) }.thenBy { it })
             .take(2)
             .joinToString(joiner) { words[it] ?: it }
     }
@@ -75,7 +77,7 @@ public data class MoodSettings(
     /** Per emotion; `longing` takes a game day (R-EMO-01). */
     public val halfLives: Map<String, Long> = mapOf("longing" to TICKS_PER_GAME_DAY),
     // TODO(Q-114): the defaults of `panic.threshold` and `panic.bravery_max` are not in DOMAIN.
-    /** Fear above this may turn into panic for a coward (R-EMO-05). */
+    // Fear above this may turn into panic for a coward (R-EMO-05).
     public val panicThreshold: Double = 0.8,
     /** A character with bravery at or above this never panics (R-EMO-05). */
     public val panicBraveryMax: Double = 0.3,
@@ -108,7 +110,10 @@ public class Emotions(
         val elapsed = now - state.at
         if (elapsed <= 0) return state
         return EmotionState(
-            strengths = state.strengths.mapValues { (type, strength) -> decay(strength, elapsed, settings.halfLife(type)) },
+            strengths =
+                state.strengths.mapValues { (type, strength) ->
+                    decay(strength, elapsed, settings.halfLife(type))
+                },
             at = now,
         )
     }
@@ -154,13 +159,18 @@ public class Emotions(
         elapsed: Long,
         halfLife: Long,
     ): Double {
-        if (strength <= 0) return 0.0
-        if (halfLife <= 0) return strength
-        val left = strength * 0.5.pow(elapsed.toDouble() / halfLife)
+        val left =
+            when {
+                strength <= 0 -> 0.0
+                halfLife <= 0 -> strength
+                else -> strength * HALF.pow(elapsed.toDouble() / halfLife)
+            }
         return if (left < SMALLEST) 0.0 else left
     }
 
     private companion object {
+        private const val HALF = 0.5
+
         /** Below this the exponent has all but reached 0. */
         private const val SMALLEST = 1e-6
     }

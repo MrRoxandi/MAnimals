@@ -22,8 +22,9 @@ internal fun moodSettings(
     val emotions = root?.get("emotions") as? MapNode
     val panic = emotions?.get("panic") as? MapNode
     return MoodSettings(
-        personalitySpread = personality?.get("spread")?.let { number(it, "personality.spread", diagnostics) }
-            ?: defaults.personalitySpread,
+        personalitySpread =
+            personality?.get("spread")?.let { number(it, "personality.spread", diagnostics) }
+                ?: defaults.personalitySpread,
         emotionThreshold = emotions?.get("threshold")?.let { reader.chance(it) } ?: defaults.emotionThreshold,
         halfLives = halfLives(emotions, reader, diagnostics, defaults),
         panicThreshold = panic?.get("threshold")?.let { reader.chance(it) } ?: defaults.panicThreshold,

@@ -32,6 +32,9 @@ private const val GOAL_STREAM = 4L
 private const val ACTIVITY = "activity"
 private const val MOOD = "mood"
 
+// A character axis an older animal does not have.
+private const val MIDDLE = 0.5
+
 /** Who hurt or scared an animal, and until when it remembers. */
 internal class Memory(
     val entity: Entity,
@@ -116,6 +119,7 @@ internal class Brain(
     val coded = LinkedHashMap<String, Coded>()
 
     // The leading emotion the mood region was last sent to; null before the first decision and after a reload.
+    @Volatile
     private var mood: String? = null
 
     val movement: Movement? get() = order ?: goal
@@ -248,7 +252,7 @@ internal class Brain(
     override fun animationWait(name: String): Long = animator?.waitFor(name) ?: 0
 
     // An axis that was not rolled for an older animal is the middle of the scale.
-    private fun personality(axis: String): Double = animal.personality[axis] ?: 0.5
+    private fun personality(axis: String): Double = animal.personality[axis] ?: MIDDLE
 
     private fun emotion(type: String): Double =
         Emotions(settings().mood).strength(EmotionState(animal.emotions, animal.emotionsAt), type, clock.tick)

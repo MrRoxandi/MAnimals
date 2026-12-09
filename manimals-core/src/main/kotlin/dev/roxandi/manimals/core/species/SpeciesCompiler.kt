@@ -69,6 +69,7 @@ public class SpeciesCompiler : ContentCompiler {
     }
 }
 
+@Suppress("TooManyFunctions")
 private class SpeciesBuilder(
     private val path: String,
     private val tree: MapNode,

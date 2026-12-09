@@ -48,7 +48,8 @@ class PersonalityAndEmotionsTest {
         rig.run(10)
 
         assertEquals("mood/panic", rig.state(body, "mood"))
-        assertEquals(0.9, checkNotNull(rig.binder.get(body)?.emotions?.get("fear")), 1e-9)
+        val animal = checkNotNull(rig.binder.get(body))
+        assertEquals(0.9, checkNotNull(animal.emotions["fear"]), 1e-9)
     }
 
     @Test
