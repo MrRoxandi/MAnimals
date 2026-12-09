@@ -73,6 +73,30 @@ class BuiltinContentTest {
 
     @Test
     @Tag("R-BHV-12")
+    fun `a cow told to idle and then resting starts its rest from chewing, not from the doze it left`() {
+        withContent { snapshot ->
+            val world = SimWorld(seed = 5)
+            world.add("cow", behavior(snapshot, "cow"), animalValues())
+            val cow = world.animal("cow")
+            repeat(20_000) {
+                if (cow.runtime.activePath("activity") == "activity/rest/doze") return@repeat
+                world.tick()
+            }
+            assertTrue(cow.runtime.activePath("activity") == "activity/rest/doze", "the cow must doze first")
+            cow.runtime.goto("activity", "idle")
+            var rested: String? = null
+            repeat(20_000) {
+                if (rested == null) {
+                    world.tick()
+                    rested = cow.runtime.activePath("activity")?.takeIf { it.startsWith("activity/rest") }
+                }
+            }
+            assertEquals("activity/rest/chew", rested)
+        }
+    }
+
+    @Test
+    @Tag("R-BHV-12")
     fun `a lone cow with no needs grazes, walks and rests in turn, and resting is not most of its time`() {
         withContent { snapshot ->
             val world = SimWorld(seed = 11)
