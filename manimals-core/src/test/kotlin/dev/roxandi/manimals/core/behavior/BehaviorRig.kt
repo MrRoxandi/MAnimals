@@ -265,7 +265,7 @@ internal class BehaviorRig(
             control = { control },
         )
 
-    private val control: CoreControl = CoreControl(binder, behaviors) { logs += it }
+    private val control: CoreControl = CoreControl(binder, behaviors)
 
     /** The values of the animals as a module changes them. */
     fun control(): CoreControl = control
