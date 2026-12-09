@@ -106,7 +106,12 @@ class BuiltinContentTest {
             var resting = 0
             repeat(36_000) {
                 world.tick()
-                val path = world.animal("cow").runtime.activePath("activity").orEmpty()
+                val path =
+                    world
+                        .animal("cow")
+                        .runtime
+                        .activePath("activity")
+                        .orEmpty()
                 when {
                     path == "activity/graze" -> grazing++
                     path == "activity/wander" -> walking++
