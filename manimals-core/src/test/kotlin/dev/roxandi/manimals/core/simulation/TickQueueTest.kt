@@ -59,6 +59,19 @@ class TickQueueTest {
 
     @Test
     @Tag("R-SIM-04")
+    fun `the cost that serves report from their tasks limits the next ticks`() {
+        val queue = TickQueue<Int>(fixed)
+        repeat(TEN) { queue.add(it) }
+        val budget = BudgetSettings(maxAnimals = TEN, maxMillis = FIVE_MS, maxSkip = FORTY)
+        // Nothing is known yet: the first tick starts everything, and the tasks report 2 ms each afterwards.
+        assertEquals(TEN, queue.tick(1, budget, { 1L }) { queue.record(2 * MILLI) })
+        // 0, 2 and 4 ms are below the 5 ms budget, 6 ms is above it.
+        assertEquals(3, queue.tick(2, budget, { 1L }) { queue.record(2 * MILLI) })
+        assertEquals(TEN * 2 * MILLI, queue.lastNanos)
+    }
+
+    @Test
+    @Tag("R-SIM-04")
     fun `an overdue animal is served even when the budget has no room`() {
         var fake = 0L
         val queue = TickQueue<Int>({ fake })

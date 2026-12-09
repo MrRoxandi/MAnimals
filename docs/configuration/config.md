@@ -79,6 +79,6 @@ simulation:
 | `simulation.lod.sleeping_every` | How often a sleeping animal gets its needs and mood. Default `1m`. |
 | `simulation.lod.sleeping_check` | How often a sleeping animal looks for a player near it, so it wakes up within this time. At least `1t`. Default `20t`. |
 | `simulation.budget.max_animals` | How many animals one server tick serves, not counting the overdue ones. Default `64`. |
-| `simulation.budget.max_ms` | How many milliseconds one server tick may spend on the animals, not counting the overdue ones. Default `4`. |
+| `simulation.budget.max_ms` | How many milliseconds one server tick may spend on the animals, not counting the overdue ones. The server learns what one animal costs from its past turns, so the first tick after a start serves up to `max_animals` animals before the limit applies. Default `4`. |
 | `simulation.budget.max_skip` | A due animal passed over this many ticks is served at once, whatever the budget. Default `40`. |
 | `simulation.catchup.max` | The longest game time that a load catches up on in one step, such as `3gd`. Default `3gd`. |

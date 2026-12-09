@@ -117,7 +117,7 @@ public class AnimalBinder(
     private val behaviors: Behaviors? = null,
     private val simulation: () -> SimulationSettings = { SimulationSettings() },
     private val modules: () -> List<AnimalModule> = { emptyList() },
-    nanos: NanoClock = SystemNanoClock(),
+    private val nanos: NanoClock = SystemNanoClock(),
 ) : Animals {
     private val live = ConcurrentHashMap<UUID, LiveAnimal>()
 
@@ -224,6 +224,20 @@ public class AnimalBinder(
         settings: SimulationSettings,
     ) {
         if (animal.since == null) return
+        // The scheduler runs this task later than think, so the queue learns the cost from here.
+        val started = nanos.nanos()
+        try {
+            work(animal, now, settings)
+        } finally {
+            queue.record(nanos.nanos() - started)
+        }
+    }
+
+    private fun work(
+        animal: LiveAnimal,
+        now: Long,
+        settings: SimulationSettings,
+    ) {
         val lod = levelOf(animal.body, settings.lod)
         animal.lod = lod
         // R-SIM-03: a sleeping animal gets its needs and mood once in a while, and no decisions.
