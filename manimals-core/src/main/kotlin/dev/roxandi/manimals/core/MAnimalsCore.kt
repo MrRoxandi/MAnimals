@@ -59,6 +59,9 @@ import dev.roxandi.manimals.core.simulation.LodStatus
 import dev.roxandi.manimals.core.simulation.SimulationSettings
 import dev.roxandi.manimals.core.species.SpeciesCompiler
 import dev.roxandi.manimals.core.species.registerSpecies
+import dev.roxandi.manimals.core.stations.StationListener
+import dev.roxandi.manimals.core.stations.StationSettings
+import dev.roxandi.manimals.core.stations.Stations
 import dev.roxandi.manimals.core.time.ClockFile
 import dev.roxandi.manimals.core.time.ServerGameClock
 import dev.roxandi.manimals.engine.behavior.CompiledBehavior
@@ -168,6 +171,10 @@ public class MAnimalsCore(
     @Volatile
     public var models: ModelBackend? = null
 
+    /** R-STN-01…03: the stations of the world by chunk, their inventories being read on the thread of the animal. */
+    private val stations: Stations =
+        Stations({ registries.stations }, { snapshot()?.stations ?: StationSettings() }, log)
+
     private val behaviors =
         Behaviors(
             content = { snapshot()?.behaviors.orEmpty() },
@@ -184,6 +191,7 @@ public class MAnimalsCore(
                     },
             placeholders = { registries.placeholderProviders.get(CORE_ID) ?: UnknownPlaceholders },
             feeding = { feeding },
+            stations = { stations },
             log = log,
         )
 
@@ -209,6 +217,7 @@ public class MAnimalsCore(
             simulation = { snapshot()?.simulation ?: SimulationSettings() },
             modules = { modules.all() },
             axes = axes,
+            onTurn = { body, elapsed -> stations.simulate(body, elapsed) },
         )
 
     private val spawnerService =
@@ -355,6 +364,12 @@ public class MAnimalsCore(
         modules.all().forEach { it.onEnable(snapshot) }
         plugin.server.pluginManager.registerEvents(BodyListener(binder, deaths), plugin)
         plugin.server.pluginManager.registerEvents(BehaviorListener(behaviors, feeding), plugin)
+        plugin.server.pluginManager.registerEvents(
+            StationListener(stations) {
+                snapshot()?.stations ?: StationSettings()
+            },
+            plugin,
+        )
         // The animals of chunks that were loaded before the plugin listened.
         plugin.server.worlds.forEach { world -> world.entities.forEach(binder::bind) }
     }

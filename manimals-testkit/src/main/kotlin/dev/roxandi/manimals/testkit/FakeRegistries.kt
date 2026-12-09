@@ -11,6 +11,7 @@ import dev.roxandi.manimals.api.PlaceholderService
 import dev.roxandi.manimals.api.Registries
 import dev.roxandi.manimals.api.Registry
 import dev.roxandi.manimals.api.RegistryEntry
+import dev.roxandi.manimals.api.StationType
 import dev.roxandi.manimals.api.providers.ItemProviders
 import dev.roxandi.manimals.api.providers.LootProvider
 import dev.roxandi.manimals.api.providers.PlaceholderProvider
@@ -26,6 +27,7 @@ public class FakeRegistries : Registries {
     override val needs: Registry<NeedType> = FakeRegistry()
     override val personalityAxes: Registry<PersonalityAxis> = FakeRegistry()
     override val emotions: Registry<EmotionType> = FakeRegistry()
+    override val stations: Registry<StationType> = FakeRegistry()
     override val itemProviders: ItemProviders get() = error("not used")
 }
 

@@ -13,6 +13,7 @@
 
 - [Behavior](features/behavior.md)
 - [Feeding](features/feeding.md)
+- [Stations](features/stations.md)
 - [Death and drops](features/death.md)
 - [Animal card and nameplate](features/card.md)
 - [Models](features/models.md)

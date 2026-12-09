@@ -11,6 +11,7 @@ import dev.roxandi.manimals.core.content.Tags
 import dev.roxandi.manimals.core.feeding.Feeding
 import dev.roxandi.manimals.core.placeholder.UnknownPlaceholders
 import dev.roxandi.manimals.core.scheduler.AnimalScheduler
+import dev.roxandi.manimals.core.stations.Stations
 import dev.roxandi.manimals.engine.behavior.BehaviorEvent
 import dev.roxandi.manimals.engine.behavior.CompiledBehavior
 import dev.roxandi.manimals.engine.behavior.Intent
@@ -38,6 +39,8 @@ public class Behaviors(
     private val placeholders: () -> PlaceholderProvider = { UnknownPlaceholders },
     /** What an animal eats and what a mouthful gives (R-PRD-01, R-PRD-02); null when feeding is off. */
     private val feeding: () -> Feeding? = { null },
+    /** The index of the stations the targeters and goals look in (R-STN-01); null when there is none. */
+    private val stations: () -> Stations? = { null },
     private val log: (String) -> Unit,
 ) {
     private val brains = ConcurrentHashMap<UUID, Brain>()
@@ -55,7 +58,15 @@ public class Behaviors(
         )
 
     private val applier =
-        IntentApplier(Targeters({ speciesOf(it) }, settings), effects, states, ::brain, scheduler, clock, ::warn)
+        IntentApplier(
+            Targeters({ speciesOf(it) }, settings, stations),
+            effects,
+            states,
+            ::brain,
+            scheduler,
+            clock,
+            ::warn,
+        )
 
     internal fun brain(entity: Entity): Brain? = brains[entity.uniqueId]?.takeIf { it.body == entity }
 

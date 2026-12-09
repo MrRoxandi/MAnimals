@@ -14,7 +14,11 @@ regions:
         after: 10s -> ^idle
       seek_water:
         animation: walk
-        after: 10s -> ^idle
+        goal: use_station{type=water, r=16}
+        after: 20s -> ^idle
+        transitions:
+          - on: goal_done -> ^idle
+          - on: goal_failed -> ^idle
       sleep:
         animation: sleep
         after: 2m..4m -> ^idle

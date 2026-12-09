@@ -40,7 +40,8 @@ config.yml](../configuration/config.md).
   and the behavior gets `fed{item, quality, favorite}`. Vanilla does not breed the animal with that click.
 - **From the ground.** The `eat` goal walks to the nearest dropped item of the ration and eats one; the item is gone.
   The built-in `seek_food` state of `base/animal` runs it, and a behavior may use `goal: eat{r=8}` or the `eat`
-  mechanic itself.
+  mechanic itself. Without a dropped item the goal walks to the nearest feeder of a [station](stations.md) and eats
+  one item out of its inventory.
 - **Grass.** The `grazer` template turns the `grass_block` it grazes into `dirt` (`graze_to`) once per visit and feeds
   by the quality of the grass.
 

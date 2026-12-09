@@ -39,7 +39,8 @@ private class Noted(
 }
 
 /** The goals of `goal:`. */
-internal val GOAL_NAMES = listOf("wander", "graze", "eat", "flee", "follow", "move_to", "look_at", "stop")
+internal val GOAL_NAMES =
+    listOf("wander", "graze", "eat", "use_station", "flee", "follow", "move_to", "look_at", "stop")
 
 // `target` names the targeter that says where to; the arguments of that targeter are written beside it.
 internal fun SectionBuilder.goalArgs(variable: Boolean = true) {
@@ -122,6 +123,10 @@ private val WORKING_TARGETERS =
         },
         word("var") { required("name", TEXT) },
         word("home"),
+        word("station") {
+            optional("type", TEXT)
+            optional("r", NUMBER)
+        },
     )
 
 // These point at nothing until their module is written.
@@ -133,10 +138,6 @@ private val FUTURE_TARGETERS =
         word("mate"),
         word("young"),
         word("parent"),
-        word("station") {
-            optional("type", TEXT)
-            optional("r", NUMBER)
-        },
         word("crop") { optional("r", NUMBER) },
     )
 
@@ -173,6 +174,7 @@ private val WORKING_EVENTS =
             optional("quality", ValueType.INT)
             optional("favorite", ValueType.BOOL)
         },
+        word("drank") { optional("quality", ValueType.INT) },
     )
 
 // Nothing raises these until their module is written.

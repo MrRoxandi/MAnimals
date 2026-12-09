@@ -1,10 +1,14 @@
 package dev.roxandi.manimals.core.behavior
 
 import dev.roxandi.manimals.api.BehaviorStatus
+import dev.roxandi.manimals.api.StationUse
+import dev.roxandi.manimals.core.stations.Station
 import dev.roxandi.manimals.engine.behavior.Call
 import org.bukkit.Location
 import org.bukkit.Material
 import org.bukkit.block.BlockFace
+import org.bukkit.block.Container
+import org.bukkit.block.data.Levelled
 import org.bukkit.entity.Item
 import kotlin.math.cos
 import kotlin.math.sin
@@ -13,6 +17,9 @@ private const val ARRIVED = 1.5
 
 // How far an animal looks for dropped food when the behavior does not say.
 private const val EAT_RADIUS = 8.0
+
+// How far an animal looks for a station when the goal does not say (R-STN-01).
+private const val STATION_RADIUS = 16.0
 
 // A walk that takes longer than this, in goal ticks, is given up: the place cannot be reached.
 private const val PATIENCE = 100
@@ -40,6 +47,9 @@ internal class GoalRun(
     // A block is eaten once per visit, not once per tick of the state.
     private var eaten = false
 
+    // The station the animal is on its way to; it walks to it once, like `move_to` walks to its place.
+    private var stationPoint: Station? = null
+
     private val speed = number("speed", 1.0)
 
     private fun number(
@@ -55,6 +65,7 @@ internal class GoalRun(
                 "wander" -> wander()
                 "graze" -> graze()
                 "eat" -> eat()
+                "use_station" -> station(null)
                 "flee" -> flee()
                 "follow" -> follow()
                 "move_to" -> moveTo()
@@ -136,7 +147,7 @@ internal class GoalRun(
         eaten = true
     }
 
-    // Walks to dropped food of the diet and eats one item (R-PRD-01).
+    // Walks to dropped food of the diet and eats one item (R-PRD-01); without one, to a feeder (R-STN-02).
     private fun eat(): BehaviorStatus {
         val radius = number("r", EAT_RADIUS).coerceAtMost(brain.settings().maxRadius)
         val found =
@@ -145,7 +156,7 @@ internal class GoalRun(
                 .filterIsInstance<Item>()
                 .mapNotNull { item -> brain.food(item.itemStack)?.let { item to it } }
                 .minByOrNull { it.first.location.distanceSquared(brain.body.location) }
-                ?: return BehaviorStatus.FAILED
+                ?: return station(StationUse.FEED)
         val (item, food) = found
         if (distance(item.location) > ARRIVED) {
             if (++ticks > PATIENCE) return BehaviorStatus.FAILED
@@ -156,6 +167,60 @@ internal class GoalRun(
         val left = item.itemStack
         left.amount -= 1
         if (left.amount <= 0) item.remove() else item.itemStack = left
+        return BehaviorStatus.DONE
+    }
+
+    // R-STN-02, R-STN-03: walks to a station of [use] or to the `type` of the goal, then eats, drinks or rests there.
+    private fun station(use: StationUse?): BehaviorStatus {
+        val found =
+            stationPoint
+                ?: targeters.station(brain, call.args["type"] as? String, use, call.args["r"] as? Number)?.station
+                ?: return BehaviorStatus.FAILED
+        stationPoint = found
+        val place = found.at
+        if (distance(place) > ARRIVED) {
+            if (++ticks > PATIENCE) return BehaviorStatus.FAILED
+            walk(place)
+            return BehaviorStatus.RUNNING
+        }
+        effects.halt(brain.body)
+        effects.look(brain.body, place)
+        return when (found.use) {
+            StationUse.FEED -> feedFrom(found)
+            StationUse.DRINK -> drinkFrom(found)
+            else -> BehaviorStatus.DONE
+        }
+    }
+
+    // One item of the ration leaves the inventory of the feeder (R-STN-02).
+    private fun feedFrom(station: Station): BehaviorStatus {
+        val inventory = (station.at.block.state as? Container)?.inventory ?: return BehaviorStatus.FAILED
+        val slot =
+            (0 until inventory.size).firstOrNull { index ->
+                val stack = inventory.getItem(index)
+                stack != null && brain.food(stack) != null
+            } ?: return BehaviorStatus.FAILED
+        val stack = checkNotNull(inventory.getItem(slot))
+        val food = checkNotNull(brain.food(stack))
+        if (stack.amount <= 1) {
+            inventory.setItem(slot, null)
+        } else {
+            val left = stack.clone()
+            left.amount -= 1
+            inventory.setItem(slot, left)
+        }
+        return if (brain.feed(food)) BehaviorStatus.DONE else BehaviorStatus.FAILED
+    }
+
+    // A drink takes one level of a full cauldron (R-STN-02).
+    private fun drinkFrom(station: Station): BehaviorStatus {
+        val block = station.at.block
+        val data = block.blockData as? Levelled ?: return BehaviorStatus.FAILED
+        val level = data.level
+        if (level <= 0) return BehaviorStatus.FAILED
+        if (!brain.drink(targeters.waterQuality)) return BehaviorStatus.FAILED
+        data.level = level - 1
+        block.blockData = data
         return BehaviorStatus.DONE
     }
 
