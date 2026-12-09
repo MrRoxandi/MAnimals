@@ -64,3 +64,6 @@ permissions:
   manimals.admin.time:
     description: Change the game clock scale
     default: op
+  manimals.card.state:
+    description: See the state tab of the animal card
+    default: true

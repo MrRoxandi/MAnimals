@@ -56,6 +56,7 @@ public class NeedsModule(
 
     override fun onLoad(registries: Registries) {
         NeedIds.ALL.forEach { need -> registries.needs.register(Type(NamespacedId.of(need))) }
+        registries.guiTabs.register(StateTab(services))
     }
 
     override fun onEnable(snapshot: ContentSnapshot) {

@@ -3,6 +3,8 @@ package dev.roxandi.manimals.core
 import dev.roxandi.manimals.api.AnimalControl
 import dev.roxandi.manimals.api.AnimalModule
 import dev.roxandi.manimals.api.Animals
+import dev.roxandi.manimals.api.CALM
+import dev.roxandi.manimals.api.CardSettings
 import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.ContentSnapshot
 import dev.roxandi.manimals.api.MAnimals
@@ -10,6 +12,7 @@ import dev.roxandi.manimals.api.Modules
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.Spawner
 import dev.roxandi.manimals.api.Species
+import dev.roxandi.manimals.api.Texts
 import dev.roxandi.manimals.api.providers.ModelBackend
 import dev.roxandi.manimals.core.animal.AnimalBinder
 import dev.roxandi.manimals.core.animal.Appearance
@@ -34,6 +37,7 @@ import dev.roxandi.manimals.core.behavior.coreBehaviorRegistries
 import dev.roxandi.manimals.core.command.DebugTags
 import dev.roxandi.manimals.core.command.InspectFormat
 import dev.roxandi.manimals.core.command.InspectView
+import dev.roxandi.manimals.core.command.Nameplates
 import dev.roxandi.manimals.core.content.BuiltinContentSource
 import dev.roxandi.manimals.core.content.ContentLoader
 import dev.roxandi.manimals.core.content.CoreSnapshot
@@ -70,6 +74,7 @@ import dev.roxandi.manimals.engine.random.SeededRandom
 import dev.roxandi.manimals.engine.time.GameClock
 import org.bukkit.Location
 import org.bukkit.entity.Entity
+import org.bukkit.entity.Player
 import org.bukkit.plugin.Plugin
 import java.nio.file.Files
 import java.nio.file.Path
@@ -217,7 +222,18 @@ public class MAnimalsCore(
             log,
         )
 
-    private val control: CoreControl = CoreControl(binder, behaviors)
+    private val control: CoreControl =
+        CoreControl(binder, behaviors) { animal -> (animal as? Individual)?.let(::moodOf) ?: CALM }
+
+    /** The text of `lang/` for the card and for anything else a module shows (R-CFG-14). */
+    private val texts: Texts =
+        object : Texts {
+            override fun line(
+                key: String,
+                player: Player?,
+                values: Map<String, String>,
+            ): String = localizationValue.line(key, player, values)
+        }
 
     /** R-PRD-01 and R-PRD-02: what the animals eat, from the tags and the item providers of the content. */
     private val feeding: Feeding =
@@ -252,6 +268,39 @@ public class MAnimalsCore(
     private val debugTags =
         DebugTags(plugin.server, scheduler, lines = { entity -> inspectView(entity)?.let(InspectFormat::tag) })
 
+    // The nameplate of P2-08; the text is the same for every player, so it is the fallback language.
+    private val nameplates =
+        Nameplates(
+            plugin.server,
+            scheduler,
+            radius = { cardSettings().tagRadius },
+            rows = ::cardRows,
+            isDebug = debugTags::isOn,
+        )
+
+    /** `card` of `config.yml`; the defaults when nothing was loaded. */
+    private fun cardSettings(): CardSettings = snapshot()?.card ?: CardSettings()
+
+    // The name, the mood icon and the hunger bar of an animal; null when the card is off or it is not an animal.
+    private fun cardRows(entity: Entity): List<String>? {
+        val data = binder.get(entity)?.takeIf { cardSettings().tags } ?: return null
+        val name = speciesService.get(data.species)?.name ?: data.species.path
+        val hunger = data.needs[NamespacedId.of(HUNGER)] ?: FULL_SATISFACTION
+        val segments = (hunger / FULL_SATISFACTION * BAR_SEGMENTS).toInt().coerceIn(0, BAR_SEGMENTS)
+        val bar = bar(segments)
+        val icon =
+            localization.find("card.tag.mood.${moodOf(data)}", locale = null)
+                ?: localization.line("card.tag.mood.other", locale = null)
+        return listOf(
+            localization.line("card.tag.name", locale = null, values = mapOf("name" to name)),
+            localization.line("card.tag.line", locale = null, values = mapOf("icon" to icon, "bar" to bar)),
+        )
+    }
+
+    private fun bar(filled: Int): String =
+        localization.line("card.tag.bar.full", locale = null).repeat(filled) +
+            localization.line("card.tag.bar.empty", locale = null).repeat(BAR_SEGMENTS - filled)
+
     /** The snapshot in use, or null before the first successful load. */
     public fun snapshot(): CoreSnapshot? = loader.snapshot()
 
@@ -264,7 +313,10 @@ public class MAnimalsCore(
      */
     internal fun runServerTick(
         animate: () -> Unit = { binder.animate() },
-        debug: () -> Unit = { debugTags.tick() },
+        debug: () -> Unit = {
+            debugTags.tick()
+            nameplates.tick()
+        },
         save: () -> Unit = { clockFile.save(gameClock.tick) },
     ) {
         serverTicks++
@@ -331,6 +383,7 @@ public class MAnimalsCore(
     /** Stops the modules; the snapshot stays for whoever reads it while the plugin goes down. */
     public fun onDisable() {
         debugTags.removeAll()
+        nameplates.removeAll()
         modules.all().forEach { it.onDisable() }
         binder.releaseAll()
         if (clockLoaded) clockFile.save(gameClock.tick)
@@ -345,6 +398,10 @@ public class MAnimalsCore(
     public override fun modules(): Modules = modules
 
     public override fun control(): AnimalControl = control
+
+    public override fun texts(): Texts = texts
+
+    public override fun card(): CardSettings = cardSettings()
 
     /** The behavior of [entity], or null when it has none; `/ma behavior` uses it. */
     internal fun brainOf(entity: Entity): Brain? = behaviors.brain(entity)
@@ -433,6 +490,13 @@ public class MAnimalsCore(
 
         // The middle of a character axis that was not rolled.
         private const val MOOD_MIDDLE = 0.5
+
+        // The need whose bar the nameplate shows and its full satisfaction.
+        private const val HUNGER = "hunger"
+        private const val FULL_SATISFACTION = 100.0
+
+        // The segments of the hunger bar.
+        private const val BAR_SEGMENTS = 10
 
         // How often the debug tags above the animals are refreshed, in ticks.
         private const val DEBUG_PERIOD = 20L

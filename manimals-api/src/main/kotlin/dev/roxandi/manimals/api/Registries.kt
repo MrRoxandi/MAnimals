@@ -82,4 +82,7 @@ public interface Registries {
      * not registered is not reached; the own `drops:` of the species stay the drop of a server without one.
      */
     public val lootProviders: Registry<LootProvider>
+
+    /** The tabs of the animal card (P2-08), one entry per module that has a tab. */
+    public val guiTabs: Registry<GuiTab>
 }

@@ -4,6 +4,7 @@ import dev.roxandi.manimals.api.Animal
 import dev.roxandi.manimals.api.AnimalControl
 import dev.roxandi.manimals.api.Animals
 import dev.roxandi.manimals.api.BodySpec
+import dev.roxandi.manimals.api.CardSettings
 import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.ContentSnapshot
 import dev.roxandi.manimals.api.MAnimals
@@ -14,8 +15,10 @@ import dev.roxandi.manimals.api.NeedSpec
 import dev.roxandi.manimals.api.SimulationTurn
 import dev.roxandi.manimals.api.Spawner
 import dev.roxandi.manimals.api.Species
+import dev.roxandi.manimals.api.Texts
 import dev.roxandi.manimals.modules.shared.FakeRegistries
 import org.bukkit.entity.EntityType
+import org.bukkit.entity.Player
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Tag
@@ -96,6 +99,17 @@ private class FakeServices(
     override fun modules(): Modules = error("not used")
 
     override fun control(): AnimalControl = control
+
+    override fun texts(): Texts =
+        object : Texts {
+            override fun line(
+                key: String,
+                player: Player?,
+                values: Map<String, String>,
+            ): String = values.entries.fold(key) { text, (name, value) -> text.replace("{$name}", value) }
+        }
+
+    override fun card(): CardSettings = CardSettings()
 }
 
 private val SNAPSHOT =

@@ -1,5 +1,6 @@
 package dev.roxandi.manimals.core.content
 
+import dev.roxandi.manimals.api.CardSettings
 import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.ContentSnapshot
 import dev.roxandi.manimals.api.NamespacedId
@@ -9,6 +10,7 @@ import dev.roxandi.manimals.core.behavior.BehaviorSettings
 import dev.roxandi.manimals.core.behavior.BehaviorSources
 import dev.roxandi.manimals.core.behavior.SpeciesBehavior
 import dev.roxandi.manimals.core.behavior.behaviorSettings
+import dev.roxandi.manimals.core.card.cardSettings
 import dev.roxandi.manimals.core.feeding.FeedingSettings
 import dev.roxandi.manimals.core.feeding.feedingSettings
 import dev.roxandi.manimals.core.items.CoreItemProviders
@@ -84,6 +86,8 @@ public class CoreSnapshot(
     public val feeding: FeedingSettings = FeedingSettings(),
     /** `tags/`: the item tags, the rations and the entity tags, expanded through the item providers. */
     public val tags: Tags = Tags(),
+    /** `card` of `config.yml`: the animal card on Shift+right-click and the nameplate (P2-08). */
+    public val card: CardSettings = CardSettings(),
 ) : ContentSnapshot {
     public companion object {
         /** The snapshot before any content was loaded; a failed first load still gives modules something. */
@@ -151,6 +155,7 @@ public class ContentLoader(
         val behaviorSettings = behaviorSettings(settings, diagnostics)
         val simulation = simulationSettings(settings, diagnostics)
         val feeding = feedingSettings(settings, diagnostics)
+        val card = cardSettings(settings, diagnostics)
         val params = HashMap<String, Map<String, RawNode>>()
         val merged = LinkedHashMap<String, MapNode>()
         val compilable = LinkedHashMap<String, MapNode>()
@@ -181,6 +186,7 @@ public class ContentLoader(
                     simulation,
                     feeding,
                     tags,
+                    card,
                 ).also { published = it }
             } else {
                 null

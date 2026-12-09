@@ -48,6 +48,9 @@ internal class DebugTags(
         return true
     }
 
+    /** Whether the debug tag of [entity] is on; the nameplate gives way to it. */
+    fun isOn(entity: Entity): Boolean = tags.containsKey(entity.uniqueId)
+
     /** Refreshes every tag on the thread of its animal; call it on the server thread. */
     fun tick() {
         tags.forEach { (id, display) ->
@@ -75,6 +78,71 @@ internal class DebugTags(
     fun removeAll() {
         tags.values.forEach(TagDisplay::remove)
         tags.clear()
+    }
+}
+
+/**
+ * The nameplate of P2-08: the name of an animal, the icon of its mood and the bar of its hunger above the animal, for
+ * a player who stands [radius] blocks away and sneaks. It shares [TagDisplay] and the floating [TextDisplay] with
+ * [DebugTags], so there is one kind of display in the plugin; an animal the debug tag is on for keeps that tag only.
+ */
+internal class Nameplates(
+    private val server: Server,
+    private val scheduler: AnimalScheduler,
+    private val radius: () -> Double,
+    private val rows: (Entity) -> List<String>?,
+    private val isDebug: (Entity) -> Boolean,
+    private val create: (Entity) -> TagDisplay = ::floatingText,
+) {
+    private val plates = ConcurrentHashMap<UUID, TagDisplay>()
+
+    /**
+     * Shows the plate of every animal a sneaking player stands near and takes the rest away; call it on the server
+     * thread. The plate itself is built and moved on the thread of its animal.
+     */
+    fun tick() {
+        val wanted = wanted()
+        plates.keys
+            .toList()
+            .filter { it !in wanted }
+            .forEach { id -> plates.remove(id)?.remove() }
+        wanted.forEach { (id, body) ->
+            val plate = plates[id]
+            scheduler.runOnEntity(body) {
+                if (plates[id] !== plate && plate != null) return@runOnEntity
+                if (plate != null && (!body.isValid || !plate.isValid)) {
+                    plate.remove()
+                    plates.remove(id)
+                    return@runOnEntity
+                }
+                val text = rows(body)
+                val display = plate ?: create(body).also { plates[id] = it }
+                display.move(body.location.add(0.0, body.height + TAG_RISE, 0.0))
+                display.text(text.orEmpty())
+            }
+        }
+    }
+
+    /** Takes every plate away; the plugin stops or the nameplate is switched off. */
+    fun removeAll() {
+        plates.values.forEach(TagDisplay::remove)
+        plates.clear()
+    }
+
+    // The animals a sneaking player stands near, with a line of sight and without the debug tag.
+    private fun wanted(): Map<UUID, Entity> {
+        val reach = radius()
+        val result = HashMap<UUID, Entity>()
+        server.onlinePlayers.forEach { player ->
+            if (!player.isSneaking) return@forEach
+            val bodies = player.getNearbyEntities(reach, reach, reach)
+            bodies.forEach body@{ entity ->
+                if (isDebug(entity) || rows(entity) == null) return@body
+                if (!player.hasLineOfSight(entity)) return@body
+                result[entity.uniqueId] = entity
+            }
+        }
+        return result
     }
 }
 

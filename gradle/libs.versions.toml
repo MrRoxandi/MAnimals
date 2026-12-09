@@ -33,6 +33,8 @@ mockk = "1.14.13"
 bettermodel = "3.8.0"
 # Compiled against the same version the server needs; the bridge is compile-only.
 craftengine = "26.11"
+# The same version as the zMenu jar the server runs; the adapter is compile-only.
+zmenu = "1.1.1.4"
 roseloot = "1.4.3"
 jmh = "0.7.4"
 shadow = "9.6.1"
@@ -67,6 +69,7 @@ miniplaceholders-api = { module = "io.github.miniplaceholders:miniplaceholders-a
 placeholderapi = { module = "me.clip:placeholderapi", version.ref = "placeholderapi" }
 packetevents-spigot = { module = "com.github.retrooper:packetevents-spigot", version.ref = "packetevents" }
 bettermodel-api = { module = "io.github.toxicity188:bettermodel-bukkit-api", version.ref = "bettermodel" }
+zmenu-api = { module = "fr.maxlego08.menu:zmenu-api", version.ref = "zmenu" }
 craftengine-core = { module = "net.momirealms:craft-engine-core", version.ref = "craftengine" }
 craftengine-bukkit = { module = "net.momirealms:craft-engine-bukkit", version.ref = "craftengine" }
 roseloot = { module = "dev.rosewood:roseloot", version.ref = "roseloot" }

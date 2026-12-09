@@ -67,3 +67,33 @@ command:
   time:
     range: "MAnimals: множитель времени — число от 0 до {max}"
     scale: "MAnimals: множитель времени {scale}"
+# Карточка животного по Shift+ПКМ и её табличка (P2-08).
+gui:
+  card:
+    title: "{name}"
+    none: "—"
+    tab:
+      state: "Состояние"
+    need:
+      hunger: "Голод: {hunger}"
+      thirst: "Вода: {thirst}"
+      energy: "Энергия: {energy}"
+      social: "Общение: {social}"
+      comfort: "Комфорт: {comfort}"
+    weight: "Вес: {weight}%"
+    health: "Здоровье: {health}%"
+    mood: "Настроение: {mood}"
+card:
+  tag:
+    name: "{name}"
+    line: "{icon} {bar}"
+    mood:
+      calm: "\u263a"
+      fear: "\u2639"
+      panic: "!"
+      longing: "\u2665"
+      excitement: "!"
+      other: "\u2022"
+    bar:
+      full: "\u2588"
+      empty: "\u2591"

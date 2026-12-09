@@ -24,6 +24,8 @@ dependencies {
     // The bridges talk to the optional plugins; the test that compares them needs those APIs.
     testImplementation(libs.placeholderapi)
     testImplementation(libs.miniplaceholders.api)
+    // The plugin enables the zMenu card, whose classes are compile-only in the adapter.
+    testImplementation(libs.zmenu.api)
 }
 
 // The built-in content, compiled by the test that loads it; `./gradlew :manimals-plugin:validateContent` runs only that.

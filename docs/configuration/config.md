@@ -55,6 +55,10 @@ feeding:
   grass_quality: 2        # what a mouthful of grass is worth
   item_quality: 3         # an item without its own quality
   search_radius: 8        # how far an animal looks for dropped food
+card:
+  gui: true               # the animal card on Shift+right-click
+  tags: true              # the nameplate above an animal a sneaking player stands near
+  tag_radius: 5           # blocks
 ```
 
 | Key | Meaning |
@@ -97,3 +101,6 @@ feeding:
 | `feeding.grass_quality` | The quality of a mouthful of grass, 1…5. Default `2`. |
 | `feeding.item_quality` | The quality of a food item that does not carry its own, 1…5. Default `3`. |
 | `feeding.search_radius` | How far, in blocks, an animal looks for dropped food. Default `8`. |
+| `card.gui` | Whether Shift+right-click with an empty hand opens the [animal card](../features/card.md). Default `true`. |
+| `card.tags` | Whether a nameplate with the name, the mood and the hunger of an animal rises above it for a sneaking player nearby. Default `true`. |
+| `card.tag_radius` | How close a player has to be for the nameplate, in blocks, longer than 0. Default `5`. |

@@ -1,10 +1,13 @@
 package dev.roxandi.manimals.plugin
 
+import dev.roxandi.manimals.adapter.zmenu.ZMenuCard
 import dev.roxandi.manimals.api.AnimalModule
+import dev.roxandi.manimals.api.MAnimals
 import dev.roxandi.manimals.bridge.craftengine.CraftEngineBridge
 import dev.roxandi.manimals.bridge.miniplaceholders.MiniPlaceholdersBridge
 import dev.roxandi.manimals.bridge.placeholderapi.PlaceholderApiBridge
 import dev.roxandi.manimals.bridge.roseloot.RoseLootBridge
+import org.bukkit.plugin.Plugin
 
 /**
  * The modules the plugin carries. A bridge is added only when its plugin is installed and `bridges.<name>` of
@@ -21,6 +24,13 @@ internal fun builtinModules(
         if (hasPlugin(PLACEHOLDER_API)) add(PlaceholderApiBridge(version))
         if (hasPlugin(MINI_PLACEHOLDERS)) add(MiniPlaceholdersBridge(version))
     }
+
+/** The animal card of P2-08; zMenu is a required dependency, so the adapter is always there. */
+internal fun cardModule(
+    plugin: Plugin,
+    services: MAnimals,
+    log: (String) -> Unit = {},
+): AnimalModule = ZMenuCard(plugin, services, log)
 
 // The name of the plugin in `paper-plugin.yml` and the key of `bridges` in `config.yml`.
 private const val CRAFT_ENGINE = "CraftEngine"

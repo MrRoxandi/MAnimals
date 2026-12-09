@@ -18,6 +18,11 @@ branch = 90
 line = 70
 branch = 60
 
+# An adapter is mostly glue to the API of another plugin, so it is measured like the BetterModel one.
+[modules."manimals-adapter-zmenu"]
+line = 70
+branch = 60
+
 # Every bridge is measured on its own, as TESTING.md §2 says.
 [modules."manimals-bridge-craftengine"]
 line = 75

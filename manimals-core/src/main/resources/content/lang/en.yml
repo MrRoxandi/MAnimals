@@ -67,3 +67,33 @@ command:
   time:
     range: "MAnimals: a time scale is a number from 0 to {max}"
     scale: "MAnimals: time scale {scale}"
+# The animal card on Shift+right-click and its nameplate (P2-08).
+gui:
+  card:
+    title: "{name}"
+    none: "-"
+    tab:
+      state: "State"
+    need:
+      hunger: "Hunger: {hunger}"
+      thirst: "Water: {thirst}"
+      energy: "Energy: {energy}"
+      social: "Company: {social}"
+      comfort: "Comfort: {comfort}"
+    weight: "Weight: {weight}%"
+    health: "Health: {health}%"
+    mood: "Mood: {mood}"
+card:
+  tag:
+    name: "{name}"
+    line: "{icon} {bar}"
+    mood:
+      calm: "\u263a"
+      fear: "\u2639"
+      panic: "!"
+      longing: "\u2665"
+      excitement: "!"
+      other: "\u2022"
+    bar:
+      full: "\u2588"
+      empty: "\u2591"

@@ -39,5 +39,8 @@ dependencyResolutionManagement {
         maven("https://repo.rosewooddev.io/repository/public/") {
             content { includeGroup("dev.rosewood") }
         }
+        maven("https://repo.groupez.dev/releases") {
+            content { includeGroup("fr.maxlego08.menu") }
+        }
     }
 }

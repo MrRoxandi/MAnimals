@@ -29,6 +29,10 @@ All notable changes to MAnimals are documented here. The format follows
   `player`, `environment`, `other`) and is published as `AnimalDeathEvent`; a species describes its own loot with
   `drops:` and may name a RoseLoot table with `death_loot:`, through the new `manimals-bridge-roseloot`. See
   `docs/features/death.md`.
+- Animal card and nameplate: Shift+right-click with an empty hand opens a zMenu card built from the `guiTabs` of the
+  modules, with a state tab of the needs, the weight, the health and the mood of an animal and a permission per tab;
+  a sneaking player nearby sees a nameplate with the name, the mood and the hunger. `card.gui`, `card.tags` and
+  `card.tag_radius` of `config.yml` turn them off. See `docs/features/card.md`.
 
 ### Changed
 
