@@ -1,6 +1,7 @@
 package dev.roxandi.manimals.api
 
 import dev.roxandi.manimals.api.providers.AnimationMode
+import dev.roxandi.manimals.api.providers.ItemProviders
 import dev.roxandi.manimals.api.providers.ModelTransform
 import dev.roxandi.manimals.api.providers.Vec3
 import org.bukkit.entity.Mob
@@ -72,6 +73,7 @@ class NamespacedIdTest {
                 override val needs: Registry<NeedType> get() = error("not used")
                 override val personalityAxes: Registry<PersonalityAxis> get() = error("not used")
                 override val emotions: Registry<EmotionType> get() = error("not used")
+                override val itemProviders: ItemProviders get() = error("not used")
             }
         module.onLoad(registries)
         val snapshot =
