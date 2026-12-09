@@ -185,7 +185,7 @@ class SpawnerTest {
     }
 
     @Test
-    fun `a spawn cancelled by another plugin gives nothing`() {
+    fun `a spawn cancelled by another plugin gives nothing and leaves no animal or behavior`() {
         mock.pluginManager.registerEvents(
             object : Listener {
                 @EventHandler
@@ -196,6 +196,8 @@ class SpawnerTest {
             plugin,
         )
         assertNull(core.spawner().spawn(horse, location))
+        assertEquals(0, core.trackedAnimals())
+        assertEquals(0, core.trackedBehaviors())
     }
 
     @Test

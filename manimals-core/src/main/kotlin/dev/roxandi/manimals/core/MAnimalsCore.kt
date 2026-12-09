@@ -268,6 +268,10 @@ public class MAnimalsCore(
     /** The behavior of [entity], or null when it has none; `/ma behavior` uses it. */
     internal fun brainOf(entity: Entity): Brain? = behaviors.brain(entity)
 
+    internal fun trackedAnimals(): Int = binder.tracked()
+
+    internal fun trackedBehaviors(): Int = behaviors.running()
+
     internal fun compiledBehavior(id: NamespacedId): CompiledBehavior? = snapshot()?.behaviors?.get(id)
 
     internal fun spawnAnimal(
