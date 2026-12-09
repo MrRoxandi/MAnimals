@@ -66,6 +66,42 @@ class PersonalityAndEmotionsTest {
 
     @Test
     @Tag("R-PERS-04")
+    fun `S-03 a cowardly animal keeps away from what a brave one approaches`() {
+        val behavior =
+            """
+            regions:
+              activity:
+                initial: idle
+                states:
+                  idle:
+                    after: 1h -> idle
+                    choose:
+                      every: 1t
+                      noise: 0
+                      inertia: 0
+                      options:
+                        - approach: 0.8 ?bravery > 0.5
+                        - keep_away: 0.2 ?bravery <= 0.5
+                  approach: { after: 1h -> idle }
+                  keep_away: { after: 1h -> idle }
+            """
+        assertEquals("activity/keep_away", approached(behavior, "personality: { bravery: 0.1 }"))
+        assertEquals("activity/approach", approached(behavior, "personality: { bravery: 0.9 }"))
+    }
+
+    private fun approached(
+        behavior: String,
+        personality: String,
+    ): String {
+        rig?.close()
+        val rig = load(behavior, personality)
+        val body = rig.spawn("horse")
+        rig.run(5)
+        return checkNotNull(rig.state(body, "activity"))
+    }
+
+    @Test
+    @Tag("R-PERS-04")
     fun `a condition reads the axes of the character`() {
         val behavior =
             """
