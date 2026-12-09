@@ -304,6 +304,22 @@ class MaCommandTest {
     }
 
     @Test
+    fun `a trailing space starts a new argument and keeps the typed line`() {
+        assertEquals(listOf("spawn", ""), split("spawn "))
+        assertEquals(listOf("behavior", "set", ""), split("behavior set "))
+        assertEquals(listOf("debug", ""), split("debug "))
+        assertEquals(
+            listOf("spawn manimals:horse"),
+            greedySuggestions("spawn ") { command.suggest(server.consoleSender, it) },
+        )
+        assertEquals(
+            listOf("debug lod", "debug tag"),
+            greedySuggestions("debug ") { command.suggest(server.consoleSender, it) },
+        )
+        assertTrue(greedySuggestions("behavior set ") { command.suggest(server.consoleSender, it) }.isEmpty())
+    }
+
+    @Test
     fun `the inspect output is recorded`() {
         val view =
             InspectView(
