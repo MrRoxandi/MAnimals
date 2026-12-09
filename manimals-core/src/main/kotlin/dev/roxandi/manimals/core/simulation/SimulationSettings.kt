@@ -13,6 +13,7 @@ private const val SIMPLE_RADIUS = 96.0
 private const val SIMPLE_EVERY = 20L
 private const val SLEEPING_EVERY = 1_200L
 private const val SLEEPING_CHECK = 20L
+private const val FULL_CHECK = 10L
 private const val MAX_ANIMALS = 64
 private const val MAX_MILLIS = 4.0
 private const val MAX_SKIP = 40L
@@ -38,6 +39,8 @@ public data class LodSettings(
     public val sleepingEvery: Long = SLEEPING_EVERY,
     /** Server ticks between two looks for a player near a sleeping animal; this is how fast it wakes. */
     public val sleepingCheck: Long = SLEEPING_CHECK,
+    /** Server ticks between two looks for the players near an animal at full detail; the decisions run every tick. */
+    public val fullCheck: Long = FULL_CHECK,
 ) {
     /** The level for the nearest player at [distance]; no player at all is an infinite distance. */
     public fun level(distance: Double): Lod =
@@ -94,6 +97,7 @@ internal fun simulationSettings(
                 simpleEvery = lod.ticks("simple_every", lodDefaults.simpleEvery),
                 sleepingEvery = lod.ticks("sleeping_every", lodDefaults.sleepingEvery),
                 sleepingCheck = lod.ticks("sleeping_check", lodDefaults.sleepingCheck),
+                fullCheck = lod.ticks("full_check", lodDefaults.fullCheck),
             ),
         budget =
             BudgetSettings(

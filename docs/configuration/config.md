@@ -41,6 +41,7 @@ simulation:
     simple_every: 20t     # decisions of a simplified animal
     sleeping_every: 1m    # needs and mood of a sleeping animal
     sleeping_check: 20t   # how fast a sleeping animal wakes up
+    full_check: 10t       # how often an animal at full detail looks for players
   budget:
     max_animals: 64       # animals served in one server tick
     max_ms: 4             # milliseconds one server tick may spend on them
@@ -77,6 +78,7 @@ simulation:
 | `simulation.lod.simple_radius` | Within this many blocks, and further than `full_radius`, an animal runs simplified: decisions every `simple_every`. Further away it sleeps: no decisions, and its needs and mood once in `sleeping_every`. Default `96`. |
 | `simulation.lod.simple_every` | How often a simplified animal decides, at least `1t`. Default `20t`. |
 | `simulation.lod.sleeping_every` | How often a sleeping animal gets its needs and mood. Default `1m`. |
+| `simulation.lod.full_check` | How often an animal at full detail looks for a player near it; its decisions still run every tick, and it drops to a lower level within this time after the last player leaves. At least `1t`. Default `10t`. |
 | `simulation.lod.sleeping_check` | How often a sleeping animal looks for a player near it, so it wakes up within this time. At least `1t`. Default `20t`. |
 | `simulation.budget.max_animals` | How many animals one server tick serves, not counting the overdue ones. Default `64`. |
 | `simulation.budget.max_ms` | How many milliseconds one server tick may spend on the animals, not counting the overdue ones. The server learns what one animal costs from its past turns, so the first tick after a start serves up to `max_animals` animals before the limit applies. Default `4`. |

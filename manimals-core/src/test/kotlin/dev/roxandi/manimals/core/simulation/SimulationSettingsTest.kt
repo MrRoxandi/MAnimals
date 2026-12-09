@@ -37,12 +37,12 @@ class SimulationSettingsTest {
             read(
                 """
                 simulation:
-                  lod: { full_radius: 10, simple_radius: 50, simple_every: 7t, sleeping_every: 1m, sleeping_check: 3t }
+                  lod: { full_radius: 10, simple_radius: 50, simple_every: 7t, sleeping_every: 1m, sleeping_check: 3t, full_check: 4t }
                   budget: { max_animals: 8, max_ms: 2.5, max_skip: 5 }
                   catchup: { max: 2gd }
                 """,
             )
-        assertEquals(LodSettings(10.0, 50.0, 7L, 1_200L, 3L), settings.lod)
+        assertEquals(LodSettings(10.0, 50.0, 7L, 1_200L, 3L, 4L), settings.lod)
         assertEquals(BudgetSettings(8, 2.5, 5L), settings.budget)
         assertEquals(2 * 24_000L, settings.catchUpMax)
         assertEquals(emptyList<Any>(), diagnostics)

@@ -51,6 +51,9 @@ private class LiveAnimal(
     /** The tick of the last sleeping work, which comes once in `sleeping_every` ticks (R-SIM-03). */
     var worked: Long? = null
 
+    /** The tick of the last look for the players near the animal, which sets [lod]. */
+    var lookedAt: Long? = null
+
     fun at(tick: Long): Individual = since?.let { data.copy(loadedTicks = data.loadedTicks + tick - it) } ?: data
 
     /** Writes the animal on its body; a frozen one has nothing new and is left alone. */
@@ -238,7 +241,14 @@ public class AnimalBinder(
         now: Long,
         settings: SimulationSettings,
     ) {
-        val lod = levelOf(animal.body, settings.lod)
+        val looked = animal.lookedAt
+        // An animal at full detail decides every tick, but looks for players only once in `full_check` ticks.
+        val lod =
+            if (animal.lod == Lod.FULL && looked != null && now - looked < settings.lod.fullCheck) {
+                Lod.FULL
+            } else {
+                levelOf(animal.body, settings.lod).also { animal.lookedAt = now }
+            }
         animal.lod = lod
         // R-SIM-03: a sleeping animal gets its needs and mood once in a while, and no decisions.
         if (lod == Lod.SLEEPING) {
