@@ -23,11 +23,12 @@ internal class Neighbor(
     val species: CompiledSpecies?,
     val player: Boolean,
     val distance: Double,
+    /** The tags of a vanilla entity (`behavior.vanilla_tags`); an animal has the tags of its species. */
+    val vanillaTags: Set<String> = emptySet(),
 ) {
     /** `player`, `#tag`, a species id or an entity type id. */
     fun matches(target: String): Boolean {
-        // TODO(Q-111): a tag is one of the `tags` of a species until there are tags of vanilla entities.
-        if (target.startsWith("#")) return species?.tags?.contains(target.substring(1)) == true
+        if (target.startsWith("#")) return (species?.tags ?: vanillaTags).contains(target.substring(1))
         val id = target.removePrefix("minecraft:")
         return type == id || (player && id == "player") || species?.id?.toString() == target || species?.id?.path == id
     }
@@ -57,6 +58,8 @@ internal class WorldSnapshot(
 }
 
 internal class WorldSnapshotCollector(
+    // TODO(Q-111): Behaviors does not pass `behavior.vanilla_tags` yet, so `sense` does not see vanilla predators.
+    private val vanillaTags: (String) -> Set<String> = { emptySet() },
     private val speciesOf: (Entity) -> CompiledSpecies?,
 ) {
     /** Call it on the thread of [body]; entities further than [radius] are not looked for. */
@@ -102,7 +105,7 @@ internal class WorldSnapshotCollector(
             if (it !is LivingEntity) return@mapNotNull null
             val distance = it.location.distance(here)
             if (distance > radius) return@mapNotNull null
-            Neighbor(it.type.key.key, speciesOf(it), it is Player, distance)
+            Neighbor(it.type.key.key, speciesOf(it), it is Player, distance, vanillaTags(it.type.key.key))
         }
     }
 }

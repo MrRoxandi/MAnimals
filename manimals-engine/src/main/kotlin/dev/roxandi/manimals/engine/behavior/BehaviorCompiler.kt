@@ -44,6 +44,9 @@ private val ROOT_KEYS =
         "add_templates",
     )
 private val REGION_KEYS = setOf("initial", "states", "transitions", "interrupts")
+
+// The region whose state the leading emotion sets (R-EMO-02); the runtime enters its states, not a transition.
+private const val MOOD_REGION = "mood"
 private val STATE_KEYS =
     setOf(
         "initial",
@@ -1338,7 +1341,9 @@ class BehaviorCompiler(
             }
         }
 
+        // The states of `mood` are entered by the leading emotion, not by a transition (R-EMO-02): no edge shows them.
         private fun checkReachable(region: Region) {
+            if (region.name == MOOD_REGION) return
             val seen = HashSet<String>()
             // The parents of a visited state are active too, though their own initial state is not entered.
             val around = HashSet<String>()
@@ -1397,6 +1402,8 @@ class BehaviorCompiler(
             transitions.map { it.target } + interrupts.map { it.target } + choose?.options.orEmpty().map { it.target }
 
         private fun checkDeadEnds(region: Region) {
+            if (region.name == MOOD_REGION) return
+
             fun walk(state: State) {
                 if (isDeadEnd(state, region)) {
                     diagnostics +=
