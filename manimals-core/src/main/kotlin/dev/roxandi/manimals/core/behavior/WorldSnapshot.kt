@@ -58,7 +58,6 @@ internal class WorldSnapshot(
 }
 
 internal class WorldSnapshotCollector(
-    // TODO(Q-111): Behaviors does not pass `behavior.vanilla_tags` yet, so `sense` does not see vanilla predators.
     private val vanillaTags: (String) -> Set<String> = { emptySet() },
     private val speciesOf: (Entity) -> CompiledSpecies?,
 ) {

@@ -36,7 +36,7 @@ public class Behaviors(
     /** The species of any loaded animal, with or without a behavior; set by whoever keeps the animals. */
     internal var speciesOf: (Entity) -> CompiledSpecies? = { null }
 
-    private val collector = WorldSnapshotCollector { speciesOf(it) }
+    private val collector = WorldSnapshotCollector({ settings().vanillaTags[it].orEmpty() }) { speciesOf(it) }
 
     private val applier =
         IntentApplier(Targeters({ speciesOf(it) }, settings), effects, states, ::brain, scheduler, clock, ::warn)
