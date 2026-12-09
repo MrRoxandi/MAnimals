@@ -39,6 +39,7 @@ regions:
         posture: lie
         enter_anim: lie_down
         exit_anim: stand_up
+        # No history: every rest starts with chewing and grows from its own state_time.
         initial: chew
         states:
           chew:
