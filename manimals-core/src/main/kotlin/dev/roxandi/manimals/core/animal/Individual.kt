@@ -34,6 +34,10 @@ public data class Individual(
     public val emotions: Map<String, Double> = emptyMap(),
     /** The game tick when [emotions] were last changed; the decay of an emotion counts from it. */
     public val emotionsAt: Long = 0,
+    /** The satisfaction of each need 0…100, as the needs module last wrote it (R-NEED). */
+    public override val needs: Map<NamespacedId, Double> = emptyMap(),
+    /** The weight as a share 0…1 of the best weight of the species (R-NEED-03). */
+    public override val weight: Double = 1.0,
     /** The data of modules by codec id, as saved; read it with [read]. */
     public val sections: Map<NamespacedId, PersistentDataContainer> = emptyMap(),
     /** The game ticks this animal has spent loaded. */

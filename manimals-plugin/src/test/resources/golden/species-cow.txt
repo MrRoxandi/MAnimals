@@ -8,6 +8,13 @@ species/cow:
     bravery: 0.4
     sociability: 0.8
     docility: 0.6
+  needs:
+    hunger:
+      decay: 3/h
+    thirst:
+      decay: 3/h
+    energy:
+      decay: 3/h
   behavior:
     extends:
       -: base/animal

@@ -141,6 +141,53 @@ class SpeciesCompilerTest {
     }
 
     @Test
+    @Tag("R-NEED-01")
+    fun `the needs of a species compile with their speeds and thresholds`() {
+        val report =
+            load(
+                mapOf(
+                    "species/cow.yml" to
+                        GROUND +
+                        """
+                        needs:
+                          hunger: { decay: 4/h, low: 40, critical: 15 }
+                          thirst: { decay: 1/30m }
+                          comfort: {}
+                          dragons:magic: { decay: 1/m }
+                        """.trimIndent(),
+                ),
+            )
+        val needs = species(report, "cow").needs
+        assertEquals(4.0 / 72_000.0, checkNotNull(needs.getValue(NamespacedId.of("hunger")).decay), 1e-12)
+        assertEquals(40.0, needs.getValue(NamespacedId.of("hunger")).low)
+        assertEquals(15.0, needs.getValue(NamespacedId.of("hunger")).critical)
+        assertEquals(1.0 / 36_000.0, checkNotNull(needs.getValue(NamespacedId.of("thirst")).decay), 1e-12)
+        // A need without a speed takes the default of the module, and the default thresholds are 30 and 10.
+        assertNull(needs.getValue(NamespacedId.of("comfort")).decay)
+        assertEquals(30.0, needs.getValue(NamespacedId.of("comfort")).low)
+        assertEquals(1.0 / 1_200.0, checkNotNull(needs.getValue(NamespacedId.of("dragons", "magic")).decay), 1e-12)
+    }
+
+    @Test
+    @Tag("R-NEED-08")
+    fun `a broken need is reported`() {
+        val broken =
+            listOf(
+                "hunger: { decay: fast }",
+                "Hunger: { decay: 4/h }",
+                "hunger: 5",
+                "hunger: { decay: 4/h, low: 10, critical: 20 }",
+            )
+        broken.forEach { need ->
+            val report = load(mapOf("species/cow.yml" to GROUND + "needs:\n  $need\n"))
+            assertTrue(report.failed, need)
+        }
+        // A threshold outside 0…100 is a wrong value too.
+        val report = load(mapOf("species/cow.yml" to GROUND + "needs:\n  hunger: { decay: 4/h, low: 170 }\n"))
+        assertTrue(report.diagnostics.isNotEmpty())
+    }
+
+    @Test
     fun `a breed file without its species is reported and not read`() {
         val report = load(mapOf("breeds/yeti/white.yml" to "name: x", "breeds/lost.yml" to "name: x"))
         assertTrue(!report.failed)

@@ -1,5 +1,6 @@
 package dev.roxandi.manimals.core
 
+import dev.roxandi.manimals.api.AnimalControl
 import dev.roxandi.manimals.api.AnimalModule
 import dev.roxandi.manimals.api.Animals
 import dev.roxandi.manimals.api.CompiledSpecies
@@ -13,6 +14,7 @@ import dev.roxandi.manimals.api.providers.ModelBackend
 import dev.roxandi.manimals.core.animal.AnimalBinder
 import dev.roxandi.manimals.core.animal.Appearance
 import dev.roxandi.manimals.core.animal.BodyListener
+import dev.roxandi.manimals.core.animal.CoreControl
 import dev.roxandi.manimals.core.animal.CoreSpawner
 import dev.roxandi.manimals.core.animal.GoalController
 import dev.roxandi.manimals.core.animal.IndividualCodec
@@ -52,6 +54,7 @@ import dev.roxandi.manimals.engine.config.Severity
 import dev.roxandi.manimals.engine.emotion.EmotionState
 import dev.roxandi.manimals.engine.emotion.Emotions
 import dev.roxandi.manimals.engine.emotion.MoodSettings
+import dev.roxandi.manimals.engine.emotion.Personality
 import dev.roxandi.manimals.engine.model.AnimationSettings
 import dev.roxandi.manimals.engine.random.RandomSource
 import dev.roxandi.manimals.engine.random.SeededRandom
@@ -125,7 +128,8 @@ public class MAnimalsCore(
                     gameClock,
                     { name -> plugin.server.pluginManager.getPlugin(name) != null },
                     ::modelAnimations,
-                    log,
+                    needs = { registries.needs.all().map { it.id.path } },
+                    log = log,
                 ),
         )
 
@@ -153,6 +157,13 @@ public class MAnimalsCore(
             log = log,
         )
 
+    private val axes: () -> Collection<String> = {
+        registries.personalityAxes
+            .all()
+            .map { it.id.path }
+            .ifEmpty { Personality.AXES }
+    }
+
     private val binder =
         AnimalBinder(
             species = speciesService,
@@ -167,6 +178,7 @@ public class MAnimalsCore(
             behaviors = behaviors,
             simulation = { snapshot()?.simulation ?: SimulationSettings() },
             modules = { modules.all() },
+            axes = axes,
         )
 
     private val spawnerService =
@@ -175,9 +187,12 @@ public class MAnimalsCore(
             codec,
             random,
             { snapshot()?.behavior?.mood ?: MoodSettings() },
+            axes,
             { binder.bind(it) },
             log,
         )
+
+    private val control = CoreControl(binder, behaviors, log)
 
     private val debugTags =
         DebugTags(plugin.server, scheduler, lines = { entity -> inspectView(entity)?.let(InspectFormat::tag) })
@@ -269,6 +284,8 @@ public class MAnimalsCore(
     public override fun spawner(): Spawner = spawnerService
 
     public override fun modules(): Modules = modules
+
+    public override fun control(): AnimalControl = control
 
     /** The behavior of [entity], or null when it has none; `/ma behavior` uses it. */
     internal fun brainOf(entity: Entity): Brain? = behaviors.brain(entity)

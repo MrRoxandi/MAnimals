@@ -1,8 +1,11 @@
 package dev.roxandi.manimals.core.registry
 
 import dev.roxandi.manimals.api.BehaviorStateType
+import dev.roxandi.manimals.api.EmotionType
 import dev.roxandi.manimals.api.ModuleDataCodec
 import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.api.NeedType
+import dev.roxandi.manimals.api.PersonalityAxis
 import dev.roxandi.manimals.api.Registries
 import dev.roxandi.manimals.api.Registry
 import dev.roxandi.manimals.api.RegistryEntry
@@ -90,9 +93,18 @@ public class CoreRegistries(
 
     public override val behaviorStates: SimpleRegistry<BehaviorStateType> = SimpleRegistry("behavior state", log)
 
+    public override val needs: SimpleRegistry<NeedType> = SimpleRegistry("need", log)
+
+    public override val personalityAxes: SimpleRegistry<PersonalityAxis> = SimpleRegistry("character axis", log)
+
+    public override val emotions: SimpleRegistry<EmotionType> = SimpleRegistry("emotion", log)
+
     /** Freezes every registry after the modules have registered their types. */
     public fun freeze() {
         moduleData.freeze()
         behaviorStates.freeze()
+        needs.freeze()
+        personalityAxes.freeze()
+        emotions.freeze()
     }
 }

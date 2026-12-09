@@ -51,4 +51,13 @@ public interface Registries {
 
     /** The states of behaviors written in code, `class: <id>`. */
     public val behaviorStates: Registry<BehaviorStateType>
+
+    /** The kinds of need a species may declare in its `needs:` section (R-NEED). */
+    public val needs: Registry<NeedType>
+
+    /** The axes of character (R-PERS-01); the five standard ones and any an addon adds. */
+    public val personalityAxes: Registry<PersonalityAxis>
+
+    /** The kinds of emotion a behavior may name (R-EMO-01). */
+    public val emotions: Registry<EmotionType>
 }

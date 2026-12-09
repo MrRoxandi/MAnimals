@@ -16,6 +16,9 @@ public interface MAnimals {
 
     /** The modules that are loaded now. */
     public fun modules(): Modules
+
+    /** What a module may do to a live animal: its needs, its weight, a behavior event and damage. */
+    public fun control(): AnimalControl
 }
 
 /** Reading live animals. */

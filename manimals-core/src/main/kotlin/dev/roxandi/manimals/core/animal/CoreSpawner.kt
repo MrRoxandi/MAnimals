@@ -7,6 +7,7 @@ import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.Spawner
 import dev.roxandi.manimals.api.Species
 import dev.roxandi.manimals.engine.emotion.MoodSettings
+import dev.roxandi.manimals.engine.emotion.Personality
 import dev.roxandi.manimals.engine.random.RandomSource
 import dev.roxandi.manimals.engine.random.SeededRandom
 import org.bukkit.Location
@@ -45,6 +46,8 @@ public class CoreSpawner(
     private val codec: IndividualCodec,
     private val random: RandomSource,
     private val settings: () -> MoodSettings = { MoodSettings() },
+    /** The axes of character rolled for a newborn (R-PERS-01). */
+    private val axes: () -> Collection<String> = { Personality.AXES },
     /** Called after the body is in the world and its data is written; the core binds the animal here. */
     private val onSpawned: (Entity) -> Unit = {},
     private val log: (String) -> Unit,
@@ -135,7 +138,7 @@ public class CoreSpawner(
                         roll(gene, stream)
                     }
                 },
-        ).withPersonality(spec, settings().personalitySpread)
+        ).withPersonality(spec, settings().personalitySpread, axes())
     }
 }
 

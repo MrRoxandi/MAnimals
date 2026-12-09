@@ -3,6 +3,7 @@ package dev.roxandi.manimals.core.behavior
 import dev.roxandi.manimals.api.BehaviorState
 import dev.roxandi.manimals.api.BehaviorStatus
 import dev.roxandi.manimals.api.CompiledSpecies
+import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.core.animal.Animator
 import dev.roxandi.manimals.core.animal.Gene
 import dev.roxandi.manimals.core.animal.Individual
@@ -34,6 +35,9 @@ private const val MOOD = "mood"
 
 // A character axis an older animal does not have.
 private const val MIDDLE = 0.5
+
+// A need is a satisfaction from 0 to 100.
+private const val FULL_SATISFACTION = 100.0
 
 /** Who hurt or scared an animal, and until when it remembers. */
 internal class Memory(
@@ -183,6 +187,19 @@ internal class Brain(
         }
     }
 
+    /** Adds [amount] to the satisfaction of need [type], kept in 0…100, as the `need` mechanic does (R-NEED-02). */
+    fun addNeed(
+        type: String,
+        amount: Double,
+    ) {
+        synchronized(lock) {
+            val id = needId(type) ?: return
+            val current = animal.needs[id] ?: return
+            animal = animal.copy(needs = animal.needs + (id to (current + amount).coerceIn(0.0, FULL_SATISFACTION)))
+            update(animal)
+        }
+    }
+
     /** Moves a region to [state] now, as the `goto` mechanic does; `/ma behavior set` uses it. */
     fun goto(
         region: String,
@@ -259,9 +276,9 @@ internal class Brain(
 
             "owner_near" -> false.also { limited(args.first()) }
 
-            // Until the needs module (P2-01) every need is 0, not null: null would drop the choices that use it.
-            // TODO(Q-123)
-            "need" -> 0.0
+            // How sharp the need is: 1 is critical, 0 is fully satisfied (R-EXP-02). A need the animal does not
+            // track counts as satisfied, so choices that use it keep working.
+            "need" -> need(args.first() as String)
 
             // Stage and trust come with their modules.
             else -> null.also { warn("\"$name\" has no value yet: conditions that use it do not work") }
@@ -276,6 +293,15 @@ internal class Brain(
 
     // An axis that was not rolled for an older animal is the middle of the scale.
     private fun personality(axis: String): Double = animal.personality[axis] ?: MIDDLE
+
+    // A need is a satisfaction 0…100; an animal without it is not hungry for it.
+    private fun need(name: String): Double {
+        val satisfaction = needId(name)?.let { animal.needs[it] } ?: return 0.0
+        return 1.0 - satisfaction.coerceIn(0.0, FULL_SATISFACTION) / FULL_SATISFACTION
+    }
+
+    private fun needId(name: String): NamespacedId? =
+        NamespacedId.parse(if (':' in name) name else "${NamespacedId.DEFAULT_NAMESPACE}:$name")
 
     private fun emotion(type: String): Double =
         Emotions(settings().mood).strength(EmotionState(animal.emotions, animal.emotionsAt), type, clock.tick)

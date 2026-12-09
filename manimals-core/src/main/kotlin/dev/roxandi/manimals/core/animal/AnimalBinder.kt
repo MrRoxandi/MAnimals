@@ -1,10 +1,13 @@
 package dev.roxandi.manimals.core.animal
 
+import dev.roxandi.manimals.api.Animal
 import dev.roxandi.manimals.api.AnimalModule
 import dev.roxandi.manimals.api.Animals
 import dev.roxandi.manimals.api.BodySpec
 import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.Lod
+import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.api.SimulationTurn
 import dev.roxandi.manimals.api.Species
 import dev.roxandi.manimals.core.behavior.Behaviors
 import dev.roxandi.manimals.core.behavior.Brain
@@ -15,13 +18,18 @@ import dev.roxandi.manimals.core.simulation.TickQueue
 import dev.roxandi.manimals.core.time.NanoClock
 import dev.roxandi.manimals.core.time.SystemNanoClock
 import dev.roxandi.manimals.engine.emotion.MoodSettings
+import dev.roxandi.manimals.engine.emotion.Personality
 import dev.roxandi.manimals.engine.time.GameClock
 import org.bukkit.entity.Entity
 import org.bukkit.entity.Mob
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.hypot
 
 private const val NANOS_PER_MILLI = 1_000_000.0
+
+// One usual simulation turn stands for one game tick.
+private const val MODULE_TURN = 1L
 
 /** One loaded entity with an individual. */
 private class LiveAnimal(
@@ -53,6 +61,11 @@ private class LiveAnimal(
 
     /** The tick of the last look for the players near the animal, which sets [lod]. */
     var lookedAt: Long? = null
+
+    /** The place of the body at the last turn; the next one takes the speed of the animal from it (R-NEED-01). */
+    var lastX: Double? = null
+
+    var lastZ: Double = 0.0
 
     fun at(tick: Long): Individual = since?.let { data.copy(loadedTicks = data.loadedTicks + tick - it) } ?: data
 
@@ -120,9 +133,13 @@ public class AnimalBinder(
     private val behaviors: Behaviors? = null,
     private val simulation: () -> SimulationSettings = { SimulationSettings() },
     private val modules: () -> List<AnimalModule> = { emptyList() },
+    private val axes: () -> Collection<String> = { Personality.AXES },
     private val nanos: NanoClock = SystemNanoClock(),
 ) : Animals {
     private val live = ConcurrentHashMap<UUID, LiveAnimal>()
+
+    // The loaded animals by the id of the animal, which module services use to change its data.
+    private val byId = ConcurrentHashMap<UUID, LiveAnimal>()
 
     private val queue = TickQueue<UUID>(nanos::nanos)
 
@@ -162,6 +179,7 @@ public class AnimalBinder(
         animal.save(codec, clock.tick)
         animal.brain?.let { behaviors?.detach(it) }
         live.remove(entity.uniqueId)
+        byId.remove(animal.data.id)
         queue.remove(entity.uniqueId)
     }
 
@@ -176,6 +194,7 @@ public class AnimalBinder(
             appearance.strip(it.body)
         }
         live.clear()
+        byId.clear()
         queue.clear()
     }
 
@@ -256,8 +275,16 @@ public class AnimalBinder(
             if (worked != null && now - worked < settings.lod.sleepingEvery) return
         }
         animal.worked = now
+        val body = animal.body
+        val where = body.location
+        // The distance per tick, which scales the decay of the needs (R-NEED-01). The first turn has none.
+        val speed =
+            animal.lastX?.let { x -> hypot(where.x - x, where.z - animal.lastZ) } ?: 0.0
+        animal.lastX = where.x
+        animal.lastZ = where.z
         val data = animal.at(clock.tick)
-        modules().forEach { it.onTick(data, lod) }
+        val turn = SimulationTurn(data, lod, MODULE_TURN, speed = speed)
+        modules().forEach { it.onSimulate(turn) }
         val brain = animal.brain
         if (lod != Lod.SLEEPING && brain != null) behaviors?.takeIf { it.busy(brain) }?.tick(brain)
     }
@@ -276,7 +303,10 @@ public class AnimalBinder(
     private fun catchUp(animal: LiveAnimal) {
         val seen = animal.data.seenAt ?: return
         val elapsed = minOf(clock.tick - seen, simulation().catchUpMax)
-        if (elapsed > 0) modules().forEach { it.onCatchUp(animal.data, elapsed) }
+        if (elapsed > 0) {
+            val turn = SimulationTurn(animal.at(clock.tick), Lod.SLEEPING, elapsed, catchUp = true)
+            modules().forEach { it.onSimulate(turn) }
+        }
     }
 
     private fun onBody(
@@ -293,11 +323,37 @@ public class AnimalBinder(
         val data = reader.read(entity) ?: return null
         val animal = LiveAnimal(entity, data, clock.tick)
         live[entity.uniqueId] = animal
+        byId[data.id] = animal
         queue.add(entity.uniqueId)
         catchUp(animal)
         apply(animal)
         return animal
     }
+
+    /**
+     * Changes the saved data of the loaded [animal] with [change]; a module service calls it, on the thread of the
+     * animal. An animal that is not loaded any more is left alone.
+     */
+    internal fun update(
+        animal: Animal,
+        change: (Individual) -> Individual,
+    ) {
+        val live = byId[animal.id] ?: return
+        val changed = change(live.data)
+        if (changed != live.data) {
+            live.data = changed
+            live.brain?.animal = changed
+        }
+    }
+
+    /** The body of the loaded [animal], or null when it is not loaded now. */
+    internal fun bodyOf(animal: Animal): Mob? = byId[animal.id]?.body as? Mob
+
+    /** The needs of the loaded [animal] as they are now; the copy a module holds may be a turn old. */
+    internal fun needsOf(animal: Animal): Map<NamespacedId, Double> = byId[animal.id]?.data?.needs ?: animal.needs
+
+    /** The weight of the loaded [animal] as it is now. */
+    internal fun weightOf(animal: Animal): Double = byId[animal.id]?.data?.weight ?: animal.weight
 
     /** Gives the body what its species asks for now, or freezes the animal when there is no species. */
     private fun apply(animal: LiveAnimal) {
@@ -329,11 +385,13 @@ public class AnimalBinder(
                         personality = changed.personality,
                         emotions = changed.emotions,
                         emotionsAt = changed.emotionsAt,
+                        needs = changed.needs,
+                        weight = changed.weight,
                     )
             }
         animal.brain?.animator = animal.animator
         animal.born = false
-        val grown = animal.data.withNewGenes(spec).withPersonality(spec, mood().personalitySpread)
+        val grown = animal.data.withNewGenes(spec).withPersonality(spec, mood().personalitySpread, axes())
         if (grown != animal.data) {
             animal.data = grown
             animal.brain?.animal = grown

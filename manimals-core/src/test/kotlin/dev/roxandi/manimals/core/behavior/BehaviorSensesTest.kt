@@ -431,7 +431,7 @@ class BehaviorSensesTest {
         rig.load()
 
         assertEquals(
-            listOf("MAnimals: behaviors use words that do nothing yet: @rider, need, on: petted"),
+            listOf("MAnimals: behaviors use words that do nothing yet: @rider, on: petted"),
             rig.logs.filter { "do nothing yet" in it },
         )
     }
