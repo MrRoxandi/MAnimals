@@ -259,7 +259,11 @@ internal class Brain(
 
             "owner_near" -> false.also { limited(args.first()) }
 
-            // Needs, stage and trust come with their modules.
+            // Until the needs module (P2-01) every need is satisfied: 0, not null, which would drop the choices that use it
+            // (TODO(Q-123)).
+            "need" -> 0.0
+
+            // Stage and trust come with their modules.
             else -> null.also { warn("\"$name\" has no value yet: conditions that use it do not work") }
         }
     }
