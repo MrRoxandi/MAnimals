@@ -6,10 +6,13 @@ import dev.roxandi.manimals.api.BodySpec
 import dev.roxandi.manimals.api.CompiledBreed
 import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.GeneSpec
+import dev.roxandi.manimals.api.Lod
 import dev.roxandi.manimals.api.MovementClass
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.core.content.CoreSnapshot
 import dev.roxandi.manimals.core.content.LoadReport
+import dev.roxandi.manimals.core.simulation.BudgetSettings
+import dev.roxandi.manimals.core.simulation.LodStatus
 import dev.roxandi.manimals.engine.behavior.BehaviorEvent
 import dev.roxandi.manimals.engine.config.Diagnostic
 import dev.roxandi.manimals.engine.config.DiagnosticCode
@@ -125,6 +128,10 @@ internal class FakeActions(
         if (value != null) scale = value
         return listOf("MAnimals: time scale $scale")
     }
+
+    var lodStatus = LodStatus(emptyMap(), 0, 0.0, BudgetSettings())
+
+    override fun lod(): LodStatus = lodStatus
 
     override fun debugTag(entity: Entity): Boolean {
         tag = !tag
@@ -263,8 +270,15 @@ class MaCommandTest {
     }
 
     @Test
-    fun `debug lod says that there are no levels and debug tag toggles`() {
-        assertTrue(command.handle(server.consoleSender, listOf("debug", "lod")).first().contains("no LOD levels"))
+    fun `debug lod shows the animals by level and the budget of the last tick`() {
+        actions.lodStatus = LodStatus(mapOf(Lod.FULL to 2, Lod.SLEEPING to 5), 3, 0.5, BudgetSettings())
+        val lines = command.handle(server.consoleSender, listOf("debug", "lod"))
+        assertEquals("MAnimals: LOD full 2, simple 0, sleeping 5", lines[0])
+        assertEquals("MAnimals: last tick served 3 animals in 0.50 ms of 4.0 ms; up to 64 animals a tick", lines[1])
+    }
+
+    @Test
+    fun `debug tag toggles`() {
         val player = server.addPlayer()
         assertTrue(
             command

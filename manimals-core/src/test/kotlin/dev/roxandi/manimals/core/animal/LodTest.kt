@@ -1,0 +1,195 @@
+package dev.roxandi.manimals.core.animal
+
+import dev.roxandi.manimals.api.Animal
+import dev.roxandi.manimals.api.AnimalModule
+import dev.roxandi.manimals.api.BodySpec
+import dev.roxandi.manimals.api.CompiledSpecies
+import dev.roxandi.manimals.api.Lod
+import dev.roxandi.manimals.api.MovementClass
+import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.api.Species
+import dev.roxandi.manimals.core.scheduler.AnimalScheduler
+import dev.roxandi.manimals.core.simulation.SimulationSettings
+import dev.roxandi.manimals.core.time.NanoClock
+import dev.roxandi.manimals.testkit.SeededRandom
+import dev.roxandi.manimals.testkit.VirtualClock
+import org.bukkit.Location
+import org.bukkit.entity.Entity
+import org.bukkit.entity.EntityType
+import org.bukkit.entity.Mob
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Tag
+import org.junit.jupiter.api.Test
+import org.mockbukkit.mockbukkit.MockBukkit
+import org.mockbukkit.mockbukkit.ServerMock
+
+private object Immediate : AnimalScheduler {
+    override fun runOnEntity(
+        entity: Entity,
+        task: () -> Unit,
+    ) = task()
+
+    override fun runOnEntityLater(
+        entity: Entity,
+        delay: Long,
+        task: () -> Unit,
+    ) = task()
+
+    override fun runAtRegion(
+        location: Location,
+        task: () -> Unit,
+    ) = task()
+
+    override fun runAsync(task: () -> Unit) = task()
+
+    override fun runGlobal(task: () -> Unit) = task()
+
+    override fun runGlobalRepeating(
+        period: Long,
+        task: () -> Unit,
+    ) = Unit
+}
+
+private val HORSE = NamespacedId.of("horse")
+
+// A player this far from the horse is no player at all for the levels of detail.
+private const val FAR = 500.0
+
+class LodTest {
+    private val horse =
+        CompiledSpecies(
+            id = HORSE,
+            name = null,
+            body = BodySpec.Vanilla(EntityType.HORSE),
+            movement = MovementClass.GROUND,
+            stages = emptyList(),
+            modules = emptyList(),
+            animations = emptyMap(),
+            animationFallback = emptyMap(),
+            tags = emptySet(),
+            genes = emptyMap(),
+            personality = emptyMap(),
+            breeds = emptyMap(),
+            cosmeticSlots = emptyMap(),
+            maxAttached = null,
+            removedGoals = emptySet(),
+        )
+    private val service =
+        object : Species {
+            override fun get(id: NamespacedId): CompiledSpecies? = horse.takeIf { id == HORSE }
+
+            override fun all(): Collection<CompiledSpecies> = listOf(horse)
+        }
+    private val clock = VirtualClock(1_000)
+    private val codec = IndividualCodec()
+    private var settings = SimulationSettings()
+
+    // What the module saw: the levels of its ticks and the steps of its catch-ups.
+    private val levels = mutableListOf<Lod>()
+    private val catchUps = mutableListOf<Long>()
+    private val recorder =
+        object : AnimalModule {
+            override val id = NamespacedId.of("test", "recorder")
+
+            override fun onTick(
+                animal: Animal,
+                lod: Lod,
+            ) {
+                levels += lod
+            }
+
+            override fun onCatchUp(
+                animal: Animal,
+                elapsed: Long,
+            ) {
+                catchUps += elapsed
+            }
+        }
+
+    private lateinit var mock: ServerMock
+    private lateinit var world: BodyWorld
+    private lateinit var binder: AnimalBinder
+    private lateinit var spawner: CoreSpawner
+
+    @BeforeEach
+    fun setUp() {
+        mock = MockBukkit.mock()
+        world = BodyWorld(mock).also(mock::addWorld)
+        binder =
+            AnimalBinder(
+                service,
+                codec,
+                { _, _ -> },
+                clock,
+                Immediate,
+                { 600 },
+                { },
+                simulation = { settings },
+                modules = { listOf(recorder) },
+                nanos = NanoClock { 0L },
+            )
+        spawner = CoreSpawner(service, codec, SeededRandom(1)) { }
+    }
+
+    @AfterEach
+    fun tearDown() {
+        MockBukkit.unmock()
+    }
+
+    private fun spawn(): Mob {
+        val animal = checkNotNull(spawner.spawn(HORSE, Location(world, 0.0, 5.0, 0.0)))
+        val body =
+            world.entities.filterIsInstance<Mob>().single {
+                codec.read(it.persistentDataContainer)?.id ==
+                    animal.id
+            }
+        binder.bind(body)
+        return body
+    }
+
+    @Test
+    @Tag("R-SIM-01")
+    @Tag("R-SIM-02")
+    @Tag("R-SIM-03")
+    fun `a player who comes near raises the level of detail`() {
+        spawn()
+        val player = mock.addPlayer()
+        player.teleport(Location(world, FAR, 5.0, FAR))
+        binder.think(1)
+        assertEquals(mapOf(Lod.SLEEPING to 1), binder.lodCounts())
+
+        player.teleport(Location(world, 10.0, 5.0, 0.0))
+        // A sleeping animal is looked at every 20 ticks, so the player is seen after that.
+        binder.think(2)
+        assertEquals(mapOf(Lod.SLEEPING to 1), binder.lodCounts())
+        binder.think(21)
+        assertEquals(mapOf(Lod.FULL to 1), binder.lodCounts())
+    }
+
+    @Test
+    @Tag("R-SIM-03")
+    fun `a sleeping animal gets its needs and mood once a minute and no decisions`() {
+        spawn()
+        mock.addPlayer().teleport(Location(world, FAR, 5.0, FAR))
+        for (tick in 1L..1_300L) binder.think(tick)
+        assertEquals(listOf(Lod.SLEEPING, Lod.SLEEPING), levels)
+    }
+
+    @Test
+    @Tag("R-SIM-05")
+    fun `a load calls the catch-up of the modules with the time it was not loaded, within the limit`() {
+        val body = spawn()
+        binder.release(body)
+        clock.advanceTicks(100)
+        binder.bind(body)
+        assertEquals(listOf(100L), catchUps)
+
+        settings = SimulationSettings(catchUpMax = 50)
+        binder.release(body)
+        clock.advanceTicks(100)
+        binder.bind(body)
+        assertEquals(listOf(100L, 50L), catchUps)
+    }
+}

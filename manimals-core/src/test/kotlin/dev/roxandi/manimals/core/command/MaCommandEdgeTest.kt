@@ -7,6 +7,8 @@ import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.core.animal.Gene
 import dev.roxandi.manimals.core.content.CoreSnapshot
 import dev.roxandi.manimals.core.content.LoadReport
+import dev.roxandi.manimals.core.simulation.BudgetSettings
+import dev.roxandi.manimals.core.simulation.LodStatus
 import dev.roxandi.manimals.engine.behavior.BehaviorEvent
 import org.bukkit.Location
 import org.bukkit.entity.Entity
@@ -70,6 +72,8 @@ private class EdgeActions : MaActions {
     override fun timeScale(value: Double?) = listOf("MAnimals: time scale 1.0")
 
     override fun debugTag(entity: Entity) = false
+
+    override fun lod() = LodStatus(emptyMap(), 0, 0.0, BudgetSettings())
 }
 
 class MaCommandEdgeTest {
