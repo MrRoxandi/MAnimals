@@ -18,6 +18,10 @@ All notable changes to MAnimals are documented here. The format follows
 - CraftEngine bridge: items and blocks of `craftengine:<id>` in tags and conditions, switched by
   `bridges.craftengine`. A bridge is now its own Gradle module, and `manimals-bridge-template` is the skeleton of one.
 - Nightly smoke workflow: a scheduled build with the tests and the validation of the built-in content.
+- Localization and placeholders: the text of `/ma` and of the `message`, `actionbar` and `emote` mechanics comes from
+  `lang/<locale>.yml` (MiniMessage, the language of the client, English as the fallback), the bridges of
+  PlaceholderAPI (`%manimals_*%`) and MiniPlaceholders (`<manimals_*>`) show the same values, and `papi('%…%')` reads
+  a placeholder in a condition. See `docs/configuration/localization.md`.
 
 ### Changed
 
@@ -118,10 +122,6 @@ All notable changes to MAnimals are documented here. The format follows
   `prey` and `grazer`, and the species `chicken`, `cow` and `horse`. Files of the server replace them one by one.
   Without their models the species look vanilla, with a warning in the log.
 - `behavior.vanilla_tags` of `config.yml`: wolves and foxes are `predator`, so `@nearest{tag=predator}` finds them.
-- Localization and placeholders: the text of `/ma` and of the `message`, `actionbar` and `emote` mechanics comes from
-  `lang/<locale>.yml` (MiniMessage, the language of the client, English as the fallback), the bridges of
-  PlaceholderAPI (`%manimals_*%`) and MiniPlaceholders (`<manimals_*>`) show the same values, and `papi('%…%')` reads
-  a placeholder in a condition. See `docs/configuration/localization.md`.
 
 ### Changed
 
