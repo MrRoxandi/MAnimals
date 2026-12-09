@@ -273,7 +273,9 @@ public class AnimalBinder(
         val turn = SimulationTurn(data, lod, elapsed, speed = speed)
         modules().forEach { it.onSimulate(turn) }
         val brain = animal.brain
-        if (lod != Lod.SLEEPING && brain != null) behaviors?.takeIf { it.busy(brain) }?.tick(brain)
+        if (lod != Lod.SLEEPING && brain != null) {
+            behaviors?.takeIf { it.busy(brain) }?.tick(brain, lod == Lod.FULL)
+        }
     }
 
     // R-SIM-03: a sleeping animal gets its needs and mood once in a while, and no decisions.

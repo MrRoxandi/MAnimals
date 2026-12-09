@@ -214,4 +214,48 @@ class BehaviorRuntimeTimingTest {
         harness.ticks(5)
         assertEquals(0L, (harness.runtime.varValue("alert") as Number).toLong())
     }
+
+    @Test
+    @Tag("R-SIM-01")
+    fun `a tick that skips the conditions still takes the events`() {
+        val harness =
+            RuntimeHarness(
+                """
+                regions:
+                  activity:
+                    states:
+                      idle:
+                        transitions:
+                          - when: night -> sleep
+                          - on: damaged -> hurt
+                      sleep: {}
+                      hurt: {}
+                """.trimIndent(),
+            )
+        harness.values["night"] = true
+        harness.clock.advanceTicks(1)
+        harness.runtime.tick(checkConditions = false)
+        assertEquals("activity/idle", harness.path())
+
+        harness.runtime.tick(listOf(BehaviorEvent("damaged")), checkConditions = false)
+        assertEquals("activity/hurt", harness.path())
+    }
+
+    @Test
+    @Tag("R-SIM-01")
+    fun `a tick that takes the conditions fires the when transition as usual`() {
+        val harness =
+            RuntimeHarness(
+                """
+                regions:
+                  activity:
+                    states:
+                      idle: { when: night -> sleep }
+                      sleep: {}
+                """.trimIndent(),
+            )
+        harness.values["night"] = true
+        harness.tick()
+        assertEquals("activity/sleep", harness.path())
+    }
 }

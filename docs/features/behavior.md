@@ -106,6 +106,10 @@ stage, trust and owners are not there yet; the console says so when a condition 
 PlaceholderAPI installed, `papi('%…%')` is the value of a placeholder for the rider of the animal; see
 [Localization and placeholders](../configuration/localization.md).
 
+An animal at full detail looks at these conditions once in five game ticks, while its events and timers are taken
+every tick: a hit or a signal is never held back. A simplified animal looks at them at every decision
+(`simulation.lod.simple_every`).
+
 ## Personality and emotions
 
 Every animal has five axes from 0 to 1: `bravery`, `aggression`, `sociability`, `curiosity` and `docility`. A species
