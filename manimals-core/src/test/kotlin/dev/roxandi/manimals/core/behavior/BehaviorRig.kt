@@ -15,6 +15,7 @@ import dev.roxandi.manimals.core.content.ContentFile
 import dev.roxandi.manimals.core.content.ContentLoader
 import dev.roxandi.manimals.core.content.ContentSource
 import dev.roxandi.manimals.core.content.LoadReport
+import dev.roxandi.manimals.core.content.Tags
 import dev.roxandi.manimals.core.registry.CoreRegistries
 import dev.roxandi.manimals.core.scheduler.AnimalScheduler
 import dev.roxandi.manimals.core.simulation.LodSettings
@@ -198,6 +199,7 @@ internal class BehaviorRig(
                     { false },
                     { null },
                 ) { logs += it },
+            items = registries.itemProviders,
         )
 
     private val service =
@@ -220,6 +222,8 @@ internal class BehaviorRig(
             clock = clock,
             scheduler = threads,
             effects = effects,
+            items = { registries.itemProviders },
+            tags = { loader.snapshot()?.tags ?: Tags() },
         ) { logs += it }
 
     val binder =
@@ -284,6 +288,9 @@ internal class BehaviorRig(
             ?.path
 
     fun behavior(species: String) = checkNotNull(loader.snapshot()?.behaviors?.get(NamespacedId.of(species)))
+
+    /** The tags of the current content, as the behaviors see them. */
+    val tags: Tags? get() = loader.snapshot()?.tags
 
     override fun close() {
         MockBukkit.unmock()

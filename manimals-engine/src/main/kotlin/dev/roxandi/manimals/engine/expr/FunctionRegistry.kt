@@ -16,6 +16,9 @@ sealed interface ArgType {
 
     /** `#tag` or the id of a species. */
     data object Target : ArgType
+
+    /** `#tag` or a `provider:id` item. */
+    data object Item : ArgType
 }
 
 /** A word of expressions. Without arguments it is written bare: `night`. [plugin] owns it (R-CFG-11). */
@@ -88,6 +91,7 @@ private fun builtIns(): List<FunctionSignature> {
             function("var", ExprType.ANY, ArgType.Name("var")),
             function("has_tag", ExprType.BOOL, ArgType.Name("tag")),
             function("near", ExprType.BOOL, ArgType.Target, number),
+            function("holding", ExprType.BOOL, ArgType.Item),
             function("owner_near", ExprType.BOOL, number),
             function("tag", ExprType.TAG, ArgType.Name("tag")),
             function("random", ExprType.NUMBER),

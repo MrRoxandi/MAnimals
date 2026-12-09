@@ -4,7 +4,9 @@ import dev.roxandi.manimals.api.BehaviorStateType
 import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.Registry
+import dev.roxandi.manimals.api.providers.ItemProviders
 import dev.roxandi.manimals.core.animal.Individual
+import dev.roxandi.manimals.core.content.Tags
 import dev.roxandi.manimals.core.scheduler.AnimalScheduler
 import dev.roxandi.manimals.engine.behavior.BehaviorEvent
 import dev.roxandi.manimals.engine.behavior.CompiledBehavior
@@ -27,6 +29,8 @@ public class Behaviors(
     private val clock: GameClock,
     private val scheduler: AnimalScheduler,
     private val effects: BehaviorEffects,
+    private val items: () -> ItemProviders,
+    private val tags: () -> Tags,
     private val log: (String) -> Unit,
 ) {
     private val brains = ConcurrentHashMap<UUID, Brain>()
@@ -36,7 +40,12 @@ public class Behaviors(
     /** The species of any loaded animal, with or without a behavior; set by whoever keeps the animals. */
     internal var speciesOf: (Entity) -> CompiledSpecies? = { null }
 
-    private val collector = WorldSnapshotCollector({ settings().vanillaTags[it].orEmpty() }) { speciesOf(it) }
+    private val collector =
+        WorldSnapshotCollector(
+            { type -> settings().vanillaTags[type].orEmpty() + tags().ofEntity(type) },
+            { speciesOf(it) },
+            { items().refOf(it)?.toString() },
+        )
 
     private val applier =
         IntentApplier(Targeters({ speciesOf(it) }, settings), effects, states, ::brain, scheduler, clock, ::warn)
@@ -75,7 +84,7 @@ public class Behaviors(
             old.rebind(behavior)
             return old
         }
-        val brain = Brain(body, animal, species, behavior, clock, settings, ::warn, update)
+        val brain = Brain(body, animal, species, behavior, clock, settings, ::warn, tags, update)
         brain.decideAt = clock.tick
         brain.inbox += BehaviorEvent(if (born) "spawn" else "load")
         brains[body.uniqueId] = brain

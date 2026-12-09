@@ -4,10 +4,12 @@ import dev.roxandi.manimals.api.BehaviorState
 import dev.roxandi.manimals.api.BehaviorStatus
 import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.api.providers.ItemRef
 import dev.roxandi.manimals.core.animal.Animator
 import dev.roxandi.manimals.core.animal.Gene
 import dev.roxandi.manimals.core.animal.Individual
 import dev.roxandi.manimals.core.animal.isCarrier
+import dev.roxandi.manimals.core.content.Tags
 import dev.roxandi.manimals.engine.behavior.BehaviorEvent
 import dev.roxandi.manimals.engine.behavior.BehaviorHost
 import dev.roxandi.manimals.engine.behavior.BehaviorRuntime
@@ -71,6 +73,8 @@ internal class Brain(
     private val clock: GameClock,
     val settings: () -> BehaviorSettings,
     private val log: (String) -> Unit,
+    /** The tags of the current content, for `holding(#tag)`. */
+    private val tags: () -> Tags,
     /** Keeps the changed data of [animal] on the loaded animal. */
     private val update: (Individual) -> Unit = {},
 ) : BehaviorHost {
@@ -266,6 +270,8 @@ internal class Brain(
 
             "near" -> near(seen, args)
 
+            "holding" -> holding(seen, args)
+
             // The axes of the character (R-PERS-04) and the strength of an emotion at this tick (R-EMO-01).
             in Personality.AXES -> personality(name)
 
@@ -319,6 +325,23 @@ internal class Brain(
         // The snapshot may have been taken for a smaller search; the next one is wide enough.
         if (reach > radius) radius = reach
         return seen.neighbors.any { it.distance <= reach && it.matches(target) }
+    }
+
+    // A player around holds the item, or an item of the tag. The snapshot of this tick may be too narrow; the next
+    // one is taken at the full reach.
+    private fun holding(
+        seen: WorldSnapshot,
+        args: List<Any>,
+    ): Boolean {
+        val asked = args.first() as String
+        val wanted =
+            if (asked.startsWith("#")) {
+                tags().items[asked.removePrefix("#")].orEmpty()
+            } else {
+                setOf((ItemRef.parse(asked) ?: ItemRef("minecraft", asked)).toString())
+            }
+        if (radius < settings().maxRadius) radius = settings().maxRadius
+        return wanted.isNotEmpty() && seen.held.any { it in wanted }
     }
 
     // TODO(Q-45): a radius over the limit is cut to it with a warning.
