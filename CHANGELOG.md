@@ -105,6 +105,11 @@ All notable changes to MAnimals are documented here. The format follows
   the `need` mechanic, the `need_low`/`need_critical` events, weight and the `starvation`/`dehydration` damage, and
   the `light`/`medium`/`hardcore` realism presets. Built-in modules now load through the public API. See
   `docs/configuration/needs.md`.
+- Item providers and tags: `tags/items.yml`, `tags/diet.yml` and `tags/entities.yml` are expanded once at load
+  through every installed item provider, with nested tags, rations, and a report of an unknown item, an unknown tag
+  or a plugin that is not installed. `holding(item|#tag)` is a new condition of a behavior.
+- CraftEngine bridge: items and blocks of `craftengine:<id>` in tags and conditions, switched by
+  `bridges.craftengine`. A bridge is now its own Gradle module, and `manimals-bridge-template` is the skeleton of one.
 
 ### Changed
 
