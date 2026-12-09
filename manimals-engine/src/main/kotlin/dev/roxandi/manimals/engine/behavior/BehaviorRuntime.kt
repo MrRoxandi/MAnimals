@@ -183,9 +183,13 @@ class BehaviorRuntime(
     /**
      * Advances the behavior by one tick and returns what the host has to apply. [events] are the
      * events of this tick, already filtered for this animal. Never throws on a compiled graph: a broken state stops
-     * its region until the next tick and is written to the host log (R-BHV-17).
+     * its region until the next tick and is written to the host log (R-BHV-17). [conditions] says whether this tick
+     * looks at the `when` conditions; events, guards and timers are always taken (R-SIM-01).
      */
-    fun tick(events: List<BehaviorEvent> = emptyList()): List<Intent> {
+    fun tick(
+        events: List<BehaviorEvent> = emptyList(),
+        checkConditions: Boolean = true,
+    ): List<Intent> {
         val intents = ArrayList<Intent>()
         vars.advance()
         val received = ArrayList(pending)
@@ -201,7 +205,7 @@ class BehaviorRuntime(
         do {
             val local = ArrayList<BehaviorEvent>()
             behavior.regions.forEach { region ->
-                regions[region.name]?.let { step(it, batch, intents, local) }
+                regions[region.name]?.let { step(it, batch, intents, local, checkConditions) }
             }
             reactions(batch, intents, local)
             batch = local
@@ -294,6 +298,7 @@ class BehaviorRuntime(
         batch: List<BehaviorEvent>,
         intents: MutableList<Intent>,
         local: MutableList<BehaviorEvent>,
+        checkConditions: Boolean,
     ) {
         // TODO(Q-102): a region that waits takes no transition; its events are kept until it has moved.
         state.waiting?.let { waiting ->
@@ -325,7 +330,7 @@ class BehaviorRuntime(
                 visited += leafPath(state)
                 continue
             }
-            val candidate = candidate(state, events)
+            val candidate = candidate(state, events, checkConditions)
             if (candidate != null) {
                 if (apply(state, candidate.transition, intents, local)) {
                     candidate.event?.let(state.used::add)
@@ -409,6 +414,7 @@ class BehaviorRuntime(
     private fun candidate(
         state: RegionState,
         events: List<BehaviorEvent>,
+        checkConditions: Boolean,
     ): Candidate? {
         val region = state.region
         val groups = ArrayList<Pair<Transition, Boolean>>()
@@ -419,7 +425,7 @@ class BehaviorRuntime(
         for ((transition, interrupt) in groups) {
             // A blocked transition does not consume its event or its rising edge: it gets its chance later.
             if (blocked(state, transition.target, interrupt && transition.priority >= forcePriority())) continue
-            if (!due(state, transition, events)) continue
+            if (!due(state, transition, events, checkConditions)) continue
             val target = if (transition.history) history[transition.target] ?: transition.target else transition.target
             if (chainFor(state.region, target, clock.tick) == null) continue
             val event =
@@ -438,6 +444,7 @@ class BehaviorRuntime(
         state: RegionState,
         transition: Transition,
         events: List<BehaviorEvent>,
+        checkConditions: Boolean,
     ): Boolean {
         val now = clock.tick
         val event =
@@ -463,7 +470,7 @@ class BehaviorRuntime(
                 }
 
                 is Trigger.When -> {
-                    if (transition in state.fired) return false
+                    if (!checkConditions || transition in state.fired) return false
                     val key = keys[transition]
                     val value = trigger.condition.test(context)
                     if (key == null) {

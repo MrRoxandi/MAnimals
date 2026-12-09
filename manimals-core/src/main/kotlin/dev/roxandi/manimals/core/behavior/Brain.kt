@@ -42,6 +42,9 @@ private const val MIDDLE = 0.5
 // A need is a satisfaction from 0 to 100.
 private const val FULL_SATISFACTION = 100.0
 
+// Server ticks between two looks at the `when` conditions of a full-detail animal (R-SIM-01).
+private const val CONDITION_TICKS = 5L
+
 /** Who hurt or scared an animal, and until when it remembers. */
 internal class Memory(
     val entity: Entity,
@@ -116,6 +119,9 @@ internal class Brain(
 
     var decideAt = 0L
 
+    // The next tick at which the `when` conditions of a full-detail animal may be looked at (R-SIM-01).
+    private var conditionsAt = 0L
+
     var attacker: Memory? = null
     var threat: Memory? = null
 
@@ -165,7 +171,10 @@ internal class Brain(
     }
 
     /** One tick of the behavior: what to do, and the active states of every region. */
-    fun decide(events: List<BehaviorEvent>): Pair<List<Intent>, Map<String, List<State>>> =
+    fun decide(
+        events: List<BehaviorEvent>,
+        checkConditions: Boolean,
+    ): Pair<List<Intent>, Map<String, List<State>>> =
         synchronized(lock) {
             if (runtime.behavior.regions.any { it.name == MOOD }) {
                 val leading = leading()
@@ -175,7 +184,7 @@ internal class Brain(
                     if (!runtime.goto(MOOD, leading)) runtime.goto(MOOD, "calm")
                 }
             }
-            val intents = runtime.tick(events)
+            val intents = runtime.tick(events, checkConditions)
             intents to runtime.behavior.regions.associate { it.name to runtime.activeStates(it.name) }
         }
 
@@ -372,6 +381,19 @@ internal class Brain(
 
     /** Whether the next decision is due at [now]; call [decided] when one starts. */
     fun due(now: Long): Boolean = !deciding && now >= decideAt
+
+    /**
+     * Whether a decision at [now] looks at the `when` conditions. At full detail they are looked at once in
+     * [CONDITION_TICKS] ticks (R-SIM-01); a simplified animal looks at them at every decision.
+     */
+    fun conditionsDue(
+        now: Long,
+        full: Boolean,
+    ): Boolean {
+        val due = !full || now >= conditionsAt
+        if (full && due) conditionsAt = now + CONDITION_TICKS
+        return due
+    }
 
     fun decided(now: Long) {
         deciding = true

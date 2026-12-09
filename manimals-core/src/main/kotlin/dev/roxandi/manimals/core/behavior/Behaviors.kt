@@ -110,24 +110,29 @@ public class Behaviors(
     /** Whether [tick] has anything to do now. */
     internal fun busy(brain: Brain): Boolean = brain.due(clock.tick) || (brain.carrier && brain.movement != null)
 
-    /** One server tick of one animal; call it on its thread. */
-    internal fun tick(brain: Brain) {
+    /** One server tick of one animal; call it on its thread. [full] is the level of detail of the animal now. */
+    internal fun tick(
+        brain: Brain,
+        full: Boolean = true,
+    ) {
         if (brains[brain.body.uniqueId] !== brain) return
         if (brain.carrier) applier.move(brain)
         if (!brain.due(clock.tick)) return
         brain.decided(clock.tick)
+        val conditions = brain.conditionsDue(clock.tick, full)
         val events = brain.perceive(collector)
         // ponytail: the shared async pool of the server; a pool of its own when decisions crowd out other plugins.
-        scheduler.runAsync { think(brain, events) }
+        scheduler.runAsync { think(brain, events, conditions) }
     }
 
     @Suppress("TooGenericExceptionCaught")
     private fun think(
         brain: Brain,
         events: List<BehaviorEvent>,
+        conditions: Boolean,
     ) {
         try {
-            val (intents, active) = brain.decide(events)
+            val (intents, active) = brain.decide(events, conditions)
             if (brain.trace) {
                 val paths = active.mapValues { (_, chain) -> chain.lastOrNull()?.path }
                 log("MAnimals: trace ${brain.body.uniqueId} ${brain.species.id} $paths -> ${intents.map(::describe)}")

@@ -30,6 +30,8 @@ All notable changes to MAnimals are documented here. The format follows
   and `emotions`, and `CompiledSpecies` has `needs`.
 - API: `BehaviorRuntime.goto(region, state)` moves a region as the `goto` mechanic does, which the emotions use for
   the `mood` region.
+- An animal at full detail looks at its `when` conditions once in five game ticks; its events, guards and timers are
+  still taken every tick, so a hit is never delayed.
 
 ## [0.1.0] - 2026-12-09
 
