@@ -87,6 +87,10 @@ All notable changes to MAnimals are documented here. The format follows
   each behind `manimals.admin` or `manimals.admin.<command>`. See `docs/administration/commands.md`.
 - The debug tag draws the active regions, emotions and the last `choose` scores above an animal.
 - `/ma time` changes only the game clock of the animals; `0` stops it and `2` runs it twice as fast.
+- Levels of detail: an animal near a player runs at full detail, one further away runs simplified, and one with no
+  player within 96 blocks sleeps (no decisions, needs once a minute). A tick budget (`simulation.budget`) serves
+  the animals round-robin and no animal waits more than `max_skip` ticks. `/ma debug lod` shows the levels.
+- A load of an animal catches up on the game time it was not loaded, at most `simulation.catchup.max` (3 game days).
 
 ### Changed
 
