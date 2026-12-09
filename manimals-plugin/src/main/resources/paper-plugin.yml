@@ -14,3 +14,41 @@ dependencies:
     zMenu:
       load: BEFORE
       required: true
+permissions:
+  manimals.admin:
+    description: Use every MAnimals command
+    default: op
+    children:
+      manimals.admin.*: true
+  manimals.admin.*:
+    description: Use every MAnimals command through the wildcard
+    default: op
+    children:
+      manimals.admin.reload: true
+      manimals.admin.validate: true
+      manimals.admin.spawn: true
+      manimals.admin.inspect: true
+      manimals.admin.debug: true
+      manimals.admin.behavior: true
+      manimals.admin.time: true
+  manimals.admin.reload:
+    description: Reload the content
+    default: op
+  manimals.admin.validate:
+    description: Validate the content
+    default: op
+  manimals.admin.spawn:
+    description: Spawn an animal
+    default: op
+  manimals.admin.inspect:
+    description: Inspect an animal
+    default: op
+  manimals.admin.debug:
+    description: Debug the animals
+    default: op
+  manimals.admin.behavior:
+    description: Inspect and change a behavior
+    default: op
+  manimals.admin.time:
+    description: Change the game clock scale
+    default: op

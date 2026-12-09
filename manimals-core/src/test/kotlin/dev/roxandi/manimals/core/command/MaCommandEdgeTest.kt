@@ -115,6 +115,16 @@ class MaCommandEdgeTest {
     }
 
     @Test
+    fun `extra arguments are usage errors`() {
+        val player = server.addPlayer()
+        val id = player.uniqueId.toString()
+        assertTrue(handle("inspect", id, "extra").first().contains("/ma inspect"))
+        assertTrue(handle("inspect", id, "--source").first().contains("/ma inspect"))
+        assertTrue(handle("behavior", "trace", "on", id, "extra").first().contains("trace <on|off>"))
+        assertTrue(handle("behavior", "set", "activity", "idle", id, "extra").first().contains("set <region> <state>"))
+    }
+
+    @Test
     fun `behavior commands report a missing behavior or state`() {
         val player = server.addPlayer()
         val id = player.uniqueId.toString()
@@ -148,10 +158,10 @@ class MaCommandEdgeTest {
     }
 
     @Test
-    fun `source without a path does not break the line`() {
+    fun `source without a path is a usage error`() {
         val player = server.addPlayer()
         assertEquals(
-            listOf("MAnimals: inspected"),
+            listOf("MAnimals: /ma inspect [entity] [--source <path>]"),
             command.handle(server.consoleSender, listOf("inspect", player.uniqueId.toString(), "--source")),
         )
     }

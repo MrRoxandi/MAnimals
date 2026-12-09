@@ -51,7 +51,8 @@ internal fun split(line: String): List<String> {
         }
     }
     if (current.isNotEmpty()) result += current.toString()
-    if (line.isNotEmpty() && line.last().isWhitespace() && !quoted && result.isNotEmpty()) result += ""
+    val trailing = line.isNotEmpty() && line.last().isWhitespace() && !quoted
+    if (trailing && result.isNotEmpty()) result += ""
     return result
 }
 
