@@ -102,9 +102,9 @@ public class CoreSpawner(
                 if (body is BodySpec.Carrier && spawned is Mob) dressCarrier(spawned, body)
                 codec.write(spawned.persistentDataContainer, individual)
             }
-        onSpawned(entity)
         // A cancelled spawn leaves a dead entity; a body that joins on the next tick is not dead and is kept.
         if (!entity.isValid && entity.isDead) return null
+        if (entity.isValid) onSpawned(entity)
         return SpawnedAnimal(individual, entity)
     }
 

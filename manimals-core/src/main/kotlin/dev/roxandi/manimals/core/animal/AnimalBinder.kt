@@ -115,6 +115,9 @@ public class AnimalBinder(
         return reader.spec(data)?.let(data::within)
     }
 
+    /** How many animals are kept in memory; a test uses it to see that a cancelled spawn is not kept. */
+    internal fun tracked(): Int = live.size
+
     /** Starts keeping the animal of [entity], if it is one. Call it on the thread of the entity. */
     public fun bind(entity: Entity) {
         if (find(entity) == null) track(entity)

@@ -43,6 +43,9 @@ public class Behaviors(
 
     internal fun brain(entity: Entity): Brain? = brains[entity.uniqueId]?.takeIf { it.body == entity }
 
+    /** How many behaviors run now; a test uses it to see that a cancelled spawn has none. */
+    internal fun running(): Int = brains.size
+
     private fun warn(message: String) {
         if (warned.add(message)) log(message)
     }
