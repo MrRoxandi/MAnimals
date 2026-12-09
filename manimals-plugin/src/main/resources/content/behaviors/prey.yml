@@ -1,0 +1,8 @@
+# Prey runs from whoever hurts it. The fear comes from the triggers of base/animal.
+id: prey
+abstract: true
+regions:
+  activity:
+    interrupts:
+      - on: damaged -> ^flee
+        priority: 80

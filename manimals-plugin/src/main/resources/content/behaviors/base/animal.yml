@@ -1,0 +1,56 @@
+# The shared automaton of every animal: the regions mood, activity and posture.
+# Feelings are raised by `triggers` with the `emotion` mechanic; the mood region follows the leading one (R-EMO-02, R-EMO-03).
+id: base/animal
+abstract: true
+regions:
+  activity:
+    initial: idle
+    states:
+      idle:
+        animation: idle
+      seek_food:
+        animation: walk
+        after: 10s -> ^idle
+      seek_water:
+        animation: walk
+        after: 10s -> ^idle
+      sleep:
+        animation: sleep
+        after: 2m..4m -> ^idle
+      wander:
+        animation: walk
+        after: 5s..15s -> ^idle
+      flee:
+        animation: run
+        after: 8s -> ^idle
+  mood:
+    initial: calm
+    states:
+      calm: {}
+      alert: {}
+      fear: {}
+      panic: {}
+      excitement: {}
+  posture:
+    initial: stand
+    states:
+      stand: {}
+      lie: {}
+    transitions:
+      - when: activity in [rest, sleep] -> lie
+      - when: '!(activity in [rest, sleep]) -> stand'
+triggers:
+  - on: damaged
+    if: '!ridden'
+    do:
+      - emotion{type=fear, add=0.6}
+  - on: sense{tag=#predator, r=10}
+    do:
+      - emotion{type=alert, add=0.4}
+  - on: sound{type=thunder}
+    if: bravery < 0.3
+    do:
+      - emotion{type=fear, add=0.5}
+  - on: petted
+    do:
+      - emotion{type=excitement, add=0.5}

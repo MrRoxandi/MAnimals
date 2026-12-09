@@ -13,8 +13,20 @@ dependencies {
     implementation(project(":manimals-adapter-bettermodel"))
     implementation(project(":manimals-adapter-zmenu"))
 
+    testImplementation(project(":manimals-engine"))
+    testImplementation(project(":manimals-testkit"))
     testImplementation(libs.paper.api)
     testImplementation(libs.mockbukkit)
+}
+
+// The built-in content, compiled by the test that loads it; `./gradlew :manimals-plugin:validateContent` runs only that.
+tasks.register<Test>("validateContent") {
+    group = "verification"
+    description = "Compiles the built-in species, templates and behaviors; any diagnostic fails it."
+    val test = sourceSets["test"]
+    testClassesDirs = test.output.classesDirs
+    classpath = test.runtimeClasspath
+    useJUnitPlatform { includeTags("validateContent") }
 }
 
 tasks.processResources {

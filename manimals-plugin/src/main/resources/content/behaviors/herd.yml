@@ -1,0 +1,17 @@
+# The herd, simplified: a signal of danger sends the flock running, and a grazer may follow the herd for a while.
+# `@leader` and the leader's events come with P5-02; until then `follow` stays with the herd.
+id: herd
+abstract: true
+params: { flee_speed: 1.6 }
+regions:
+  activity:
+    states:
+      flee:
+        goal: flee{speed=${flee_speed}}
+      follow:
+        animation: walk
+        goal: follow{target=herd}
+        after: 30s..60s -> ^idle
+    interrupts:
+      - on: signal:danger -> ^flee
+        priority: 90

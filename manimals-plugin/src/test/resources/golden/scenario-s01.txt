@@ -1,0 +1,11 @@
+t=0 cow activity: - -> activity/idle
+t=0 cow mood: - -> mood/calm
+t=0 cow posture: - -> posture/stand
+t=1 cow activity: activity/idle -> activity/graze
+t=664 cow activity: activity/graze -> activity/rest/chew
+t=664 cow posture: posture/stand -> posture/lie
+t=1102 cow activity: activity/rest/chew -> activity/rest/doze
+t=3890 cow activity: activity/rest/doze -> activity/graze
+t=3890 cow posture: posture/lie -> posture/stand
+t=8308 cow activity: activity/graze -> activity/rest/doze
+t=8308 cow posture: posture/stand -> posture/lie

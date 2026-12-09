@@ -1,0 +1,4 @@
+name: '<white>Лошадь'
+extends: [ungulate]
+body: { type: HORSE }
+model: { stages: { adult: { model: horse } } }

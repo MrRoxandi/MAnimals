@@ -1,0 +1,19 @@
+species/cow:
+  body:
+    movement: ground
+    type: COW
+  personality:
+    bravery: 0.4
+    sociability: 0.8
+    docility: 0.6
+  behavior:
+    extends:
+      -: base/animal
+      -: herd
+      -: prey
+      -: grazer
+  name: <white>Корова
+  model:
+    stages:
+      adult:
+        model: cow
