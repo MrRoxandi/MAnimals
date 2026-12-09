@@ -67,6 +67,9 @@ All notable changes to MAnimals are documented here. The format follows
   `idle_variants` no longer replace the loop animation of a state.
 - Behaviors run on the animals: goals, mechanics, targeters, events and conditions, the flows `sequence`, `random`,
   `chance`, `repeat` and `if`, and the `behavior` section of `config.yml`. See `docs/features/behavior.md`.
+- `behavior` settings for the default radii of `wander` and `flee`, the distance of `follow`, the power of `jump` and
+  `leap` and the speed of carriers. Words that do nothing yet are named in a warning, and `goto`, `cooldown` and `var`
+  with a targeter other than `@self` are errors.
 - Individual data format 3 keeps the behavior of an animal; older data is migrated when read.
 - API: `Registries.behaviorStates` for states written in code (`BehaviorStateType`).
 

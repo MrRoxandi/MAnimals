@@ -52,7 +52,11 @@ movement mechanics and `leap` the targeter says where to.
 | `command` | `cmd`, run **by the console** once per target. Check what content packs run. |
 
 `emotion`, `need`, `trust`, `give_item`, `drop`, `loot`, `place_block`, `break_block`, `damage`, `heal`, `effect`,
-`chat_emote`, `throw_rider` and `notify_owner` are accepted and do nothing yet.
+`chat_emote`, `throw_rider` and `notify_owner` are accepted and do nothing yet. A load names the words of this kind
+that your behaviors use, targeters and events included.
+
+`goto`, `cooldown` and `var` change only the animal itself: another targeter than `@self` is an error. To reach other
+animals, send a `signal`.
 
 ### Flows
 
@@ -92,7 +96,8 @@ are not raised yet.
 ## Conditions
 
 `night`, `time`, `weather`, `biome`, `block_below`, `light`, `sheltered`, `in_water`, `ridden`, `age`, `gene(...)`
-and `near(tag, r)` have values. Needs, emotions, personality, stage, trust and owners are not there yet.
+and `near(tag, r)` have values. Needs, emotions, personality, stage, trust and owners are not there yet; the console
+says so when a condition first asks for one.
 
 ## States in code
 

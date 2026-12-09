@@ -179,6 +179,7 @@ internal class ActionParser(
         if (at < line.text.length) {
             return wrong(line.at(at), "unexpected \"${shorten(line.text.substring(at))}\"")
         }
+        if (movesNowhere(mechanic.first, targeter)) return wrong(line.base, ownOnly(mechanic.first))
         return Action(mechanic.first, targeter, condition, delay, line.base)
     }
 
@@ -229,7 +230,9 @@ internal class ActionParser(
                 condition(text, it.pos) ?: return null
             }
         val parsedDelay = delay?.let { duration(it) ?: return null }
-        return Action(Call(name, checked, node.pos), targeter, condition, parsedDelay, map.pos)
+        val call = Call(name, checked, node.pos)
+        if (movesNowhere(call, targeter)) return wrong(node.pos, ownOnly(call))
+        return Action(call, targeter, condition, parsedDelay, map.pos)
     }
 
     // TODO(Q-110): the format of the flows is not described, only their names.
@@ -581,3 +584,13 @@ internal class ActionParser(
         return null
     }
 }
+
+// They change the behavior that runs them, so a targeter could not move them to anybody else.
+private val OWN_ONLY = setOf("goto", "cooldown", "var")
+
+private fun movesNowhere(
+    mechanic: Call,
+    targeter: Call?,
+): Boolean = mechanic.name in OWN_ONLY && targeter != null && targeter.name != "self"
+
+private fun ownOnly(mechanic: Call) = "${mechanic.name} changes only the animal itself; use signal to reach others"

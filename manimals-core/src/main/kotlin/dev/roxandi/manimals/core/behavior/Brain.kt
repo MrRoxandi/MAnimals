@@ -59,7 +59,7 @@ internal class Brain(
     var species: CompiledSpecies,
     behavior: CompiledBehavior,
     private val clock: GameClock,
-    private val settings: () -> BehaviorSettings,
+    val settings: () -> BehaviorSettings,
     private val log: (String) -> Unit,
 ) : BehaviorHost {
     @Volatile
@@ -200,8 +200,8 @@ internal class Brain(
 
             "owner_near" -> false.also { limited(args.first()) }
 
-            // TODO(Q-106): needs, emotions, personality, stage and trust come with their modules.
-            else -> null
+            // Needs, emotions, personality, stage and trust come with their modules.
+            else -> null.also { warn("\"$name\" has no value yet: conditions that use it do not work") }
         }
     }
 

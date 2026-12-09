@@ -19,6 +19,12 @@ behavior:
   threat_memory: 10s
   low_health: 0.25
   block_radius: 8       # at most 16
+  wander_radius: 8
+  flee_radius: 16
+  follow_distance: 3
+  jump_power: 0.5
+  leap_power: 0.8
+  carrier_speed: 0.15   # blocks per tick
 ```
 
 | Key | Meaning |
@@ -36,3 +42,7 @@ behavior:
 | `behavior.threat_memory` | How long an animal remembers who hurt it. Default `10s`. |
 | `behavior.low_health` | The share of health below which `low_health` happens. Default `0.25`. |
 | `behavior.block_radius` | How far `@block` and `graze` look. Default `8`, at most `16`. |
+| `behavior.wander_radius`, `behavior.flee_radius` | `r` of `wander` and `flee` when it is not written. Defaults `8` and `16`. |
+| `behavior.follow_distance` | `distance` of `follow` when it is not written. Default `3`. |
+| `behavior.jump_power`, `behavior.leap_power` | `power` of `jump` and `leap` when it is not written. Defaults `0.5` and `0.8`. |
+| `behavior.carrier_speed` | How fast a carrier moves at speed 1, in blocks per tick. Default `0.15`. |
