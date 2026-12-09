@@ -7,6 +7,8 @@ plugins {
 dependencies {
     implementation(project(":manimals-api"))
     implementation(project(":manimals-engine"))
+    implementation(libs.cloud.core)
+    implementation(libs.cloud.paper)
     testImplementation(project(":manimals-testkit"))
     testImplementation(libs.paper.api)
     testImplementation(libs.mockbukkit)

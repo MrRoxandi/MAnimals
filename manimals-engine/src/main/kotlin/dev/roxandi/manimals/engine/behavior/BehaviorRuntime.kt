@@ -67,6 +67,9 @@ class BehaviorRuntime(
     private val pending = ArrayList<BehaviorEvent>()
     private val delayed = ArrayList<PendingAction>()
 
+    // The scores of the last `choose`, for `/ma inspect` and the debug tag.
+    private val lastChoose = LinkedHashMap<String, Double>()
+
     /** Ticks when a delayed action has to be applied. */
     private class PendingAction(
         val at: Long,
@@ -159,6 +162,9 @@ class BehaviorRuntime(
     fun receive(event: BehaviorEvent) {
         pending += event
     }
+
+    /** The scores of the last utility choice, by state path; empty before the first one. */
+    fun chooseScores(): Map<String, Double> = lastChoose.toMap()
 
     /**
      * Moves the region [region] to [state] on the next [tick], as the `goto` mechanic does (R-EMO-02); false when the
@@ -539,6 +545,7 @@ class BehaviorRuntime(
         val current = leafPath(state)
         var best: String? = null
         var bestScore = Double.NEGATIVE_INFINITY
+        lastChoose.clear()
         choose.options.forEach { option ->
             if (option.condition?.test(context) == false) return@forEach
             if (blocked(state, option.target, false)) return@forEach
@@ -546,6 +553,7 @@ class BehaviorRuntime(
             if (!score.isFinite() || score < choose.threshold) return@forEach
             if (inside(option.target, current)) score += choose.inertia
             score += (random.nextDouble() * 2 - 1) * choose.noise
+            lastChoose[option.target] = score
             if (score > bestScore) {
                 bestScore = score
                 best = option.target

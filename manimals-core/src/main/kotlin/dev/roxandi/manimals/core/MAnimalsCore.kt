@@ -24,8 +24,12 @@ import dev.roxandi.manimals.core.behavior.BehaviorEffects
 import dev.roxandi.manimals.core.behavior.BehaviorListener
 import dev.roxandi.manimals.core.behavior.BehaviorSettings
 import dev.roxandi.manimals.core.behavior.Behaviors
+import dev.roxandi.manimals.core.behavior.Brain
 import dev.roxandi.manimals.core.behavior.PaperEffects
 import dev.roxandi.manimals.core.behavior.coreBehaviorRegistries
+import dev.roxandi.manimals.core.command.DebugTags
+import dev.roxandi.manimals.core.command.InspectFormat
+import dev.roxandi.manimals.core.command.InspectView
 import dev.roxandi.manimals.core.content.ContentLoader
 import dev.roxandi.manimals.core.content.CoreSnapshot
 import dev.roxandi.manimals.core.content.DEFAULT_FLUSH_PERIOD
@@ -39,13 +43,18 @@ import dev.roxandi.manimals.core.species.SpeciesCompiler
 import dev.roxandi.manimals.core.species.registerSpecies
 import dev.roxandi.manimals.core.time.ClockFile
 import dev.roxandi.manimals.core.time.ServerGameClock
+import dev.roxandi.manimals.engine.behavior.CompiledBehavior
 import dev.roxandi.manimals.engine.config.SchemaRegistry
 import dev.roxandi.manimals.engine.config.Severity
+import dev.roxandi.manimals.engine.emotion.EmotionState
+import dev.roxandi.manimals.engine.emotion.Emotions
 import dev.roxandi.manimals.engine.emotion.MoodSettings
 import dev.roxandi.manimals.engine.model.AnimationSettings
 import dev.roxandi.manimals.engine.random.RandomSource
 import dev.roxandi.manimals.engine.random.SeededRandom
 import dev.roxandi.manimals.engine.time.GameClock
+import org.bukkit.Location
+import org.bukkit.entity.Entity
 import org.bukkit.plugin.Plugin
 import java.nio.file.Files
 import java.nio.file.Path
@@ -73,6 +82,14 @@ public class MAnimalsCore(
 
     /** The game time of the animals; it moves with the server ticks and survives a restart. */
     public val clock: GameClock get() = gameClock
+
+    /** How many game ticks one server tick gives; `/ma time` changes it. */
+    public val timeScale: Double get() = gameClock.timeScale
+
+    /** Sets how fast the game time runs; 0 stops it. */
+    public fun timeScale(value: Double) {
+        gameClock.timeScale(value)
+    }
 
     /** The only way the runtime reaches the world's threads. */
     public val scheduler: AnimalScheduler = PaperScheduler(plugin)
@@ -148,7 +165,17 @@ public class MAnimalsCore(
         )
 
     private val spawnerService =
-        CoreSpawner(speciesService, codec, random, { snapshot()?.behavior?.mood ?: MoodSettings() }, log)
+        CoreSpawner(
+            speciesService,
+            codec,
+            random,
+            { snapshot()?.behavior?.mood ?: MoodSettings() },
+            { binder.bind(it) },
+            log,
+        )
+
+    private val debugTags =
+        DebugTags(plugin.server, scheduler, lines = { entity -> inspectView(entity)?.let(InspectFormat::tag) })
 
     /** The snapshot in use, or null before the first successful load. */
     public fun snapshot(): CoreSnapshot? = loader.snapshot()
@@ -175,6 +202,7 @@ public class MAnimalsCore(
             binder.flushDue()
             binder.think()
             if (gameClock.tick % ANIMATION_PERIOD == 0L) binder.animate()
+            if (gameClock.tick % DEBUG_PERIOD == 0L) debugTags.tick()
             if (gameClock.tick % CLOCK_SAVE_PERIOD == 0L) clockFile.save(gameClock.tick)
         }
         val report = loader.reload()
@@ -209,6 +237,7 @@ public class MAnimalsCore(
 
     /** Stops the modules; the snapshot stays for whoever reads it while the plugin goes down. */
     public fun onDisable() {
+        debugTags.removeAll()
         modules.all().forEach { it.onDisable() }
         binder.releaseAll()
         if (clockLoaded) clockFile.save(gameClock.tick)
@@ -221,6 +250,52 @@ public class MAnimalsCore(
     public override fun spawner(): Spawner = spawnerService
 
     public override fun modules(): Modules = modules
+
+    /** The behavior of [entity], or null when it has none; `/ma behavior` uses it. */
+    internal fun brainOf(entity: Entity): Brain? = behaviors.brain(entity)
+
+    internal fun compiledBehavior(id: NamespacedId): CompiledBehavior? = snapshot()?.behaviors?.get(id)
+
+    internal fun spawnAnimal(
+        species: NamespacedId,
+        location: Location,
+        breed: String?,
+        genes: Map<String, Double>,
+    ) = spawnerService
+        .spawnBody(species, location, breed, genes)
+        .also { spawned ->
+            if (spawned != null) {
+                val where = "${location.world?.name} ${location.x} ${location.y} ${location.z}"
+                log("MAnimals: spawned ${spawned.animal.species} ${spawned.body.uniqueId} at $where")
+            }
+        }
+
+    internal fun toggleDebugTag(entity: Entity): Boolean = debugTags.toggle(entity)
+
+    /** The live data of [entity], for `/ma inspect` and the debug tag. */
+    internal fun inspectView(entity: Entity): InspectView? {
+        val data = binder.get(entity) ?: return null
+        val spec = speciesService.get(data.species)
+        val brain = behaviors.brain(entity)
+        val behavior = brain?.snapshot() ?: data.behavior
+        val mood = snapshot()?.behavior?.mood ?: MoodSettings()
+        val emotions = Emotions(mood).decayed(EmotionState(data.emotions, data.emotionsAt), gameClock.tick)
+        return InspectView(
+            id = data.id,
+            species = data.species,
+            speciesName = spec?.name,
+            breed = data.breed,
+            seed = data.seed,
+            loadedTicks = data.loadedTicks,
+            seenAt = data.seenAt,
+            genes = data.genes,
+            personality = data.personality,
+            emotions = emotions.strengths,
+            emotionsAt = emotions.at,
+            behavior = behavior,
+            choose = brain?.chooseScores().orEmpty(),
+        )
+    }
 
     // Null while there is no model plugin or no such model: then the animations of a behavior are not checked.
     private fun modelAnimations(species: CompiledSpecies): Set<String>? {
@@ -245,6 +320,9 @@ public class MAnimalsCore(
     private companion object {
         // How often the movement of the bodies is looked at, in ticks.
         private const val ANIMATION_PERIOD = 2L
+
+        // How often the debug tags above the animals are refreshed, in ticks.
+        private const val DEBUG_PERIOD = 20L
 
         // A crash loses at most a minute of game time.
         private const val CLOCK_SAVE_PERIOD = 1_200L

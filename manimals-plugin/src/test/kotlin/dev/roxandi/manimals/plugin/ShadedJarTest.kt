@@ -67,4 +67,12 @@ class ShadedJarTest {
             assertNull(it.getResource("META-INF/services/javax.script.ScriptEngineFactory"))
         }
     }
+
+    @Test
+    fun `cloud is in the jar under our name`() {
+        URLClassLoader(arrayOf(jar.toURI().toURL()), null).use { loader ->
+            assertThrows(ClassNotFoundException::class.java) { loader.loadClass("org.incendo.cloud.CommandManager") }
+            loader.loadClass("dev.roxandi.manimals.libs.cloud.CommandManager")
+        }
+    }
 }

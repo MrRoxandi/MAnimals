@@ -1,6 +1,6 @@
 package dev.roxandi.manimals.core.content
 
-import dev.roxandi.manimals.core.command.MaCommand
+import dev.roxandi.manimals.core.command.reportLines
 import dev.roxandi.manimals.engine.config.SchemaRegistry
 import dev.roxandi.manimals.engine.config.ValueType
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -77,10 +77,10 @@ class ContentFilesTest {
     @Test
     fun `validate tells that keys are not checked yet`() {
         val loader = loader()
-        val command = MaCommand(loader::reload, loader::validate) { 0 }
-        assertTrue(command.handle(listOf("validate")).any { "not checked" in it })
+        val command = reportLines(loader.reload(), "content is valid", "content is not valid")
+        assertTrue(command.any { "not checked" in it })
         val checked = loader(nameSchema())
-        val other = MaCommand(checked::reload, checked::validate) { 0 }
-        assertFalse(other.handle(listOf("validate")).any { "not checked" in it })
+        val other = reportLines(checked.validate(), "content is valid", "content is not valid")
+        assertFalse(other.any { "not checked" in it })
     }
 }
