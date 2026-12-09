@@ -34,6 +34,19 @@ emotions:
   panic:
     threshold: 0.8      # fear above this
     bravery_max: 0.3    # a braver animal never panics
+simulation:
+  lod:
+    full_radius: 32       # blocks: full detail near a player
+    simple_radius: 96     # blocks: simplified detail; further away the animal sleeps
+    simple_every: 20t     # decisions of a simplified animal
+    sleeping_every: 1m    # needs and mood of a sleeping animal
+    sleeping_check: 20t   # how fast a sleeping animal wakes up
+  budget:
+    max_animals: 64       # animals served in one server tick
+    max_ms: 4             # milliseconds one server tick may spend on them
+    max_skip: 40          # an animal passed over this many times is served anyway
+  catchup:
+    max: 3gd              # the longest catch-up after a load
 ```
 
 | Key | Meaning |
@@ -60,3 +73,12 @@ emotions:
 | `emotions.<name>.half_life` | The time in which an emotion loses half of its strength. Default `30s`; `longing` is `1gd`. |
 | `emotions.panic.threshold` | Fear above this turns into panic for an animal with `bravery` below `bravery_max`. Default `0.8`. |
 | `emotions.panic.bravery_max` | An animal this brave or braver never panics. Default `0.3`. |
+| `simulation.lod.full_radius` | Within this many blocks of a player an animal runs at full detail: its decisions every tick and its effects. Default `32`. |
+| `simulation.lod.simple_radius` | Within this many blocks, and further than `full_radius`, an animal runs simplified: decisions every `simple_every`. Further away it sleeps: no decisions, and its needs and mood once in `sleeping_every`. Default `96`. |
+| `simulation.lod.simple_every` | How often a simplified animal decides, at least `1t`. Default `20t`. |
+| `simulation.lod.sleeping_every` | How often a sleeping animal gets its needs and mood. Default `1m`. |
+| `simulation.lod.sleeping_check` | How often a sleeping animal looks for a player near it, so it wakes up within this time. At least `1t`. Default `20t`. |
+| `simulation.budget.max_animals` | How many animals one server tick serves, not counting the overdue ones. Default `64`. |
+| `simulation.budget.max_ms` | How many milliseconds one server tick may spend on the animals, not counting the overdue ones. Default `4`. |
+| `simulation.budget.max_skip` | A due animal passed over this many ticks is served at once, whatever the budget. Default `40`. |
+| `simulation.catchup.max` | The longest game time that a load catches up on in one step, such as `3gd`. Default `3gd`. |

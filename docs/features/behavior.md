@@ -1,6 +1,8 @@
 # Behavior
 
-An animal whose species has a `behavior:` section decides what to do a few times a second. Behaviors are state
+An animal whose species has a `behavior:` section decides what to do a few times a second while a player is near
+it. Further away it decides less often, and with no player within 96 blocks it does not decide at all; see
+[`simulation`](../configuration/config.md). Behaviors are state
 machines: files in `plugins/MAnimals/behaviors/`, which a species takes with `extends` and changes in its own
 `behavior:` section. See `docs/examples/behaviors/` for the format. `/ma reload` applies changes, and a saved animal
 comes back in the state it was in.

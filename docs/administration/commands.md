@@ -85,8 +85,8 @@ the Folia release.
 /ma debug lod
 ```
 
-There are no levels of detail yet: every animal runs at full detail. The command says so instead of pretending to
-change a level.
+Shows how many animals run at each level of detail, and how much of the tick budget the last server tick spent.
+The levels follow the distance to the nearest player; see [`simulation`](../configuration/config.md).
 
 ## Time
 
