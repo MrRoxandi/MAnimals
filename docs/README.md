@@ -14,3 +14,7 @@
 ## Administration
 
 - [Commands](administration/commands.md)
+
+## Release
+
+- [0.1.0 manual checklist](release/v0.1.md)
