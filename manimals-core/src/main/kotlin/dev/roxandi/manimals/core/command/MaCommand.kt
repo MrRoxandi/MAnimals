@@ -137,6 +137,9 @@ internal class MaCommand(
         raw: List<String>,
     ): List<String> {
         val (plain, at) = splitAt(raw)
+        if ("--at" in raw && at == null) {
+            return listOf("MAnimals: --at needs world,x,y,z inside the world")
+        }
         val id =
             plain.firstOrNull()?.let { speciesId(it) }
                 ?: return listOf("MAnimals: /ma spawn <species> [breed] [gene=value…] [--at world,x,y,z]")

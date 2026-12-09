@@ -93,11 +93,12 @@ class MaCommandEdgeTest {
 
     @Test
     fun `bad or missing arguments are explained`() {
+        server.addSimpleWorld("world")
         assertTrue(handle("spawn").first().contains("/ma spawn"))
         assertTrue(handle("spawn", "yeti").first().contains("there is no species"))
         assertTrue(handle("spawn", "horse", "not a breed").first().contains("from the console give --at"))
-        assertTrue(handle("spawn", "horse", "--at", "nowhere").first().contains("from the console give --at"))
-        assertTrue(handle("spawn", "horse", "--at", "nowhere,0,5,0", "speed=abc").first().contains("needs a number"))
+        assertTrue(handle("spawn", "horse", "--at", "nowhere").first().contains("--at needs world,x,y,z"))
+        assertTrue(handle("spawn", "horse", "--at", "world,0,5,0", "speed=abc").first().contains("needs a number"))
         assertTrue(handle("spawn", "horse", "--at", "world,0,5,0", "color=W").first().contains("pair of alleles"))
         assertTrue(handle("spawn", "horse", "arab", "extra").first().contains("unexpected"))
         assertTrue(handle("validate", "Bad Id").any { "not a species id" in it })
