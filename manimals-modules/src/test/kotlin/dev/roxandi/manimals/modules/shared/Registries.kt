@@ -9,6 +9,7 @@ import dev.roxandi.manimals.api.PersonalityAxis
 import dev.roxandi.manimals.api.Registries
 import dev.roxandi.manimals.api.Registry
 import dev.roxandi.manimals.api.RegistryEntry
+import dev.roxandi.manimals.api.providers.ItemProviders
 
 /** A registry that only remembers what was registered; enough to check the built-in modules. */
 internal class ListRegistry<T : RegistryEntry> : Registry<T> {
@@ -39,4 +40,5 @@ internal class FakeRegistries : Registries {
     override val needs: Registry<NeedType> = ListRegistry()
     override val personalityAxes: Registry<PersonalityAxis> = ListRegistry()
     override val emotions: Registry<EmotionType> = ListRegistry()
+    override val itemProviders: ItemProviders get() = error("not used")
 }
