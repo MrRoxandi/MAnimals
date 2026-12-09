@@ -6,6 +6,8 @@ MAnimals: animal 00000000-0000-0001-0000-000000000002
   gene speed: 0.3
   personality bravery: 0.4
   emotion fear: 0.25 (at 1000)
+  need manimals:hunger: 87.5
+  weight: 0.9
   behavior: grazer
   region activity: activity/idle
   history activity/rest: activity/rest/chew

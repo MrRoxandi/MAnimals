@@ -28,9 +28,6 @@ import kotlin.math.hypot
 
 private const val NANOS_PER_MILLI = 1_000_000.0
 
-// One usual simulation turn stands for one game tick.
-private const val MODULE_TURN = 1L
-
 /** One loaded entity with an individual. */
 private class LiveAnimal(
     val body: Entity,
@@ -269,24 +266,41 @@ public class AnimalBinder(
                 levelOf(animal.body, settings.lod).also { animal.lookedAt = now }
             }
         animal.lod = lod
-        // R-SIM-03: a sleeping animal gets its needs and mood once in a while, and no decisions.
-        if (lod == Lod.SLEEPING) {
-            val worked = animal.worked
-            if (worked != null && now - worked < settings.lod.sleepingEvery) return
-        }
+        if (skipsTurn(animal, lod, now, settings)) return
+        val (elapsed, speed) = progress(animal, now)
         animal.worked = now
-        val body = animal.body
-        val where = body.location
-        // The distance per tick, which scales the decay of the needs (R-NEED-01). The first turn has none.
-        val speed =
-            animal.lastX?.let { x -> hypot(where.x - x, where.z - animal.lastZ) } ?: 0.0
-        animal.lastX = where.x
-        animal.lastZ = where.z
         val data = animal.at(clock.tick)
-        val turn = SimulationTurn(data, lod, MODULE_TURN, speed = speed)
+        val turn = SimulationTurn(data, lod, elapsed, speed = speed)
         modules().forEach { it.onSimulate(turn) }
         val brain = animal.brain
         if (lod != Lod.SLEEPING && brain != null) behaviors?.takeIf { it.busy(brain) }?.tick(brain)
+    }
+
+    // R-SIM-03: a sleeping animal gets its needs and mood once in a while, and no decisions.
+    private fun skipsTurn(
+        animal: LiveAnimal,
+        lod: Lod,
+        now: Long,
+        settings: SimulationSettings,
+    ): Boolean {
+        val worked = animal.worked
+        return lod == Lod.SLEEPING && worked != null && now - worked < settings.lod.sleepingEvery
+    }
+
+    /**
+     * How many ticks the turn of [animal] stands for and how fast it moved. The turns of a simplified or sleeping
+     * animal are apart, so the needs of that turn cover the whole gap (R-NEED-01). The first turn has no speed.
+     */
+    private fun progress(
+        animal: LiveAnimal,
+        now: Long,
+    ): Pair<Long, Double> {
+        val elapsed = animal.worked?.let { earlier -> (now - earlier).coerceAtLeast(1) } ?: 1
+        val where = animal.body.location
+        val speed = animal.lastX?.let { x -> hypot(where.x - x, where.z - animal.lastZ) / elapsed } ?: 0.0
+        animal.lastX = where.x
+        animal.lastZ = where.z
+        return elapsed to speed
     }
 
     private fun levelOf(

@@ -88,13 +88,19 @@ class LodTest {
 
     // What the module saw: the levels of its ticks and the steps of its catch-ups.
     private val levels = mutableListOf<Lod>()
+    private val steps = mutableListOf<Long>()
     private val catchUps = mutableListOf<Long>()
     private val recorder =
         object : AnimalModule {
             override val id = NamespacedId.of("test", "recorder")
 
             override fun onSimulate(turn: SimulationTurn) {
-                if (turn.catchUp) catchUps += turn.elapsed else levels += turn.lod
+                if (turn.catchUp) {
+                    catchUps += turn.elapsed
+                } else {
+                    levels += turn.lod
+                    steps += turn.elapsed
+                }
             }
         }
 
@@ -183,6 +189,16 @@ class LodTest {
         mock.addPlayer().teleport(Location(world, FAR, 5.0, FAR))
         for (tick in 1L..1_300L) binder.think(tick)
         assertEquals(listOf(Lod.SLEEPING, Lod.SLEEPING), levels)
+    }
+
+    @Test
+    @Tag("R-SIM-03")
+    fun `a sleeping animal counts the whole gap between its turns`() {
+        spawn()
+        mock.addPlayer().teleport(Location(world, FAR, 5.0, FAR))
+        for (tick in 1L..1_300L) binder.think(tick)
+        // The first turn is a tick, the second covers the minute the sleeping animal is left alone.
+        assertEquals(listOf(1L, 1_200L), steps)
     }
 
     @Test
