@@ -13,6 +13,8 @@ public data class ProductItem(
     public val farm: String,
 )
 
+// TODO(Q-245): nothing writes this into the item yet, and the farm (owner name or region) is not read from the animal.
+
 /** The flat text form of [ProductItem]; the plugin writes it into the data of the item. */
 public object ProductItemFormat {
     /** The version of the keys, written as `v`. */
