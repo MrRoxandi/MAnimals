@@ -49,6 +49,12 @@ simulation:
     max_skip: 40          # an animal passed over this many times is served anyway
   catchup:
     max: 3gd              # the longest catch-up after a load
+feeding:
+  satiety: 20             # hunger points of a food of quality 3
+  weight: 0.02            # share of the best weight a food of quality 3 adds
+  grass_quality: 2        # what a mouthful of grass is worth
+  item_quality: 3         # an item without its own quality
+  search_radius: 8        # how far an animal looks for dropped food
 ```
 
 | Key | Meaning |
@@ -86,3 +92,8 @@ simulation:
 | `simulation.budget.max_ms` | How many milliseconds one server tick may spend on the animals, not counting the overdue ones. The server learns what one animal costs from its past turns, so the first tick after a start serves up to `max_animals` animals before the limit applies. Default `4`. |
 | `simulation.budget.max_skip` | A due animal passed over this many ticks is served at once, whatever the budget. Default `40`. |
 | `simulation.catchup.max` | The longest game time that a load catches up on in one step, such as `3gd`. Default `3gd`. |
+| `feeding.satiety` | Hunger points a food of quality 3 restores. Default `20`. |
+| `feeding.weight` | The weight, as a share of the best weight, a food of quality 3 adds. Default `0.02`. |
+| `feeding.grass_quality` | The quality of a mouthful of grass, 1…5. Default `2`. |
+| `feeding.item_quality` | The quality of a food item that does not carry its own, 1…5. Default `3`. |
+| `feeding.search_radius` | How far, in blocks, an animal looks for dropped food. Default `8`. |

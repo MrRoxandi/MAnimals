@@ -10,6 +10,7 @@ regions:
         animation: idle
       seek_food:
         animation: walk
+        goal: eat{r=8}
         after: 10s -> ^idle
       seek_water:
         animation: walk
@@ -53,5 +54,9 @@ triggers:
     do:
       - emotion{type=fear, add=0.5}
   - on: petted
+    do:
+      - emotion{type=excitement, add=0.5}
+  # R-PRD-02: the favourite food is a joy of its own.
+  - on: fed{favorite=true}
     do:
       - emotion{type=excitement, add=0.5}

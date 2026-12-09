@@ -11,6 +11,8 @@ import dev.roxandi.manimals.core.animal.Gene
 import dev.roxandi.manimals.core.animal.Individual
 import dev.roxandi.manimals.core.animal.isCarrier
 import dev.roxandi.manimals.core.content.Tags
+import dev.roxandi.manimals.core.feeding.Feeding
+import dev.roxandi.manimals.core.feeding.Food
 import dev.roxandi.manimals.engine.behavior.BehaviorEvent
 import dev.roxandi.manimals.engine.behavior.BehaviorHost
 import dev.roxandi.manimals.engine.behavior.BehaviorRuntime
@@ -27,6 +29,7 @@ import dev.roxandi.manimals.engine.random.SeededRandom
 import dev.roxandi.manimals.engine.time.GameClock
 import org.bukkit.entity.Entity
 import org.bukkit.entity.Mob
+import org.bukkit.inventory.ItemStack
 import java.util.concurrent.ConcurrentLinkedQueue
 
 // The random streams of an animal for its behavior and for its goals.
@@ -81,6 +84,8 @@ internal class Brain(
     private val log: (String) -> Unit,
     /** The tags of the current content, for `holding(#tag)`. */
     private val tags: () -> Tags,
+    /** What an animal eats and what a mouthful gives (R-PRD-01, R-PRD-02). */
+    private val feeding: () -> Feeding? = { null },
     /** Keeps the changed data of [animal] on the loaded animal. */
     private val update: (Individual) -> Unit = {},
 ) : BehaviorHost {
@@ -215,6 +220,15 @@ internal class Brain(
             update(animal)
         }
     }
+
+    /** The food [stack] is for this animal, or null when it is not in its diet (R-PRD-01). */
+    fun food(stack: ItemStack): Food? = feeding()?.food(species, stack)
+
+    /** The mouthful of [block], or null when the species eats nothing (R-PRD-01). */
+    fun grass(block: String): Food? = feeding()?.grass(species, block)
+
+    /** Gives the animal the satisfaction and the weight of [food] and tells its behavior with `fed` (R-PRD-02). */
+    fun feed(food: Food): Boolean = feeding()?.feed(animal, food) ?: false
 
     /** Moves a region to [state] now, as the `goto` mechanic does; `/ma behavior set` uses it. */
     fun goto(

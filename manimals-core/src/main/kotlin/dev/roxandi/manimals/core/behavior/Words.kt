@@ -39,7 +39,7 @@ private class Noted(
 }
 
 /** The goals of `goal:`. */
-internal val GOAL_NAMES = listOf("wander", "graze", "flee", "follow", "move_to", "look_at", "stop")
+internal val GOAL_NAMES = listOf("wander", "graze", "eat", "flee", "follow", "move_to", "look_at", "stop")
 
 // `target` names the targeter that says where to; the arguments of that targeter are written beside it.
 internal fun SectionBuilder.goalArgs(variable: Boolean = true) {
@@ -47,6 +47,7 @@ internal fun SectionBuilder.goalArgs(variable: Boolean = true) {
     optional("r", NUMBER)
     optional("distance", NUMBER)
     optional("blocks", list(TEXT))
+    optional("to", TEXT)
     optional("target", TEXT)
     optional("type", TEXT)
     // `name` of `target: var`; the `goal` mechanic has a `name` of its own.
@@ -167,6 +168,11 @@ private val WORKING_EVENTS =
         word("timeout"),
         word("need_low") { optional("need", TEXT) },
         word("need_critical") { optional("need", TEXT) },
+        word("fed") {
+            optional("item", ValueType.ID)
+            optional("quality", ValueType.INT)
+            optional("favorite", ValueType.BOOL)
+        },
     )
 
 // Nothing raises these until their module is written.
@@ -178,7 +184,6 @@ private val FUTURE_EVENTS =
         word("fall"),
         word("in_lava"),
         word("block_changed") { optional("r", NUMBER) },
-        word("fed") { optional("item", ValueType.ID) },
         word("petted"),
         word("brushed"),
         word("mount"),

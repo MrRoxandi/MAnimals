@@ -9,6 +9,8 @@ import dev.roxandi.manimals.core.behavior.BehaviorSettings
 import dev.roxandi.manimals.core.behavior.BehaviorSources
 import dev.roxandi.manimals.core.behavior.SpeciesBehavior
 import dev.roxandi.manimals.core.behavior.behaviorSettings
+import dev.roxandi.manimals.core.feeding.FeedingSettings
+import dev.roxandi.manimals.core.feeding.feedingSettings
 import dev.roxandi.manimals.core.items.CoreItemProviders
 import dev.roxandi.manimals.core.simulation.SimulationSettings
 import dev.roxandi.manimals.core.simulation.simulationSettings
@@ -78,6 +80,8 @@ public class CoreSnapshot(
     public val behavior: BehaviorSettings = BehaviorSettings(),
     /** `simulation` of `config.yml`: the levels of detail, the budget and the catch-up. */
     public val simulation: SimulationSettings = SimulationSettings(),
+    /** `feeding` of `config.yml`: what a normal food gives and what a mouthful of grass is worth (R-PRD-02). */
+    public val feeding: FeedingSettings = FeedingSettings(),
     /** `tags/`: the item tags, the rations and the entity tags, expanded through the item providers. */
     public val tags: Tags = Tags(),
 ) : ContentSnapshot {
@@ -146,6 +150,7 @@ public class ContentLoader(
         val animation = animationSettings(settings, diagnostics)
         val behaviorSettings = behaviorSettings(settings, diagnostics)
         val simulation = simulationSettings(settings, diagnostics)
+        val feeding = feedingSettings(settings, diagnostics)
         val params = HashMap<String, Map<String, RawNode>>()
         val merged = LinkedHashMap<String, MapNode>()
         val compilable = LinkedHashMap<String, MapNode>()
@@ -174,6 +179,7 @@ public class ContentLoader(
                     compiled,
                     behaviorSettings,
                     simulation,
+                    feeding,
                     tags,
                 ).also { published = it }
             } else {

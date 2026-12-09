@@ -22,6 +22,9 @@ All notable changes to MAnimals are documented here. The format follows
   `lang/<locale>.yml` (MiniMessage, the language of the client, English as the fallback), the bridges of
   PlaceholderAPI (`%manimals_*%`) and MiniPlaceholders (`<manimals_*>`) show the same values, and `papi('%…%')` reads
   a placeholder in a condition. See `docs/configuration/localization.md`.
+- Feeding: a species writes `diet` and `favorite` on its `hunger` need; food is fed from a hand (the `fed` event),
+  eaten from the ground with the `eat` goal and mechanic, and grazed as grass that turns into dirt. The quality of a
+  food scales its hunger and weight, and the favourite food raises `excitement`. See `docs/features/feeding.md`.
 
 ### Changed
 

@@ -10,6 +10,7 @@ import dev.roxandi.manimals.core.animal.AnimalBinder
 import dev.roxandi.manimals.core.animal.Appearance
 import dev.roxandi.manimals.core.animal.BodyListener
 import dev.roxandi.manimals.core.animal.BodyWorld
+import dev.roxandi.manimals.core.animal.CoreControl
 import dev.roxandi.manimals.core.animal.CoreSpawner
 import dev.roxandi.manimals.core.animal.IndividualCodec
 import dev.roxandi.manimals.core.content.ContentFile
@@ -17,6 +18,8 @@ import dev.roxandi.manimals.core.content.ContentLoader
 import dev.roxandi.manimals.core.content.ContentSource
 import dev.roxandi.manimals.core.content.LoadReport
 import dev.roxandi.manimals.core.content.Tags
+import dev.roxandi.manimals.core.feeding.Feeding
+import dev.roxandi.manimals.core.feeding.FeedingSettings
 import dev.roxandi.manimals.core.placeholder.UnknownPlaceholders
 import dev.roxandi.manimals.core.registry.CoreRegistries
 import dev.roxandi.manimals.core.scheduler.AnimalScheduler
@@ -229,6 +232,7 @@ internal class BehaviorRig(
             items = { registries.itemProviders },
             tags = { loader.snapshot()?.tags ?: Tags() },
             placeholders = placeholders,
+            feeding = { feeding },
         ) { logs += it }
 
     val binder =
@@ -248,10 +252,26 @@ internal class BehaviorRig(
 
     private val spawner = CoreSpawner(service, codec, SeededRandom(1)) { logs += it }
 
+    /** The feeding of the animals, kept by the core for the listener and the goals. */
+    val feeding: Feeding =
+        Feeding(
+            animals = binder,
+            species = service,
+            items = { registries.itemProviders },
+            tags = { loader.snapshot()?.tags ?: Tags() },
+            settings = { loader.snapshot()?.feeding ?: FeedingSettings() },
+            control = { control },
+        )
+
+    private val control: CoreControl = CoreControl(binder, behaviors) { logs += it }
+
+    /** The values of the animals as a module changes them. */
+    fun control(): CoreControl = control
+
     init {
         val plugin = MockBukkit.createMockPlugin("MAnimals")
         mock.pluginManager.registerEvents(BodyListener(binder), plugin)
-        mock.pluginManager.registerEvents(BehaviorListener(behaviors), plugin)
+        mock.pluginManager.registerEvents(BehaviorListener(behaviors, feeding), plugin)
     }
 
     fun load(): LoadReport = loader.reload()
@@ -293,6 +313,9 @@ internal class BehaviorRig(
             ?.path
 
     fun behavior(species: String) = checkNotNull(loader.snapshot()?.behaviors?.get(NamespacedId.of(species)))
+
+    /** The compiled species of the current content. */
+    fun compiled(species: String): CompiledSpecies = checkNotNull(service.get(NamespacedId.of(species)))
 
     /** The tags of the current content, as the behaviors see them. */
     val tags: Tags? get() = loader.snapshot()?.tags

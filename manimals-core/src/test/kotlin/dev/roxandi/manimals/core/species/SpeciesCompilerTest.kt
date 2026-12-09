@@ -169,6 +169,26 @@ class SpeciesCompilerTest {
     }
 
     @Test
+    @Tag("R-PRD-01")
+    fun `the diet and the favourite food of a need compile`() {
+        val report =
+            load(
+                mapOf(
+                    "species/cow.yml" to
+                        GROUND +
+                        "needs:\n  hunger: { decay: 3/h, diet: [grain, seeds], favorite: minecraft:hay_block }\n",
+                ),
+            )
+        val hunger = species(report, "cow").needs.getValue(NamespacedId.of("hunger"))
+        assertEquals(listOf("grain", "seeds"), hunger.diet)
+        assertEquals("minecraft:hay_block", hunger.favorite)
+        // An item without a provider cannot be a favourite.
+        val broken =
+            load(mapOf("species/cow.yml" to GROUND + "needs:\n  hunger: { favorite: wheat }\n"))
+        assertTrue(broken.failed, broken.diagnostics.toString())
+    }
+
+    @Test
     @Tag("R-NEED-08")
     fun `a broken need is reported`() {
         val broken =

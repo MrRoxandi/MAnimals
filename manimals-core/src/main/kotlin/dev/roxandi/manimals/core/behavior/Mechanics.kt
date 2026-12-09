@@ -164,6 +164,9 @@ internal object FleeMechanic : MovementMechanic("flee")
 
 internal object StopMechanic : MovementMechanic("stop")
 
+// Eats dropped food of the diet (R-PRD-01); the goal turns into a walk and a mouthful.
+internal object EatMechanic : MovementMechanic("eat")
+
 internal object JumpMechanic : Mechanic("jump", { optional("power", NUMBER) }) {
     override fun apply(use: MechanicUse) {
         val entity = use.target?.entity ?: return
@@ -282,6 +285,7 @@ internal val CORE_MECHANICS: List<Mechanic> =
         FollowMechanic,
         FleeMechanic,
         StopMechanic,
+        EatMechanic,
         JumpMechanic,
         LeapMechanic,
         EmotionMechanic,

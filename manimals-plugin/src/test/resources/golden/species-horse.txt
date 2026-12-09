@@ -11,6 +11,9 @@ species/horse:
   needs:
     hunger:
       decay: 3/h
+      diet:
+        -: herbivore
+      favorite: minecraft:hay_block
     energy:
       decay: 3/h
   behavior:

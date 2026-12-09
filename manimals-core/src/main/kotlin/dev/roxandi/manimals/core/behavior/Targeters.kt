@@ -149,7 +149,8 @@ internal class Targeters(
                 for (z in -reach..reach) {
                     val block = world.getBlockAt(here.blockX + x, y, here.blockZ + z)
                     if (block.type.key.key !in wanted) continue
-                    val at = block.location.add(HALF, below.toDouble(), HALF)
+                    // The center of the block, lifted by [below] to the place an animal stands on it.
+                    val at = Location(world, block.x + HALF, block.y + below.toDouble(), block.z + HALF)
                     val found = at.distanceSquared(here)
                     if (found < distance) {
                         best = at

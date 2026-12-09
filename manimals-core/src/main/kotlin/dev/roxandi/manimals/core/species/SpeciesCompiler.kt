@@ -188,7 +188,14 @@ private class SpeciesBuilder(
             if (low != null && critical != null && critical >= low) {
                 diagnostics.wrong(section, "needs.$name: critical must be lower than low")
             } else if (low != null && critical != null) {
-                result[id] = NeedSpec(decay?.perTick, low, critical)
+                result[id] =
+                    NeedSpec(
+                        decay?.perTick,
+                        low,
+                        critical,
+                        diet = ration(section),
+                        favorite = (section["favorite"] as? ScalarNode)?.value,
+                    )
             }
         }
         return result
@@ -204,6 +211,10 @@ private class SpeciesBuilder(
         if (value == null) diagnostics.wrong(node, "needs.$key is a satisfaction from 0 to 100")
         return value
     }
+
+    // R-PRD-01: the rations of a need are the names of `tags/diet.yml`.
+    private fun ration(section: MapNode): List<String> =
+        strings(section["diet"]).map { it.removePrefix("#") }.distinct()
 
     private fun alleles(gene: MapNode): GeneSpec.Alleles? {
         val alleles = strings(gene["alleles"])
