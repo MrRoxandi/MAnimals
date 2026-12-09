@@ -230,6 +230,9 @@ internal class Brain(
     /** Gives the animal the satisfaction and the weight of [food] and tells its behavior with `fed` (R-PRD-02). */
     fun feed(food: Food): Boolean = feeding()?.feed(animal, food) ?: false
 
+    /** R-STN-02: a drink restores the thirst of an animal that has it. */
+    fun drink(quality: Int): Boolean = feeding()?.drink(animal, species, quality) ?: false
+
     /** Moves a region to [state] now, as the `goto` mechanic does; `/ma behavior set` uses it. */
     fun goto(
         region: String,

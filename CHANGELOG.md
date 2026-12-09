@@ -25,6 +25,11 @@ All notable changes to MAnimals are documented here. The format follows
 - Feeding: a species writes `diet` and `favorite` on its `hunger` need; food is fed from a hand (the `fed` event),
   eaten from the ground with the `eat` goal and mechanic, and grazed as grass that turns into dirt. The quality of a
   food scales its hunger and weight, and the favourite food raises `excitement`. See `docs/features/feeding.md`.
+- Stations: a block of `stations.blocks` becomes a typed station (feeder, drinker, nest, incubator, stall, coop,
+  hive), a per-chunk index finds the nearest one without scanning blocks, and an animal uses it with the
+  `use_station` goal and the `@station` targeter. A feeder loses one item, a water cauldron one level, and a stall
+  collects dirt that a shovel cleans; `thirst` is back in the built-in templates and the built-in animals drink from a
+  water cauldron. See `docs/features/stations.md`.
 - Death and drops: every death records its reason (`starvation`, `dehydration`, `disease:<id>`, `old_age`, `predator`,
   `player`, `environment`, `other`) and is published as `AnimalDeathEvent`; a species describes its own loot with
   `drops:` and may name a RoseLoot table with `death_loot:`, through the new `manimals-bridge-roseloot`. See

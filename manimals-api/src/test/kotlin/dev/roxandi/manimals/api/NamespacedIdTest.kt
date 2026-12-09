@@ -61,6 +61,16 @@ class NamespacedIdTest {
     }
 
     @Test
+    fun `a station type does nothing until it says what an animal does there`() {
+        val type =
+            object : StationType {
+                override val id: NamespacedId = NamespacedId.of("nest")
+            }
+        assertEquals(StationUse.NONE, type.use)
+        assertEquals(listOf("NONE", "FEED", "DRINK", "HOME"), StationUse.entries.map { it.name })
+    }
+
+    @Test
     fun `a module starts with no requirements and its hooks do nothing`() {
         val module =
             object : AnimalModule {
@@ -80,6 +90,7 @@ class NamespacedIdTest {
                 override val placeholderProviders: Registry<PlaceholderProvider> get() = error("not used")
                 override val lootProviders: Registry<LootProvider> get() = error("not used")
                 override val guiTabs: Registry<GuiTab> get() = error("not used")
+                override val stations: Registry<StationType> get() = error("not used")
             }
         module.onLoad(registries)
         val snapshot =

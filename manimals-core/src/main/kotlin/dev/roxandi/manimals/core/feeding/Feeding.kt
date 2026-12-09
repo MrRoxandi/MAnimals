@@ -17,6 +17,8 @@ import org.bukkit.persistence.PersistentDataType
 
 private val HUNGER = NamespacedId.of("hunger")
 
+private val THIRST = NamespacedId.of("thirst")
+
 private const val FULL_SATISFACTION = 100.0
 
 /** The quality of a product, written on the item by the products module (R-PRD-03); 1…5. */
@@ -98,4 +100,22 @@ public class Feeding(
     }
 
     private fun rationOf(species: CompiledSpecies) = species.needs[HUNGER]?.takeIf { it.diet.isNotEmpty() }
+
+    /**
+     * R-STN-02: [animal] drinks [quality] water and its thirst rises; false when its species has no thirst need. The
+     * behavior gets `drank{quality}`.
+     */
+    public fun drink(
+        animal: Animal,
+        species: CompiledSpecies,
+        quality: Int,
+    ): Boolean {
+        if (species.needs[THIRST] == null) return false
+        val needs = control().needs(animal)
+        val current = needs[THIRST] ?: FULL_SATISFACTION
+        val amount = FoodQuality.satiety(quality, settings().satiety)
+        control().setNeeds(animal, needs + (THIRST to (current + amount).coerceAtMost(FULL_SATISFACTION)))
+        control().emit(animal, "drank", mapOf("quality" to quality))
+        return true
+    }
 }

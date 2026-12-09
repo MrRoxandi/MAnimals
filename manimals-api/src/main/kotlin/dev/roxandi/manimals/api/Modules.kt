@@ -9,6 +9,30 @@ public interface PersonalityAxis : RegistryEntry
 /** A kind of emotion, such as `manimals:fear` (R-EMO-01). */
 public interface EmotionType : RegistryEntry
 
+/** What an animal does at a station (R-STN-02, R-STN-03). */
+public enum class StationUse {
+    /** It is only a point of interest, such as a nest. */
+    NONE,
+
+    /** It eats from the station, which must hold an inventory. */
+    FEED,
+
+    /** It drinks from the station, such as a water cauldron. */
+    DRINK,
+
+    /** It sleeps there; the station keeps its dirt. */
+    HOME,
+}
+
+/**
+ * A kind of station an animal looks for: a feeder, a drinker, a nest, an incubator, a stall, a coop, a hive
+ * (R-STN-01). A station type is a block or a piece of furniture; `stations.blocks` of `config.yml` maps blocks to it.
+ */
+public interface StationType : RegistryEntry {
+    /** What an animal does when it reaches the station. */
+    public val use: StationUse get() = StationUse.NONE
+}
+
 /**
  * The `needs.<id>` section of a species: how fast one need falls and the thresholds of its events (R-NEED-01,
  * R-NEED-08). Every number is a satisfaction in 0…100, where 100 is fully satisfied.

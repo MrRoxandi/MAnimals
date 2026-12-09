@@ -17,7 +17,8 @@ The numbers of this page can be changed in the [`behavior` section of config.yml
 | --- | --- | --- |
 | `wander` | Walks to places within `r` blocks (8). | never |
 | `graze` | Walks to the nearest block of `blocks`, eats it once (it becomes the block `to`, dirt by default) and looks down at it. | `goal_failed` without such a block or a way to it |
-| `eat` | Walks to the nearest dropped item of the diet and eats one. | `goal_done` after a mouthful, `goal_failed` without food |
+| `eat` | Walks to the nearest dropped item of the diet and eats one; without one, to the nearest feeder station. | `goal_done` after a mouthful, `goal_failed` without food |
+| `use_station` | Walks to the nearest station of `type` and eats from it, drinks from it or rests there (see [Stations](stations.md)). | `goal_done` after use, `goal_failed` without such a station or when it is empty |
 | `flee` | Runs from `target` (`threat`) until `r` blocks away (16). | `goal_done` |
 | `follow` | Keeps within `distance` blocks (3) of `target` (`herd`). | `goal_failed` without a target |
 | `move_to` | Walks to `target`. | `goal_done` or `goal_failed` |
@@ -85,15 +86,17 @@ Write the actions as block lists (`- ...`): the braces of a mechanic break the `
 ## Targeters
 
 `@self`, `@threat`, `@attacker`, `@herd{r}`, `@nearest{species, tag, r}`, `@players{r, owner_only}`,
-`@block{type, r}`, `@var{name}`, `@home`.
+`@block{type, r}`, `@station{type, r}`, `@var{name}`, `@home`.
 
-`@owner`, `@rider`, `@target`, `@leader`, `@mate`, `@young`, `@parent`, `@station` and `@crop` find nobody yet.
+`@home` is the nearest stall ([station](stations.md)) within the search radius of a station.
+
+`@owner`, `@rider`, `@target`, `@leader`, `@mate`, `@young`, `@parent` and `@crop` find nobody yet.
 
 ## Events
 
 `spawn`, `load`, `damaged{by}`, `low_health`, `sense{tag, r}`, `sound{type=thunder}`, `player_near{r}`,
-`interact{item, bone}`, `fed{item, quality, favorite}`, `day`, `night`, `weather_change`, `thunder`, `goal_done`,
-`goal_failed`, `signal:<name>`, `timeout`.
+`interact{item, bone}`, `fed{item, quality, favorite}`, `drank{quality}`, `day`, `night`, `weather_change`,
+`thunder`, `goal_done`, `goal_failed`, `signal:<name>`, `timeout`.
 
 `tag` is one of the `tags` of a species. The other events of the examples (`petted`, `mount`, ...) load but are
 not raised yet.

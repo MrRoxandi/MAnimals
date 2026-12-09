@@ -59,6 +59,15 @@ card:
   gui: true               # the animal card on Shift+right-click
   tags: true              # the nameplate above an animal a sneaking player stands near
   tag_radius: 5           # blocks
+stations:
+  search_radius: 16       # how far an animal looks for a station
+  blocks:                 # a block and the station type it is
+    minecraft:barrel: feed
+    minecraft:water_cauldron: water
+  water_quality: 3        # what a drink of water is worth
+  dirt_per_animal_hour: 0.25
+  cleaning_items: [minecraft:wooden_shovel, minecraft:stone_shovel, minecraft:iron_shovel,
+                   minecraft:golden_shovel, minecraft:diamond_shovel, minecraft:netherite_shovel]
 ```
 
 | Key | Meaning |
@@ -104,3 +113,8 @@ card:
 | `card.gui` | Whether Shift+right-click with an empty hand opens the [animal card](../features/card.md). Default `true`. |
 | `card.tags` | Whether a nameplate with the name, the mood and the hunger of an animal rises above it for a sneaking player nearby. Default `true`. |
 | `card.tag_radius` | How close a player has to be for the nameplate, in blocks, longer than 0. Default `5`. |
+| `stations.search_radius` | How far, in blocks, an animal looks for a [station](../features/stations.md). Default `16`. No search reaches further than `behavior.max_radius`. |
+| `stations.blocks` | A block id and the path or full id of the station type it is. Replaces the whole map; the default is a barrel for `feed` and a water cauldron for `water`. |
+| `stations.water_quality` | What a drink of water is worth, a quality from 1 to 5; a quality 3 drink restores `feeding.satiety` of `thirst`. Default `3`. |
+| `stations.dirt_per_animal_hour` | How much dirt one animal at a home station adds in a real hour, from 0 to 1. Default `0.25`. |
+| `stations.cleaning_items` | The items that clean a stall with a right-click. Replaces the whole list; the default is the six shovels. |

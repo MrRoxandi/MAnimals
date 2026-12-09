@@ -27,6 +27,9 @@ import dev.roxandi.manimals.core.simulation.LodSettings
 import dev.roxandi.manimals.core.simulation.SimulationSettings
 import dev.roxandi.manimals.core.species.SpeciesCompiler
 import dev.roxandi.manimals.core.species.registerSpecies
+import dev.roxandi.manimals.core.stations.StationListener
+import dev.roxandi.manimals.core.stations.StationSettings
+import dev.roxandi.manimals.core.stations.Stations
 import dev.roxandi.manimals.engine.config.FileOrigin
 import dev.roxandi.manimals.engine.config.SchemaRegistry
 import dev.roxandi.manimals.testkit.FakeModelBackend
@@ -233,7 +236,12 @@ internal class BehaviorRig(
             tags = { loader.snapshot()?.tags ?: Tags() },
             placeholders = placeholders,
             feeding = { feeding },
+            stations = { stations },
         ) { logs += it }
+
+    /** R-STN-01: the stations of the test world; a test registers its types and places the blocks. */
+    val stations: Stations =
+        Stations({ registries.stations }, { loader.snapshot()?.stations ?: StationSettings() }) { logs += it }
 
     val binder =
         AnimalBinder(
@@ -249,6 +257,7 @@ internal class BehaviorRig(
             // The tests run the animals at full detail; the levels have their own tests (LodTest).
             simulation = { SimulationSettings(lod = LodSettings(fullRadius = Double.POSITIVE_INFINITY)) },
             // No real time: a slow machine must not pass an animal over the tick budget it does not measure.
+            onTurn = { body, elapsed -> stations.simulate(body, elapsed) },
             nanos = { 0L },
         )
 
@@ -274,6 +283,7 @@ internal class BehaviorRig(
         val plugin = MockBukkit.createMockPlugin("MAnimals")
         mock.pluginManager.registerEvents(BodyListener(binder), plugin)
         mock.pluginManager.registerEvents(BehaviorListener(behaviors, feeding), plugin)
+        mock.pluginManager.registerEvents(StationListener(stations) { StationSettings() }, plugin)
     }
 
     fun load(): LoadReport = loader.reload()

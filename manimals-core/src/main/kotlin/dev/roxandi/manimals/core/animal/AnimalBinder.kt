@@ -131,6 +131,8 @@ public class AnimalBinder(
     private val simulation: () -> SimulationSettings = { SimulationSettings() },
     private val modules: () -> List<AnimalModule> = { emptyList() },
     private val axes: () -> Collection<String> = { Personality.AXES },
+    /** R-STN-03: the dirt that a turn of an animal adds to the home station near it. */
+    private val onTurn: (Entity, Long) -> Unit = { _, _ -> },
     private val nanos: NanoClock = SystemNanoClock(),
 ) : Animals {
     private val live = ConcurrentHashMap<UUID, LiveAnimal>()
@@ -272,6 +274,7 @@ public class AnimalBinder(
         val data = animal.at(clock.tick)
         val turn = SimulationTurn(data, lod, elapsed, speed = speed)
         modules().forEach { it.onSimulate(turn) }
+        onTurn(animal.body, elapsed)
         val brain = animal.brain
         if (lod != Lod.SLEEPING && brain != null) {
             behaviors?.takeIf { it.busy(brain) }?.tick(brain, lod == Lod.FULL)
@@ -322,6 +325,7 @@ public class AnimalBinder(
         if (elapsed > 0) {
             val turn = SimulationTurn(animal.at(clock.tick), Lod.SLEEPING, elapsed, catchUp = true)
             modules().forEach { it.onSimulate(turn) }
+            onTurn(animal.body, elapsed)
         }
     }
 

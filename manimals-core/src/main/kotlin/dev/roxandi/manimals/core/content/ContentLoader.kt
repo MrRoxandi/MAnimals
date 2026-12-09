@@ -16,6 +16,8 @@ import dev.roxandi.manimals.core.feeding.feedingSettings
 import dev.roxandi.manimals.core.items.CoreItemProviders
 import dev.roxandi.manimals.core.simulation.SimulationSettings
 import dev.roxandi.manimals.core.simulation.simulationSettings
+import dev.roxandi.manimals.core.stations.StationSettings
+import dev.roxandi.manimals.core.stations.stationSettings
 import dev.roxandi.manimals.engine.behavior.CompiledBehavior
 import dev.roxandi.manimals.engine.config.AnsiStyle
 import dev.roxandi.manimals.engine.config.Diagnostic
@@ -88,6 +90,8 @@ public class CoreSnapshot(
     public val tags: Tags = Tags(),
     /** `card` of `config.yml`: the animal card on Shift+right-click and the nameplate (P2-08). */
     public val card: CardSettings = CardSettings(),
+    /** `stations` of `config.yml`: the radius of a search, the blocks of the stations and the dirt of a stall. */
+    public val stations: StationSettings = StationSettings(),
 ) : ContentSnapshot {
     public companion object {
         /** The snapshot before any content was loaded; a failed first load still gives modules something. */
@@ -156,6 +160,7 @@ public class ContentLoader(
         val simulation = simulationSettings(settings, diagnostics)
         val feeding = feedingSettings(settings, diagnostics)
         val card = cardSettings(settings, diagnostics)
+        val stations = stationSettings(settings, diagnostics)
         val params = HashMap<String, Map<String, RawNode>>()
         val merged = LinkedHashMap<String, MapNode>()
         val compilable = LinkedHashMap<String, MapNode>()
@@ -187,6 +192,7 @@ public class ContentLoader(
                     feeding,
                     tags,
                     card,
+                    stations,
                 ).also { published = it }
             } else {
                 null

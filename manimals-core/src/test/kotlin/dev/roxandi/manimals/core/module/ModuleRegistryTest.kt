@@ -127,6 +127,7 @@ class ModuleRegistryTest {
                 override val placeholderProviders get() = error("not used")
                 override val lootProviders get() = error("not used")
                 override val guiTabs get() = error("not used")
+                override val stations get() = error("not used")
             }
         ordered.forEach { it.onLoad(registries) }
         assertEquals(listOf("a", "b", "c"), calls)

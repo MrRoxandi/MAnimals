@@ -1,6 +1,9 @@
 package dev.roxandi.manimals.core.behavior
 
 import dev.roxandi.manimals.api.CompiledSpecies
+import dev.roxandi.manimals.api.StationUse
+import dev.roxandi.manimals.core.stations.Station
+import dev.roxandi.manimals.core.stations.Stations
 import org.bukkit.Location
 import org.bukkit.entity.Entity
 import org.bukkit.entity.LivingEntity
@@ -15,6 +18,8 @@ private const val PREDATOR = "#predator"
 internal class Target(
     val entity: Entity?,
     val at: Location,
+    /** The station when a station targeter found it (R-STN-01). */
+    val station: Station? = null,
 ) {
     constructor(entity: Entity) : this(entity, entity.location)
 }
@@ -23,7 +28,11 @@ internal class Target(
 internal class Targeters(
     private val speciesOf: (Entity) -> CompiledSpecies?,
     private val settings: () -> BehaviorSettings,
+    private val stations: () -> Stations? = { null },
 ) {
+    /** The quality of a drink at a water station. */
+    val waterQuality: Int get() = stations()?.waterQuality ?: DEFAULT_WATER_QUALITY
+
     /** An empty list when there is nobody. */
     @Suppress("CyclomaticComplexMethod")
     fun find(
@@ -65,6 +74,15 @@ internal class Targeters(
 
             "block" -> {
                 listOfNotNull(block(brain, args["type"] as? String, args["r"] as? Number)?.let { Target(null, it) })
+            }
+
+            "station" -> {
+                listOfNotNull(station(brain, args["type"] as? String, null, args["r"] as? Number))
+            }
+
+            // R-STN-03: the stall an animal calls home.
+            "home" -> {
+                listOfNotNull(station(brain, null, StationUse.HOME, null))
             }
 
             "var" -> {
@@ -162,6 +180,18 @@ internal class Targeters(
         return best
     }
 
+    // R-STN-01: the nearest station of [type] (a path or a full id) within [radius], from the index of the chunks.
+    fun station(
+        brain: Brain,
+        type: String?,
+        use: StationUse?,
+        radius: Number?,
+    ): Target? {
+        val index = stations() ?: return null
+        val reach = (radius?.toDouble() ?: index.searchRadius).coerceAtMost(settings().maxRadius)
+        return index.nearest(brain.body.location, reach, type, use)?.let { Target(null, it.at, it) }
+    }
+
     // `x,y,z`, `world,x,y,z` or the id of an entity.
     @Suppress("ReturnCount")
     private fun variable(
@@ -186,5 +216,8 @@ internal class Targeters(
     private companion object {
         private const val AXES = 3
         private const val HALF = 0.5
+
+        // A station of a content that does not say better (R-STN-01).
+        private const val DEFAULT_WATER_QUALITY = 3
     }
 }

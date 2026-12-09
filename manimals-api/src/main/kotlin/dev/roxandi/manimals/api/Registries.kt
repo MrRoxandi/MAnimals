@@ -85,4 +85,7 @@ public interface Registries {
 
     /** The tabs of the animal card (P2-08), one entry per module that has a tab. */
     public val guiTabs: Registry<GuiTab>
+
+    /** The kinds of station an animal looks for (R-STN-01); `stations.blocks` maps blocks to them. */
+    public val stations: Registry<StationType>
 }
