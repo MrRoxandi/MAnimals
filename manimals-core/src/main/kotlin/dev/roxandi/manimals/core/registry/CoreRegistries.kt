@@ -10,6 +10,7 @@ import dev.roxandi.manimals.api.PlaceholderService
 import dev.roxandi.manimals.api.Registries
 import dev.roxandi.manimals.api.Registry
 import dev.roxandi.manimals.api.RegistryEntry
+import dev.roxandi.manimals.api.providers.LootProvider
 import dev.roxandi.manimals.api.providers.PlaceholderProvider
 import dev.roxandi.manimals.core.items.CoreItemProviders
 
@@ -109,6 +110,8 @@ public class CoreRegistries(
     public override val placeholderProviders: SimpleRegistry<PlaceholderProvider> =
         SimpleRegistry("placeholder provider", log)
 
+    public override val lootProviders: SimpleRegistry<LootProvider> = SimpleRegistry("loot provider", log)
+
     /** Freezes every registry after the modules have registered their types. */
     public fun freeze() {
         moduleData.freeze()
@@ -120,5 +123,6 @@ public class CoreRegistries(
 
         placeholders.freeze()
         placeholderProviders.freeze()
+        lootProviders.freeze()
     }
 }

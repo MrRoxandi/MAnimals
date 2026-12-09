@@ -15,7 +15,6 @@ private const val FULL_SATISFACTION = 100.0
 internal class CoreControl(
     private val animals: AnimalBinder,
     private val behaviors: Behaviors,
-    private val log: (String) -> Unit,
 ) : AnimalControl {
     override fun needs(animal: Animal): Map<NamespacedId, Double> = animals.needsOf(animal)
 
@@ -53,9 +52,10 @@ internal class CoreControl(
     ) {
         val body = animals.bodyOf(animal) ?: return
         if (amount <= 0 || body.isDead) return
+        // The death event is called inside damage(): the cause must be on the animal before that (R-HLTH-04).
         val lethal = body.health <= amount
+        if (lethal) animals.update(animal) { it.copy(deathCause = cause) }
         body.damage(amount)
-        // TODO(Q-162): the cause of a death is kept with P2-06; until then it is only written to the log (R-HLTH-04).
-        if (lethal) log("MAnimals: ${animal.species} ${animal.id} died of $cause")
+        if (lethal && !body.isDead) animals.update(animal) { it.copy(deathCause = null) }
     }
 }

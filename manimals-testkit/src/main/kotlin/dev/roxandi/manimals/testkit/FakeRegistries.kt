@@ -11,6 +11,7 @@ import dev.roxandi.manimals.api.Registries
 import dev.roxandi.manimals.api.Registry
 import dev.roxandi.manimals.api.RegistryEntry
 import dev.roxandi.manimals.api.providers.ItemProviders
+import dev.roxandi.manimals.api.providers.LootProvider
 import dev.roxandi.manimals.api.providers.PlaceholderProvider
 
 /** The registries of a module test: a module registers into them and reads them back, without the plugin. */
@@ -19,6 +20,7 @@ public class FakeRegistries : Registries {
     override val behaviorStates: Registry<BehaviorStateType> = FakeRegistry()
     override val placeholders: Registry<PlaceholderService> = FakeRegistry()
     override val placeholderProviders: Registry<PlaceholderProvider> = FakeRegistry()
+    override val lootProviders: Registry<LootProvider> = FakeRegistry()
     override val needs: Registry<NeedType> = FakeRegistry()
     override val personalityAxes: Registry<PersonalityAxis> = FakeRegistry()
     override val emotions: Registry<EmotionType> = FakeRegistry()

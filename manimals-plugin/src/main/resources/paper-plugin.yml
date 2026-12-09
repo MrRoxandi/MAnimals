@@ -17,6 +17,9 @@ dependencies:
     CraftEngine:
       load: BEFORE
       required: false
+    RoseLoot:
+      load: BEFORE
+      required: false
     PlaceholderAPI:
       load: BEFORE
       required: false

@@ -1,5 +1,6 @@
 package dev.roxandi.manimals.api
 
+import dev.roxandi.manimals.api.providers.ItemRef
 import org.bukkit.entity.EntityType
 
 /** How a species gets around; it picks the default movement controller and behavior templates. */
@@ -90,4 +91,8 @@ public data class CompiledSpecies(
     public val maxAttached: Int?,
     /** The vanilla AI goals taken away from the body, such as `minecraft:panic`. */
     public val removedGoals: Set<NamespacedId>,
+    /** The `drops:` table, used when no loot provider of another plugin has [deathLoot]. */
+    public val drops: DropTable = DropTable(),
+    /** The table of a loot plugin from `death_loot:`, such as `roseloot:chicken`; null when the species has none. */
+    public val deathLoot: ItemRef? = null,
 )

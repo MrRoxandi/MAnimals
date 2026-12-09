@@ -17,8 +17,6 @@ private val UNCHECKED =
         "abilities",
         "behavior",
         "colony",
-        "death_loot",
-        "drops",
         "hybrids",
         "predator_of",
         "products",
@@ -32,6 +30,19 @@ private val UNCHECKED =
         "traits",
         "worldguard",
     )
+
+// The plugin whose tables `death_loot:` names (R-BRG-06); the provider word stays known without the plugin, so that
+// a species using it gets a warning instead of an unknown word.
+private const val ROSE_LOOT = "RoseLoot"
+private const val ROSE_LOOT_PROVIDER = "roseloot"
+
+private val drop =
+    schema {
+        required("item", ValueType.ID)
+        optional("amount", ValueType.NUMBER_RANGE)
+        optional("chance", ValueType.CHANCE)
+        optional("causes", list(ValueType.TEXT))
+    }
 
 private val geneValue = anyOf(ValueType.NUMBER, ValueType.DURATION)
 
@@ -122,7 +133,21 @@ internal fun SchemaRegistry.registerSpecies() {
         ),
     )
     section("max_attached", ValueType.INT)
+    registerDeathSections()
     UNCHECKED.forEach { section(it, AnyType) }
+}
+
+// The own loot of a species and the table of RoseLoot it may name instead (R-HLTH-05, R-BRG-06).
+private fun SchemaRegistry.registerDeathSections() {
+    section(
+        "drops",
+        schema {
+            optional("entries", list(drop))
+            optional("diseased_mult", ValueType.CHANCE)
+        },
+    )
+    section("death_loot", ValueType.ID, plugin = ROSE_LOOT)
+    provider(ROSE_LOOT_PROVIDER, ROSE_LOOT)
 }
 
 /** The schema of one file of `breeds/`. */

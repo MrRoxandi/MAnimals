@@ -13,6 +13,7 @@ include(
     "manimals-adapter-zmenu",
     "manimals-bridge-craftengine",
     "manimals-bridge-template",
+    "manimals-bridge-roseloot",
     "manimals-plugin",
     "manimals-bridge-placeholderapi",
     "manimals-bridge-miniplaceholders",
@@ -34,6 +35,9 @@ dependencyResolutionManagement {
         // The API of the bridges is compile-only and comes from the plugin author.
         maven("https://repo.momirealms.net/releases/") {
             content { includeGroup("net.momirealms") }
+        }
+        maven("https://repo.rosewooddev.io/repository/public/") {
+            content { includeGroup("dev.rosewood") }
         }
     }
 }

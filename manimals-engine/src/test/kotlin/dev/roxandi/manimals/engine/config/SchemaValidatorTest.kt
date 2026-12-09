@@ -260,7 +260,7 @@ class SchemaValidatorTest {
     fun `example chicken — only warnings about missing bridges`() {
         val chicken = YamlLoader.load("species/chicken.yml", Fixtures.all().getValue("species/chicken.yml"))
         val registry = testRegistry()
-        listOf("id", "model", "breeds", "genes", "personality", "reproduction", "taming")
+        listOf("id", "model", "breeds", "genes", "personality", "reproduction", "taming", "drops")
             .forEach { registry.section(it, AnyType) }
 
         SchemaValidator(registry, diagnostics).validate(chicken.root as MapNode)

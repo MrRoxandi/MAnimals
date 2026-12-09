@@ -1,6 +1,7 @@
 package dev.roxandi.manimals.api
 
 import dev.roxandi.manimals.api.providers.ItemProviders
+import dev.roxandi.manimals.api.providers.LootProvider
 import dev.roxandi.manimals.api.providers.PlaceholderProvider
 
 /** A type that a registry holds: a need, a gene, a mechanic, a movement controller and so on. */
@@ -75,4 +76,10 @@ public interface Registries {
 
     /** The plugin whose placeholders `papi()` reads; the core keeps its own until a bridge replaces it. */
     public val placeholderProviders: Registry<PlaceholderProvider>
+
+    /**
+     * The loot plugins whose tables a species may name in `death_loot:` (R-BRG-06). A table of a provider that is
+     * not registered is not reached; the own `drops:` of the species stay the drop of a server without one.
+     */
+    public val lootProviders: Registry<LootProvider>
 }

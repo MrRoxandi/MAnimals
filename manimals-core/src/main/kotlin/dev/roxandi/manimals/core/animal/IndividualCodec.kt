@@ -26,6 +26,7 @@ private val MODULES = key("modules")
 private val LOADED_TICKS = key("loaded_ticks")
 private val SEEN_AT = key("seen_at")
 private val BEHAVIOR = key("behavior")
+private val DEATH_CAUSE = key("death_cause")
 
 /** Whether something is saved as an individual on this entity, readable or not. */
 internal val Entity.hasIndividual: Boolean
@@ -36,7 +37,7 @@ public typealias IndividualMigration = (PersistentDataContainer) -> Unit
 
 /**
  * The migrations of the plugin. Version 2 added the time of the animal, version 3 its behavior, version 4 its
- * character and emotions, version 5 its needs and weight.
+ * character and emotions, version 5 its needs and weight, version 6 the cause of its death.
  */
 internal val INDIVIDUAL_MIGRATIONS: List<IndividualMigration> =
     listOf(
@@ -46,6 +47,8 @@ internal val INDIVIDUAL_MIGRATIONS: List<IndividualMigration> =
         // The character of an older animal is rolled on its next load, and it has no emotions yet.
         { },
         // An older animal has no needs yet; the needs module fills them on its next load (R-SIM-07).
+        { },
+        // The cause of a death is optional: an older animal has not died.
         { },
     )
 
@@ -103,6 +106,7 @@ public class IndividualCodec(
         individual.behavior?.let {
             data.set(BEHAVIOR, PersistentDataType.TAG_CONTAINER, BehaviorCodec.write(data.adapterContext, it))
         }
+        individual.deathCause?.let { data.set(DEATH_CAUSE, PersistentDataType.STRING, it) }
         holder.set(INDIVIDUAL, PersistentDataType.TAG_CONTAINER, data)
     }
 
@@ -137,6 +141,7 @@ public class IndividualCodec(
             loadedTicks = data.required(LOADED_TICKS, PersistentDataType.LONG),
             seenAt = data.get(SEEN_AT, PersistentDataType.LONG),
             behavior = data.get(BEHAVIOR, PersistentDataType.TAG_CONTAINER)?.let(BehaviorCodec::read),
+            deathCause = data.get(DEATH_CAUSE, PersistentDataType.STRING),
         )
     }
 

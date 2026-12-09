@@ -23,8 +23,17 @@ class BuiltinModulesTest {
 
     @Test
     fun `a placeholder bridge is added for each installed placeholder plugin`() {
-        val ids = builtinModules({ it != "CraftEngine" }, { true }).map { it.id }
+        val ids =
+            builtinModules({ it == "PlaceholderAPI" || it == "MiniPlaceholders" }, { true })
+                .map { it.id }
         assertEquals(2, ids.size)
         assertTrue(craftEngine !in ids)
+    }
+
+    @Test
+    fun `the RoseLoot bridge is added only when its plugin is installed and the bridge is on`() {
+        val roseLoot = NamespacedId.of("bridge/roseloot")
+        assertEquals(listOf(roseLoot), builtinModules({ it == "RoseLoot" }, { true }).map { it.id })
+        assertTrue(builtinModules({ it == "RoseLoot" }, { false }).isEmpty())
     }
 }
