@@ -1,0 +1,25 @@
+# Rations: a species writes `diet: [grain, seeds]`, and an item belongs to the ration through the item tags of
+# `tags/items.yml` (a bare name) or directly (`provider:id`). `#name` is another ration of this file.
+
+grain:
+  - grain
+
+seeds:
+  - seeds
+
+meat:
+  - meat
+
+fish:
+  - fish
+
+nectar:
+  - nectar
+
+herbivore:
+  - grain
+  - seeds
+
+carnivore:
+  - meat
+  - fish
