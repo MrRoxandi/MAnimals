@@ -9,6 +9,7 @@ import dev.roxandi.manimals.api.PersonalityAxis
 import dev.roxandi.manimals.api.Registries
 import dev.roxandi.manimals.api.Registry
 import dev.roxandi.manimals.api.RegistryEntry
+import dev.roxandi.manimals.core.items.CoreItemProviders
 
 /**
  * A registry of one kind. A second registration of an id needs `override = true`; two overrides are decided by their
@@ -99,6 +100,8 @@ public class CoreRegistries(
 
     public override val emotions: SimpleRegistry<EmotionType> = SimpleRegistry("emotion", log)
 
+    public override val itemProviders: CoreItemProviders = CoreItemProviders()
+
     /** Freezes every registry after the modules have registered their types. */
     public fun freeze() {
         moduleData.freeze()
@@ -106,5 +109,6 @@ public class CoreRegistries(
         needs.freeze()
         personalityAxes.freeze()
         emotions.freeze()
+        itemProviders.freeze()
     }
 }

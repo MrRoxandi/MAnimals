@@ -1,10 +1,75 @@
 package dev.roxandi.manimals.api.providers
 
+import org.bukkit.block.Block
+import org.bukkit.inventory.ItemStack
+
+/**
+ * A `provider:id` reference of a content file, such as `minecraft:wheat` or `craftengine:farm:egg`. The id of a
+ * provider may itself have a namespace, so only the first colon separates the provider.
+ */
+public data class ItemRef(
+    public val provider: String,
+    public val id: String,
+) {
+    override fun toString(): String = "$provider:$id"
+
+    public companion object {
+        /** Null when [text] has no `provider:` prefix. */
+        public fun parse(text: String): ItemRef? {
+            val colon = text.indexOf(':')
+            if (colon <= 0 || colon == text.lastIndex) return null
+            return ItemRef(text.substring(0, colon), text.substring(colon + 1))
+        }
+    }
+}
+
 /**
  * Gives items of another plugin or of the vanilla game. The `minecraft:` provider is always there; a bridge adds
  * one for its plugin, and a word of an absent plugin is switched off with a warning.
  */
-public interface ItemProvider
+public interface ItemProvider {
+    /** The namespace its ids are written with, without the colon: `minecraft`, `craftengine`. */
+    public val namespace: String
+
+    /**
+     * [amount] of the item [id] of this provider, without the namespace, or null when the provider has no such item.
+     * Call it on the thread of the server: a plugin may build its item lazily.
+     */
+    public fun item(
+        id: String,
+        amount: Int,
+    ): ItemStack?
+
+    /** The id of this provider that [stack] is, without the namespace, or null when it is not its item. */
+    public fun idOf(stack: ItemStack): String?
+
+    /** The id of this provider that the block at [block] is, without the namespace, or null. */
+    public fun blockIdAt(block: Block): String?
+}
+
+/**
+ * Every [ItemProvider] of the server, by namespace. The registry is frozen after the modules have loaded, like the
+ * registries of types; the vanilla provider is there from the start.
+ */
+public interface ItemProviders {
+    /** Adds [provider]; a second one of the same namespace throws [IllegalStateException]. */
+    public fun register(provider: ItemProvider)
+
+    /** The provider of [namespace], or null when no plugin offers it. */
+    public fun get(namespace: String): ItemProvider?
+
+    /** Every provider, the bridges first, so that a custom item wins over its vanilla base. */
+    public fun all(): Collection<ItemProvider>
+
+    /** The item of [ref], or null when its provider is absent or has no such item. */
+    public fun item(
+        ref: ItemRef,
+        amount: Int,
+    ): ItemStack?
+
+    /** The item of [stack] as a reference of its provider, or null when no provider claims it. */
+    public fun refOf(stack: ItemStack): ItemRef?
+}
 
 /**
  * Gives the loot table of another plugin. The core always has its own drop, so a server without the loot plugin
