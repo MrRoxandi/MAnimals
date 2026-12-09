@@ -40,6 +40,8 @@ import dev.roxandi.manimals.core.content.DEFAULT_FLUSH_PERIOD
 import dev.roxandi.manimals.core.content.DirectoryContentSource
 import dev.roxandi.manimals.core.content.LoadReport
 import dev.roxandi.manimals.core.content.Tags
+import dev.roxandi.manimals.core.feeding.Feeding
+import dev.roxandi.manimals.core.feeding.FeedingSettings
 import dev.roxandi.manimals.core.i18n.Localization
 import dev.roxandi.manimals.core.module.ModuleRegistry
 import dev.roxandi.manimals.core.placeholder.CORE_ID
@@ -175,6 +177,7 @@ public class MAnimalsCore(
                         localizationValue.find(text, player) ?: text
                     },
             placeholders = { registries.placeholderProviders.get(CORE_ID) ?: UnknownPlaceholders },
+            feeding = { feeding },
             log = log,
         )
 
@@ -213,7 +216,19 @@ public class MAnimalsCore(
             log,
         )
 
-    private val control = CoreControl(binder, behaviors, log)
+    private val control: CoreControl = CoreControl(binder, behaviors, log)
+
+    /** R-PRD-01 and R-PRD-02: what the animals eat, from the tags and the item providers of the content. */
+    private val feeding: Feeding =
+        Feeding(
+            animals = binder,
+            species = speciesService,
+            items = { registries.itemProviders },
+            tags = { snapshot()?.tags ?: Tags() },
+            settings = { snapshot()?.feeding ?: FeedingSettings() },
+            control = { control },
+        )
+
     private val placeholders = CorePlaceholders(binder::tracked, binder::get, ::moodOf)
 
     // The leading emotion of an animal (R-EMO-02); an axis that was not rolled is the middle of the scale.
@@ -277,7 +292,7 @@ public class MAnimalsCore(
         localizationValue = Localization.of(snapshot.files, log)
         modules.all().forEach { it.onEnable(snapshot) }
         plugin.server.pluginManager.registerEvents(BodyListener(binder), plugin)
-        plugin.server.pluginManager.registerEvents(BehaviorListener(behaviors), plugin)
+        plugin.server.pluginManager.registerEvents(BehaviorListener(behaviors, feeding), plugin)
         // The animals of chunks that were loaded before the plugin listened.
         plugin.server.worlds.forEach { world -> world.entities.forEach(binder::bind) }
     }

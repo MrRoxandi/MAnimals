@@ -3,10 +3,16 @@ package dev.roxandi.manimals.core.behavior
 import dev.roxandi.manimals.api.BehaviorStatus
 import dev.roxandi.manimals.engine.behavior.Call
 import org.bukkit.Location
+import org.bukkit.Material
+import org.bukkit.block.BlockFace
+import org.bukkit.entity.Item
 import kotlin.math.cos
 import kotlin.math.sin
 
 private const val ARRIVED = 1.5
+
+// How far an animal looks for dropped food when the behavior does not say.
+private const val EAT_RADIUS = 8.0
 
 // A walk that takes longer than this, in goal ticks, is given up: the place cannot be reached.
 private const val PATIENCE = 100
@@ -31,6 +37,9 @@ internal class GoalRun(
     private var point: Location? = null
     private var ticks = 0
 
+    // A block is eaten once per visit, not once per tick of the state.
+    private var eaten = false
+
     private val speed = number("speed", 1.0)
 
     private fun number(
@@ -45,6 +54,7 @@ internal class GoalRun(
             when (call.name) {
                 "wander" -> wander()
                 "graze" -> graze()
+                "eat" -> eat()
                 "flee" -> flee()
                 "follow" -> follow()
                 "move_to" -> moveTo()
@@ -94,7 +104,7 @@ internal class GoalRun(
         return brain.body.location.add(cos(angle) * away, 0.0, sin(angle) * away)
     }
 
-    // Walks to the ground it eats and stays there; the block is not changed.
+    // Walks to the ground it eats and stays there; the grass is gone after the first mouthful.
     private fun graze(): BehaviorStatus {
         val types = (call.args["blocks"] as? List<*>)?.filterIsInstance<String>().orEmpty()
         val place = point ?: targeters.block(brain, types, call.args["r"] as? Number, 1) ?: return BehaviorStatus.FAILED
@@ -105,8 +115,48 @@ internal class GoalRun(
         } else {
             effects.halt(brain.body)
             effects.look(brain.body, place.clone().subtract(0.0, 1.0, 0.0))
+            if (!eaten) eatGrass(place)
         }
         return BehaviorStatus.RUNNING
+    }
+
+    // R-PRD-01: the grass turns into the ground under it and feeds the animal once per visit.
+    private fun eatGrass(place: Location) {
+        val block = place.block.getRelative(BlockFace.DOWN)
+        val type = block.type.key.toString()
+        val asked = call.args["to"] as? String
+        val to =
+            if (asked == null) {
+                Material.DIRT
+            } else {
+                Material.matchMaterial(asked).also { if (it == null) brain.warn("there is no block $asked to leave") }
+            }
+        if (to != null && block.type != to) block.type = to
+        brain.grass(type)?.let { brain.feed(it) }
+        eaten = true
+    }
+
+    // Walks to dropped food of the diet and eats one item (R-PRD-01).
+    private fun eat(): BehaviorStatus {
+        val radius = number("r", EAT_RADIUS).coerceAtMost(brain.settings().maxRadius)
+        val found =
+            brain.body
+                .getNearbyEntities(radius, radius, radius)
+                .filterIsInstance<Item>()
+                .mapNotNull { item -> brain.food(item.itemStack)?.let { item to it } }
+                .minByOrNull { it.first.location.distanceSquared(brain.body.location) }
+                ?: return BehaviorStatus.FAILED
+        val (item, food) = found
+        if (distance(item.location) > ARRIVED) {
+            if (++ticks > PATIENCE) return BehaviorStatus.FAILED
+            walk(item.location)
+            return BehaviorStatus.RUNNING
+        }
+        if (!brain.feed(food)) return BehaviorStatus.FAILED
+        val left = item.itemStack
+        left.amount -= 1
+        if (left.amount <= 0) item.remove() else item.itemStack = left
+        return BehaviorStatus.DONE
     }
 
     // Away from the threat until far enough; with nobody to run from, to some other place.

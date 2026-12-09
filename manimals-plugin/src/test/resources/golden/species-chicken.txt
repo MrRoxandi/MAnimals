@@ -11,6 +11,10 @@ species/chicken:
   needs:
     hunger:
       decay: 4/h
+      diet:
+        -: grain
+        -: seeds
+      favorite: minecraft:melon_seeds
     energy:
       decay: 3/h
   behavior:

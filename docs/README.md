@@ -12,6 +12,7 @@
 ## Features
 
 - [Behavior](features/behavior.md)
+- [Feeding](features/feeding.md)
 - [Models](features/models.md)
 
 ## Administration

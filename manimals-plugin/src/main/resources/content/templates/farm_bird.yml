@@ -4,6 +4,6 @@ body: { type: CHICKEN, movement: ground }
 tags: [herd]
 personality: { bravery: 0.2, sociability: 0.9, docility: 0.7 }
 needs:
-  hunger: { decay: 4/h }
+  hunger: { decay: 4/h, diet: [grain, seeds], favorite: minecraft:melon_seeds }
   energy: { decay: 3/h }
 behavior: { extends: [base/animal, herd, prey, grazer] }

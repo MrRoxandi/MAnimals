@@ -53,13 +53,14 @@ private val stage =
     }
 
 // A need of a species: addons may add needs, so the names are not a choice (R-NEED-01, R-NEED-08).
-// `diet`, `crowding` and `light` are the factors of the later feeding and comfort rules (P2-03, P3-01).
+// `diet` and `favorite` feed the animal (R-PRD-01, R-PRD-02); `crowding` and `light` are factors of comfort (P3-01).
 private val needSection: SectionType =
     schema {
         optional("decay", ValueType.RATE)
         optional("low", ValueType.NUMBER)
         optional("critical", ValueType.NUMBER)
         optional("diet", list(ValueType.TAG))
+        optional("favorite", ValueType.ID)
         optional("crowding", ValueType.DENSITY)
         optional("light", ValueType.BOOL)
     }

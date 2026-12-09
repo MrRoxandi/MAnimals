@@ -16,7 +16,8 @@ The numbers of this page can be changed in the [`behavior` section of config.yml
 | Goal | What the animal does | Ends with |
 | --- | --- | --- |
 | `wander` | Walks to places within `r` blocks (8). | never |
-| `graze` | Walks to the nearest block of `blocks` and looks down at it; the block stays. | `goal_failed` without such a block or a way to it |
+| `graze` | Walks to the nearest block of `blocks`, eats it once (it becomes the block `to`, dirt by default) and looks down at it. | `goal_failed` without such a block or a way to it |
+| `eat` | Walks to the nearest dropped item of the diet and eats one. | `goal_done` after a mouthful, `goal_failed` without food |
 | `flee` | Runs from `target` (`threat`) until `r` blocks away (16). | `goal_done` |
 | `follow` | Keeps within `distance` blocks (3) of `target` (`herd`). | `goal_failed` without a target |
 | `move_to` | Walks to `target`. | `goal_done` or `goal_failed` |
@@ -45,6 +46,7 @@ movement mechanics and `leap` the targeter says where to.
 | `bone_visible` | `bone`, `visible` |
 | `goal` | `name` and the arguments of that goal |
 | `move_to`, `look_at`, `follow`, `flee`, `stop` | the arguments of the goal |
+| `eat` | `r`; eats one dropped item of the diet (see [Feeding](feeding.md)) |
 | `jump`, `leap` | `power` |
 | `emotion` | `type`, `add`; raises the emotion of the animal or of the target by `add` (0…1) |
 | `signal` | `name`; the receiver gets the event `signal:<name>` and learns who the sender fears |
@@ -90,11 +92,11 @@ Write the actions as block lists (`- ...`): the braces of a mechanic break the `
 ## Events
 
 `spawn`, `load`, `damaged{by}`, `low_health`, `sense{tag, r}`, `sound{type=thunder}`, `player_near{r}`,
-`interact{item, bone}`, `day`, `night`, `weather_change`, `thunder`, `goal_done`, `goal_failed`, `signal:<name>`,
-`timeout`.
+`interact{item, bone}`, `fed{item, quality, favorite}`, `day`, `night`, `weather_change`, `thunder`, `goal_done`,
+`goal_failed`, `signal:<name>`, `timeout`.
 
-`tag` is one of the `tags` of a species. The other events of the examples (`petted`, `fed`, `mount`, ...) load but
-are not raised yet.
+`tag` is one of the `tags` of a species. The other events of the examples (`petted`, `mount`, ...) load but are
+not raised yet.
 
 ## Conditions
 

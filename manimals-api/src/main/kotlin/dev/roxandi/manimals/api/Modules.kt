@@ -20,6 +20,10 @@ public data class NeedSpec(
     public val low: Double = NeedSpec.DEFAULT_LOW,
     /** Below this the need is critical and `need_critical` is sent. */
     public val critical: Double = NeedSpec.DEFAULT_CRITICAL,
+    /** The rations of R-PRD-01, names of `tags/diet.yml`; an empty list means the need has no food. */
+    public val diet: List<String> = emptyList(),
+    /** The favourite food of R-PRD-02 as an item reference or a ration name; null for none. */
+    public val favorite: String? = null,
 ) {
     public companion object {
         /** The low threshold of R-NEED-08. */

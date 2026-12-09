@@ -10,7 +10,7 @@ The `needs` section of a species (or of a template it extends) lists the needs i
 
 ```yaml
 needs:
-  hunger: { decay: 4/h, low: 30, critical: 10 }
+  hunger: { decay: 4/h, low: 30, critical: 10, diet: [herbivore], favorite: minecraft:hay_block }
   thirst: { decay: 6/h }
   energy: { decay: 3/h }
 ```
@@ -19,6 +19,10 @@ needs:
   falls at the built-in speed of that need.
 - `low` and `critical` are the satisfactions of the two events (30 and 10 by default). `critical` must be lower
   than `low`.
+- `diet` is the ration of the animal: a list of names from [`tags/diet.yml`](tags.md#rations). An item feeds the
+  animal when it belongs to any of them, through any item provider. A need without a diet has no food.
+- `favorite` is the favourite food: an item such as `minecraft:hay_block` or a ration name. It gives the same
+  satisfaction as any other food and also the emotion `excitement` (R-PRD-02); see [Feeding](../features/feeding.md).
 
 The multiplier of activity, the season and the realism preset applies on top of `decay`, so the content can be
 written for a normal day and a preset changes how harsh the world is.

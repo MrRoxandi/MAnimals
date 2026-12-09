@@ -37,6 +37,7 @@ private val CONTRACTS =
         "follow" to Contract("follow{distance=1} @players", "walk 3 0 1.0", "follow{distance=x}"),
         "flee" to Contract("flee @players", "walk -8 0 1.0", "flee{r=x}"),
         "stop" to Contract("stop", "halt", "stop{r=x}"),
+        "eat" to Contract("eat{r=3}", "halt", "eat{r=x}"),
         "jump" to Contract("jump{power=1}", "push 0.0 1.0 0.0", "jump{power=high}"),
         "leap" to Contract("leap{power=2} @players", "push 2.0 0.4 0.0", "leap{power=high}"),
         "emotion" to Contract("emotion{type=fear, add=0.4}", null, "emotion{add=1}"),
