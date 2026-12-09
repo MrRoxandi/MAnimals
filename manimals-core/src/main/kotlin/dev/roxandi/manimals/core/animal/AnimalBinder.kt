@@ -1,18 +1,27 @@
 package dev.roxandi.manimals.core.animal
 
+import dev.roxandi.manimals.api.AnimalModule
 import dev.roxandi.manimals.api.Animals
 import dev.roxandi.manimals.api.BodySpec
 import dev.roxandi.manimals.api.CompiledSpecies
+import dev.roxandi.manimals.api.Lod
 import dev.roxandi.manimals.api.Species
 import dev.roxandi.manimals.core.behavior.Behaviors
 import dev.roxandi.manimals.core.behavior.Brain
 import dev.roxandi.manimals.core.scheduler.AnimalScheduler
+import dev.roxandi.manimals.core.simulation.LodSettings
+import dev.roxandi.manimals.core.simulation.SimulationSettings
+import dev.roxandi.manimals.core.simulation.TickQueue
+import dev.roxandi.manimals.core.time.NanoClock
+import dev.roxandi.manimals.core.time.SystemNanoClock
 import dev.roxandi.manimals.engine.emotion.MoodSettings
 import dev.roxandi.manimals.engine.time.GameClock
 import org.bukkit.entity.Entity
 import org.bukkit.entity.Mob
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+
+private const val NANOS_PER_MILLI = 1_000_000.0
 
 /** One loaded entity with an individual. */
 private class LiveAnimal(
@@ -34,6 +43,13 @@ private class LiveAnimal(
 
     /** The animal was never saved: it is new in the world. */
     var born = data.seenAt == null
+
+    /** The level of detail from the last look at the players near the animal (R-SIM-01…03). */
+    @Volatile
+    var lod: Lod = Lod.FULL
+
+    /** The tick of the last sleeping work, which comes once in `sleeping_every` ticks (R-SIM-03). */
+    var worked: Long? = null
 
     fun at(tick: Long): Individual = since?.let { data.copy(loadedTicks = data.loadedTicks + tick - it) } ?: data
 
@@ -99,10 +115,19 @@ public class AnimalBinder(
     private val appearance: Appearance = Appearance({ null }, log = log),
     private val mood: () -> MoodSettings = { MoodSettings() },
     private val behaviors: Behaviors? = null,
+    private val simulation: () -> SimulationSettings = { SimulationSettings() },
+    private val modules: () -> List<AnimalModule> = { emptyList() },
+    nanos: NanoClock = SystemNanoClock(),
 ) : Animals {
     private val live = ConcurrentHashMap<UUID, LiveAnimal>()
 
+    private val queue = TickQueue<UUID>(nanos::nanos)
+
     private val reader = AnimalReader(species, codec, log)
+
+    /** How many animals the last [think] served. */
+    public var lastServed: Int = 0
+        private set
 
     init {
         behaviors?.speciesOf = { entity -> find(entity)?.let { species.get(it.data.species) } }
@@ -134,6 +159,7 @@ public class AnimalBinder(
         animal.save(codec, clock.tick)
         animal.brain?.let { behaviors?.detach(it) }
         live.remove(entity.uniqueId)
+        queue.remove(entity.uniqueId)
     }
 
     /**
@@ -147,7 +173,14 @@ public class AnimalBinder(
             appearance.strip(it.body)
         }
         live.clear()
+        queue.clear()
     }
+
+    /** How many animals are kept at each level of detail; `/ma debug lod` shows them. */
+    public fun lodCounts(): Map<Lod, Int> = live.values.groupingBy { it.lod }.eachCount()
+
+    /** How long the last [think] took, in milliseconds. */
+    public fun lastMillis(): Double = queue.lastNanos / NANOS_PER_MILLI
 
     /** Applies the new content to the loaded animals: species that left freeze them, returned ones wake them. */
     public fun refresh() {
@@ -173,13 +206,53 @@ public class AnimalBinder(
         }
     }
 
-    /** Gives every animal with a behavior its server tick; call it once a tick. */
-    public fun think() {
-        val behaviors = behaviors ?: return
-        live.values.forEach { animal ->
-            val brain = animal.brain ?: return@forEach
-            if (behaviors.busy(brain)) onBody(animal) { behaviors.tick(brain) }
+    /**
+     * Gives the due animals of server tick [now] their turn, within the budget (R-SIM-04); call it once a server
+     * tick. Each turn runs on the thread of its animal and looks at the players near it first.
+     */
+    public fun think(now: Long) {
+        val settings = simulation()
+        lastServed =
+            queue.tick(now, settings.budget, { id -> live[id]?.let { settings.lod.every(it.lod) } ?: 1L }) { id ->
+                live[id]?.let { animal -> onBody(animal) { turn(animal, now, settings) } }
+            }
+    }
+
+    private fun turn(
+        animal: LiveAnimal,
+        now: Long,
+        settings: SimulationSettings,
+    ) {
+        if (animal.since == null) return
+        val lod = levelOf(animal.body, settings.lod)
+        animal.lod = lod
+        // R-SIM-03: a sleeping animal gets its needs and mood once in a while, and no decisions.
+        if (lod == Lod.SLEEPING) {
+            val worked = animal.worked
+            if (worked != null && now - worked < settings.lod.sleepingEvery) return
         }
+        animal.worked = now
+        val data = animal.at(clock.tick)
+        modules().forEach { it.onTick(data, lod) }
+        val brain = animal.brain
+        if (lod != Lod.SLEEPING && brain != null) behaviors?.takeIf { it.busy(brain) }?.tick(brain)
+    }
+
+    private fun levelOf(
+        body: Entity,
+        lod: LodSettings,
+    ): Lod {
+        // The players near the body: looked up on the thread of the body, where the body may be read.
+        val near = body.world.getNearbyPlayers(body.location, lod.simpleRadius)
+        val distance = near.minOfOrNull { it.location.distance(body.location) } ?: Double.POSITIVE_INFINITY
+        return lod.level(distance)
+    }
+
+    // The catch-up after a load: one step for the game time the animal was not loaded (R-SIM-05).
+    private fun catchUp(animal: LiveAnimal) {
+        val seen = animal.data.seenAt ?: return
+        val elapsed = minOf(clock.tick - seen, simulation().catchUpMax)
+        if (elapsed > 0) modules().forEach { it.onCatchUp(animal.data, elapsed) }
     }
 
     private fun onBody(
@@ -196,6 +269,8 @@ public class AnimalBinder(
         val data = reader.read(entity) ?: return null
         val animal = LiveAnimal(entity, data, clock.tick)
         live[entity.uniqueId] = animal
+        queue.add(entity.uniqueId)
+        catchUp(animal)
         apply(animal)
         return animal
     }

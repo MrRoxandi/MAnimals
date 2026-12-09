@@ -8,6 +8,8 @@ import dev.roxandi.manimals.core.behavior.BehaviorSettings
 import dev.roxandi.manimals.core.behavior.BehaviorSources
 import dev.roxandi.manimals.core.behavior.SpeciesBehavior
 import dev.roxandi.manimals.core.behavior.behaviorSettings
+import dev.roxandi.manimals.core.simulation.SimulationSettings
+import dev.roxandi.manimals.core.simulation.simulationSettings
 import dev.roxandi.manimals.engine.behavior.CompiledBehavior
 import dev.roxandi.manimals.engine.config.AnsiStyle
 import dev.roxandi.manimals.engine.config.Diagnostic
@@ -72,6 +74,8 @@ public class CoreSnapshot(
     public val behaviors: Map<NamespacedId, CompiledBehavior> = emptyMap(),
     /** `behavior` of `config.yml`. */
     public val behavior: BehaviorSettings = BehaviorSettings(),
+    /** `simulation` of `config.yml`: the levels of detail, the budget and the catch-up. */
+    public val simulation: SimulationSettings = SimulationSettings(),
 ) : ContentSnapshot {
     public companion object {
         /** The snapshot before any content was loaded; a failed first load still gives modules something. */
@@ -107,6 +111,7 @@ public class ContentLoader(
     /** Runs the whole pipeline without publishing; a dry run of [reload]. */
     public fun validate(): LoadReport = load(publish = false)
 
+    @Suppress("LongMethod")
     private fun load(publish: Boolean): LoadReport {
         val diagnostics = mutableListOf<Diagnostic>()
         val files =
@@ -134,6 +139,7 @@ public class ContentLoader(
         val flushPeriod = flushPeriod(settings, diagnostics)
         val animation = animationSettings(settings, diagnostics)
         val behaviorSettings = behaviorSettings(settings, diagnostics)
+        val simulation = simulationSettings(settings, diagnostics)
         val params = HashMap<String, Map<String, RawNode>>()
         val merged = LinkedHashMap<String, MapNode>()
         val compilable = LinkedHashMap<String, MapNode>()
@@ -161,6 +167,7 @@ public class ContentLoader(
                     animation,
                     compiled,
                     behaviorSettings,
+                    simulation,
                 ).also { published = it }
             } else {
                 null

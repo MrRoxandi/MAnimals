@@ -1,8 +1,10 @@
 package dev.roxandi.manimals.core.command
 
 import dev.roxandi.manimals.api.GeneSpec
+import dev.roxandi.manimals.api.Lod
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.core.content.LoadReport
+import dev.roxandi.manimals.core.simulation.LodStatus
 import dev.roxandi.manimals.engine.behavior.BehaviorEvent
 import dev.roxandi.manimals.engine.config.MiniMessageStyle
 import dev.roxandi.manimals.engine.config.Severity
@@ -13,7 +15,20 @@ import org.bukkit.Server
 import org.bukkit.command.CommandSender
 import org.bukkit.entity.Entity
 import org.bukkit.entity.Player
+import java.util.Locale
 import java.util.UUID
+
+// The lines of `/ma debug lod`: the animals by level, then what the last server tick served and spent.
+private fun lodLines(status: LodStatus): List<String> {
+    val counts = Lod.entries.joinToString(", ") { "${it.name.lowercase()} ${status.counts[it] ?: 0}" }
+    val spent = String.format(Locale.ROOT, "%.2f", status.millis)
+    val budget = String.format(Locale.ROOT, "%.1f", status.budget.maxMillis)
+    return listOf(
+        "MAnimals: LOD $counts",
+        "MAnimals: last tick served ${status.served} animals in $spent ms of $budget ms; " +
+            "up to ${status.budget.maxAnimals} animals a tick",
+    )
+}
 
 // How far `/ma inspect` and `/ma behavior` look for the animal a player points at.
 private const val TARGET_REACH = 10.0
@@ -199,7 +214,7 @@ internal class MaCommand(
     ): List<String> =
         when (raw.firstOrNull()) {
             "lod" -> {
-                listOf("MAnimals: there are no LOD levels yet; every animal runs at full detail")
+                lodLines(actions.lod())
             }
 
             "tag" -> {

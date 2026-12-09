@@ -39,6 +39,8 @@ import dev.roxandi.manimals.core.module.ModuleRegistry
 import dev.roxandi.manimals.core.registry.CoreRegistries
 import dev.roxandi.manimals.core.scheduler.AnimalScheduler
 import dev.roxandi.manimals.core.scheduler.PaperScheduler
+import dev.roxandi.manimals.core.simulation.LodStatus
+import dev.roxandi.manimals.core.simulation.SimulationSettings
 import dev.roxandi.manimals.core.species.SpeciesCompiler
 import dev.roxandi.manimals.core.species.registerSpecies
 import dev.roxandi.manimals.core.time.ClockFile
@@ -162,6 +164,8 @@ public class MAnimalsCore(
             mood = { snapshot()?.behavior?.mood ?: MoodSettings() },
             appearance = Appearance({ models }, { snapshot()?.animation ?: AnimationSettings() }, log),
             behaviors = behaviors,
+            simulation = { snapshot()?.simulation ?: SimulationSettings() },
+            modules = { modules.all() },
         )
 
     private val spawnerService =
@@ -195,7 +199,7 @@ public class MAnimalsCore(
         serverTicks++
         gameClock.advance()
         binder.flushDue()
-        binder.think()
+        binder.think(serverTicks)
         if (serverTicks % ANIMATION_PERIOD == 0L) animate()
         if (serverTicks % DEBUG_PERIOD == 0L) debug()
         if (serverTicks % CLOCK_SAVE_PERIOD == 0L) save()
@@ -271,6 +275,15 @@ public class MAnimalsCore(
     internal fun trackedAnimals(): Int = binder.tracked()
 
     internal fun trackedBehaviors(): Int = behaviors.running()
+
+    /** The levels of the animals and what the last server tick spent; `/ma debug lod` shows it. */
+    internal fun lodStatus(): LodStatus =
+        LodStatus(
+            counts = binder.lodCounts(),
+            served = binder.lastServed,
+            millis = binder.lastMillis(),
+            budget = snapshot()?.simulation?.budget ?: SimulationSettings().budget,
+        )
 
     internal fun compiledBehavior(id: NamespacedId): CompiledBehavior? = snapshot()?.behaviors?.get(id)
 
