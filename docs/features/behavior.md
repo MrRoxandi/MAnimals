@@ -98,6 +98,9 @@ Write the actions as block lists (`- ...`): the braces of a mechanic break the `
 `tag` is one of the `tags` of a species. The other events of the examples (`petted`, `mount`, ...) load but are
 not raised yet.
 
+A Shift+right-click with an empty hand opens the [animal card](card.md) instead of doing nothing; a click with an
+item still goes to feeding and to the animal first.
+
 ## Conditions
 
 `night`, `time`, `weather`, `biome`, `block_below`, `light`, `sheltered`, `in_water`, `ridden`, `age`, `gene(...)`,
