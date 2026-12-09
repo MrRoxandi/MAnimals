@@ -25,6 +25,15 @@ behavior:
   jump_power: 0.5
   leap_power: 0.8
   carrier_speed: 0.15   # blocks per tick
+personality:
+  spread: 0.15          # around the mean of the species
+emotions:
+  threshold: 0.2        # the weakest leading emotion
+  longing: { half_life: 1gd }
+  fear: { half_life: 30s }
+  panic:
+    threshold: 0.8      # fear above this
+    bravery_max: 0.3    # a braver animal never panics
 ```
 
 | Key | Meaning |
@@ -46,3 +55,8 @@ behavior:
 | `behavior.follow_distance` | `distance` of `follow` when it is not written. Default `3`. |
 | `behavior.jump_power`, `behavior.leap_power` | `power` of `jump` and `leap` when it is not written. Defaults `0.5` and `0.8`. |
 | `behavior.carrier_speed` | How fast a carrier moves at speed 1, in blocks per tick. Default `0.15`. |
+| `personality.spread` | How far a character axis of a newborn may be from the mean of its species. Default `0.15`. |
+| `emotions.threshold` | An emotion weaker than this does not lead. Default `0.2`. |
+| `emotions.<name>.half_life` | The time in which an emotion loses half of its strength. Default `30s`; `longing` is `1gd`. |
+| `emotions.panic.threshold` | Fear above this turns into panic for an animal with `bravery` below `bravery_max`. Default `0.8`. |
+| `emotions.panic.bravery_max` | An animal this brave or braver never panics. Default `0.3`. |

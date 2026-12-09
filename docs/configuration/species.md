@@ -20,6 +20,7 @@ genes:
   speed:    { min: 0.18, max: 0.34, mutation: 0.01 }
   lifespan: { min: 30d, max: 60d }
   color:    { alleles: [W, B, s], dominance: W > B > s }
+personality: { bravery: 0.2, sociability: 0.9 }
 breeds: [arab, shire]
 cosmetic_slots:
   saddle: { order: 2 }
@@ -40,6 +41,7 @@ The plugin reads these keys now; it draws [models](../features/models.md), but n
 | `modules` | Module ids; a name without `:` belongs to `manimals`. |
 | `tags` | Tags of the species. |
 | `genes.<name>` | Either `min` and `max` (numbers, or durations) with an optional `mutation`, or `alleles` with a `dominance` order that lists each allele. Names use `a-z`, `0-9`, `_`, `-`, `.`. |
+| `personality.<axis>` | The mean of a character axis from 0 to 1; see [Character](#character). |
 | `breeds` | Breed names, or a map of breeds. |
 | `cosmetic_slots.<name>` | `order` (default 0), `bone` or `bones`, `max` (default 1). |
 | `max_attached` | The most separate models attached at once. |
@@ -47,6 +49,16 @@ The plugin reads these keys now; it draws [models](../features/models.md), but n
 A new animal gets every gene at random, evenly between the bounds of its species. If you narrow the bounds later,
 animals outside them are treated as being at the nearest bound; what is saved on them is not rewritten. A gene you add
 later is rolled for the existing animals the next time they are loaded or the content is reloaded.
+
+## Character
+
+Every animal has five axes from 0 to 1: `bravery`, `aggression`, `sociability`, `curiosity` and `docility`. A species
+sets the mean of an axis with `personality`; the axes it does not set are rolled around 0.5. A newborn gets a random
+value in `mean ± personality.spread` of [config.yml](config.md), 0.15 by default, and keeps it for life. An animal
+saved before its species had a `personality` section gets a character on its next load from its own seed.
+
+A changed mean affects only animals spawned after the change. Conditions and utility choose use the axes as
+`bravery`, `curiosity` and so on; see [Behavior](../features/behavior.md#personality-and-emotions).
 
 ## Vanilla AI
 

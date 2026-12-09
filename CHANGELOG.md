@@ -72,6 +72,15 @@ All notable changes to MAnimals are documented here. The format follows
   with a targeter other than `@self` are errors.
 - Individual data format 3 keeps the behavior of an animal; older data is migrated when read.
 - API: `Registries.behaviorStates` for states written in code (`BehaviorStateType`).
+- Character: every animal rolls the five axes `bravery`, `aggression`, `sociability`, `curiosity` and `docility`
+  around the `personality` means of its species, using `personality.spread` of `config.yml`. A character saved once
+  stays; older animals get one on their next load from their own seed. The axes are conditions of a behavior.
+- Emotions: an emotion has a strength from 0 to 1 and fades with the half-life of `emotions.<name>.half_life` of
+  `config.yml` (30 seconds by default, one game day for `longing`). The `emotion` mechanic raises it, `emotion(name)`
+  reads it, the strongest emotion above `emotions.threshold` moves the `mood` region to the state of its name, and
+  fear above `emotions.panic.threshold` turns into `panic` for an animal with `bravery` below
+  `emotions.panic.bravery_max`. See `docs/features/behavior.md`.
+- Individual data format 4 keeps the character and the emotions of an animal; older data is migrated when read.
 
 ### Changed
 
@@ -79,3 +88,6 @@ All notable changes to MAnimals are documented here. The format follows
 - API: `CompiledSpecies` has `removedGoals`.
 - API: `ModelBackend` has `removeTracker(entity)`, and `boneWorldTransform` returns null for a missing bone.
 - API: `ModelBackend.listAnimations` returns the animation names with their length in ticks (a map, was a set).
+- API: `CompiledSpecies` has `personality`, the mean of each character axis of the species.
+- API: `BehaviorRuntime.goto(region, state)` moves a region as the `goto` mechanic does, which the emotions use for
+  the `mood` region.
