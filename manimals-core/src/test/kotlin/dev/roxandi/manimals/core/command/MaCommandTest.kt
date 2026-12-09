@@ -300,6 +300,7 @@ class MaCommandTest {
         val player = server.consoleSender
         assertEquals(listOf("reload"), command.suggest(player, listOf("re")))
         assertEquals(listOf("manimals:horse"), command.suggest(player, listOf("spawn", "manimals:h")))
+        assertEquals(listOf("manimals:horse"), command.suggest(player, listOf("spawn", "ho")))
         assertEquals(listOf("graph", "trace", "set", "emit"), command.suggest(player, listOf("behavior", "")))
     }
 

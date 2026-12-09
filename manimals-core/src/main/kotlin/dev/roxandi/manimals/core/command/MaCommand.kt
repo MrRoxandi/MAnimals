@@ -321,7 +321,11 @@ internal class MaCommand(
     private fun noBehavior(): List<String> = listOf("MAnimals: this animal has no behavior")
 
     private fun speciesIds(prefix: String): List<String> =
-        actions.species().map { it.id.value }.filter { it.startsWith(prefix) }
+        actions
+            .species()
+            .map { it.id }
+            .filter { it.value.startsWith(prefix) || it.path.startsWith(prefix) }
+            .map { it.value }
 
     private fun entity(
         sender: CommandSender,
