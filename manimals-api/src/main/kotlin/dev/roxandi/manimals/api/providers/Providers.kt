@@ -1,7 +1,11 @@
 package dev.roxandi.manimals.api.providers
 
+import dev.roxandi.manimals.api.Animal
+import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.RegistryEntry
+import org.bukkit.Location
 import org.bukkit.block.Block
+import org.bukkit.entity.Entity
 import org.bukkit.entity.Player
 import org.bukkit.inventory.ItemStack
 
@@ -77,7 +81,39 @@ public interface ItemProviders {
  * Gives the loot table of another plugin. The core always has its own drop, so a server without the loot plugin
  * still gets the drops of a species.
  */
-public interface LootProvider
+public interface LootProvider : RegistryEntry {
+    /** The namespace its tables are written with in `death_loot:`, such as `roseloot`. */
+    public val namespace: String
+
+    /**
+     * Drops the loot of [table] of a killed animal, described by [context], at its place (R-BRG-06). Call it on the
+     * thread of the body. False when the plugin has no such table, so the own `drops:` of the species are used.
+     */
+    public fun drop(
+        table: String,
+        context: LootContext,
+    ): Boolean
+}
+
+/**
+ * The animal a [LootProvider] describes the death of (R-BRG-06): what it was, how heavy it was and what killed it.
+ */
+public data class LootContext(
+    public val animal: Animal,
+    public val species: CompiledSpecies,
+    public val breed: String?,
+    /** The weight as a share 0…1 of the best weight of the species (R-NEED-03). */
+    public val weight: Double,
+    /** The reason of the death, one of [dev.roxandi.manimals.api.DeathCauses]. */
+    public val cause: String,
+    /** Who killed the animal, or null for a death without an attacker. */
+    public val killer: Entity?,
+    /** The dying body; it is still there while the loot is rolled. */
+    public val entity: Entity,
+    public val location: Location,
+    /** The quality of its products (R-PRD-04), or null until the products module keeps one. */
+    public val quality: Int? = null,
+)
 
 /**
  * Tells the season and the temperature of a world. The core always has an empty implementation that reports no

@@ -2,6 +2,7 @@ package dev.roxandi.manimals.api
 
 import dev.roxandi.manimals.api.providers.AnimationMode
 import dev.roxandi.manimals.api.providers.ItemProviders
+import dev.roxandi.manimals.api.providers.LootProvider
 import dev.roxandi.manimals.api.providers.ModelTransform
 import dev.roxandi.manimals.api.providers.PlaceholderProvider
 import dev.roxandi.manimals.api.providers.Vec3
@@ -77,6 +78,7 @@ class NamespacedIdTest {
                 override val itemProviders: ItemProviders get() = error("not used")
                 override val placeholders: Registry<PlaceholderService> get() = error("not used")
                 override val placeholderProviders: Registry<PlaceholderProvider> get() = error("not used")
+                override val lootProviders: Registry<LootProvider> get() = error("not used")
             }
         module.onLoad(registries)
         val snapshot =

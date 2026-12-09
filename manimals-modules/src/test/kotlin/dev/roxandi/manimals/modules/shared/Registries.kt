@@ -11,6 +11,7 @@ import dev.roxandi.manimals.api.Registries
 import dev.roxandi.manimals.api.Registry
 import dev.roxandi.manimals.api.RegistryEntry
 import dev.roxandi.manimals.api.providers.ItemProviders
+import dev.roxandi.manimals.api.providers.LootProvider
 import dev.roxandi.manimals.api.providers.PlaceholderProvider
 
 /** A registry that only remembers what was registered; enough to check the built-in modules. */
@@ -45,4 +46,5 @@ internal class FakeRegistries : Registries {
     override val itemProviders: ItemProviders get() = error("not used")
     override val placeholders: Registry<PlaceholderService> = ListRegistry()
     override val placeholderProviders: Registry<PlaceholderProvider> = ListRegistry()
+    override val lootProviders: Registry<LootProvider> = ListRegistry()
 }

@@ -16,6 +16,7 @@ import dev.roxandi.manimals.core.animal.Appearance
 import dev.roxandi.manimals.core.animal.BodyListener
 import dev.roxandi.manimals.core.animal.CoreControl
 import dev.roxandi.manimals.core.animal.CoreSpawner
+import dev.roxandi.manimals.core.animal.DeathHandler
 import dev.roxandi.manimals.core.animal.GoalController
 import dev.roxandi.manimals.core.animal.Individual
 import dev.roxandi.manimals.core.animal.IndividualCodec
@@ -216,7 +217,7 @@ public class MAnimalsCore(
             log,
         )
 
-    private val control: CoreControl = CoreControl(binder, behaviors, log)
+    private val control: CoreControl = CoreControl(binder, behaviors)
 
     /** R-PRD-01 and R-PRD-02: what the animals eat, from the tags and the item providers of the content. */
     private val feeding: Feeding =
@@ -227,6 +228,15 @@ public class MAnimalsCore(
             tags = { snapshot()?.tags ?: Tags() },
             settings = { snapshot()?.feeding ?: FeedingSettings() },
             control = { control },
+        )
+
+    private val deaths =
+        DeathHandler(
+            binder,
+            speciesService,
+            registries.itemProviders,
+            { registries.lootProviders.all() },
+            { plugin.server.pluginManager.callEvent(it) },
         )
 
     private val placeholders = CorePlaceholders(binder::tracked, binder::get, ::moodOf)
@@ -291,7 +301,7 @@ public class MAnimalsCore(
         val snapshot = report.snapshot ?: loader.snapshot() ?: CoreSnapshot.empty()
         localizationValue = Localization.of(snapshot.files, log)
         modules.all().forEach { it.onEnable(snapshot) }
-        plugin.server.pluginManager.registerEvents(BodyListener(binder), plugin)
+        plugin.server.pluginManager.registerEvents(BodyListener(binder, deaths), plugin)
         plugin.server.pluginManager.registerEvents(BehaviorListener(behaviors, feeding), plugin)
         // The animals of chunks that were loaded before the plugin listened.
         plugin.server.worlds.forEach { world -> world.entities.forEach(binder::bind) }

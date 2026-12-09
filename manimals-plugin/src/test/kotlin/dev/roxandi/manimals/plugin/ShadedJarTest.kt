@@ -91,6 +91,26 @@ class ShadedJarTest {
     }
 
     @Test
+    fun `the API of RoseLoot is compiled against but not packed into the jar`() {
+        URLClassLoader(arrayOf(jar.toURI().toURL()), null).use { loader ->
+            assertThrows(ClassNotFoundException::class.java) {
+                loader.loadClass("dev.rosewood.roseloot.api.RoseLootAPI")
+            }
+            loader.loadClass("dev.roxandi.manimals.bridge.roseloot.RoseLootBridge")
+        }
+        ZipFile(jar).use { zip ->
+            val foreign =
+                zip
+                    .entries()
+                    .asSequence()
+                    .map { it.name }
+                    .filter { it.startsWith("dev/rosewood/") }
+                    .toList()
+            assertEquals(emptyList<String>(), foreign)
+        }
+    }
+
+    @Test
     fun `cloud is in the jar under our name`() {
         URLClassLoader(arrayOf(jar.toURI().toURL()), null).use { loader ->
             assertThrows(ClassNotFoundException::class.java) { loader.loadClass("org.incendo.cloud.CommandManager") }

@@ -4,11 +4,14 @@ import dev.roxandi.manimals.api.BodySpec
 import dev.roxandi.manimals.api.CompiledBreed
 import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.CosmeticSlotSpec
+import dev.roxandi.manimals.api.DropSpec
+import dev.roxandi.manimals.api.DropTable
 import dev.roxandi.manimals.api.GeneSpec
 import dev.roxandi.manimals.api.MovementClass
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.NeedSpec
 import dev.roxandi.manimals.api.StageSpec
+import dev.roxandi.manimals.api.providers.ItemRef
 import dev.roxandi.manimals.core.content.ContentCompiler
 import dev.roxandi.manimals.engine.config.Diagnostic
 import dev.roxandi.manimals.engine.config.DiagnosticCode
@@ -26,6 +29,7 @@ import dev.roxandi.manimals.engine.config.SourcePos
 import dev.roxandi.manimals.engine.config.ValueParser
 import org.bukkit.entity.EntityType
 import org.bukkit.entity.Mob
+import kotlin.math.roundToInt
 
 private const val CARRIER = "carrier"
 
@@ -104,6 +108,8 @@ private class SpeciesBuilder(
             cosmeticSlots = slots(),
             maxAttached = tree.int("max_attached"),
             removedGoals = removedGoals(body["remove_goals"] as ListNode?, diagnostics),
+            drops = drops(),
+            deathLoot = deathLoot(),
         )
     }
 
@@ -304,6 +310,41 @@ private class SpeciesBuilder(
                 max = slot.int("max") ?: 1,
             )
         }
+
+    private fun drops(): DropTable {
+        val section = tree["drops"] as? MapNode ?: return DropTable()
+        val entries =
+            (section["entries"] as? ListNode)?.items.orEmpty().mapNotNull { raw ->
+                val entry = raw as? MapNode ?: return@mapNotNull null
+                val item = entry["item"]?.let { values.providedId(it) } ?: return@mapNotNull null
+                val amount = amount(entry) ?: return@mapNotNull null
+                val chance = entry["chance"]?.let { values.chance(it) } ?: 1.0
+                DropSpec(
+                    item = ItemRef(item.provider, item.id),
+                    amount = amount,
+                    chance = chance,
+                    causes = strings(entry["causes"]).toSet(),
+                )
+            }
+        val diseased = section["diseased_mult"]?.let { values.chance(it) } ?: 1.0
+        return DropTable(entries, diseased)
+    }
+
+    private fun amount(entry: MapNode): IntRange? {
+        val node = entry["amount"] ?: return 1..1
+        return values.numberRange(node)?.let {
+            val from = it.from.roundToInt()
+            if (from >= 1) {
+                from..it.to.roundToInt()
+            } else {
+                diagnostics.wrong(node, "drops.amount is one item or more")
+                null
+            }
+        }
+    }
+
+    private fun deathLoot(): ItemRef? =
+        tree["death_loot"]?.let { values.providedId(it) }?.let { ItemRef(it.provider, it.id) }
 }
 
 private fun carrier(hitbox: MapNode?): BodySpec.Carrier? {

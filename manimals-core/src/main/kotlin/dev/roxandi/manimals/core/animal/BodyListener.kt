@@ -13,8 +13,10 @@ import org.bukkit.event.player.PlayerInteractEntityEvent
 import org.bukkit.event.world.EntitiesUnloadEvent
 
 /** Follows the bodies of animals through the world, and keeps vanilla from using them as something else. */
-public class BodyListener(
+internal class BodyListener(
     private val binder: AnimalBinder,
+    /** The death of an animal, when the plugin runs it; without one the old carrier rule is all there is. */
+    private val deaths: DeathHandler? = null,
 ) : Listener {
     @EventHandler
     public fun added(event: EntityAddToWorldEvent) {
@@ -56,8 +58,10 @@ public class BodyListener(
         if (event.rightClicked.isCarrier) event.isCancelled = true
     }
 
-    @EventHandler
+    // Last, so that the drops of other plugins are gone before the table of the animal is rolled (R-HLTH-05).
+    @EventHandler(priority = EventPriority.HIGHEST)
     public fun died(event: EntityDeathEvent) {
+        if (deaths?.handle(event) == true) return
         if (!event.entity.isCarrier) return
         event.drops.clear()
         event.droppedExp = 0

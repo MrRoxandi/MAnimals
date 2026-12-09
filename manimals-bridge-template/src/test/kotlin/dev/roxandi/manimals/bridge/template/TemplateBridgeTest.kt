@@ -81,6 +81,7 @@ class TemplateBridgeTest {
                 override val emotions get() = error("not used")
                 override val placeholders get() = error("not used")
                 override val placeholderProviders get() = error("not used")
+                override val lootProviders get() = error("not used")
                 override val itemProviders: ItemProviders get() = providers
             },
         )

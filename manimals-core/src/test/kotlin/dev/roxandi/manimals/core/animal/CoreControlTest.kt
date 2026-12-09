@@ -27,7 +27,7 @@ class CoreControlTest {
             rig.load()
             val body = rig.spawn("horse")
             val animal = checkNotNull(rig.binder.get(body))
-            val control = CoreControl(rig.binder, rig.behaviors) { }
+            val control = CoreControl(rig.binder, rig.behaviors)
 
             control.setNeeds(animal, mapOf(NamespacedId.of("hunger") to 140.0))
             assertEquals(100.0, control.needs(animal).getValue(NamespacedId.of("hunger")))
@@ -49,7 +49,7 @@ class CoreControlTest {
             rig.load()
             val body = rig.spawn("horse")
             val animal = checkNotNull(rig.binder.get(body))
-            CoreControl(rig.binder, rig.behaviors) { }.emit(animal, "need_low", mapOf("need" to "hunger"))
+            CoreControl(rig.binder, rig.behaviors).emit(animal, "need_low", mapOf("need" to "hunger"))
             val brain = checkNotNull(rig.behaviors.brain(body))
             val events = generateSequence { brain.inbox.poll() }.toList()
             val event = events.last { it.name == "need_low" }
@@ -65,7 +65,7 @@ class CoreControlTest {
             rig.load()
             val body = rig.spawn("horse")
             val animal = checkNotNull(rig.binder.get(body))
-            val control = CoreControl(rig.binder, rig.behaviors) { }
+            val control = CoreControl(rig.binder, rig.behaviors)
             val before = body.health
             control.damage(animal, 1.0, "starvation")
             assertEquals(before - 1.0, body.health, 1e-9)

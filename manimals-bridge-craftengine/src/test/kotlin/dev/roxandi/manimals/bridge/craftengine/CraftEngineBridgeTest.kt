@@ -36,6 +36,7 @@ class CraftEngineBridgeTest {
                 override val placeholders get() = error("not used")
                 override val placeholderProviders get() = error("not used")
                 override val itemProviders: ItemProviders get() = providers
+                override val lootProviders get() = error("not used")
             },
         )
 

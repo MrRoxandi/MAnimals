@@ -168,10 +168,12 @@ class IndividualCodecTest {
         // Version 4 had no needs and no weight yet.
         assertEquals(emptyMap<NamespacedId, Double>(), read.needs)
         assertEquals(1.0, read.weight)
+        // Version 6 added the cause of a death, which an older animal does not have.
+        assertNull(read.deathCause)
         val saved = holder()
         codec.write(saved, read)
         val written = checkNotNull(saved.get(key("individual"), PersistentDataType.TAG_CONTAINER))
-        assertEquals(5, written.get(key("version"), PersistentDataType.INTEGER))
+        assertEquals(6, written.get(key("version"), PersistentDataType.INTEGER))
     }
 
     @Test
@@ -241,7 +243,7 @@ class IndividualCodecTest {
                         data.set(key("seed"), PersistentDataType.LONG, seed + 1)
                     },
             )
-        assertEquals(6, third.version)
+        assertEquals(7, third.version)
         val holder = versionOne()
         val read = checkNotNull(third.read(holder))
         assertEquals(43L, read.seed)

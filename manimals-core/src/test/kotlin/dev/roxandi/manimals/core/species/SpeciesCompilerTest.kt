@@ -2,13 +2,16 @@ package dev.roxandi.manimals.core.species
 
 import dev.roxandi.manimals.api.BodySpec
 import dev.roxandi.manimals.api.CompiledSpecies
+import dev.roxandi.manimals.api.DropSpec
 import dev.roxandi.manimals.api.GeneSpec
 import dev.roxandi.manimals.api.MovementClass
 import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.api.providers.ItemRef
 import dev.roxandi.manimals.core.content.ContentFile
 import dev.roxandi.manimals.core.content.ContentLoader
 import dev.roxandi.manimals.core.content.ContentSource
 import dev.roxandi.manimals.core.content.LoadReport
+import dev.roxandi.manimals.engine.config.DiagnosticCode
 import dev.roxandi.manimals.engine.config.FileOrigin
 import dev.roxandi.manimals.engine.config.SchemaRegistry
 import dev.roxandi.manimals.testkit.Fixtures
@@ -22,7 +25,11 @@ import org.junit.jupiter.api.Test
 private const val GROUND = "body: { type: HORSE, movement: ground }\n"
 
 class SpeciesCompilerTest {
-    private fun load(files: Map<String, String>): LoadReport {
+    private fun load(
+        files: Map<String, String>,
+        /** RoseLoot is there for the examples, one of which names one of its tables. */
+        plugins: Set<String> = setOf("RoseLoot"),
+    ): LoadReport {
         val source =
             ContentSource {
                 files.map { (path, text) ->
@@ -30,7 +37,7 @@ class SpeciesCompilerTest {
                     ContentFile(path.substringBefore('/'), name, text, FileOrigin.SERVER)
                 }
             }
-        val schemas = SchemaRegistry { false }.apply { registerSpecies() }
+        val schemas = SchemaRegistry { it in plugins }.apply { registerSpecies() }
         return ContentLoader(listOf(source), schemas, SpeciesCompiler()).reload()
     }
 
@@ -62,6 +69,68 @@ class SpeciesCompilerTest {
             appendLine("max attached: ${species.maxAttached}")
             appendLine("removed goals: ${species.removedGoals.map { it.value }}")
         }
+
+    @Test
+    @Tag("R-HLTH-05")
+    fun `drops compile with their amount, chance and cause, and a loot table is kept`() {
+        val report =
+            load(
+                mapOf(
+                    "species/cow.yml" to
+                        GROUND +
+                        """
+                        drops:
+                          diseased_mult: 0.5
+                          entries:
+                            - { item: minecraft:beef, amount: 1..3, chance: 0.8, causes: [player, predator] }
+                            - { item: minecraft:leather }
+                        death_loot: roseloot:cow
+                        """.trimIndent(),
+                ),
+            )
+        assertEquals(emptyList<Any>(), report.diagnostics)
+        val cow = species(report, "cow")
+        assertEquals(ItemRef("roseloot", "cow"), cow.deathLoot)
+        assertEquals(
+            listOf(
+                DropSpec(ItemRef("minecraft", "beef"), 1..3, 0.8, setOf("player", "predator")),
+                DropSpec(ItemRef("minecraft", "leather")),
+            ),
+            cow.drops.entries,
+        )
+        assertEquals(0.5, cow.drops.diseasedMult)
+    }
+
+    @Test
+    @Tag("R-CFG-11")
+    fun `without RoseLoot its table is off with a warning and the own drops stay`() {
+        val report =
+            load(
+                mapOf(
+                    "species/cow.yml" to
+                        GROUND + "drops: { entries: [ { item: minecraft:beef } ] }\ndeath_loot: roseloot:cow\n",
+                ),
+                plugins = emptySet(),
+            )
+        val cow = species(report, "cow")
+        assertNull(cow.deathLoot)
+        assertEquals(1, cow.drops.entries.size)
+        assertTrue(report.diagnostics.any { it.code == DiagnosticCode.MISSING_PLUGIN }, report.diagnostics.toString())
+    }
+
+    @Test
+    @Tag("R-HLTH-05")
+    fun `an amount of a drop is at least one item`() {
+        val report =
+            load(
+                mapOf(
+                    "species/cow.yml" to
+                        GROUND + "drops: { entries: [ { item: minecraft:beef, amount: 0..2 } ] }\n",
+                ),
+            )
+        assertTrue(report.failed)
+        assertTrue(report.diagnostics.any { "drops.amount" in it.message }, report.diagnostics.toString())
+    }
 
     @Test
     @Tag("R-SPC-01")
