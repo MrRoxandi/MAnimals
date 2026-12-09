@@ -366,6 +366,40 @@ class BehaviorRuntimeTest {
 
     @Test
     @Tag("R-BHV-12")
+    fun `two chooses in two regions keep their scores`() {
+        val test =
+            RuntimeHarness(
+                """
+                regions:
+                  activity:
+                    initial: idle
+                    states:
+                      idle:
+                        choose:
+                          noise: 0
+                          options:
+                            - graze: 0.8
+                      graze:
+                        after: 100t -> idle
+                  mood:
+                    initial: calm
+                    states:
+                      calm:
+                        choose:
+                          noise: 0
+                          options:
+                            - alert: 0.7
+                      alert:
+                        after: 100t -> calm
+                """.trimIndent(),
+            )
+        test.tick()
+        assertEquals(0.8, test.runtime.chooseScores()["activity/graze"])
+        assertEquals(0.7, test.runtime.chooseScores()["mood/alert"])
+    }
+
+    @Test
+    @Tag("R-BHV-12")
     fun `choose stays when every option is below the threshold or on cooldown`() {
         val test =
             RuntimeHarness(
