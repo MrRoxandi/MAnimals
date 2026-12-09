@@ -94,7 +94,7 @@ All notable changes to MAnimals are documented here. The format follows
 - Built-in content ships in the jar: the templates `farm_bird` and `ungulate`, the behaviors `base/animal`, `herd`,
   `prey` and `grazer`, and the species `chicken`, `cow` and `horse`. Files of the server replace them one by one.
   Without their models the species look vanilla, with a warning in the log.
-- `behavior.vanilla_tags` of `config.yml`: wolves and foxes are `predator`, so `sense`, `near` and `@nearest` find them.
+- `behavior.vanilla_tags` of `config.yml`: wolves and foxes are `predator`, so `@nearest{tag=predator}` finds them.
 
 ### Changed
 

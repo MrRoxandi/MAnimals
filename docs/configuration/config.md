@@ -70,7 +70,7 @@ simulation:
 | `behavior.follow_distance` | `distance` of `follow` when it is not written. Default `3`. |
 | `behavior.jump_power`, `behavior.leap_power` | `power` of `jump` and `leap` when it is not written. Defaults `0.5` and `0.8`. |
 | `behavior.carrier_speed` | How fast a carrier moves at speed 1, in blocks per tick. Default `0.15`. |
-| `behavior.vanilla_tags` | Tags of vanilla entity types, such as `wolf: [predator]`; `#predator` in `sense`, `near` and `@nearest` finds them. Replaces the whole list. Default `wolf` and `fox` are `predator`. |
+| `behavior.vanilla_tags` | Tags of vanilla entity types, such as `wolf: [predator]`; `@nearest{tag=predator}` finds them. Replaces the whole list. Default `wolf` and `fox` are `predator`. |
 | `personality.spread` | How far a character axis of a newborn may be from the mean of its species. Default `0.15`. |
 | `emotions.threshold` | An emotion weaker than this does not lead. Default `0.2`. |
 | `emotions.<name>.half_life` | The time in which an emotion loses half of its strength. Default `30s`; `longing` is `1gd`. |
