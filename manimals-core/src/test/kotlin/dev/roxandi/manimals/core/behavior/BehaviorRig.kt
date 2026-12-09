@@ -248,6 +248,8 @@ internal class BehaviorRig(
             behaviors = behaviors,
             // The tests run the animals at full detail; the levels have their own tests (LodTest).
             simulation = { SimulationSettings(lod = LodSettings(fullRadius = Double.POSITIVE_INFINITY)) },
+            // No real time: a slow machine must not pass an animal over the tick budget it does not measure.
+            nanos = { 0L },
         )
 
     private val spawner = CoreSpawner(service, codec, SeededRandom(1)) { logs += it }
