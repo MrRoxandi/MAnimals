@@ -8,6 +8,12 @@ All notable changes to MAnimals are documented here. The format follows
 
 ### Added
 
+- Nightly smoke workflow: a scheduled build with the tests and the validation of the built-in content.
+
+## [0.1.0] - 2026-12-09
+
+### Added
+
 - Project skeleton: Gradle modules, CI and release workflows.
 - All base modules, shared build conventions, ktlint, detekt and Kover.
 - The plugin loads the Kotlin standard library through Paper and logs its version on enable.
