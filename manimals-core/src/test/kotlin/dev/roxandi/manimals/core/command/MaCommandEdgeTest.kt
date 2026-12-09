@@ -131,6 +131,17 @@ class MaCommandEdgeTest {
     }
 
     @Test
+    fun `a place must be finite and inside the world border`() {
+        server.addSimpleWorld("world")
+        listOf("world,NaN,64,0", "world,Infinity,64,0", "world,1e9,64,0").forEach { at ->
+            assertTrue(
+                handle("spawn", "horse", "--at", at).first().contains("--at needs world,x,y,z"),
+                at,
+            )
+        }
+    }
+
+    @Test
     fun `an entity id that is not an entity is not a target`() {
         assertTrue(handle("inspect", "not-a-uuid").first().contains("point at an animal"))
         assertTrue(handle("inspect", UUID.randomUUID().toString()).first().contains("point at an animal"))
