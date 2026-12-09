@@ -10,7 +10,8 @@ params:
   chew_time: 20s..40s
   wander_base: 0.15
   rest_base: 0.25
-  follow_base: 0.4
+  # Below graze and wander: a herd member stands still while it follows, so a high base keeps it there for good.
+  follow_base: 0.2
 regions:
   activity:
     states:
