@@ -221,8 +221,9 @@ public class AnimalBinder(
         animal.animator = appearance.draw(body, spec, animal.data.seed, clock.tick)
         animal.brain =
             behaviors?.attach(body, animal.data, spec, animal.born) { changed ->
+                // Not `at(tick)`: the loaded time since the last save is not added to the data here.
                 animal.data =
-                    animal.at(clock.tick).copy(
+                    animal.data.copy(
                         personality = changed.personality,
                         emotions = changed.emotions,
                         emotionsAt = changed.emotionsAt,
