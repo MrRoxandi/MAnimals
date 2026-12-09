@@ -19,6 +19,7 @@ regions:
         after: 2m..4m -> ^idle
       wander:
         animation: walk
+        goal: wander
         after: 5s..15s -> ^idle
       flee:
         animation: run
