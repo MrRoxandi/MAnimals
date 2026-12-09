@@ -2,6 +2,7 @@
 
 package dev.roxandi.manimals.core.behavior
 
+import dev.roxandi.manimals.api.Animal
 import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.Species
@@ -21,6 +22,8 @@ import dev.roxandi.manimals.core.content.Tags
 import dev.roxandi.manimals.core.feeding.Feeding
 import dev.roxandi.manimals.core.feeding.FeedingSettings
 import dev.roxandi.manimals.core.placeholder.UnknownPlaceholders
+import dev.roxandi.manimals.core.products.ProductDelivery
+import dev.roxandi.manimals.core.products.ProductListener
 import dev.roxandi.manimals.core.registry.CoreRegistries
 import dev.roxandi.manimals.core.scheduler.AnimalScheduler
 import dev.roxandi.manimals.core.simulation.LodSettings
@@ -39,6 +42,7 @@ import org.bukkit.Location
 import org.bukkit.entity.Entity
 import org.bukkit.entity.Mob
 import org.bukkit.entity.Player
+import org.bukkit.inventory.ItemStack
 import org.bukkit.util.Vector
 import org.mockbukkit.mockbukkit.MockBukkit
 import org.mockbukkit.mockbukkit.ServerMock
@@ -274,7 +278,11 @@ internal class BehaviorRig(
             control = { control },
         )
 
-    private val control: CoreControl = CoreControl(binder, behaviors)
+    private val control: CoreControl =
+        CoreControl(binder, behaviors, delivery = ProductDelivery(binder, registries.itemProviders, stations) {})
+
+    /** What the modules do with a click of a tool (R-PRD-03); a test sets it. */
+    var offer: (Animal, Player, ItemStack) -> Boolean = { _, _, _ -> false }
 
     /** The values of the animals as a module changes them. */
     fun control(): CoreControl = control
@@ -284,6 +292,7 @@ internal class BehaviorRig(
         mock.pluginManager.registerEvents(BodyListener(binder), plugin)
         mock.pluginManager.registerEvents(BehaviorListener(behaviors, feeding), plugin)
         mock.pluginManager.registerEvents(StationListener(stations) { StationSettings() }, plugin)
+        mock.pluginManager.registerEvents(ProductListener(binder) { a, p, i -> offer(a, p, i) }, plugin)
     }
 
     fun load(): LoadReport = loader.reload()

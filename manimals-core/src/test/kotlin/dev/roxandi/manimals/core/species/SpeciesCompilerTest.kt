@@ -28,7 +28,7 @@ class SpeciesCompilerTest {
     private fun load(
         files: Map<String, String>,
         /** RoseLoot is there for the examples, one of which names one of its tables. */
-        plugins: Set<String> = setOf("RoseLoot"),
+        plugins: Set<String> = setOf("RoseLoot", "CraftEngine"),
     ): LoadReport {
         val source =
             ContentSource {

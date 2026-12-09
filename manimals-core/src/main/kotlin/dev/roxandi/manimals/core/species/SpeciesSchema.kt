@@ -19,7 +19,6 @@ private val UNCHECKED =
         "colony",
         "hybrids",
         "predator_of",
-        "products",
         "reproduction",
         "riding",
         "simulation",
@@ -42,6 +41,21 @@ private val drop =
         optional("amount", ValueType.NUMBER_RANGE)
         optional("chance", ValueType.CHANCE)
         optional("causes", list(ValueType.TEXT))
+    }
+
+private val product =
+    schema {
+        required("item", ValueType.ID)
+        optional("amount", ValueType.NUMBER_RANGE)
+        optional("every", ValueType.DURATION)
+        optional("tool", ValueType.ID)
+        optional("cooldown", ValueType.DURATION)
+        optional("station", ValueType.TEXT)
+        optional("consume_tool", ValueType.BOOL)
+        // TODO(Q-249): kept but not used yet: a chance per timer, the home of the bees, what the yield follows.
+        optional("chance", ValueType.CHANCE)
+        optional("from", ValueType.TEXT)
+        optional("scales_with", ValueType.TEXT)
     }
 
 private val geneValue = anyOf(ValueType.NUMBER, ValueType.DURATION)
@@ -134,6 +148,7 @@ internal fun SchemaRegistry.registerSpecies() {
     )
     section("max_attached", ValueType.INT)
     registerDeathSections()
+    section("products", map(product))
     UNCHECKED.forEach { section(it, AnyType) }
 }
 
@@ -148,6 +163,7 @@ private fun SchemaRegistry.registerDeathSections() {
     )
     section("death_loot", ValueType.ID, plugin = ROSE_LOOT)
     provider(ROSE_LOOT_PROVIDER, ROSE_LOOT)
+    provider("craftengine", "CraftEngine")
 }
 
 /** The schema of one file of `breeds/`. */

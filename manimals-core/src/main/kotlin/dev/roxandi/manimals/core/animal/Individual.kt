@@ -49,6 +49,9 @@ public data class Individual(
     /** The reason of a lethal damage before the body dies, or null while the animal is alive (R-HLTH-04). */
     public val deathCause: String? = null,
 ) : Animal {
+    override val geneNumbers: Map<String, Double>
+        get() = genes.mapNotNull { (name, gene) -> (gene as? Gene.Number)?.let { name to it.value } }.toMap()
+
     /**
      * This animal with its numbers inside the bounds [spec] has now, which a config change may have narrowed. A gene
      * the species does not have is kept as it is.

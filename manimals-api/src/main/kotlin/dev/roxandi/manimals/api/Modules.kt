@@ -1,5 +1,7 @@
 package dev.roxandi.manimals.api
 
+import org.bukkit.entity.Player
+
 /** A kind of need an animal may have, such as `manimals:hunger` (R-NEED). */
 public interface NeedType : RegistryEntry
 
@@ -100,6 +102,24 @@ public interface AnimalControl {
 
     /** The leading emotion of [animal] as a mood id (R-EMO-02), such as `calm` or `panic`. */
     public fun mood(animal: Animal): String = CALM
+
+    /**
+     * The farm the products of [animal] come from (R-PRD-04): the name of the owner or a region. Until animals have
+     * owners it is the name of the world the animal lives in (TODO(Q-245)).
+     */
+    public fun farm(animal: Animal): String = ""
+
+    /**
+     * Gives one product of [animal]: the items of [product] with [data] written into them (R-PRD-04). With a [player]
+     * the items go to the inventory of the player and the tool of the hand is taken when the product says so;
+     * without one they land at the station of the product or at the animal. Call it on the thread of the animal.
+     */
+    public fun produce(
+        animal: Animal,
+        product: ProductSpec,
+        data: Map<String, String>,
+        player: Player? = null,
+    ) {}
 }
 
 /** The mood of an animal that no emotion leads (R-EMO-02). */

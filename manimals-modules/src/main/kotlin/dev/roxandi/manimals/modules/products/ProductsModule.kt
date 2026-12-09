@@ -1,38 +1,32 @@
 package dev.roxandi.manimals.modules.products
 
 import dev.roxandi.manimals.api.Animal
-import dev.roxandi.manimals.api.AnimalControl
 import dev.roxandi.manimals.api.AnimalModule
+import dev.roxandi.manimals.api.GeneSpec
 import dev.roxandi.manimals.api.MAnimals
 import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.api.ProductSpec
 import dev.roxandi.manimals.api.SimulationTurn
 import dev.roxandi.manimals.modules.products.domain.Average
 import dev.roxandi.manimals.modules.products.domain.Cooldown
+import dev.roxandi.manimals.modules.products.domain.ProductItem
+import dev.roxandi.manimals.modules.products.domain.ProductItemFormat
 import dev.roxandi.manimals.modules.products.domain.ProductQuality
 import dev.roxandi.manimals.modules.products.domain.ProductTimer
 import dev.roxandi.manimals.modules.products.domain.QualityInput
 import dev.roxandi.manimals.modules.products.domain.QualityWeights
+import org.bukkit.entity.Player
+import org.bukkit.inventory.ItemStack
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * One product of a species (R-PRD-03): a timer product comes every [everyTicks] game ticks, an action product (milking,
- * shearing) comes at most once per [cooldownTicks]. [station] is where the product goes, such as `nest` (R-STN-01).
- */
-public data class ProductSpec(
-    public val id: String,
-    public val everyTicks: Long? = null,
-    public val cooldownTicks: Long = 0L,
-    public val station: String? = null,
-)
-
-/**
- * The defaults of the products module. The age and the yield gene do not reach the module yet, so their defaults are
- * used for every animal (see TODO(Q-240) and TODO(Q-241)). The formula of `products.quality` is fixed (TODO(Q-247)).
+ * The defaults of the products module. The age of an animal does not reach the module yet, so the default is used for
+ * every animal (TODO(Q-241)). The formula of `products.quality` is fixed in code (TODO(Q-247)).
  */
 public data class ProductsSettings(
     public val weights: QualityWeights = QualityWeights(),
-    // TODO(Q-240): the yield gene is not in the Animal API; the middle of the bounds is used.
+    /** The share of the `yield` gene of an animal that has none, or whose species gives no bounds for it. */
     public val yield: Double = DEFAULT_YIELD,
     // TODO(Q-241): the age of an animal is not in the Animal API; a prime-age animal is assumed.
     public val age: Double = DEFAULT_AGE,
@@ -44,18 +38,29 @@ public data class ProductsSettings(
 }
 
 private val COMFORT = NamespacedId.of("comfort")
+private const val YIELD_GENE = "yield"
 
 /**
- * Products that come on a timer or by an action, with their quality (R-PRD-03, R-PRD-04). A product is an event
- * `product` for the behavior of the animal with its `product`, `quality` and `station`; the behavior puts the item
- * into the station. The products of a species come from [specs], which the content does not fill yet (TODO(Q-242)).
- * The state lives in memory, so a restart starts the timers again (TODO(Q-243)). The module reads the needs only
- * through the API and knows the `comfort` need by its id: modules never import each other.
+ * Products that come on a timer or by an action, with their quality (R-PRD-03, R-PRD-04). The products of a species
+ * are its `products:` section. A timer product is given to the station of the product or to the ground at the animal;
+ * an action product is given to the player who right-clicked with the [ProductSpec.tool]. Either way the item carries
+ * the data of [ProductItemFormat], and the behavior of the animal gets the event `product` with its `product`,
+ * `quality` and `station`. The timers and the cooldowns live in memory and start again after a restart; that is the
+ * accepted cost of this version (Q-243). The module reads the needs only through the API and knows the `comfort` need
+ * by its id: modules never import each other.
  */
 public class ProductsModule(
     private val services: MAnimals,
-    private val specs: (NamespacedId) -> List<ProductSpec> = { emptyList() },
     private val settings: ProductsSettings = ProductsSettings(),
+    private val specs: (NamespacedId) -> Collection<ProductSpec> = {
+        services
+            .species()
+            .get(it)
+            ?.products
+            ?.values
+            .orEmpty()
+    },
+    private val yieldOf: (Animal) -> Double = { yieldShare(services, it, settings.yield) },
 ) : AnimalModule {
     override val id: NamespacedId = NamespacedId.of("products")
 
@@ -74,27 +79,47 @@ public class ProductsModule(
             state.average.add(satisfaction(needs), turn.elapsed)
             state.cooldown.tick(turn.elapsed)
             val due = state.timer?.step(turn.elapsed) ?: 0
-            repeat(due) {
-                control.emit(turn.animal, EVENT, args(spec, quality(state, needs)))
-            }
+            repeat(due) { give(turn.animal, spec, quality(turn.animal, state, needs), null) }
             if (due > 0) state.average.reset()
         }
     }
 
+    override fun onInteract(
+        animal: Animal,
+        player: Player,
+        item: ItemStack,
+    ): Boolean {
+        val tool = item.type.key.toString()
+        val spec = specs(animal.species).firstOrNull { it.tool == tool } ?: return false
+        // The click is the animal's even when the cooldown is not over, so that vanilla does not milk it either.
+        act(animal, spec)?.let { give(animal, spec, it, player) }
+        return true
+    }
+
     /**
-     * The action of [productId] on [animal], such as milking with a bucket: the quality of the product, or null when
-     * the species has no such product or its cooldown is not over (R-PRD-03). The caller gives the item and sends
-     * the event; the wiring of the actions to the players is TODO(Q-244).
+     * The action of [spec] on [animal], such as milking with a bucket: the quality of the product, or null while the
+     * cooldown of the product is not over (R-PRD-03).
      */
     public fun act(
         animal: Animal,
-        productId: String,
+        spec: ProductSpec,
     ): Int? {
-        val spec = specs(animal.species).firstOrNull { it.id == productId } ?: return null
         val control = services.control()
         return stateOf(animal, spec).takeIf { it.cooldown.take() }?.let { state ->
-            quality(state, control.needs(animal)).also { state.average.reset() }
+            quality(animal, state, control.needs(animal)).also { state.average.reset() }
         }
+    }
+
+    private fun give(
+        animal: Animal,
+        spec: ProductSpec,
+        quality: Int,
+        player: Player?,
+    ) {
+        val control = services.control()
+        val data = ProductItem(spec.id, animal.species.toString(), null, quality, control.farm(animal))
+        control.produce(animal, spec, ProductItemFormat.encode(data), player)
+        control.emit(animal, EVENT, args(spec, quality))
     }
 
     private fun stateOf(
@@ -103,13 +128,14 @@ public class ProductsModule(
     ): ProductState = states.getOrPut(animal.id) { ConcurrentHashMap() }.getOrPut(spec.id) { ProductState(spec) }
 
     private fun quality(
+        animal: Animal,
         state: ProductState,
         needs: Map<NamespacedId, Double>,
     ): Int {
         val satisfaction = state.average.mean() ?: satisfaction(needs)
         val comfort = needs[COMFORT] ?: satisfaction
         return ProductQuality.of(
-            QualityInput(satisfaction, comfort, settings.yield, settings.age),
+            QualityInput(satisfaction, comfort, yieldOf(animal), settings.age),
             settings.weights,
         )
     }
@@ -131,13 +157,33 @@ public class ProductsModule(
     private class ProductState(
         spec: ProductSpec,
     ) {
-        val timer: ProductTimer? = spec.everyTicks?.let(::ProductTimer)
-        val cooldown = Cooldown(spec.cooldownTicks)
+        val timer: ProductTimer? = spec.every?.let(::ProductTimer)
+        val cooldown = Cooldown(spec.cooldown)
         val average = Average()
     }
 
     public companion object {
         /** The behavior event of a product; its arguments are `product`, `quality` and `station` when there is one. */
         public const val EVENT: String = "product"
+    }
+}
+
+// Where the yield gene of [animal] lies within the bounds of its species, 0…1; [fallback] when there is no such gene.
+private fun yieldShare(
+    services: MAnimals,
+    animal: Animal,
+    fallback: Double,
+): Double {
+    val value = animal.geneNumbers[YIELD_GENE]
+    val bounds =
+        services
+            .species()
+            .get(animal.species)
+            ?.genes
+            ?.get(YIELD_GENE) as? GeneSpec.Range
+    return if (value == null || bounds == null || bounds.max <= bounds.min) {
+        fallback
+    } else {
+        ((value - bounds.min) / (bounds.max - bounds.min)).coerceIn(0.0, 1.0)
     }
 }

@@ -10,6 +10,7 @@ import dev.roxandi.manimals.api.GeneSpec
 import dev.roxandi.manimals.api.MovementClass
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.NeedSpec
+import dev.roxandi.manimals.api.ProductSpec
 import dev.roxandi.manimals.api.StageSpec
 import dev.roxandi.manimals.api.providers.ItemRef
 import dev.roxandi.manimals.core.content.ContentCompiler
@@ -110,6 +111,7 @@ private class SpeciesBuilder(
             removedGoals = removedGoals(body["remove_goals"] as ListNode?, diagnostics),
             drops = drops(),
             deathLoot = deathLoot(),
+            products = products(),
         )
     }
 
@@ -317,7 +319,7 @@ private class SpeciesBuilder(
             (section["entries"] as? ListNode)?.items.orEmpty().mapNotNull { raw ->
                 val entry = raw as? MapNode ?: return@mapNotNull null
                 val item = entry["item"]?.let { values.providedId(it) } ?: return@mapNotNull null
-                val amount = amount(entry) ?: return@mapNotNull null
+                val amount = amount(entry, "drops.amount") ?: return@mapNotNull null
                 val chance = entry["chance"]?.let { values.chance(it) } ?: 1.0
                 DropSpec(
                     item = ItemRef(item.provider, item.id),
@@ -330,18 +332,44 @@ private class SpeciesBuilder(
         return DropTable(entries, diseased)
     }
 
-    private fun amount(entry: MapNode): IntRange? {
+    private fun amount(
+        entry: MapNode,
+        what: String,
+    ): IntRange? {
         val node = entry["amount"] ?: return 1..1
         return values.numberRange(node)?.let {
             val from = it.from.roundToInt()
             if (from >= 1) {
                 from..it.to.roundToInt()
             } else {
-                diagnostics.wrong(node, "drops.amount is one item or more")
+                diagnostics.wrong(node, "$what is one item or more")
                 null
             }
         }
     }
+
+    private fun products(): Map<String, ProductSpec> =
+        (tree["products"] as? MapNode)
+            ?.entries
+            .orEmpty()
+            .mapNotNull { (key, entry) ->
+                val section = entry.value as? MapNode ?: return@mapNotNull null
+                val item = section["item"]?.let { values.providedId(it) } ?: return@mapNotNull null
+                val amount = amount(section, "products.amount") ?: return@mapNotNull null
+                val every = section["every"]?.let { values.duration(it) }?.value
+                val tool = section["tool"]?.let { values.providedId(it) }
+                key to
+                    ProductSpec(
+                        id = key,
+                        item = ItemRef(item.provider, item.id),
+                        amount = amount,
+                        every = every,
+                        tool = tool?.let { "${it.provider}:${it.id}" },
+                        cooldown = section["cooldown"]?.let { values.duration(it) }?.value ?: 0L,
+                        station = section.text("station"),
+                        consumeTool = section.text("consume_tool")?.toBoolean() ?: false,
+                    )
+            }.toMap()
 
     private fun deathLoot(): ItemRef? =
         tree["death_loot"]?.let { values.providedId(it) }?.let { ItemRef(it.provider, it.id) }

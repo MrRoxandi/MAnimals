@@ -47,6 +47,7 @@ The plugin reads these keys now; it draws [models](../features/models.md), but n
 | `max_attached` | The most separate models attached at once. |
 | `drops` | The own loot of the species: `entries` of `item`, `amount`, `chance` and `causes`, and `diseased_mult`; see [Death and drops](../features/death.md). |
 | `death_loot` | The table of RoseLoot, `roseloot:<table>`, used instead of `drops` when the plugin is installed. |
+| `products` | What the animal gives, by a timer or by a tool: `item`, `amount`, `every`, `tool`, `cooldown`, `station`, `consume_tool`; see [Products](../features/products.md). |
 
 A new animal gets every gene at random, evenly between the bounds of its species. If you narrow the bounds later,
 animals outside them are treated as being at the nearest bound; what is saved on them is not rewritten. A gene you add
