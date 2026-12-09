@@ -11,6 +11,8 @@ include(
     "manimals-modules",
     "manimals-adapter-bettermodel",
     "manimals-adapter-zmenu",
+    "manimals-bridge-craftengine",
+    "manimals-bridge-template",
     "manimals-plugin",
     "manimals-testkit",
     "manimals-architecture-tests",
@@ -26,6 +28,10 @@ dependencyResolutionManagement {
         }
         maven("https://repo.codemc.io/repository/maven-releases/") {
             content { includeGroup("com.github.retrooper") }
+        }
+        // The API of the bridges is compile-only and comes from the plugin author.
+        maven("https://repo.momirealms.net/releases/") {
+            content { includeGroup("net.momirealms") }
         }
     }
 }

@@ -37,6 +37,8 @@ class BuiltinContentTest {
             assertEquals(emptyList<String>(), found)
             assertEquals(species.map { NamespacedId.of(it) }.toSet(), snapshot.species.keys)
             assertEquals(species.map { NamespacedId.of(it) }.toSet(), snapshot.behaviors.keys)
+            assertTrue("grain" in snapshot.tags.items, snapshot.tags.items.toString())
+            assertTrue("predator" in snapshot.tags.entities, snapshot.tags.entities.toString())
         }
     }
 

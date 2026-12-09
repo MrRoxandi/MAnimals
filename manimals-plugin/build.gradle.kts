@@ -12,6 +12,7 @@ dependencies {
     implementation(project(":manimals-modules"))
     implementation(project(":manimals-adapter-bettermodel"))
     implementation(project(":manimals-adapter-zmenu"))
+    implementation(project(":manimals-bridge-craftengine"))
 
     testImplementation(project(":manimals-engine"))
     testImplementation(project(":manimals-testkit"))
