@@ -26,6 +26,16 @@ public class SystemClock : GameClock {
     }
 }
 
+/** The clock of the tick budget: nanoseconds, which only measure how long something took. */
+public fun interface NanoClock {
+    public fun nanos(): Long
+}
+
+/** The clock of the real machine, for the tick budget. */
+public class SystemNanoClock : NanoClock {
+    public override fun nanos(): Long = System.nanoTime()
+}
+
 /**
  * The game clock of the server: it counts the ticks the server has actually run, so an animal does not age while the
  * server is off. The tick loop calls [advance] once per server tick; [timeScale] speeds the game time up or stops it.

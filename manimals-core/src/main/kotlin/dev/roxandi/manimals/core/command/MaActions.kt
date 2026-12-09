@@ -3,6 +3,7 @@ package dev.roxandi.manimals.core.command
 import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.core.content.LoadReport
+import dev.roxandi.manimals.core.simulation.LodStatus
 import dev.roxandi.manimals.engine.behavior.BehaviorEvent
 import org.bukkit.Location
 import org.bukkit.entity.Entity
@@ -59,4 +60,7 @@ internal interface MaActions {
 
     /** Turns the debug tag of [entity] on or off; true when it is on now. */
     fun debugTag(entity: Entity): Boolean
+
+    /** How many animals run at each level of detail, and what the last server tick spent. */
+    fun lod(): LodStatus
 }

@@ -4,6 +4,7 @@ import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.core.MAnimalsCore
 import dev.roxandi.manimals.core.content.LoadReport
+import dev.roxandi.manimals.core.simulation.LodStatus
 import dev.roxandi.manimals.engine.behavior.BehaviorEvent
 import dev.roxandi.manimals.engine.behavior.BehaviorGraph
 import dev.roxandi.manimals.engine.config.MapNode
@@ -92,6 +93,8 @@ internal class CoreMaActions(
     }
 
     override fun debugTag(entity: Entity): Boolean = core.toggleDebugTag(entity)
+
+    override fun lod(): LodStatus = core.lodStatus()
 
     // The merged species tree keeps where each value came from; the layer it came through is not saved.
     @Suppress("ReturnCount")
