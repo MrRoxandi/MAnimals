@@ -56,6 +56,8 @@ public class Behaviors(
         animal: Individual,
         species: CompiledSpecies,
         born: Boolean,
+        /** Keeps the data a behavior changed on the loaded animal. */
+        update: (Individual) -> Unit = {},
     ): Brain? {
         val behavior = content()[species.id]
         val old = brain(body)
@@ -69,7 +71,7 @@ public class Behaviors(
             old.rebind(behavior)
             return old
         }
-        val brain = Brain(body, animal, species, behavior, clock, settings, ::warn)
+        val brain = Brain(body, animal, species, behavior, clock, settings, ::warn, update)
         brain.decideAt = clock.tick
         brain.inbox += BehaviorEvent(if (born) "spawn" else "load")
         brains[body.uniqueId] = brain

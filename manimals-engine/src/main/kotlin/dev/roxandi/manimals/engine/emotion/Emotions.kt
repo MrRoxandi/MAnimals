@@ -72,7 +72,7 @@ public data class MoodSettings(
     public val personalitySpread: Double = Personality.DEFAULT_SPREAD,
     /** An emotion weaker than this is not the leading one (R-EMO-02). */
     public val emotionThreshold: Double = 0.2,
-    /** Per emotion; `longing` takes a day (R-EMO-01). */
+    /** Per emotion; `longing` takes a game day (R-EMO-01). */
     public val halfLives: Map<String, Long> = mapOf("longing" to TICKS_PER_GAME_DAY),
     // TODO(Q-114): the defaults of `panic.threshold` and `panic.bravery_max` are not in DOMAIN.
     /** Fear above this may turn into panic for a coward (R-EMO-05). */

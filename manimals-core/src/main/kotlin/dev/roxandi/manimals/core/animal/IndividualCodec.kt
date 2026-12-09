@@ -3,6 +3,7 @@ package dev.roxandi.manimals.core.animal
 import dev.roxandi.manimals.api.NamespacedId
 import org.bukkit.NamespacedKey
 import org.bukkit.entity.Entity
+import org.bukkit.persistence.PersistentDataAdapterContext
 import org.bukkit.persistence.PersistentDataContainer
 import org.bukkit.persistence.PersistentDataType
 import java.util.UUID
@@ -16,6 +17,9 @@ private val SPECIES = key("species")
 private val BREED = key("breed")
 private val SEED = key("seed")
 private val GENES = key("genes")
+private val PERSONALITY = key("personality")
+private val EMOTIONS = key("emotions")
+private val EMOTIONS_AT = key("emotions_at")
 private val MODULES = key("modules")
 private val LOADED_TICKS = key("loaded_ticks")
 private val SEEN_AT = key("seen_at")
@@ -28,11 +32,16 @@ internal val Entity.hasIndividual: Boolean
 /** Rewrites the data of one format version into the next, in place. */
 public typealias IndividualMigration = (PersistentDataContainer) -> Unit
 
-/** The migrations of the plugin. Version 2 added the time of the animal, version 3 its behavior. */
+/**
+ * The migrations of the plugin. Version 2 added the time of the animal, version 3 its behavior, version 4 its
+ * character and emotions.
+ */
 internal val INDIVIDUAL_MIGRATIONS: List<IndividualMigration> =
     listOf(
         { data -> data.set(LOADED_TICKS, PersistentDataType.LONG, 0) },
         // The behavior is optional: an older animal starts its behavior from the beginning.
+        { },
+        // The character of an older animal is rolled on its next load, and it has no emotions yet.
         { },
     )
 
@@ -71,6 +80,9 @@ public class IndividualCodec(
             }
         }
         data.set(GENES, PersistentDataType.TAG_CONTAINER, genes)
+        data.set(PERSONALITY, PersistentDataType.TAG_CONTAINER, numbers(context, individual.personality))
+        data.set(EMOTIONS, PersistentDataType.TAG_CONTAINER, numbers(context, individual.emotions))
+        data.set(EMOTIONS_AT, PersistentDataType.LONG, individual.emotionsAt)
         val modules = context.newPersistentDataContainer()
         individual.sections.forEach { (id, section) ->
             modules.set(NamespacedKey(id.namespace, id.path), PersistentDataType.TAG_CONTAINER, section)
@@ -103,6 +115,9 @@ public class IndividualCodec(
             breed = data.get(BREED, PersistentDataType.STRING),
             seed = data.required(SEED, PersistentDataType.LONG),
             genes = genes.keys.associate { it.key to gene(genes, it) },
+            personality = data.get(PERSONALITY, PersistentDataType.TAG_CONTAINER)?.doubles().orEmpty(),
+            emotions = data.get(EMOTIONS, PersistentDataType.TAG_CONTAINER)?.doubles().orEmpty(),
+            emotionsAt = data.get(EMOTIONS_AT, PersistentDataType.LONG) ?: 0,
             sections =
                 modules.keys.associate {
                     NamespacedId.of(it.namespace, it.key) to modules.required(it, PersistentDataType.TAG_CONTAINER)
@@ -130,3 +145,16 @@ internal fun <C : Any> PersistentDataContainer.required(
     key: NamespacedKey,
     type: PersistentDataType<*, C>,
 ): C = requireNotNull(if (has(key, type)) get(key, type) else null) { "${key.key} is missing or of a wrong type" }
+
+// Character axes and emotions are plain names to a strength.
+private fun numbers(
+    context: PersistentDataAdapterContext,
+    values: Map<String, Double>,
+): PersistentDataContainer {
+    val container = context.newPersistentDataContainer()
+    values.forEach { (name, value) -> container.set(key(name), PersistentDataType.DOUBLE, value) }
+    return container
+}
+
+private fun PersistentDataContainer.doubles(): Map<String, Double> =
+    keys.associate { it.key to required(it, PersistentDataType.DOUBLE) }

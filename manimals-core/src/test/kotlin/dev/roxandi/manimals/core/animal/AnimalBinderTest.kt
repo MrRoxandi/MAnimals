@@ -87,6 +87,7 @@ private fun species(
     animationFallback = emptyMap(),
     tags = emptySet(),
     genes = genes,
+    personality = emptyMap(),
     breeds = emptyMap(),
     cosmeticSlots = emptyMap(),
     maxAttached = null,

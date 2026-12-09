@@ -86,7 +86,7 @@ internal val FUTURE_MECHANICS: List<BehaviorWord> =
         word("notify_owner") { optional("text", TEXT) },
     )
 
-private val INERT_MECHANICS = FUTURE_MECHANICS + word("emotion")
+private val INERT_MECHANICS = FUTURE_MECHANICS
 
 // `goto`, `cooldown`, `var` and a `signal` to itself are run by the engine.
 private val ENGINE_MECHANICS =

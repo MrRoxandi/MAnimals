@@ -80,6 +80,8 @@ public data class CompiledSpecies(
     public val animationFallback: Map<String, String>,
     public val tags: Set<String>,
     public val genes: Map<String, GeneSpec>,
+    /** The mean of each character axis of the species, from `personality:`; an axis that is not set has 0.5. */
+    public val personality: Map<String, Double>,
     public val breeds: Map<String, CompiledBreed>,
     public val cosmeticSlots: Map<String, CosmeticSlotSpec>,
     /** The most separate models attached at once, or null for no limit. */

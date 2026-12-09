@@ -10,6 +10,9 @@ modules: []
 animations: {peck=eat, flap=jump, nest=lay_egg}
 fallback: {}
 tags: []
+personality bravery: 0.2
+personality sociability: 0.9
+personality docility: 0.7
 gene size: Range(min=0.85, max=1.15, mutation=0.03, isDuration=false)
 gene yield: Range(min=0.5, max=1.5, mutation=0.05, isDuration=false)
 gene lifespan: Range(min=5.184E7, max=1.0368E8, mutation=0.0, isDuration=true)

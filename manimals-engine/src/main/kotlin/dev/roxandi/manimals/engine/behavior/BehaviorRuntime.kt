@@ -161,6 +161,20 @@ class BehaviorRuntime(
     }
 
     /**
+     * Moves the region [region] to [state] on the next [tick], as the `goto` mechanic does (R-EMO-02); false when the
+     * behavior has no such state.
+     */
+    fun goto(
+        region: String,
+        state: String,
+    ): Boolean {
+        val path = "$region/$state"
+        if (behavior.states[path] == null) return false
+        pending += BehaviorEvent(GOTO, mapOf("state" to path))
+        return true
+    }
+
+    /**
      * Advances the behavior by one tick and returns what the host has to apply. [events] are the
      * events of this tick, already filtered for this animal. Never throws on a compiled graph: a broken state stops
      * its region until the next tick and is written to the host log (R-BHV-17).

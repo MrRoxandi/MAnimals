@@ -14,6 +14,9 @@ import dev.roxandi.manimals.engine.behavior.BehaviorSnapshot
 import dev.roxandi.manimals.engine.behavior.CompiledBehavior
 import dev.roxandi.manimals.engine.behavior.Intent
 import dev.roxandi.manimals.engine.behavior.State
+import dev.roxandi.manimals.engine.emotion.EmotionState
+import dev.roxandi.manimals.engine.emotion.Emotions
+import dev.roxandi.manimals.engine.emotion.Personality
 import dev.roxandi.manimals.engine.model.Pose
 import dev.roxandi.manimals.engine.random.RandomSource
 import dev.roxandi.manimals.engine.random.SeededRandom
@@ -55,12 +58,14 @@ internal class Movement(
 @Suppress("TooManyFunctions")
 internal class Brain(
     val body: Mob,
-    var animal: Individual,
+    @Volatile var animal: Individual,
     var species: CompiledSpecies,
     behavior: CompiledBehavior,
     private val clock: GameClock,
     val settings: () -> BehaviorSettings,
     private val log: (String) -> Unit,
+    /** Keeps the changed data of [animal] on the loaded animal. */
+    private val update: (Individual) -> Unit = {},
 ) : BehaviorHost {
     @Volatile
     var animator: Animator? = null
@@ -110,6 +115,9 @@ internal class Brain(
     /** The code states that are active, by path. */
     val coded = LinkedHashMap<String, Coded>()
 
+    // The leading emotion the mood region was last sent to; null before the first decision and after a reload.
+    private var mood: String? = null
+
     val movement: Movement? get() = order ?: goal
 
     /** A carrier has no AI of its own, so its movement is ticked by the plugin. */
@@ -125,6 +133,7 @@ internal class Brain(
             runtime.rebind(behavior)
             subscribed = behavior.events()
         }
+        mood = null
         near.clear()
         radius = eventRadius()
     }
@@ -143,9 +152,31 @@ internal class Brain(
     /** One tick of the behavior: what to do, and the active states of every region. */
     fun decide(events: List<BehaviorEvent>): Pair<List<Intent>, Map<String, List<State>>> =
         synchronized(lock) {
+            if (runtime.behavior.regions.any { it.name == MOOD }) {
+                val leading = leading()
+                if (leading != mood) {
+                    mood = leading
+                    runtime.goto(MOOD, leading)
+                }
+            }
             val intents = runtime.tick(events)
             intents to runtime.behavior.regions.associate { it.name to runtime.activeStates(it.name) }
         }
+
+    /** Adds [amount] to the emotion [type], which the `emotion` mechanic and a behavior do (R-EMO-03). */
+    fun addEmotion(
+        type: String,
+        amount: Double,
+        now: Long,
+    ) {
+        synchronized(lock) {
+            val next =
+                Emotions(settings().mood)
+                    .add(EmotionState(animal.emotions, animal.emotionsAt), type, amount, now)
+            animal = animal.copy(emotions = next.strengths, emotionsAt = next.at)
+            update(animal)
+        }
+    }
 
     /** What the active states say about the animation. */
     fun pose(states: Map<String, List<State>>): Pose {
@@ -195,12 +226,17 @@ internal class Brain(
 
             "near" -> near(seen, args)
 
+            // The axes of the character (R-PERS-04) and the strength of an emotion at this tick (R-EMO-01).
+            in Personality.AXES -> personality(name)
+
+            "emotion" -> emotion(args.first() as String)
+
             // Animals have no owner yet.
             "owner_online" -> false
 
             "owner_near" -> false.also { limited(args.first()) }
 
-            // Needs, emotions, personality, stage and trust come with their modules.
+            // Needs, stage and trust come with their modules.
             else -> null.also { warn("\"$name\" has no value yet: conditions that use it do not work") }
         }
     }
@@ -210,6 +246,16 @@ internal class Brain(
     }
 
     override fun animationWait(name: String): Long = animator?.waitFor(name) ?: 0
+
+    // An axis that was not rolled for an older animal is the middle of the scale.
+    private fun personality(axis: String): Double = animal.personality[axis] ?: 0.5
+
+    private fun emotion(type: String): Double =
+        Emotions(settings().mood).strength(EmotionState(animal.emotions, animal.emotionsAt), type, clock.tick)
+
+    private fun leading(): String =
+        Emotions(settings().mood)
+            .leading(EmotionState(animal.emotions, animal.emotionsAt), personality("bravery"), clock.tick)
 
     private fun near(
         seen: WorldSnapshot,

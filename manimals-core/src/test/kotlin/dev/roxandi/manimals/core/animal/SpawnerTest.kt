@@ -36,6 +36,7 @@ genes:
   speed: { min: 0.18, max: 0.34 }
   lifespan: { min: 1d, max: 2d }
   color: { alleles: [W, B], dominance: W > B }
+personality: { bravery: 0.2, sociability: 0.8 }
 breeds: [arab]
 """
 
@@ -116,6 +117,23 @@ class SpawnerTest {
 
         assertEquals(Gene.Number(0.5), (core.animals().get(body) as Individual).genes["speed"])
         assertEquals(Gene.Number(saved), IndividualCodec().read(body.persistentDataContainer)?.genes?.get("speed"))
+    }
+
+    @Test
+    @Tag("R-PERS-02")
+    fun `a spawned animal gets a character around the mean of its species`() {
+        val animals = List(50) { spawn() }
+        animals.forEach { animal ->
+            assertEquals(
+                setOf("bravery", "aggression", "sociability", "curiosity", "docility"),
+                animal.personality.keys,
+            )
+            assertTrue(animal.personality.getValue("bravery") in 0.05..0.35)
+            assertTrue(animal.personality.getValue("sociability") in 0.65..0.95)
+        }
+        assertTrue(animals.map { it.personality.getValue("bravery") }.toSet().size > 10)
+        assertEquals(emptyMap<String, Double>(), animals.first().emotions)
+        assertEquals(0L, animals.first().emotionsAt)
     }
 
     @Test

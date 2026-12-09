@@ -194,8 +194,18 @@ internal object EmotionMechanic : Mechanic("emotion", {
     required("type", TEXT)
     optional("add", NUMBER)
 }) {
-    // TODO(Q-107): there are no emotions yet.
-    override fun apply(use: MechanicUse) = Unit
+    private val NAME = Regex("[a-z0-9_./-]+")
+
+    override fun apply(use: MechanicUse) {
+        val type = use.text("type") ?: return
+        if (!NAME.matches(type)) {
+            use.warn("an emotion is named a-z, 0-9, _, -, . or /, not $type")
+            return
+        }
+        // TODO(Q-114): without `add` the emotion is not changed.
+        val add = (use.call.args["add"] as? Number)?.toDouble() ?: return
+        use.brain?.addEmotion(type, add, use.now)
+    }
 }
 
 // A signal to itself never gets here: the engine delivers it in the same tick.

@@ -21,7 +21,6 @@ private val UNCHECKED =
         "drops",
         "hybrids",
         "needs",
-        "personality",
         "predator_of",
         "products",
         "reproduction",
@@ -96,6 +95,8 @@ internal fun SchemaRegistry.registerSpecies() {
         ),
     )
     section("breeds", anyOf(list(ValueType.TEXT), map(breed)))
+    // The mean of a character axis; addons may add axes, so the names are not a choice.
+    section("personality", map(ValueType.NUMBER))
     section(
         "cosmetic_slots",
         map(
