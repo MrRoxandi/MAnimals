@@ -199,6 +199,22 @@ class SpawnerTest {
     }
 
     @Test
+    fun `a spawn listener sees the individual before the body is added`() {
+        var seen = false
+        mock.pluginManager.registerEvents(
+            object : Listener {
+                @EventHandler
+                fun spawn(event: CreatureSpawnEvent) {
+                    seen = event.entity.persistentDataContainer.has(individualKey, PersistentDataType.TAG_CONTAINER)
+                }
+            },
+            plugin,
+        )
+        spawn()
+        assertTrue(seen, "the spawn listener saw no individual on the body")
+    }
+
+    @Test
     fun `the species service shows the content`() {
         assertNotNull(core.species().get(horse))
         assertEquals(

@@ -95,10 +95,13 @@ public class CoreSpawner(
     ): SpawnedAnimal? {
         // An entity in an unloaded chunk is removed again; the spawn must make the chunk ready first.
         location.chunk.load()
-        val entity = location.world.spawn(location, type, CreatureSpawnEvent.SpawnReason.CUSTOM)
-        if (entity is LivingEntity) entity.removeWhenFarAway = false
-        if (body is BodySpec.Carrier && entity is Mob) dressCarrier(entity, body)
-        codec.write(entity.persistentDataContainer, individual)
+        val entity =
+            location.world.spawn(location, type, CreatureSpawnEvent.SpawnReason.CUSTOM) { spawned ->
+                // The data must be there before other CreatureSpawnEvent listeners look at the body.
+                if (spawned is LivingEntity) spawned.removeWhenFarAway = false
+                if (body is BodySpec.Carrier && spawned is Mob) dressCarrier(spawned, body)
+                codec.write(spawned.persistentDataContainer, individual)
+            }
         onSpawned(entity)
         // A cancelled spawn leaves a dead entity; a body that joins on the next tick is not dead and is kept.
         if (!entity.isValid && entity.isDead) return null
