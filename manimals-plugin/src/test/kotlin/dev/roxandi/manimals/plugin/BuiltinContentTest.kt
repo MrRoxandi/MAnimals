@@ -72,6 +72,29 @@ class BuiltinContentTest {
     }
 
     @Test
+    @Tag("R-BHV-12")
+    fun `a lone cow with no needs grazes, walks and rests in turn, and resting is not most of its time`() {
+        withContent { snapshot ->
+            val world = SimWorld(seed = 11)
+            world.add("cow", behavior(snapshot, "cow"), animalValues())
+            var grazing = 0
+            var walking = 0
+            var resting = 0
+            repeat(36_000) {
+                world.tick()
+                val path = world.animal("cow").runtime.activePath("activity").orEmpty()
+                when {
+                    path == "activity/graze" -> grazing++
+                    path == "activity/wander" -> walking++
+                    path.startsWith("activity/rest") -> resting++
+                }
+            }
+            assertTrue(grazing > 0 && walking > 0 && resting > 0, "graze $grazing, wander $walking, rest $resting")
+            assertTrue(resting < 18_000, "rest $resting of 36000 ticks")
+        }
+    }
+
+    @Test
     @Tag("R-BHV-05")
     fun `S-02 a hit makes a chewing horse flee in fear and it chews again after the flight`() {
         withContent { snapshot ->

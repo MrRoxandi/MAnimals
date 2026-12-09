@@ -2,6 +2,8 @@ species/cow:
   body:
     movement: ground
     type: COW
+  tags:
+    -: herd
   personality:
     bravery: 0.4
     sociability: 0.8
