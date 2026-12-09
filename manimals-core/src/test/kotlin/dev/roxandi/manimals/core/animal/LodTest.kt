@@ -169,6 +169,24 @@ class LodTest {
     }
 
     @Test
+    @Tag("R-SIM-01")
+    fun `an animal at full detail looks for players once in full_check ticks`() {
+        spawn()
+        val player = mock.addPlayer()
+        player.teleport(Location(world, 10.0, 5.0, 0.0))
+        binder.think(1)
+        assertEquals(mapOf(Lod.FULL to 1), binder.lodCounts())
+
+        player.teleport(Location(world, FAR, 5.0, FAR))
+        // The default full_check is 10 ticks: the player is gone, but the level stays until the next look.
+        binder.think(2)
+        binder.think(10)
+        assertEquals(mapOf(Lod.FULL to 1), binder.lodCounts())
+        binder.think(11)
+        assertEquals(mapOf(Lod.SLEEPING to 1), binder.lodCounts())
+    }
+
+    @Test
     @Tag("R-SIM-03")
     fun `a sleeping animal gets its needs and mood once a minute and no decisions`() {
         spawn()
