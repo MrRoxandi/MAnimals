@@ -1,6 +1,5 @@
 # Grazers eat the grass around them, walk, rest and chew the cud. Grazing feeds them (graze_feed) until P2-03; the bases
 # of the choices are close on purpose, so an idle animal grazes, walks, rests and follows its herd in turn (Q-123 closed).
-# are close on purpose: an idle animal picks one at random, grazes, walks, rests and follows its herd in turn.
 id: grazer
 extends: [base/animal]
 params:
