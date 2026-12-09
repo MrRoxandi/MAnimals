@@ -198,6 +198,38 @@ class BehaviorRuntimeTimingTest {
     }
 
     @Test
+    @Tag("R-BHV-13")
+    fun `entering a state with choose picks at once and does not wait for choose every`() {
+        val harness =
+            RuntimeHarness(
+                """
+                regions:
+                  activity:
+                    initial: idle
+                    states:
+                      idle:
+                        choose:
+                          noise: 0
+                          options:
+                            - follow: 0.2
+                            - rest: 0.9 ?night
+                      follow: {}
+                      rest: {}
+                """.trimIndent(),
+            )
+        harness.values["night"] = false
+        harness.tick()
+        assertEquals("activity/follow", harness.path())
+
+        // What `/ma behavior set activity idle` does: the entry makes the choice due, and the best option is taken
+        // within the same tick rather than after `choose.every` (Q-210 asks whether a manual set should wait).
+        harness.values["night"] = true
+        harness.runtime.goto("activity", "idle")
+        harness.tick()
+        assertEquals("activity/rest", harness.path())
+    }
+
+    @Test
     @Tag("R-BHV-16")
     fun `an expired variable goes back to its initial value`() {
         val harness =

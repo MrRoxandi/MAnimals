@@ -678,6 +678,8 @@ class BehaviorRuntime(
         entered: List<ActiveNode>,
         now: Long,
     ) {
+        // TODO(Q-210): entering a state with `choose` makes the choice due at once, as R-BHV-13 reads; whether it
+        // should wait `choose.every` so that `/ma behavior set` keeps the state is an open question for the owner.
         entered.forEach { node ->
             if (node.state.choose != null) state.chooseDue[node.state.path] = now
         }
