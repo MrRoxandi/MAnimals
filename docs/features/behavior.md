@@ -152,3 +152,9 @@ Addons register a `BehaviorStateType` in `AnimalModule.onLoad`; a behavior uses 
 
 A [carrier](../configuration/species.md#carrier-bodies) has no AI of its own: the plugin pushes it towards its goal,
 without finding a way around obstacles.
+
+## Death
+
+When the body dies, the animal's death is announced with its cause and its killer, and the loot is chosen: the own
+`drops:` of the species, the `death_loot:` table of RoseLoot, or the vanilla drops. See
+[Death and drops](death.md). A death is not a behavior event: the behavior of a dead animal is not ticked.
