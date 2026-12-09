@@ -357,13 +357,17 @@ internal class MaCommand(
         val z = values[3].toDoubleOrNull()
         val location =
             if (world != null && x != null && y != null && z != null &&
-                y in world.minHeight.toDouble()..world.maxHeight.toDouble()
+                x.isFinite() && y.isFinite() && z.isFinite()
             ) {
                 Location(world, x, y, z)
             } else {
                 null
             }
-        return raw.filterIndexed { i, _ -> i != index && i != index + 1 } to location
+        val inside =
+            world != null && location != null &&
+                location.y >= world.minHeight.toDouble() && location.y < world.maxHeight.toDouble() &&
+                world.worldBorder.isInside(location)
+        return raw.filterIndexed { i, _ -> i != index && i != index + 1 } to location.takeIf { inside }
     }
 
     private fun speciesId(text: String): NamespacedId? =
