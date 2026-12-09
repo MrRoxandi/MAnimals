@@ -2,6 +2,8 @@ species/horse:
   body:
     movement: ground
     type: HORSE
+  tags:
+    -: herd
   personality:
     bravery: 0.4
     sociability: 0.8

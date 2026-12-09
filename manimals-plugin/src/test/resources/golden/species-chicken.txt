@@ -2,6 +2,8 @@ species/chicken:
   body:
     type: CHICKEN
     movement: ground
+  tags:
+    -: herd
   personality:
     bravery: 0.2
     sociability: 0.9

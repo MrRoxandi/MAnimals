@@ -1,5 +1,6 @@
-# Grazers eat the grass around them, rest and chew the cud. Needs come with P2-01: until then `need(hunger)` is 0,
-# so the base of the grazing choice keeps them grazing for `graze_time` (TODO(Q-123)).
+# Grazers eat the grass around them, walk, rest and chew the cud. Needs come with P2-01: until then every need is 0,
+# so the base of the grazing choice keeps them grazing for `graze_time` (TODO(Q-123)). The bases of the choices
+# are close on purpose: an idle animal picks one at random, grazes, walks, rests and follows its herd in turn.
 id: grazer
 extends: [base/animal]
 params:
@@ -7,7 +8,9 @@ params:
   graze_base: 0.3
   graze_time: 20s..40s
   chew_time: 20s..40s
-  follow_base: 0.2
+  wander_base: 0.15
+  rest_base: 0.25
+  follow_base: 0.4
 regions:
   activity:
     states:
@@ -20,10 +23,10 @@ regions:
             - graze: ${graze_base} + need(hunger) * 1.2 ?block_below in ${graze_on}
             - seek_food: need(hunger) ?!(block_below in ${graze_on})
             - seek_water: need(thirst) * 1.3
-            - rest: 0.25 + state_time / 60s ?mood=calm
+            - rest: ${rest_base} + state_time / 60s ?mood=calm
             - sleep: 1.0 ?night & need(energy) > 0.6 & sheltered
-            - wander: 0.2 * curiosity
-            - follow: ${follow_base} * sociability
+            - wander: ${wander_base} + 0.2 * curiosity
+            - follow: ${follow_base} * sociability ?near(#herd, 16)
       graze:
         goal: graze{blocks=${graze_on}}
         animation: graze
@@ -36,7 +39,6 @@ regions:
         posture: lie
         enter_anim: lie_down
         exit_anim: stand_up
-        history: shallow
         initial: chew
         states:
           chew:
