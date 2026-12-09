@@ -111,7 +111,9 @@ internal class Targeters(
         val targets = wanted.filterNotNull()
         val found =
             around(brain, radius.coerceAtMost(settings().maxRadius)) { entity ->
-                val seen = Neighbor(entity.type.key.key, speciesOf(entity), entity is Player, 0.0)
+                val type = entity.type.key.key
+                val tags = settings().vanillaTags[type].orEmpty()
+                val seen = Neighbor(type, speciesOf(entity), entity is Player, 0.0, tags)
                 targets.all(seen::matches)
             }
         return listOfNotNull(found.firstOrNull()?.let(::Target))

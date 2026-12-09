@@ -30,6 +30,7 @@ import dev.roxandi.manimals.core.behavior.coreBehaviorRegistries
 import dev.roxandi.manimals.core.command.DebugTags
 import dev.roxandi.manimals.core.command.InspectFormat
 import dev.roxandi.manimals.core.command.InspectView
+import dev.roxandi.manimals.core.content.BuiltinContentSource
 import dev.roxandi.manimals.core.content.ContentLoader
 import dev.roxandi.manimals.core.content.CoreSnapshot
 import dev.roxandi.manimals.core.content.DEFAULT_FLUSH_PERIOD
@@ -113,7 +114,7 @@ public class MAnimalsCore(
 
     private val loader: ContentLoader =
         ContentLoader(
-            sources = listOf(DirectoryContentSource(contentRoot)),
+            sources = listOf(BuiltinContentSource(), DirectoryContentSource(contentRoot)),
             schemas = schemas,
             compiler = SpeciesCompiler(),
             config = configText,

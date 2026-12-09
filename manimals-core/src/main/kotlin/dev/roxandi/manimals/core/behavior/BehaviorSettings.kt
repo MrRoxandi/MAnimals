@@ -2,6 +2,7 @@ package dev.roxandi.manimals.core.behavior
 
 import dev.roxandi.manimals.engine.config.Diagnostic
 import dev.roxandi.manimals.engine.config.DiagnosticCode
+import dev.roxandi.manimals.engine.config.ListNode
 import dev.roxandi.manimals.engine.config.MapNode
 import dev.roxandi.manimals.engine.config.RawNode
 import dev.roxandi.manimals.engine.config.ScalarNode
@@ -23,6 +24,10 @@ private const val FOLLOW_DISTANCE = 3.0
 private const val JUMP_POWER = 0.5
 private const val LEAP_POWER = 0.8
 private const val CARRIER_SPEED = 0.15
+
+// The tags of vanilla entity types that `#tag` finds next to an animal (Q-111).
+private val DEFAULT_VANILLA_TAGS: Map<String, Set<String>> =
+    mapOf("wolf" to setOf("predator"), "fox" to setOf("predator"))
 
 // A search of blocks grows with the cube of its radius.
 private const val MOST_BLOCK_RADIUS = 16
@@ -59,6 +64,8 @@ public data class BehaviorSettings(
     val carrierSpeed: Double = CARRIER_SPEED,
     /** The `personality` and `emotions` sections of `config.yml`. */
     val mood: MoodSettings = MoodSettings(),
+    /** `behavior.vanilla_tags`: the tags of vanilla entity types, by type without `minecraft:`. */
+    val vanillaTags: Map<String, Set<String>> = DEFAULT_VANILLA_TAGS,
 )
 
 /** A key that is absent or wrong keeps its default; a wrong one is an error. */
@@ -88,7 +95,28 @@ internal fun behaviorSettings(
         leapPower = reader.number("leap_power") ?: defaults.leapPower,
         carrierSpeed = reader.number("carrier_speed") ?: defaults.carrierSpeed,
         mood = mood,
+        vanillaTags = section["vanilla_tags"]?.let { vanillaTags(it, diagnostics) } ?: defaults.vanillaTags,
     )
+}
+
+/** A map of vanilla entity types to lists of tags; a value of the wrong shape is an error and keeps the defaults. */
+private fun vanillaTags(
+    node: RawNode,
+    diagnostics: MutableList<Diagnostic>,
+): Map<String, Set<String>>? {
+    val map = node as? MapNode
+    if (map == null) {
+        val message = "behavior.vanilla_tags is a map of types to lists"
+        diagnostics += Diagnostic(DiagnosticCode.WRONG_VALUE, message, node.pos)
+        return null
+    }
+    return map.entries.mapValues { (_, entry) ->
+        (entry.value as? ListNode)
+            ?.items
+            .orEmpty()
+            .mapNotNull { (it as? ScalarNode)?.value }
+            .toSet()
+    }
 }
 
 private class Reader(
