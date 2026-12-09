@@ -41,6 +41,7 @@ import dev.roxandi.manimals.core.time.ClockFile
 import dev.roxandi.manimals.core.time.ServerGameClock
 import dev.roxandi.manimals.engine.config.SchemaRegistry
 import dev.roxandi.manimals.engine.config.Severity
+import dev.roxandi.manimals.engine.emotion.MoodSettings
 import dev.roxandi.manimals.engine.model.AnimationSettings
 import dev.roxandi.manimals.engine.random.RandomSource
 import dev.roxandi.manimals.engine.random.SeededRandom
@@ -141,11 +142,13 @@ public class MAnimalsCore(
             scheduler = scheduler,
             flushPeriod = { snapshot()?.flushPeriod ?: DEFAULT_FLUSH_PERIOD },
             log = log,
+            mood = { snapshot()?.behavior?.mood ?: MoodSettings() },
             appearance = Appearance({ models }, { snapshot()?.animation ?: AnimationSettings() }, log),
             behaviors = behaviors,
         )
 
-    private val spawnerService = CoreSpawner(speciesService, codec, random, log)
+    private val spawnerService =
+        CoreSpawner(speciesService, codec, random, { snapshot()?.behavior?.mood ?: MoodSettings() }, log)
 
     /** The snapshot in use, or null before the first successful load. */
     public fun snapshot(): CoreSnapshot? = loader.snapshot()

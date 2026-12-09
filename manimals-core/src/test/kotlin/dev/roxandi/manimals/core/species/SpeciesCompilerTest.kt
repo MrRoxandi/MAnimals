@@ -55,6 +55,7 @@ class SpeciesCompilerTest {
             appendLine("animations: ${species.animations}")
             appendLine("fallback: ${species.animationFallback}")
             appendLine("tags: ${species.tags}")
+            species.personality.forEach { (name, mean) -> appendLine("personality $name: $mean") }
             species.genes.forEach { (name, gene) -> appendLine("gene $name: $gene") }
             species.breeds.values.forEach { appendLine("breed: $it") }
             species.cosmeticSlots.forEach { (name, slot) -> appendLine("slot $name: $slot") }
@@ -126,6 +127,20 @@ class SpeciesCompilerTest {
     }
 
     @Test
+    @Tag("R-PERS-02")
+    fun `a species sets the mean of a character axis`() {
+        val report =
+            load(
+                mapOf(
+                    "species/cow.yml" to GROUND + "personality: { bravery: 0.2, docility: 0.7 }",
+                    "species/sheep.yml" to GROUND,
+                ),
+            )
+        assertEquals(mapOf("bravery" to 0.2, "docility" to 0.7), species(report, "cow").personality)
+        assertEquals(emptyMap<String, Double>(), species(report, "sheep").personality)
+    }
+
+    @Test
     fun `a breed file without its species is reported and not read`() {
         val report = load(mapOf("breeds/yeti/white.yml" to "name: x", "breeds/lost.yml" to "name: x"))
         assertTrue(!report.failed)
@@ -160,6 +175,8 @@ class SpeciesCompilerTest {
                 GROUND + "breeds: { a: { genes: { speed: { mean: 1 } } } }",
                 GROUND + "breeds: [Bad Name]",
                 GROUND + "modules: [Bad Module]",
+                GROUND + "personality: { bravery: 2 }",
+                GROUND + "personality: { bravery: very }",
             )
         cases.forEach { text ->
             val report = load(mapOf("species/x.yml" to text))

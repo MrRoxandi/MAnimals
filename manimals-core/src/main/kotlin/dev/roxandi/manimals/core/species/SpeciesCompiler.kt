@@ -93,6 +93,7 @@ private class SpeciesBuilder(
             animationFallback = texts(animations?.get("fallback") as? MapNode),
             tags = strings(tree["tags"]).toSet(),
             genes = genes,
+            personality = personality(),
             breeds = breeds(genes, breedFiles),
             cosmeticSlots = slots(),
             maxAttached = tree.int("max_attached"),
@@ -141,6 +142,21 @@ private class SpeciesBuilder(
             } else {
                 val spec = if (gene["alleles"] != null) alleles(gene) else range(gene)
                 if (spec != null) result[name] = spec
+            }
+        }
+        return result
+    }
+
+    private fun personality(): Map<String, Double> {
+        val result = LinkedHashMap<String, Double>()
+        (tree["personality"] as MapNode?)?.entries.orEmpty().forEach { (name, entry) ->
+            val value = (entry.value as? ScalarNode)?.value?.toDoubleOrNull()
+            if (!NAME.matches(name)) {
+                diagnostics.wrong(entry.key, "a character axis uses only a-z, 0-9, _, - and .")
+            } else if (value != null && value in 0.0..1.0) {
+                result[name] = value
+            } else {
+                diagnostics.wrong(entry.value, "a character mean is a number from 0 to 1")
             }
         }
         return result

@@ -1,0 +1,128 @@
+package dev.roxandi.manimals.core.behavior
+
+import dev.roxandi.manimals.engine.behavior.BehaviorEvent
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Tag
+import org.junit.jupiter.api.Test
+
+private const val BEHAVIOR = """
+regions:
+  activity:
+    initial: idle
+    states:
+      idle: { after: 1h -> idle }
+  mood:
+    initial: calm
+    states: { calm: {}, fear: {}, panic: {} }
+triggers:
+  - { on: petted, do: [ "emotion{type=fear, add=0.9}" ] }
+"""
+
+class PersonalityAndEmotionsTest {
+    private var rig: BehaviorRig? = null
+
+    @AfterEach
+    fun tearDown() {
+        rig?.close()
+    }
+
+    private fun load(
+        behavior: String,
+        personality: String,
+    ): BehaviorRig =
+        BehaviorRig(mutableMapOf("species/horse.yml" to horse(behavior, personality))).also {
+            this.rig = it
+            it.load()
+        }
+
+    @Test
+    @Tag("R-EMO-03")
+    @Tag("R-EMO-05")
+    fun `fear drives the mood region and turns into panic for a coward`() {
+        val rig = load(BEHAVIOR, "personality: { bravery: 0.1 }")
+        val body = rig.spawn("horse")
+        rig.run()
+        rig.behaviors.raise(body, BehaviorEvent("petted"))
+        rig.run(10)
+
+        assertEquals("mood/panic", rig.state(body, "mood"))
+        assertEquals(0.9, checkNotNull(rig.binder.get(body)?.emotions?.get("fear")), 1e-9)
+    }
+
+    @Test
+    @Tag("R-EMO-05")
+    fun `a brave animal is afraid but does not panic`() {
+        val rig = load(BEHAVIOR, "personality: { bravery: 0.9 }")
+        val body = rig.spawn("horse")
+        rig.run()
+        rig.behaviors.raise(body, BehaviorEvent("petted"))
+        rig.run(10)
+
+        assertEquals("mood/fear", rig.state(body, "mood"))
+    }
+
+    @Test
+    @Tag("R-PERS-04")
+    fun `a condition reads the axes of the character`() {
+        val behavior =
+            """
+            regions:
+              activity:
+                initial: idle
+                states:
+                  idle: { after: 1h -> idle }
+            triggers:
+              - on: petted
+                if: bravery < 0.5
+                do: [ "sound{s=coward}" ]
+              - on: petted
+                if: bravery >= 0.5
+                do: [ "sound{s=brave}" ]
+            """
+        val rig = load(behavior, "personality: { bravery: 0.1 }")
+        val body = rig.spawn("horse")
+        rig.run()
+        rig.effects.done.clear()
+        rig.behaviors.raise(body, BehaviorEvent("petted"))
+        rig.run()
+
+        assertTrue("sound coward 1.0 1.0" in rig.effects.done, rig.effects.done.toString())
+        assertTrue("sound brave 1.0 1.0" !in rig.effects.done, rig.effects.done.toString())
+    }
+
+    @Test
+    @Tag("R-EXP-02")
+    fun `a condition reads the strength of an emotion`() {
+        val behavior =
+            """
+            regions:
+              activity:
+                initial: idle
+                states:
+                  idle: { after: 1h -> idle }
+            triggers:
+              - on: petted
+                if: emotion(fear) < 0.1
+                do: [ "sound{s=calm}" ]
+              - on: petted
+                if: emotion(fear) > 0.4
+                do: [ "sound{s=afraid}" ]
+              - on: petted
+                do: [ "emotion{type=fear, add=0.6}" ]
+            """
+        val rig = load(behavior, "personality: { bravery: 0.9 }")
+        val body = rig.spawn("horse")
+        rig.run()
+        rig.effects.done.clear()
+
+        rig.behaviors.raise(body, BehaviorEvent("petted"))
+        rig.run()
+        assertTrue("sound calm 1.0 1.0" in rig.effects.done, rig.effects.done.toString())
+
+        rig.behaviors.raise(body, BehaviorEvent("petted"))
+        rig.run()
+        assertTrue("sound afraid 1.0 1.0" in rig.effects.done, rig.effects.done.toString())
+    }
+}

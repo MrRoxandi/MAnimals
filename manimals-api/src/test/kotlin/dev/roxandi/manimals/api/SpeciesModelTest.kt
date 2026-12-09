@@ -23,6 +23,7 @@ class SpeciesModelTest {
                         "speed" to GeneSpec.Range(0.1, 0.2, 0.01, false),
                         "color" to GeneSpec.Alleles(listOf("W")),
                     ),
+                personality = mapOf("bravery" to 0.4),
                 breeds = mapOf("arab" to CompiledBreed("arab", null, mapOf("speed" to 0.15))),
                 cosmeticSlots = mapOf("saddle" to CosmeticSlotSpec(2, listOf("cos#saddle"), 1)),
                 maxAttached = 5,

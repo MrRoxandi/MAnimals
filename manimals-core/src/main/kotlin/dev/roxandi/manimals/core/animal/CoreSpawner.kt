@@ -6,6 +6,7 @@ import dev.roxandi.manimals.api.GeneSpec
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.Spawner
 import dev.roxandi.manimals.api.Species
+import dev.roxandi.manimals.engine.emotion.MoodSettings
 import dev.roxandi.manimals.engine.random.RandomSource
 import dev.roxandi.manimals.engine.random.SeededRandom
 import org.bukkit.Location
@@ -37,6 +38,7 @@ public class CoreSpawner(
     private val species: Species,
     private val codec: IndividualCodec,
     private val random: RandomSource,
+    private val settings: () -> MoodSettings = { MoodSettings() },
     private val log: (String) -> Unit,
 ) : Spawner {
     public override fun spawn(
@@ -93,7 +95,7 @@ public class CoreSpawner(
             breed = breed,
             seed = seed,
             genes = spec.genes.mapValues { (_, gene) -> roll(gene, genes) },
-        )
+        ).withPersonality(spec, settings().personalitySpread)
     }
 }
 

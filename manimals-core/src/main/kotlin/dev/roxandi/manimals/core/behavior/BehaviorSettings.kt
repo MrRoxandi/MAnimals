@@ -7,6 +7,7 @@ import dev.roxandi.manimals.engine.config.RawNode
 import dev.roxandi.manimals.engine.config.ScalarNode
 import dev.roxandi.manimals.engine.config.Ticks
 import dev.roxandi.manimals.engine.config.ValueParser
+import dev.roxandi.manimals.engine.emotion.MoodSettings
 
 private const val PERIOD = 5L
 private const val FORCE_PRIORITY = 100
@@ -56,6 +57,8 @@ public data class BehaviorSettings(
     val leapPower: Double = LEAP_POWER,
     /** How fast a carrier moves at speed 1, in blocks per tick. */
     val carrierSpeed: Double = CARRIER_SPEED,
+    /** The `personality` and `emotions` sections of `config.yml`. */
+    val mood: MoodSettings = MoodSettings(),
 )
 
 /** A key that is absent or wrong keeps its default; a wrong one is an error. */
@@ -64,7 +67,9 @@ internal fun behaviorSettings(
     settings: MapNode?,
     diagnostics: MutableList<Diagnostic>,
 ): BehaviorSettings {
-    val section = settings?.get("behavior") as? MapNode ?: return BehaviorSettings()
+    val section = settings?.get("behavior") as? MapNode
+    val mood = moodSettings(settings, diagnostics)
+    if (section == null) return BehaviorSettings(mood = mood)
     val defaults = BehaviorSettings()
     val reader = Reader(section, diagnostics)
     return BehaviorSettings(
@@ -82,6 +87,7 @@ internal fun behaviorSettings(
         jumpPower = reader.number("jump_power") ?: defaults.jumpPower,
         leapPower = reader.number("leap_power") ?: defaults.leapPower,
         carrierSpeed = reader.number("carrier_speed") ?: defaults.carrierSpeed,
+        mood = mood,
     )
 }
 

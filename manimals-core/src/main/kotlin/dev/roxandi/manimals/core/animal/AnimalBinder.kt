@@ -7,6 +7,7 @@ import dev.roxandi.manimals.api.Species
 import dev.roxandi.manimals.core.behavior.Behaviors
 import dev.roxandi.manimals.core.behavior.Brain
 import dev.roxandi.manimals.core.scheduler.AnimalScheduler
+import dev.roxandi.manimals.engine.emotion.MoodSettings
 import dev.roxandi.manimals.engine.time.GameClock
 import org.bukkit.entity.Entity
 import org.bukkit.entity.Mob
@@ -96,6 +97,7 @@ public class AnimalBinder(
     private val flushPeriod: () -> Long,
     log: (String) -> Unit,
     private val appearance: Appearance = Appearance({ null }, log = log),
+    private val mood: () -> MoodSettings = { MoodSettings() },
     private val behaviors: Behaviors? = null,
 ) : Animals {
     private val live = ConcurrentHashMap<UUID, LiveAnimal>()
@@ -217,10 +219,18 @@ public class AnimalBinder(
             if (shape is BodySpec.Carrier && body.isCarrier) dressCarrier(body, shape)
         }
         animal.animator = appearance.draw(body, spec, animal.data.seed, clock.tick)
-        animal.brain = behaviors?.attach(body, animal.data, spec, animal.born)
+        animal.brain =
+            behaviors?.attach(body, animal.data, spec, animal.born) { changed ->
+                animal.data =
+                    animal.at(clock.tick).copy(
+                        personality = changed.personality,
+                        emotions = changed.emotions,
+                        emotionsAt = changed.emotionsAt,
+                    )
+            }
         animal.brain?.animator = animal.animator
         animal.born = false
-        val grown = animal.data.withNewGenes(spec)
+        val grown = animal.data.withNewGenes(spec).withPersonality(spec, mood().personalitySpread)
         if (grown != animal.data) {
             animal.data = grown
             animal.brain?.animal = grown

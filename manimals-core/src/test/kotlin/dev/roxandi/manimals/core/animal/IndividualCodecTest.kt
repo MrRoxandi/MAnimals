@@ -76,6 +76,19 @@ class IndividualCodecTest {
                 breed = if (random.nextInt(2) == 0) null else "breed${random.nextInt(9)}",
                 seed = random.nextInt(Int.MAX_VALUE) - Int.MAX_VALUE / 2L,
                 genes = genes,
+                personality =
+                    if (random.nextInt(2) == 0) {
+                        emptyMap()
+                    } else {
+                        mapOf("bravery" to random.nextDouble(), "sociability" to random.nextDouble())
+                    },
+                emotions =
+                    if (random.nextInt(2) == 0) {
+                        emptyMap()
+                    } else {
+                        mapOf("fear" to random.nextDouble(), "joy" to random.nextDouble())
+                    },
+                emotionsAt = random.nextInt(1_000_000).toLong(),
                 loadedTicks = random.nextInt(1_000_000).toLong(),
                 seenAt = if (random.nextInt(2) == 0) null else random.nextInt(1_000_000).toLong(),
                 behavior = if (random.nextInt(2) == 0) null else behavior(random),
@@ -126,6 +139,26 @@ class IndividualCodecTest {
         assertEquals(500L, read.loadedTicks)
         assertEquals(900L, read.seenAt)
         assertNull(read.behavior)
+    }
+
+    @Test
+    @Tag("R-SIM-07")
+    fun `the format of version 3 is read without a character or emotions`() {
+        val holder = versionOne()
+        val data = checkNotNull(holder.get(key("individual"), PersistentDataType.TAG_CONTAINER))
+        data.set(key("version"), PersistentDataType.INTEGER, 3)
+        data.set(key("loaded_ticks"), PersistentDataType.LONG, 500L)
+        holder.set(key("individual"), PersistentDataType.TAG_CONTAINER, data)
+
+        val read = checkNotNull(codec.read(holder))
+
+        assertEquals(emptyMap<String, Double>(), read.personality)
+        assertEquals(emptyMap<String, Double>(), read.emotions)
+        assertEquals(0L, read.emotionsAt)
+        val saved = holder()
+        codec.write(saved, read)
+        val written = checkNotNull(saved.get(key("individual"), PersistentDataType.TAG_CONTAINER))
+        assertEquals(4, written.get(key("version"), PersistentDataType.INTEGER))
     }
 
     @Test
@@ -195,7 +228,7 @@ class IndividualCodecTest {
                         data.set(key("seed"), PersistentDataType.LONG, seed + 1)
                     },
             )
-        assertEquals(4, third.version)
+        assertEquals(5, third.version)
         val holder = versionOne()
         val read = checkNotNull(third.read(holder))
         assertEquals(43L, read.seed)

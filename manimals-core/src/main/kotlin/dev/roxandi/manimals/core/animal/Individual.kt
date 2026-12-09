@@ -28,6 +28,12 @@ public data class Individual(
     /** The root of the random streams of this animal. */
     public val seed: Long,
     public val genes: Map<String, Gene>,
+    /** The strength of each axis of character, rolled at birth; an axis that is not saved is 0.5. */
+    public val personality: Map<String, Double> = emptyMap(),
+    /** The strength of each emotion, counted from [emotionsAt]. */
+    public val emotions: Map<String, Double> = emptyMap(),
+    /** The game tick when [emotions] were last changed; the decay of an emotion counts from it. */
+    public val emotionsAt: Long = 0,
     /** The data of modules by codec id, as saved; read it with [read]. */
     public val sections: Map<NamespacedId, PersistentDataContainer> = emptyMap(),
     /** The game ticks this animal has spent loaded. */
