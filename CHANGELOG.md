@@ -81,6 +81,12 @@ All notable changes to MAnimals are documented here. The format follows
   fear above `emotions.panic.threshold` turns into `panic` for an animal with `bravery` below
   `emotions.panic.bravery_max`. See `docs/features/behavior.md`.
 - Individual data format 4 keeps the character and the emotions of an animal; older data is migrated when read.
+- Commands: `/ma` is registered on Cloud through a Paper bootstrap and no longer on `BasicCommand`. It has
+  `reload`, `validate [species]`, `spawn <species> [breed] [gene=value…] [--at world,x,y,z]`,
+  `inspect [entity] [--source path]`, `debug lod|tag`, `behavior graph|trace|set|emit` and `time [multiplier]`,
+  each behind `manimals.admin` or `manimals.admin.<command>`. See `docs/administration/commands.md`.
+- The debug tag draws the active regions, emotions and the last `choose` scores above an animal.
+- `/ma time` changes only the game clock of the animals; `0` stops it and `2` runs it twice as fast.
 
 ### Changed
 

@@ -1,6 +1,5 @@
 package dev.roxandi.manimals.plugin
 
-import dev.roxandi.manimals.core.command.MaCommand
 import io.papermc.paper.plugin.bootstrap.PluginProviderContext
 import io.papermc.paper.plugin.loader.PluginClasspathBuilder
 import io.papermc.paper.plugin.loader.library.ClassPathLibrary

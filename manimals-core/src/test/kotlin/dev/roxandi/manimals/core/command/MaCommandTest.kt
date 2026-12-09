@@ -1,42 +1,147 @@
+@file:Suppress("MaxLineLength")
+
 package dev.roxandi.manimals.core.command
 
+import dev.roxandi.manimals.api.BodySpec
+import dev.roxandi.manimals.api.CompiledBreed
+import dev.roxandi.manimals.api.CompiledSpecies
+import dev.roxandi.manimals.api.GeneSpec
+import dev.roxandi.manimals.api.MovementClass
+import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.core.content.CoreSnapshot
 import dev.roxandi.manimals.core.content.LoadReport
+import dev.roxandi.manimals.engine.behavior.BehaviorEvent
 import dev.roxandi.manimals.engine.config.Diagnostic
 import dev.roxandi.manimals.engine.config.DiagnosticCode
 import dev.roxandi.manimals.engine.config.SourcePos
-import io.papermc.paper.command.brigadier.CommandSourceStack
+import dev.roxandi.manimals.testkit.GoldenFile
 import org.bukkit.Location
 import org.bukkit.command.CommandSender
 import org.bukkit.entity.Entity
+import org.bukkit.entity.EntityType
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.mockbukkit.mockbukkit.MockBukkit
 import org.mockbukkit.mockbukkit.ServerMock
+import java.util.UUID
 
-private class Source(
-    private val target: CommandSender,
-) : CommandSourceStack {
-    override fun getSender(): CommandSender = target
+internal val HORSE = NamespacedId.of("horse")
 
-    override fun getLocation(): Location = error("not used")
+internal fun sampleSpecies(): CompiledSpecies =
+    CompiledSpecies(
+        id = HORSE,
+        name = "Horse",
+        body = BodySpec.Vanilla(EntityType.HORSE),
+        movement = MovementClass.GROUND,
+        stages = emptyList(),
+        modules = emptyList(),
+        animations = emptyMap(),
+        animationFallback = emptyMap(),
+        tags = emptySet(),
+        genes =
+            mapOf(
+                "speed" to GeneSpec.Range(0.18, 0.34, 0.0, false),
+                "lifespan" to GeneSpec.Range(1_728_000.0, 3_456_000.0, 0.0, true),
+                "color" to GeneSpec.Alleles(listOf("W", "B")),
+            ),
+        personality = emptyMap(),
+        breeds = mapOf("arab" to CompiledBreed("arab", null, emptyMap())),
+        cosmeticSlots = emptyMap(),
+        maxAttached = null,
+        removedGoals = emptySet(),
+    )
 
-    override fun getExecutor(): Entity? = null
+internal class FakeActions(
+    private val species: List<CompiledSpecies> = listOf(sampleSpecies()),
+) : MaActions {
+    var spawned: Triple<NamespacedId, Map<String, Double>, Location>? = null
+    var source: String? = null
+    var event: BehaviorEvent? = null
+    var traced: Pair<Entity, Boolean>? = null
+    var set: Triple<Entity, String, String>? = null
+    var scale: Double = 1.0
+    var tag: Boolean = false
 
-    override fun withLocation(location: Location): CommandSourceStack = this
+    override fun reload(): LoadReport = LoadReport(emptyList(), CoreSnapshot(7, emptyMap(), emptyList()))
 
-    override fun withExecutor(entity: Entity): CommandSourceStack = this
+    override fun validate(): LoadReport = LoadReport(emptyList(), null)
+
+    override fun revision(): Long = 7
+
+    override fun species(): Collection<CompiledSpecies> = species
+
+    override fun speciesOf(entity: Entity): CompiledSpecies? = species.firstOrNull()
+
+    override fun spawn(
+        species: NamespacedId,
+        breed: String?,
+        genes: Map<String, Double>,
+        at: Location,
+    ): List<String> {
+        spawned = Triple(species, genes, at)
+        return listOf("MAnimals: spawned")
+    }
+
+    override fun inspect(
+        entity: Entity,
+        source: String?,
+    ): List<String> {
+        this.source = source
+        return listOf("MAnimals: animal ${entity.uniqueId}")
+    }
+
+    override fun behaviorGraph(species: NamespacedId): String? = "stateDiagram-v2\n"
+
+    override fun behaviorTrace(
+        entity: Entity,
+        on: Boolean,
+    ): Boolean {
+        traced = entity to on
+        return true
+    }
+
+    override fun behaviorSet(
+        entity: Entity,
+        region: String,
+        state: String,
+    ): Boolean {
+        set = Triple(entity, region, state)
+        return true
+    }
+
+    override fun behaviorEmit(
+        entity: Entity,
+        event: BehaviorEvent,
+    ): Boolean {
+        this.event = event
+        return true
+    }
+
+    override fun timeScale(value: Double?): List<String> {
+        if (value != null) scale = value
+        return listOf("MAnimals: time scale $scale")
+    }
+
+    override fun debugTag(entity: Entity): Boolean {
+        tag = !tag
+        return tag
+    }
 }
 
 class MaCommandTest {
     private lateinit var server: ServerMock
+    private lateinit var actions: FakeActions
+    private lateinit var command: MaCommand
 
     @BeforeEach
     fun setUp() {
         server = MockBukkit.mock()
+        actions = FakeActions()
+        command = MaCommand(actions, server)
     }
 
     @AfterEach
@@ -44,57 +149,201 @@ class MaCommandTest {
         MockBukkit.unmock()
     }
 
-    private val warning =
-        Diagnostic(DiagnosticCode.UNKNOWN_KEY, "unknown key \"nmae\"", SourcePos("species/horse.yml", 3, 5))
-    private val error = Diagnostic(DiagnosticCode.WRONG_VALUE, "bad value", SourcePos("species/horse.yml", 1, 1))
-
-    private fun command(report: LoadReport) = MaCommand({ report }, { report }) { 7 }
-
     @Test
     fun `no subcommand shows the usage`() {
-        val lines = command(LoadReport(emptyList(), null)).handle(emptyList())
-        assertEquals(listOf("MAnimals: /ma <reload|validate>"), lines)
+        val lines = command.handle(server.consoleSender, emptyList())
+        assertEquals(6, lines.size)
+        assertTrue(lines.first().contains("reload|validate|spawn"))
+        assertEquals(lines, command.handle(server.consoleSender, listOf("help")))
+        assertEquals(lines, command.handle(server.consoleSender, listOf("wat")))
     }
 
     @Test
     fun `a reload shows the revision and every warning`() {
+        val warning =
+            Diagnostic(DiagnosticCode.UNKNOWN_KEY, "unknown key", SourcePos("species/horse.yml", 3, 5))
         val lines =
-            command(
-                LoadReport(listOf(warning), CoreSnapshot(7, emptyMap(), emptyList())),
-            ).handle(listOf("reload"))
+            MaCommand(
+                object : MaActions by actions {
+                    override fun reload() = LoadReport(listOf(warning), CoreSnapshot(7, emptyMap(), emptyList()))
+                },
+                server,
+            ).handle(server.consoleSender, listOf("reload"))
         assertTrue("content revision 7 published" in lines.first(), lines.first())
         assertTrue(lines.any { "warning MA-CFG-020" in it }, lines.toString())
     }
 
     @Test
     fun `a failed reload says the old revision stays`() {
-        val lines = command(LoadReport(listOf(error), null)).handle(listOf("reload"))
+        val error = Diagnostic(DiagnosticCode.WRONG_VALUE, "bad value", SourcePos("species/horse.yml", 1, 1))
+        val lines =
+            MaCommand(
+                object : MaActions by actions {
+                    override fun reload() = LoadReport(listOf(error), null)
+                },
+                server,
+            ).handle(server.consoleSender, listOf("reload"))
         assertTrue("not reloaded; revision 7 stays" in lines.first(), lines.first())
         assertTrue(lines.any { "error MA-CFG-021" in it }, lines.toString())
     }
 
     @Test
-    fun `validate reports without publishing`() {
-        val valid = command(LoadReport(listOf(warning), null)).handle(listOf("validate"))
-        assertTrue("content is valid" in valid.first(), valid.first())
-
-        val invalid = command(LoadReport(listOf(error), null)).handle(listOf("validate"))
-        assertTrue("content is not valid" in invalid.first(), invalid.first())
+    fun `validate reports without publishing and names the species`() {
+        val lines = command.handle(server.consoleSender, listOf("validate", "horse"))
+        assertTrue("content is valid" in lines.first(), lines.first())
+        assertTrue(lines.any { "species manimals:horse is compiled" in it }, lines.toString())
     }
 
     @Test
-    fun `tab completion offers both subcommands and then nothing`() {
-        val ma = command(LoadReport(emptyList(), null))
-        val source = Source(server.consoleSender)
-        assertEquals(listOf("reload", "validate"), ma.suggest(source, emptyArray()))
-        assertEquals(listOf("reload"), ma.suggest(source, arrayOf("re")))
-        assertEquals(emptyList<String>(), ma.suggest(source, arrayOf("reload", "x")))
-        assertEquals("manimals.admin", ma.permission())
+    @Tag("R-SPC-01")
+    fun `spawn parses the breed, the gene values and the place`() {
+        val world = server.addSimpleWorld("world")
+        val lines =
+            command.handle(
+                server.consoleSender,
+                listOf("spawn", "horse", "arab", "speed=0.3", "--at", "world,0,5,0"),
+            )
+        assertEquals(listOf("MAnimals: spawned"), lines)
+        assertEquals(HORSE, actions.spawned?.first)
+        assertEquals(mapOf("speed" to 0.3), actions.spawned?.second)
+        assertEquals(Location(world, 0.0, 5.0, 0.0), actions.spawned?.third)
     }
 
     @Test
-    fun `the executor sends the lines to the sender`() {
-        val ma = command(LoadReport(listOf(warning), CoreSnapshot(7, emptyMap(), emptyList())))
-        ma.execute(Source(server.consoleSender), arrayOf("reload"))
+    fun `spawn refuses an unknown gene and a value outside the species`() {
+        server.addSimpleWorld("world")
+        assertTrue(
+            command
+                .handle(server.consoleSender, listOf("spawn", "horse", "nope=1", "--at", "world,0,5,0"))
+                .first()
+                .contains("has no gene nope"),
+        )
+        assertTrue(
+            command
+                .handle(server.consoleSender, listOf("spawn", "horse", "speed=9", "--at", "world,0,5,0"))
+                .first()
+                .contains("from 0.18"),
+        )
+    }
+
+    @Test
+    fun `inspect takes the entity and the source path`() {
+        val player = server.addPlayer()
+        val lines =
+            command.handle(
+                server.consoleSender,
+                listOf("inspect", player.uniqueId.toString(), "--source", "genes.speed"),
+            )
+        assertEquals(listOf("MAnimals: animal ${player.uniqueId}"), lines)
+        assertEquals("genes.speed", actions.source)
+    }
+
+    @Test
+    fun `behavior graph, trace, set and emit reach the animal`() {
+        val player = server.addPlayer()
+        val id = player.uniqueId.toString()
+        assertEquals(
+            "stateDiagram-v2",
+            command.handle(server.consoleSender, listOf("behavior", "graph", "horse")).last(),
+        )
+        command.handle(server.consoleSender, listOf("behavior", "trace", "on", id))
+        assertEquals(player to true, actions.traced)
+        command.handle(server.consoleSender, listOf("behavior", "set", "activity", "idle", id))
+        assertEquals("idle", actions.set?.third)
+        command.handle(server.consoleSender, listOf("behavior", "emit", "damaged", "by=player", id))
+        assertEquals(BehaviorEvent("damaged", mapOf("by" to "player")), actions.event)
+    }
+
+    @Test
+    fun `time sets and reads the multiplier`() {
+        assertEquals("MAnimals: time scale 2.0", command.handle(server.consoleSender, listOf("time", "2")).first())
+        assertEquals(2.0, actions.scale)
+        command.handle(server.consoleSender, listOf("time", "101"))
+        assertEquals(2.0, actions.scale)
+    }
+
+    @Test
+    fun `debug lod says that there are no levels and debug tag toggles`() {
+        assertTrue(command.handle(server.consoleSender, listOf("debug", "lod")).first().contains("no LOD levels"))
+        val player = server.addPlayer()
+        assertTrue(
+            command
+                .handle(
+                    server.consoleSender,
+                    listOf("debug", "tag", player.uniqueId.toString()),
+                ).first()
+                .contains("on"),
+        )
+    }
+
+    @Test
+    fun `a sender without the permission is refused`() {
+        val player = server.addPlayer()
+        val commands =
+            listOf(
+                listOf("reload"),
+                listOf("validate"),
+                listOf("spawn", "horse"),
+                listOf("inspect", player.uniqueId.toString()),
+                listOf("debug", "lod"),
+                listOf("behavior", "graph", "horse"),
+                listOf("time", "1"),
+            )
+        commands.forEach { args ->
+            val lines = command.handle(player, args)
+            assertTrue(lines.first().contains("you need manimals.admin"), args.toString())
+        }
+    }
+
+    @Test
+    fun `suggestions follow the typed subcommand`() {
+        val player = server.consoleSender
+        assertEquals(listOf("reload"), command.suggest(player, listOf("re")))
+        assertEquals(listOf("manimals:horse"), command.suggest(player, listOf("spawn", "manimals:h")))
+        assertEquals(listOf("graph", "trace", "set", "emit"), command.suggest(player, listOf("behavior", "")))
+    }
+
+    @Test
+    fun `the inspect output is recorded`() {
+        val view =
+            InspectView(
+                id = UUID.fromString("00000000-0000-0001-0000-000000000002"),
+                species = HORSE,
+                speciesName = "Horse",
+                breed = "arab",
+                seed = 42,
+                loadedTicks = 500,
+                seenAt = 900,
+                genes =
+                    mapOf(
+                        "speed" to
+                            dev.roxandi.manimals.core.animal.Gene
+                                .Number(0.3),
+                    ),
+                personality = mapOf("bravery" to 0.4),
+                emotions = mapOf("fear" to 0.25),
+                emotionsAt = 1_000,
+                behavior =
+                    dev.roxandi.manimals.engine.behavior.BehaviorSnapshot(
+                        "grazer",
+                        mapOf(
+                            "activity" to
+                                listOf(
+                                    dev.roxandi.manimals.engine.behavior
+                                        .NodeSnapshot("activity/idle", 5),
+                                ),
+                        ),
+                        history = mapOf("activity/rest" to "activity/rest/chew"),
+                        vars =
+                            mapOf(
+                                "count" to
+                                    dev.roxandi.manimals.engine.behavior
+                                        .VarSnapshot(3),
+                            ),
+                        conditions = setOf("activity/idle#t0"),
+                    ),
+                choose = mapOf("activity/approach" to 0.8),
+            )
+        GoldenFile.assertMatches("inspect.txt", InspectFormat.lines(view).joinToString("\n", postfix = "\n"))
     }
 }

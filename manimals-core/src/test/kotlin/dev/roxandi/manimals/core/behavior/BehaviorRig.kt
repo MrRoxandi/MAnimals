@@ -276,6 +276,8 @@ internal class BehaviorRig(
             ?.last()
             ?.path
 
+    fun behavior(species: String) = checkNotNull(loader.snapshot()?.behaviors?.get(NamespacedId.of(species)))
+
     override fun close() {
         MockBukkit.unmock()
     }

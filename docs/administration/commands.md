@@ -1,0 +1,95 @@
+# Commands
+
+MAnimals registers `/ma` through Cloud on Paper 1.21.4 and newer. All commands need the permission
+`manimals.admin`, or the matching `manimals.admin.<command>` (`reload`, `validate`, `spawn`, `inspect`, `debug`,
+`behavior`, `time`). `manimals.admin.*` grants all of them; the console always has every permission.
+
+The arguments are plain text after `/ma`; a quoted piece stays together. A command that cannot do what it was asked
+says why instead of doing something else.
+
+## Inspection and content
+
+```text
+/ma reload
+/ma validate [species]
+```
+
+`reload` builds the content again and keeps the old content on an error. `validate` runs the same checks without
+publishing anything. Both list every error and warning with its file and line. With `species`, `validate` also says
+whether that species is in the published content.
+
+## Spawning
+
+```text
+/ma spawn <species> [breed] [gene=value…] [--at world,x,y,z]
+```
+
+Without `--at` a player spawns the animal at their feet; the console has no place, so it must give
+`--at`. The world must be loaded and `y` must be inside it. Numeric genes take their value in the bounds of the
+species; a duration gene is written with its unit, such as `lifespan=30d`. An allele gene is set by breeding, not
+here. A value outside the bounds is refused before anything is spawned.
+
+```text
+/ma spawn horse arab speed=0.3 --at world,0,64,0
+/ma spawn chicken --at world,10,70,10
+```
+
+## One animal
+
+```text
+/ma inspect [entity-uuid] [--source <path>]
+```
+
+Without an id, `inspect` shows the animal the player points at, up to 10 blocks away. From the console give the
+entity id. The report contains the species, breed, seed, loaded time, genes, character, emotions and the active path
+of every behavior region, as well as the variables, the remembered history and the scores of the last `choose`.
+
+`--source genes.speed` also prints the file, line and column the value came from. The layer it came through (template,
+species, breed) is not kept in the compiled content yet, so the line names the file only.
+
+## Debugging a behavior
+
+```text
+/ma behavior graph [species]
+/ma behavior trace <on|off> [entity-uuid]
+/ma behavior set <region> <state> [entity-uuid]
+/ma behavior emit <event> [key=value…] [entity-uuid]
+```
+
+`graph` prints the Mermaid state diagram of the species, by name or of the animal the player points at. `trace` writes
+every decision of that animal to the server log. `set` moves a region on the next decision, as the `goto` mechanic
+does. `emit` delivers an event to the animal, for example `emit petted` or `emit signal name=danger`.
+
+```text
+/ma behavior graph horse
+/ma behavior trace on 6f3c2a4e-…
+/ma behavior set activity walk 6f3c2a4e-…
+/ma behavior emit damaged by=player 6f3c2a4e-…
+```
+
+## The debug tag
+
+```text
+/ma debug tag [entity-uuid]
+```
+
+The tag is a temporary floating text above the animal, refreshed every second with its active region paths, emotions
+and the scores of its last choice. Repeat the command to take it away; it is also removed when the plugin stops. The
+tag is not saved with the world.
+
+```text
+/ma debug lod
+```
+
+There are no levels of detail yet: every animal runs at full detail. The command says so instead of pretending to
+change a level.
+
+## Time
+
+```text
+/ma time [multiplier]
+```
+
+Without an argument it prints the current scale. `1` is normal speed, `2` makes game time run twice as fast and `0`
+stops it. The scale is between 0 and 100 and is not saved across a restart. It changes only the game clock of the
+animals, not the ticking of the server.

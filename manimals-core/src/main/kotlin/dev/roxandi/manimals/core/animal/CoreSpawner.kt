@@ -33,24 +33,51 @@ internal fun Individual.withNewGenes(spec: CompiledSpecies): Individual {
     return copy(genes = genes + rolled)
 }
 
+/** One animal placed in the world: its saved data and the body that carries it. */
+internal class SpawnedAnimal(
+    val animal: Individual,
+    val body: Entity,
+)
+
 /** Spawns animals without parents: every gene is uniform inside the bounds of the species. */
 public class CoreSpawner(
     private val species: Species,
     private val codec: IndividualCodec,
     private val random: RandomSource,
     private val settings: () -> MoodSettings = { MoodSettings() },
+    /** Called after the body is in the world and its data is written; the core binds the animal here. */
+    private val onSpawned: (Entity) -> Unit = {},
     private val log: (String) -> Unit,
 ) : Spawner {
     public override fun spawn(
         species: NamespacedId,
         location: Location,
         breed: String?,
-    ): Individual? {
+    ): Individual? = spawn(species, location, breed, emptyMap())
+
+    /**
+     * Spawns an animal with [genes] set instead of the rolled numbers; a value the species does not have, an allele
+     * gene or a value outside the species bounds is ignored. Call it on the thread of [location].
+     */
+    public fun spawn(
+        species: NamespacedId,
+        location: Location,
+        breed: String?,
+        genes: Map<String, Double>,
+    ): Individual? = spawnBody(species, location, breed, genes)?.animal
+
+    /** The same as [spawn] with [genes], keeping the body for the command that reports its entity id. */
+    internal fun spawnBody(
+        species: NamespacedId,
+        location: Location,
+        breed: String?,
+        genes: Map<String, Double>,
+    ): SpawnedAnimal? {
         val spec = this.species.get(species)
         return when {
             spec == null -> refuse("there is no species $species")
             breed != null && breed !in spec.breeds -> refuse("the species $species has no breed $breed")
-            else -> spawn(roll(spec, breed), spec.body, bodyClass(spec.body), location)
+            else -> spawn(roll(spec, breed, genes), spec.body, bodyClass(spec.body), location)
         }
     }
 
@@ -65,16 +92,17 @@ public class CoreSpawner(
         body: BodySpec,
         type: Class<T>,
         location: Location,
-    ): Individual? {
-        val entity =
-            location.world.spawn(location, type, CreatureSpawnEvent.SpawnReason.CUSTOM) { entity ->
-                // A body that despawns would take the animal with it.
-                if (entity is LivingEntity) entity.removeWhenFarAway = false
-                if (body is BodySpec.Carrier && entity is Mob) dressCarrier(entity, body)
-                codec.write(entity.persistentDataContainer, individual)
-            }
-        // A cancelled spawn leaves an entity that is not in the world.
-        return individual.takeIf { entity.isValid }
+    ): SpawnedAnimal? {
+        // An entity in an unloaded chunk is removed again; the spawn must make the chunk ready first.
+        location.chunk.load()
+        val entity = location.world.spawn(location, type, CreatureSpawnEvent.SpawnReason.CUSTOM)
+        if (entity is LivingEntity) entity.removeWhenFarAway = false
+        if (body is BodySpec.Carrier && entity is Mob) dressCarrier(entity, body)
+        codec.write(entity.persistentDataContainer, individual)
+        onSpawned(entity)
+        // A cancelled spawn leaves a dead entity; a body that joins on the next tick is not dead and is kept.
+        if (!entity.isValid && entity.isDead) return null
+        return SpawnedAnimal(individual, entity)
     }
 
     private fun refuse(reason: String): Nothing? {
@@ -85,16 +113,25 @@ public class CoreSpawner(
     private fun roll(
         spec: CompiledSpecies,
         breed: String?,
+        genes: Map<String, Double> = emptyMap(),
     ): Individual {
         val seed = random.nextInt(Int.MAX_VALUE).toLong().shl(Int.SIZE_BITS) or random.nextInt(Int.MAX_VALUE).toLong()
-        val genes = SeededRandom(seed).stream(GENE_STREAM)
+        val stream = SeededRandom(seed).stream(GENE_STREAM)
         // TODO(Q-73): a breed mean does not move the uniform roll until genes have a distribution.
         return Individual(
             id = UUID.randomUUID(),
             species = spec.id,
             breed = breed,
             seed = seed,
-            genes = spec.genes.mapValues { (_, gene) -> roll(gene, genes) },
+            genes =
+                spec.genes.mapValues { (name, gene) ->
+                    val fixed = genes[name]
+                    if (fixed != null && gene is GeneSpec.Range && fixed in gene.min..gene.max) {
+                        Gene.Number(fixed)
+                    } else {
+                        roll(gene, stream)
+                    }
+                },
         ).withPersonality(spec, settings().personalitySpread)
     }
 }

@@ -1,0 +1,14 @@
+MAnimals: animal 00000000-0000-0001-0000-000000000002
+  species: manimals:horse (Horse)
+  breed: arab
+  seed: 42
+  loaded: 500 ticks, saved at 900
+  gene speed: 0.3
+  personality bravery: 0.4
+  emotion fear: 0.25 (at 1000)
+  behavior: grazer
+  region activity: activity/idle
+  history activity/rest: activity/rest/chew
+  var count: 3
+  condition activity/idle#t0: true
+  choose activity/approach: 0.8

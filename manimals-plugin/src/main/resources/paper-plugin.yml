@@ -2,6 +2,7 @@ name: MAnimals
 version: "${version}"
 main: dev.roxandi.manimals.plugin.MAnimalsPlugin
 loader: dev.roxandi.manimals.plugin.MAnimalsLoader
+bootstrapper: dev.roxandi.manimals.plugin.MAnimalsBootstrap
 api-version: "1.21.4"
 authors: [Roxandi]
 description: Living animals for Paper, from bees to dragons.

@@ -1,0 +1,226 @@
+@file:Suppress("MaxLineLength")
+
+package dev.roxandi.manimals.core.command
+
+import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.core.MAnimalsCore
+import dev.roxandi.manimals.core.animal.BodyWorld
+import dev.roxandi.manimals.core.behavior.RecordedEffects
+import dev.roxandi.manimals.core.behavior.ThreadsOfTest
+import dev.roxandi.manimals.testkit.SeededRandom
+import org.bukkit.Location
+import org.bukkit.entity.Horse
+import org.bukkit.entity.TextDisplay
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Tag
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import org.mockbukkit.mockbukkit.MockBukkit
+import org.mockbukkit.mockbukkit.ServerMock
+import org.mockbukkit.mockbukkit.plugin.PluginMock
+import java.nio.file.Path
+import kotlin.io.path.createDirectories
+import kotlin.io.path.writeText
+
+private val SPECIES =
+    """
+    body: { type: HORSE, movement: ground }
+    genes:
+      speed: { min: 0.18, max: 0.34 }
+    behavior:
+      regions:
+        activity:
+          initial: idle
+          states:
+            idle: { after: 1h -> idle }
+            walk: { after: 1h -> idle }
+          transitions:
+            - on: petted -> walk
+    """.trimIndent()
+
+class MaCommandCoreTest {
+    @TempDir
+    lateinit var root: Path
+
+    private lateinit var server: ServerMock
+    private lateinit var plugin: PluginMock
+    private lateinit var world: BodyWorld
+    private lateinit var core: MAnimalsCore
+    private lateinit var command: MaCommand
+    private val logs = mutableListOf<String>()
+
+    @BeforeEach
+    fun setUp() {
+        server = MockBukkit.mock()
+        plugin = MockBukkit.createMockPlugin("MAnimals")
+        world = BodyWorld(server).also(server::addWorld)
+        root.resolve("species").createDirectories()
+        root.resolve("species/horse.yml").writeText(SPECIES)
+        core =
+            MAnimalsCore(plugin, root, SeededRandom(1), { _, _ -> }, effects = RecordedEffects(ThreadsOfTest())) {
+                logs +=
+                    it
+            }
+        core.onLoad(emptyList())
+        core.onEnable()
+        command = MaCommand(CoreMaActions(core), server)
+    }
+
+    @AfterEach
+    fun tearDown() {
+        core.onDisable()
+        MockBukkit.unmock()
+    }
+
+    private fun spawn(): Horse {
+        val lines =
+            command.handle(
+                server.consoleSender,
+                listOf("spawn", "horse", "--at", "${world.name},0,5,0", "speed=0.3"),
+            )
+        assertTrue(lines.first().startsWith("MAnimals: spawned"), lines.toString())
+        return world.entities
+            .filterIsInstance<Horse>()
+            .single()
+            .also { core.animals().get(it) }
+    }
+
+    @Test
+    fun `spawn writes the gene it is given`() {
+        val body = spawn()
+        val animal = checkNotNull(core.animals().get(body) as? dev.roxandi.manimals.core.animal.Individual)
+        assertEquals(0.3, (animal.genes["speed"] as dev.roxandi.manimals.core.animal.Gene.Number).value, 1e-9)
+    }
+
+    @Test
+    fun `inspect shows the behavior and the source of a value`() {
+        val body = spawn()
+        val lines =
+            command.handle(
+                server.consoleSender,
+                listOf("inspect", body.uniqueId.toString(), "--source", "genes.speed"),
+            )
+        assertTrue(lines.any { "gene speed: 0.3" in it }, lines.toString())
+        assertTrue(lines.any { "species/horse.yml" in it && "source genes.speed" in it }, lines.toString())
+    }
+
+    @Test
+    fun `behavior graph and emit reach the live animal`() {
+        val body = spawn()
+        val graph = command.handle(server.consoleSender, listOf("behavior", "graph", "horse"))
+        assertTrue(graph.any { "stateDiagram-v2" in it }, graph.toString())
+
+        val emitted =
+            command.handle(server.consoleSender, listOf("behavior", "emit", "petted", body.uniqueId.toString()))
+        assertTrue(emitted.first().contains("event petted"), emitted.toString())
+        assertTrue(core.brainOf(body) != null)
+    }
+
+    @Test
+    fun `behavior trace and set reach the brain and report a missing state`() {
+        val body = spawn()
+        val id = body.uniqueId.toString()
+        assertTrue(
+            command.handle(server.consoleSender, listOf("behavior", "trace", "on", id)).first().contains("trace on"),
+        )
+        assertTrue(core.brainOf(body)?.trace == true)
+        assertTrue(
+            command
+                .handle(
+                    server.consoleSender,
+                    listOf("behavior", "set", "activity", "walk", id),
+                ).first()
+                .contains("goes to walk"),
+        )
+        assertTrue(
+            command
+                .handle(
+                    server.consoleSender,
+                    listOf("behavior", "set", "activity", "nope", id),
+                ).first()
+                .contains("no state"),
+        )
+        assertTrue(
+            command.handle(server.consoleSender, listOf("behavior", "trace", "off", id)).first().contains("trace off"),
+        )
+    }
+
+    @Test
+    fun `a species without a behavior and a spawn that cannot work are reported`() {
+        root.resolve("species/sheep.yml").writeText("body: { type: SHEEP, movement: ground }")
+        core.reload()
+        assertTrue(
+            command.handle(server.consoleSender, listOf("behavior", "graph", "sheep")).first().contains("no behavior"),
+        )
+        assertTrue(
+            command
+                .handle(
+                    server.consoleSender,
+                    listOf("spawn", "horse", "arab", "--at", "${world.name},0,5,0"),
+                ).first()
+                .contains("cannot spawn"),
+        )
+    }
+
+    @Test
+    fun `source names the missing path and a value inside a scalar`() {
+        val body = spawn()
+        val id = body.uniqueId.toString()
+        assertTrue(
+            command
+                .handle(server.consoleSender, listOf("inspect", id, "--source", "genes.nope"))
+                .any { "there is no nope" in it },
+        )
+        assertTrue(
+            command
+                .handle(server.consoleSender, listOf("inspect", id, "--source", "genes.speed.min.value"))
+                .any { "inside a value" in it },
+        )
+    }
+
+    @Test
+    fun `a vanilla entity has no animal and no behavior`() {
+        val body = spawn()
+        val vanilla = world.spawn(Location(world, 0.0, 5.0, 0.0), org.bukkit.entity.Horse::class.java)
+        val id = vanilla.uniqueId.toString()
+        assertTrue(command.handle(server.consoleSender, listOf("inspect", id)).first().contains("is not an animal"))
+        assertTrue(
+            command
+                .handle(
+                    server.consoleSender,
+                    listOf("behavior", "trace", "on", id),
+                ).first()
+                .contains("has no behavior"),
+        )
+        assertTrue(
+            command
+                .handle(
+                    server.consoleSender,
+                    listOf("behavior", "emit", "petted", id),
+                ).first()
+                .contains("has no behavior"),
+        )
+        assertEquals(null, CoreMaActions(core).speciesOf(vanilla))
+        assertEquals(NamespacedId.of("horse"), CoreMaActions(core).speciesOf(body)?.id)
+        send(MaCommands(core, server), server.consoleSender, "time 1")
+    }
+
+    @Test
+    fun `time is read and set from the console`() {
+        assertEquals("MAnimals: time scale 2.0", command.handle(server.consoleSender, listOf("time", "2")).first())
+        assertEquals(2.0, core.timeScale)
+    }
+
+    @Test
+    @Tag("R-SPC-05")
+    fun `a player without the permission cannot spawn`() {
+        val player = server.addPlayer()
+        val lines = command.handle(player, listOf("spawn", "horse"))
+        assertTrue(lines.first().contains("you need manimals.admin"), lines.toString())
+        assertTrue(world.entities.none { it is Horse })
+    }
+}

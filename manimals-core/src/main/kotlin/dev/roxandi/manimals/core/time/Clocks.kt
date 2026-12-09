@@ -28,18 +28,42 @@ public class SystemClock : GameClock {
 
 /**
  * The game clock of the server: it counts the ticks the server has actually run, so an animal does not age while the
- * server is off. The tick loop calls [advance] once per server tick.
+ * server is off. The tick loop calls [advance] once per server tick; [timeScale] speeds the game time up or stops it.
  */
 public class ServerGameClock : GameClock {
     @Volatile
     private var current: Long = 0
 
+    @Volatile
+    private var speed: Double = 1.0
+
+    // The part of a tick that a fractional speed left for the next server tick.
+    private var carried: Double = 0.0
+
     public override val tick: Long get() = current
 
-    /** Moves the clock forward by [ticks] server ticks. */
-    public fun advance(ticks: Long = 1) {
+    /** How many game ticks one server tick gives; 1 by default, 0 stops the game time. */
+    public val timeScale: Double get() = speed
+
+    /** Sets [timeScale]; a negative or infinite speed is refused. */
+    public fun timeScale(value: Double) {
+        require(value.isFinite() && value >= 0) { "a time scale is a finite number from 0" }
+        speed = value
+        carried = 0.0
+    }
+
+    /** Moves the clock forward by [ticks] server ticks, not scaled; used to restore the saved time. */
+    public fun advance(ticks: Long) {
         require(ticks >= 0) { "a clock does not run backwards" }
         current += ticks
+    }
+
+    /** One server tick at the current [timeScale]. */
+    public fun advance() {
+        carried += speed
+        val whole = carried.toLong()
+        carried -= whole
+        current += whole
     }
 }
 

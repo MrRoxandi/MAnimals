@@ -29,6 +29,31 @@ class ClocksTest {
     }
 
     @Test
+    fun `a time scale multiplies a server tick and keeps the fraction`() {
+        val clock = ServerGameClock()
+        clock.timeScale(2.0)
+        clock.advance()
+        assertEquals(2, clock.tick)
+        assertEquals(2.0, clock.timeScale)
+
+        clock.timeScale(1.5)
+        clock.advance()
+        assertEquals(3, clock.tick)
+        clock.advance()
+        assertEquals(5, clock.tick)
+
+        clock.timeScale(0.0)
+        repeat(5) { clock.advance() }
+        assertEquals(5, clock.tick)
+        // The unscaled form still restores a saved time.
+        clock.advance(10)
+        assertEquals(15, clock.tick)
+
+        assertThrows<IllegalArgumentException> { clock.timeScale(-1.0) }
+        assertThrows<IllegalArgumentException> { clock.timeScale(Double.NaN) }
+    }
+
+    @Test
     fun `the system clock is real time`() {
         val clock = SystemClock()
         assertTrue(clock.tick > 0)

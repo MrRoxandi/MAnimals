@@ -8,6 +8,7 @@ import dev.roxandi.manimals.core.animal.Individual
 import dev.roxandi.manimals.core.scheduler.AnimalScheduler
 import dev.roxandi.manimals.engine.behavior.BehaviorEvent
 import dev.roxandi.manimals.engine.behavior.CompiledBehavior
+import dev.roxandi.manimals.engine.behavior.Intent
 import dev.roxandi.manimals.engine.time.GameClock
 import org.bukkit.entity.Entity
 import org.bukkit.entity.Mob
@@ -111,6 +112,10 @@ public class Behaviors(
     ) {
         try {
             val (intents, active) = brain.decide(events)
+            if (brain.trace) {
+                val paths = active.mapValues { (_, chain) -> chain.lastOrNull()?.path }
+                log("MAnimals: trace ${brain.body.uniqueId} ${brain.species.id} $paths -> ${intents.map(::describe)}")
+            }
             scheduler.runOnEntity(brain.body) {
                 brain.deciding = false
                 if (brains[brain.body.uniqueId] === brain) applier.apply(brain, intents, active)
@@ -128,6 +133,18 @@ public class Behaviors(
     ) {
         brain(entity)?.inbox?.add(event)
     }
+
+    private fun describe(intent: Intent): String =
+        when (intent) {
+            is Intent.Animation -> {
+                "animation ${intent.name}${if (intent.once) " once" else ""}"
+            }
+
+            is Intent.Action -> {
+                val target = intent.targeter?.let { " @${it.name}" }.orEmpty()
+                "action ${intent.call.name}$target"
+            }
+        }
 
     /** [attacker] hurt the animal of [body]. */
     internal fun hurt(

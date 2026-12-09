@@ -45,6 +45,9 @@ tasks.shadowJar {
     relocate("org.snakeyaml.engine", "$libs.snakeyaml")
     relocate("org.apache.commons.jexl3", "$libs.jexl")
     relocate("org.apache.commons.logging", "$libs.logging")
+    relocate("org.incendo.cloud", "$libs.cloud")
+    relocate("io.leangen.geantyref", "$libs.geantyref")
+    transform<com.github.jengelman.gradle.plugins.shadow.transformers.ServiceFileTransformer>()
 
     // JEXL would offer itself as a javax.script engine of the whole server, under a class name that is gone.
     exclude("META-INF/services/javax.script.ScriptEngineFactory")

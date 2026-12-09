@@ -1,0 +1,10 @@
+MAnimals: behavior graph manimals:horse
+stateDiagram-v2
+  state "activity" as activity {
+    [*] --> activity_idle
+    activity --> activity_walk : on petted
+    %% activity/idle at species/horse.yml:8:9
+    state "idle" as activity_idle
+    %% activity/walk at species/horse.yml:9:9
+    state "walk" as activity_walk
+  }

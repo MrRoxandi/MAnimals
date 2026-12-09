@@ -3,7 +3,7 @@ package dev.roxandi.manimals.plugin
 import dev.roxandi.manimals.adapter.bettermodel.BetterModelBackend
 import dev.roxandi.manimals.adapter.bettermodel.onBetterModelReload
 import dev.roxandi.manimals.core.MAnimalsCore
-import dev.roxandi.manimals.core.command.MaCommand
+import dev.roxandi.manimals.core.command.MaCommands
 import org.bukkit.plugin.java.JavaPlugin
 
 // Open because MockBukkit loads a generated subclass.
@@ -14,6 +14,7 @@ open class MAnimalsPlugin : JavaPlugin() {
     override fun onLoad() {
         core = MAnimalsCore(this)
         core.onLoad(emptyList())
+        MaRuntime.commands = MaCommands(core, server)
     }
 
     override fun onEnable() {
@@ -27,11 +28,20 @@ open class MAnimalsPlugin : JavaPlugin() {
             }
         }
         core.onEnable()
-        registerCommand("ma", "MAnimals administration", MaCommand(core::reload, core::validate) { core.revision })
+        MaRuntime.enable?.invoke()
         logger.info("MAnimals ${pluginMeta.version} enabled")
     }
 
     override fun onDisable() {
         core.onDisable()
     }
+}
+
+/** The Cloud manager and the commands, filled by the bootstrap and by [MAnimalsPlugin]. */
+internal object MaRuntime {
+    @Volatile
+    var enable: (() -> Unit)? = null
+
+    @Volatile
+    var commands: MaCommands? = null
 }

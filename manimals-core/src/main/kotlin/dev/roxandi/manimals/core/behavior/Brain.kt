@@ -183,6 +183,24 @@ internal class Brain(
         }
     }
 
+    /** Moves a region to [state] now, as the `goto` mechanic does; `/ma behavior set` uses it. */
+    fun goto(
+        region: String,
+        state: String,
+    ): Boolean = synchronized(lock) { runtime.goto(region, state) }
+
+    /** Delivers [event] to the next decision; `/ma behavior emit` uses it. */
+    fun emit(event: BehaviorEvent) {
+        inbox += event
+    }
+
+    /** The scores of the last utility choice, by state path. */
+    fun chooseScores(): Map<String, Double> = synchronized(lock) { runtime.chooseScores() }
+
+    /** Writes every decision to the log; `/ma behavior trace` toggles it. */
+    @Volatile
+    var trace: Boolean = false
+
     /** What the active states say about the animation. */
     fun pose(states: Map<String, List<State>>): Pose {
         val activity = states[ACTIVITY].orEmpty()

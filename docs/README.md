@@ -10,3 +10,7 @@
 
 - [Behavior](features/behavior.md)
 - [Models](features/models.md)
+
+## Administration
+
+- [Commands](administration/commands.md)
