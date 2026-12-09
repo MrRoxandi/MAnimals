@@ -4,9 +4,12 @@ import dev.roxandi.manimals.api.Animal
 import dev.roxandi.manimals.api.AnimalControl
 import dev.roxandi.manimals.api.CALM
 import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.api.ProductSpec
 import dev.roxandi.manimals.core.behavior.Behaviors
+import dev.roxandi.manimals.core.products.ProductDelivery
 import dev.roxandi.manimals.engine.behavior.BehaviorEvent
 import org.bukkit.attribute.Attribute
+import org.bukkit.entity.Player
 
 private const val FULL_SATISFACTION = 100.0
 
@@ -18,6 +21,7 @@ internal class CoreControl(
     private val animals: AnimalBinder,
     private val behaviors: Behaviors,
     private val moodOf: (Animal) -> String = { CALM },
+    private val delivery: ProductDelivery? = null,
 ) : AnimalControl {
     override fun needs(animal: Animal): Map<NamespacedId, Double> = animals.needsOf(animal)
 
@@ -69,4 +73,15 @@ internal class CoreControl(
     }
 
     override fun mood(animal: Animal): String = moodOf(animal)
+
+    override fun farm(animal: Animal): String = delivery?.farm(animal).orEmpty()
+
+    override fun produce(
+        animal: Animal,
+        product: ProductSpec,
+        data: Map<String, String>,
+        player: Player?,
+    ) {
+        delivery?.produce(animal, product, data, player)
+    }
 }

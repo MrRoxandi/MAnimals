@@ -1,5 +1,7 @@
 package dev.roxandi.manimals.api
 
+import org.bukkit.entity.Player
+import org.bukkit.inventory.ItemStack
 import java.util.UUID
 
 /** One animal of the world. The core keeps its data; modules and addons only read it. */
@@ -15,6 +17,9 @@ public interface Animal {
 
     /** The weight as a share 0…1 of the best weight of the species (R-NEED-03); 1 until a needs module ran. */
     public val weight: Double get() = 1.0
+
+    /** The number genes of this animal by name, such as `yield`; empty for a gene that is a pair of alleles. */
+    public val geneNumbers: Map<String, Double> get() = emptyMap()
 }
 
 /** How much of the simulation runs for one animal. */
@@ -63,6 +68,16 @@ public interface AnimalModule {
      * ticks it missed (R-SIM-06).
      */
     public fun onSimulate(turn: SimulationTurn) {}
+
+    /**
+     * [player] right-clicked [animal] with [item] in the main hand, after the feeding has not taken the click. A module
+     * that handles it, such as milking, returns true and the click is cancelled. Called on the thread of the animal.
+     */
+    public fun onInteract(
+        animal: Animal,
+        player: Player,
+        item: ItemStack,
+    ): Boolean = false
 }
 
 /** One simulation turn of one animal, as a module sees it. */

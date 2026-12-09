@@ -8,10 +8,12 @@ import dev.roxandi.manimals.api.Lod
 import dev.roxandi.manimals.api.MAnimals
 import dev.roxandi.manimals.api.Modules
 import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.api.ProductSpec
 import dev.roxandi.manimals.api.SimulationTurn
 import dev.roxandi.manimals.api.Spawner
 import dev.roxandi.manimals.api.Species
 import dev.roxandi.manimals.api.Texts
+import dev.roxandi.manimals.api.providers.ItemRef
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -21,8 +23,9 @@ import java.util.UUID
 
 private val CHICKEN = NamespacedId.of("chicken")
 private const val NEST = "nest"
-private val EGG = ProductSpec(id = "egg", everyTicks = DAY_TICKS, station = NEST)
-private val MILK = ProductSpec(id = "milk", cooldownTicks = 100)
+private val EGG = ProductSpec(id = "egg", item = ItemRef("minecraft", "egg"), every = DAY_TICKS, station = NEST)
+private val MILK =
+    ProductSpec(id = "milk", item = ItemRef("minecraft", "milk_bucket"), cooldown = 100, tool = "minecraft:bucket")
 
 /** One game day (`gd`) of ticks (R-TIME-01). */
 private const val DAY_TICKS = 24_000L
@@ -31,11 +34,13 @@ private class Chicken(
     override val id: UUID = UUID.randomUUID(),
 ) : Animal {
     override val species: NamespacedId = CHICKEN
+    override val geneNumbers: Map<String, Double> = mapOf("yield" to 1.5)
 }
 
 private class Control : AnimalControl {
     var needs: Map<NamespacedId, Double> = emptyMap()
     val events = mutableListOf<Map<String, Any>>()
+    val produced = mutableListOf<Pair<ProductSpec, Map<String, String>>>()
 
     override fun needs(animal: Animal): Map<NamespacedId, Double> = needs
 
@@ -59,6 +64,17 @@ private class Control : AnimalControl {
         args: Map<String, Any>,
     ) {
         if (event == ProductsModule.EVENT) events += args
+    }
+
+    override fun farm(animal: Animal): String = "farm-1"
+
+    override fun produce(
+        animal: Animal,
+        product: ProductSpec,
+        data: Map<String, String>,
+        player: org.bukkit.entity.Player?,
+    ) {
+        produced += product to data
     }
 
     override fun damage(
@@ -104,7 +120,11 @@ class ProductsModuleTest {
         control: Control,
         vararg products: ProductSpec,
     ): ProductsModule =
-        ProductsModule(Services(control), specs = { if (it == CHICKEN) products.toList() else emptyList() })
+        ProductsModule(
+            Services(control),
+            specs = { if (it == CHICKEN) products.toList() else emptyList() },
+            yieldOf = { 0.5 },
+        )
 
     @Test
     fun `a hen lays an egg into the nest once a game day, with the quality of its needs`() {
@@ -145,7 +165,7 @@ class ProductsModuleTest {
     @Test
     fun `a species without products gives no events`() {
         val control = Control().apply { needs = needs(100.0) }
-        val module = ProductsModule(Services(control))
+        val module = ProductsModule(Services(control), specs = { emptyList() })
 
         module.onSimulate(turn(Chicken(), DAY_TICKS))
 
@@ -158,19 +178,40 @@ class ProductsModuleTest {
         val cow = Chicken()
         val module = module(control, MILK)
 
-        assertEquals(5, module.act(cow, "milk"))
-        assertNull(module.act(cow, "milk"))
+        assertEquals(5, module.act(cow, MILK))
+        assertNull(module.act(cow, MILK))
         module.onSimulate(turn(cow, 99))
-        assertNull(module.act(cow, "milk"))
+        assertNull(module.act(cow, MILK))
         module.onSimulate(turn(cow, 1))
-        assertEquals(5, module.act(cow, "milk"))
+        assertEquals(5, module.act(cow, MILK))
     }
 
     @Test
-    fun `an action of a species without such a product gives nothing`() {
+    @Tag("R-PRD-04")
+    fun `a product is given with the data of its animal`() {
         val control = Control().apply { needs = needs(100.0) }
-        val module = module(control, MILK)
+        val module = module(control, EGG)
 
-        assertNull(module.act(Chicken(), "wool"))
+        val hen = Chicken()
+        repeat(24) { module.onSimulate(turn(hen, 1_000)) }
+
+        val (spec, data) = control.produced.single()
+        assertEquals(EGG, spec)
+        assertEquals("egg", data["product"])
+        assertEquals("manimals:chicken", data["species"])
+        assertEquals("5", data["quality"])
+        assertEquals("farm-1", data["farm"])
+    }
+
+    @Test
+    @Tag("R-PRD-03")
+    fun `the yield gene raises the quality of a product`() {
+        val control = Control().apply { needs = needs(60.0) }
+        val low = ProductsModule(Services(control), specs = { listOf(MILK) }, yieldOf = { 0.0 })
+        val high = ProductsModule(Services(control), specs = { listOf(MILK) }, yieldOf = { 1.0 })
+
+        // 0.5*0.6 + 0.3*0.6 = 0.48 gives 3; with the full yield 0.68 gives 4.
+        assertEquals(3, low.act(Chicken(), MILK))
+        assertEquals(4, high.act(Chicken(), MILK))
     }
 }

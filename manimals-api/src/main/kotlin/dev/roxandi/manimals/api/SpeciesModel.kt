@@ -95,4 +95,6 @@ public data class CompiledSpecies(
     public val drops: DropTable = DropTable(),
     /** The table of a loot plugin from `death_loot:`, such as `roseloot:chicken`; null when the species has none. */
     public val deathLoot: ItemRef? = null,
+    /** The `products:` of the species by key (R-PRD-03): what it gives by a timer or by an action. */
+    public val products: Map<String, ProductSpec> = emptyMap(),
 )

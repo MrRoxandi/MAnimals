@@ -52,6 +52,8 @@ import dev.roxandi.manimals.core.module.ModuleRegistry
 import dev.roxandi.manimals.core.placeholder.CORE_ID
 import dev.roxandi.manimals.core.placeholder.CorePlaceholders
 import dev.roxandi.manimals.core.placeholder.UnknownPlaceholders
+import dev.roxandi.manimals.core.products.ProductDelivery
+import dev.roxandi.manimals.core.products.ProductListener
 import dev.roxandi.manimals.core.registry.CoreRegistries
 import dev.roxandi.manimals.core.scheduler.AnimalScheduler
 import dev.roxandi.manimals.core.scheduler.PaperScheduler
@@ -232,7 +234,12 @@ public class MAnimalsCore(
         )
 
     private val control: CoreControl =
-        CoreControl(binder, behaviors) { animal -> (animal as? Individual)?.let(::moodOf) ?: CALM }
+        CoreControl(
+            binder,
+            behaviors,
+            { animal -> (animal as? Individual)?.let(::moodOf) ?: CALM },
+            ProductDelivery(binder, registries.itemProviders, stations, log),
+        )
 
     /** The text of `lang/` for the card and for anything else a module shows (R-CFG-14). */
     private val texts: Texts =
@@ -364,6 +371,14 @@ public class MAnimalsCore(
         modules.all().forEach { it.onEnable(snapshot) }
         plugin.server.pluginManager.registerEvents(BodyListener(binder, deaths), plugin)
         plugin.server.pluginManager.registerEvents(BehaviorListener(behaviors, feeding), plugin)
+        plugin.server.pluginManager.registerEvents(
+            ProductListener(binder) { animal, player, item ->
+                modules.all().any {
+                    it.onInteract(animal, player, item)
+                }
+            },
+            plugin,
+        )
         plugin.server.pluginManager.registerEvents(
             StationListener(stations) {
                 snapshot()?.stations ?: StationSettings()

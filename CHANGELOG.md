@@ -8,10 +8,10 @@ All notable changes to MAnimals are documented here. The format follows
 
 ### Added
 
-- Products: the `products` module computes the quality of a product from the average satisfaction, the comfort, the
-  yield and the age (1…5), comes timer products by `every` and action products (milking, shearing) by their cooldown,
-  and sends the `product` event to the behavior of the animal. The item data format is stable. Products of a species
-  are not read from the content yet. See `docs/features/products.md`.
+- Products: the `products:` section of a species (`item`, `amount`, `every`, `tool`, `cooldown`, `station`,
+  `consume_tool`). A timer product lands at its station or at the animal, an action product (a bucket or shears on a
+  right click) goes to the player; the item carries the quality, species and farm. The quality, 1…5, comes from the
+  satisfaction, the comfort and the `yield` gene. See `docs/features/products.md`.
 
 - Needs: `hunger`, `thirst`, `energy`, `social` and `comfort` from the `needs` section of a species, with `need(x)`,
   the `need` mechanic, the `need_low`/`need_critical` events, weight and the `starvation`/`dehydration` damage, and
