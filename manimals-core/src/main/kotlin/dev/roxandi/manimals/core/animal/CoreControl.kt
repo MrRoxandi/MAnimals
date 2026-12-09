@@ -2,9 +2,11 @@ package dev.roxandi.manimals.core.animal
 
 import dev.roxandi.manimals.api.Animal
 import dev.roxandi.manimals.api.AnimalControl
+import dev.roxandi.manimals.api.CALM
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.core.behavior.Behaviors
 import dev.roxandi.manimals.engine.behavior.BehaviorEvent
+import org.bukkit.attribute.Attribute
 
 private const val FULL_SATISFACTION = 100.0
 
@@ -15,6 +17,7 @@ private const val FULL_SATISFACTION = 100.0
 internal class CoreControl(
     private val animals: AnimalBinder,
     private val behaviors: Behaviors,
+    private val moodOf: (Animal) -> String = { CALM },
 ) : AnimalControl {
     override fun needs(animal: Animal): Map<NamespacedId, Double> = animals.needsOf(animal)
 
@@ -58,4 +61,12 @@ internal class CoreControl(
         body.damage(amount)
         if (lethal && !body.isDead) animals.update(animal) { it.copy(deathCause = null) }
     }
+
+    override fun health(animal: Animal): Double {
+        val body = animals.bodyOf(animal) ?: return 1.0
+        val max = body.getAttribute(Attribute.MAX_HEALTH)?.value ?: body.health
+        return if (max <= 0) 1.0 else (body.health / max).coerceIn(0.0, 1.0)
+    }
+
+    override fun mood(animal: Animal): String = moodOf(animal)
 }

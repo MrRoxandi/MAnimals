@@ -79,6 +79,7 @@ class NamespacedIdTest {
                 override val placeholders: Registry<PlaceholderService> get() = error("not used")
                 override val placeholderProviders: Registry<PlaceholderProvider> get() = error("not used")
                 override val lootProviders: Registry<LootProvider> get() = error("not used")
+                override val guiTabs: Registry<GuiTab> get() = error("not used")
             }
         module.onLoad(registries)
         val snapshot =

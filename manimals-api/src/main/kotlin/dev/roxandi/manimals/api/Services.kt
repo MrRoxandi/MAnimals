@@ -20,6 +20,12 @@ public interface MAnimals {
 
     /** What a module may do to a live animal: its needs, its weight, a behavior event and damage. */
     public fun control(): AnimalControl
+
+    /** The text of `lang/` for players, which the animal card and a nameplate show. */
+    public fun texts(): Texts
+
+    /** The `card` section of `config.yml`: the animal card and its nameplate (P2-08). */
+    public fun card(): CardSettings
 }
 
 /** Reading live animals. */
@@ -77,3 +83,32 @@ public interface PlaceholderService : RegistryEntry {
         player: Player?,
     ): String?
 }
+
+/**
+ * The text of `lang/<locale>.yml` for players (R-CFG-14): the language of the client, the language without the
+ * country, then English. An addon that shows its own GUI reads its lines here, so every text stays in `lang/`.
+ */
+public interface Texts {
+    /**
+     * The line of [key] in the language of [player]; null takes the fallback language, and `{name}` in the text takes
+     * the matching value. A key that no language has is shown as it is and named once in the log.
+     */
+    public fun line(
+        key: String,
+        player: Player?,
+        values: Map<String, String> = emptyMap(),
+    ): String
+}
+
+// The radius of a nameplate in blocks, measured from the eye of the player to the animal.
+private const val TAG_RADIUS = 5.0
+
+/** The `card` section of `config.yml`: the animal card on Shift+right-click and the nameplate (P2-08). */
+public data class CardSettings(
+    /** The card opens on Shift+right-click of an animal; off turns the GUI off. */
+    public val gui: Boolean = true,
+    /** A nameplate with the name, the mood and the hunger rises above an animal a sneaking player stands near. */
+    public val tags: Boolean = true,
+    /** How close a player has to be for the nameplate, in blocks. */
+    public val tagRadius: Double = TAG_RADIUS,
+)

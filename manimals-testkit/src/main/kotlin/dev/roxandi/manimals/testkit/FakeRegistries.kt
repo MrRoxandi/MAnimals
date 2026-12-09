@@ -2,6 +2,7 @@ package dev.roxandi.manimals.testkit
 
 import dev.roxandi.manimals.api.BehaviorStateType
 import dev.roxandi.manimals.api.EmotionType
+import dev.roxandi.manimals.api.GuiTab
 import dev.roxandi.manimals.api.ModuleDataCodec
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.NeedType
@@ -21,6 +22,7 @@ public class FakeRegistries : Registries {
     override val placeholders: Registry<PlaceholderService> = FakeRegistry()
     override val placeholderProviders: Registry<PlaceholderProvider> = FakeRegistry()
     override val lootProviders: Registry<LootProvider> = FakeRegistry()
+    override val guiTabs: Registry<GuiTab> = FakeRegistry()
     override val needs: Registry<NeedType> = FakeRegistry()
     override val personalityAxes: Registry<PersonalityAxis> = FakeRegistry()
     override val emotions: Registry<EmotionType> = FakeRegistry()

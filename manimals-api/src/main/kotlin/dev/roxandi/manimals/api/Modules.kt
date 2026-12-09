@@ -70,4 +70,13 @@ public interface AnimalControl {
         amount: Double,
         cause: String,
     )
+
+    /** The share 0…1 of the best health of the body of [animal]; 1 while it has no living body. */
+    public fun health(animal: Animal): Double = 1.0
+
+    /** The leading emotion of [animal] as a mood id (R-EMO-02), such as `calm` or `panic`. */
+    public fun mood(animal: Animal): String = CALM
 }
+
+/** The mood of an animal that no emotion leads (R-EMO-02). */
+public const val CALM: String = "calm"
