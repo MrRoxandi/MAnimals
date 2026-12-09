@@ -180,6 +180,27 @@ public class MAnimalsCore(
     /** The snapshot in use, or null before the first successful load. */
     public fun snapshot(): CoreSnapshot? = loader.snapshot()
 
+    // Server ticks, not game ticks: a stopped or fast game clock must not move the periodic tasks.
+    private var serverTicks: Long = 0
+
+    /**
+     * One server tick: the game clock moves by its scale, the animals decide, and the periodic work follows
+     * [serverTicks]. The lambdas let a test see when each task runs.
+     */
+    internal fun runServerTick(
+        animate: () -> Unit = { binder.animate() },
+        debug: () -> Unit = { debugTags.tick() },
+        save: () -> Unit = { clockFile.save(gameClock.tick) },
+    ) {
+        serverTicks++
+        gameClock.advance()
+        binder.flushDue()
+        binder.think()
+        if (serverTicks % ANIMATION_PERIOD == 0L) animate()
+        if (serverTicks % DEBUG_PERIOD == 0L) debug()
+        if (serverTicks % CLOCK_SAVE_PERIOD == 0L) save()
+    }
+
     /** The revision of the snapshot in use, or 0 before the first successful load. */
     public val revision: Long get() = snapshot()?.revision ?: 0
 
@@ -197,14 +218,7 @@ public class MAnimalsCore(
     public fun onEnable() {
         gameClock.advance(clockFile.load())
         clockLoaded = true
-        scheduler.runGlobalRepeating(1) {
-            gameClock.advance()
-            binder.flushDue()
-            binder.think()
-            if (gameClock.tick % ANIMATION_PERIOD == 0L) binder.animate()
-            if (gameClock.tick % DEBUG_PERIOD == 0L) debugTags.tick()
-            if (gameClock.tick % CLOCK_SAVE_PERIOD == 0L) clockFile.save(gameClock.tick)
-        }
+        scheduler.runGlobalRepeating(1) { runServerTick() }
         val report = loader.reload()
         logSummary("load", report)
         val snapshot = report.snapshot ?: loader.snapshot() ?: CoreSnapshot.empty()
