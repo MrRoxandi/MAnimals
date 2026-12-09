@@ -18,7 +18,8 @@ open class MAnimalsPlugin : JavaPlugin() {
         val config = dataFolder.resolve("config.yml").takeIf { it.isFile }?.readText()
         val bridges =
             builtinModules(
-                hasPlugin = { server.pluginManager.isPluginEnabled(it) },
+                // In onLoad no plugin is enabled yet: a plugin that loads before this one is only loaded.
+                hasPlugin = { server.pluginManager.getPlugin(it) != null },
                 enabled = { bridgeEnabled(config, it) },
             )
         core.onLoad(BuiltinModules.modules(core, dataFolder.toPath(), logger::warning) + bridges)
