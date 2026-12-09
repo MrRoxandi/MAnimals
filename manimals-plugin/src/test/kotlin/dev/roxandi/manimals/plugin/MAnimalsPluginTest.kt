@@ -4,7 +4,9 @@ import io.papermc.paper.plugin.bootstrap.PluginProviderContext
 import io.papermc.paper.plugin.loader.PluginClasspathBuilder
 import io.papermc.paper.plugin.loader.library.ClassPathLibrary
 import io.papermc.paper.plugin.loader.library.impl.MavenLibraryResolver
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertInstanceOf
+import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.mockbukkit.mockbukkit.MockBukkit
@@ -15,6 +17,21 @@ class MAnimalsPluginTest {
         MockBukkit.mock()
         try {
             assertTrue(MockBukkit.load(MAnimalsPlugin::class.java).isEnabled)
+        } finally {
+            MockBukkit.unmock()
+        }
+    }
+
+    @Test
+    fun `the admin permissions and the wildcard children are declared`() {
+        val server = MockBukkit.mock()
+        try {
+            MockBukkit.load(MAnimalsPlugin::class.java)
+            val admin = server.pluginManager.getPermission("manimals.admin")
+            val wildcard = server.pluginManager.getPermission("manimals.admin.*")
+            assertNotNull(admin)
+            assertNotNull(wildcard)
+            assertEquals(true, wildcard?.children?.get("manimals.admin.spawn"))
         } finally {
             MockBukkit.unmock()
         }

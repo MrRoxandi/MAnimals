@@ -19,7 +19,7 @@ import java.util.concurrent.ConcurrentHashMap
  * Runs the behaviors of the loaded animals: every `behavior.period` an animal looks at the world on its thread,
  * decides away from it and applies the decision on its thread again.
  */
-@Suppress("LongParameterList")
+@Suppress("LongParameterList", "TooManyFunctions")
 public class Behaviors(
     private val content: () -> Map<NamespacedId, CompiledBehavior>,
     private val settings: () -> BehaviorSettings,

@@ -182,8 +182,13 @@ internal class MaCommand(
         sender: CommandSender,
         raw: List<String>,
     ): List<String> {
-        val source = source(raw)
+        val sourceIndex = raw.indexOf("--source")
+        if (sourceIndex >= 0 && sourceIndex == raw.lastIndex) {
+            return listOf("MAnimals: /ma inspect [entity] [--source <path>]")
+        }
+        val source = raw.getOrNull(sourceIndex + 1).takeIf { sourceIndex >= 0 }
         val plain = without(raw, "--source")
+        if (plain.size > 1) return listOf("MAnimals: /ma inspect [entity] [--source <path>]")
         val entity = entity(sender, plain.firstOrNull())
         return entity?.let { actions.inspect(it, source) } ?: noTarget()
     }
@@ -236,6 +241,7 @@ internal class MaCommand(
                         else -> return listOf("MAnimals: /ma behavior trace <on|off> [entity]")
                     }
                 val entity = entity(sender, raw.getOrNull(2)) ?: return noTarget()
+                if (raw.size > TRACE_PARTS) return listOf("MAnimals: /ma behavior trace <on|off> [entity]")
                 return if (actions.behaviorTrace(entity, on)) {
                     listOf("MAnimals: behavior trace ${if (on) "on" else "off"} ${entity.uniqueId}")
                 } else {
@@ -247,8 +253,9 @@ internal class MaCommand(
                 val region = raw.getOrNull(1) ?: return listOf("MAnimals: /ma behavior set <region> <state> [entity]")
                 val state = raw.getOrNull(2) ?: return listOf("MAnimals: /ma behavior set <region> <state> [entity]")
                 val entity = entity(sender, raw.getOrNull(3)) ?: return noTarget()
+                if (raw.size > SET_PARTS) return listOf("MAnimals: /ma behavior set <region> <state> [entity]")
                 return if (actions.behaviorSet(entity, region, state)) {
-                    listOf("MAnimals: $region goes to $state on the next decision")
+                    listOf("MAnimals: $region goes to $state")
                 } else {
                     listOf("MAnimals: the behavior has no state $region/$state")
                 }
@@ -327,11 +334,6 @@ internal class MaCommand(
         return (sender as? Player)?.getTargetEntity(TARGET_REACH.toInt())
     }
 
-    private fun source(raw: List<String>): String? {
-        val index = raw.indexOf("--source")
-        return raw.getOrNull(index + 1).takeIf { index >= 0 }
-    }
-
     private fun without(
         raw: List<String>,
         flag: String,
@@ -394,6 +396,8 @@ internal class MaCommand(
     private companion object {
         private const val ROOT = "manimals.admin"
         private const val AT_PARTS = 4
+        private const val TRACE_PARTS = 3
+        private const val SET_PARTS = 4
         private val SUBCOMMANDS = listOf("reload", "validate", "spawn", "inspect", "debug", "behavior", "time")
     }
 }
