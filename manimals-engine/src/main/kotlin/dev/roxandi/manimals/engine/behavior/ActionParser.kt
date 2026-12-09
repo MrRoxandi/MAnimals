@@ -335,11 +335,12 @@ internal class ActionParser(
                     line.arguments(end + 1, close - 1) { at, message -> wrong(at, message) }
                         ?: return null
                 end = close
-                arguments(words, word, parsed, line.at(start))
+                parsed
             } else {
-                emptyMap()
+                emptyList()
             }
-        return Call(id, args, line.at(start)) to end
+        // A word without braces is checked too: it may have an argument it cannot do without.
+        return Call(id, arguments(words, word, args, line.at(start)), line.at(start)) to end
     }
 
     private fun event(

@@ -17,6 +17,15 @@ import dev.roxandi.manimals.core.animal.CoreSpawner
 import dev.roxandi.manimals.core.animal.GoalController
 import dev.roxandi.manimals.core.animal.IndividualCodec
 import dev.roxandi.manimals.core.animal.PaperGoalController
+import dev.roxandi.manimals.core.animal.drawnModel
+import dev.roxandi.manimals.core.animal.modelId
+import dev.roxandi.manimals.core.behavior.BehaviorContent
+import dev.roxandi.manimals.core.behavior.BehaviorEffects
+import dev.roxandi.manimals.core.behavior.BehaviorListener
+import dev.roxandi.manimals.core.behavior.BehaviorSettings
+import dev.roxandi.manimals.core.behavior.Behaviors
+import dev.roxandi.manimals.core.behavior.PaperEffects
+import dev.roxandi.manimals.core.behavior.coreBehaviorRegistries
 import dev.roxandi.manimals.core.content.ContentLoader
 import dev.roxandi.manimals.core.content.CoreSnapshot
 import dev.roxandi.manimals.core.content.DEFAULT_FLUSH_PERIOD
@@ -46,11 +55,13 @@ import kotlin.io.path.readText
  * The runtime of the plugin: it registers the modules, freezes their registries, loads the content into an atomic
  * snapshot, and gives the modules their ticks. The plugin entry point only forwards the lifecycle here.
  */
+@Suppress("TooManyFunctions")
 public class MAnimalsCore(
     private val plugin: Plugin,
     private val contentRoot: Path = plugin.dataFolder.toPath(),
     random: RandomSource = SeededRandom(UUID.randomUUID().mostSignificantBits),
     goals: GoalController = PaperGoalController { plugin.server.mobGoals },
+    effects: BehaviorEffects? = null,
     private val log: (String) -> Unit = { message -> plugin.logger.info(message) },
 ) : MAnimals {
     private val gameClock = ServerGameClock()
@@ -87,6 +98,14 @@ public class MAnimalsCore(
             compiler = SpeciesCompiler(),
             config = configText,
             log = log,
+            behaviors =
+                BehaviorContent(
+                    { coreBehaviorRegistries(registries.behaviorStates) },
+                    gameClock,
+                    { name -> plugin.server.pluginManager.getPlugin(name) != null },
+                    ::modelAnimations,
+                    log,
+                ),
         )
 
     private val speciesService: Species =
@@ -102,6 +121,17 @@ public class MAnimalsCore(
     @Volatile
     public var models: ModelBackend? = null
 
+    private val behaviors =
+        Behaviors(
+            content = { snapshot()?.behaviors.orEmpty() },
+            settings = { snapshot()?.behavior ?: BehaviorSettings() },
+            states = registries.behaviorStates,
+            clock = gameClock,
+            scheduler = scheduler,
+            effects = effects ?: PaperEffects(plugin, scheduler),
+            log = log,
+        )
+
     private val binder =
         AnimalBinder(
             species = speciesService,
@@ -112,6 +142,7 @@ public class MAnimalsCore(
             flushPeriod = { snapshot()?.flushPeriod ?: DEFAULT_FLUSH_PERIOD },
             log = log,
             appearance = Appearance({ models }, { snapshot()?.animation ?: AnimationSettings() }, log),
+            behaviors = behaviors,
         )
 
     private val spawnerService = CoreSpawner(speciesService, codec, random, log)
@@ -139,6 +170,7 @@ public class MAnimalsCore(
         scheduler.runGlobalRepeating(1) {
             gameClock.advance()
             binder.flushDue()
+            binder.think()
             if (gameClock.tick % ANIMATION_PERIOD == 0L) binder.animate()
             if (gameClock.tick % CLOCK_SAVE_PERIOD == 0L) clockFile.save(gameClock.tick)
         }
@@ -147,6 +179,7 @@ public class MAnimalsCore(
         val snapshot = report.snapshot ?: loader.snapshot() ?: CoreSnapshot.empty()
         modules.all().forEach { it.onEnable(snapshot) }
         plugin.server.pluginManager.registerEvents(BodyListener(binder), plugin)
+        plugin.server.pluginManager.registerEvents(BehaviorListener(behaviors), plugin)
         // The animals of chunks that were loaded before the plugin listened.
         plugin.server.worlds.forEach { world -> world.entities.forEach(binder::bind) }
     }
@@ -185,6 +218,12 @@ public class MAnimalsCore(
     public override fun spawner(): Spawner = spawnerService
 
     public override fun modules(): Modules = modules
+
+    // Null while there is no model plugin or no such model: then the animations of a behavior are not checked.
+    private fun modelAnimations(species: CompiledSpecies): Set<String>? {
+        val id = species.drawnModel?.let(::modelId) ?: return null
+        return models?.listAnimations(id)?.keys?.takeIf { it.isNotEmpty() }
+    }
 
     private fun logSummary(
         action: String,

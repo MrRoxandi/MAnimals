@@ -1,0 +1,168 @@
+package dev.roxandi.manimals.core.behavior
+
+import dev.roxandi.manimals.api.BehaviorStatus
+import dev.roxandi.manimals.engine.behavior.Call
+import org.bukkit.Location
+import kotlin.math.cos
+import kotlin.math.sin
+
+// TODO(Q-104): the numbers of the goals when their arguments are not written.
+private const val WANDER_RADIUS = 8.0
+private const val FLEE_RADIUS = 16.0
+private const val FOLLOW_DISTANCE = 3.0
+private const val ARRIVED = 1.5
+
+// A walk that takes longer than this, in goal ticks, is given up: the place cannot be reached.
+private const val PATIENCE = 100
+
+/**
+ * One run of a goal (`goal: flee{speed=1.6}` or a movement mechanic). [tick] is called on the thread of the animal
+ * while the goal is wanted, and not any more once it answered [BehaviorStatus.DONE] or [BehaviorStatus.FAILED].
+ */
+@Suppress("TooManyFunctions", "ReturnCount")
+internal class GoalRun(
+    val call: Call,
+    private val brain: Brain,
+    private val targeters: Targeters,
+    private val effects: BehaviorEffects,
+    private val now: () -> Long,
+    /** The place given by a mechanic with a targeter, in place of the `target` of the goal. */
+    private val fixed: Target? = null,
+) {
+    var status: BehaviorStatus = BehaviorStatus.RUNNING
+        private set
+
+    private var point: Location? = null
+    private var ticks = 0
+
+    private val speed = number("speed", 1.0)
+
+    private fun number(
+        key: String,
+        otherwise: Double,
+    ): Double = (call.args[key] as? Number)?.toDouble() ?: otherwise
+
+    /** The status after this tick. */
+    fun tick(): BehaviorStatus {
+        if (status != BehaviorStatus.RUNNING) return status
+        status =
+            when (call.name) {
+                "wander" -> wander()
+                "graze" -> graze()
+                "flee" -> flee()
+                "follow" -> follow()
+                "move_to" -> moveTo()
+                "look_at" -> lookAt()
+                else -> stop()
+            }
+        if (status != BehaviorStatus.RUNNING) effects.halt(brain.body)
+        return status
+    }
+
+    // `r` belongs to the goal, not to its targeter; [reach] widens the search of a goal that needs it.
+    private fun target(
+        otherwise: String,
+        reach: Double = 0.0,
+    ): Target? {
+        // A target of a mechanic is followed where it goes.
+        if (fixed != null) return fixed.entity?.takeIf { it.isValid }?.let(::Target) ?: fixed
+        val name = (call.args["target"] as? String ?: otherwise).removePrefix("@")
+        val args = call.args - "r"
+        val found = targeters.find(brain, name, args, now())
+        if (found.isNotEmpty() || reach <= 0) return found.firstOrNull()
+        return targeters.find(brain, name, args + ("r" to reach), now()).firstOrNull()
+    }
+
+    private fun distance(to: Location): Double {
+        val here = brain.body.location
+        return if (here.world == to.world) here.distance(to) else Double.MAX_VALUE
+    }
+
+    private fun walk(to: Location) {
+        effects.walk(brain.body, to, speed)
+    }
+
+    private fun wander(): BehaviorStatus {
+        val current = point
+        if (current == null || distance(current) <= ARRIVED || ++ticks > PATIENCE) {
+            point = somewhere(number("r", WANDER_RADIUS))
+            ticks = 0
+        }
+        walk(checkNotNull(point))
+        return BehaviorStatus.RUNNING
+    }
+
+    private fun somewhere(radius: Double): Location {
+        val angle = brain.random.nextDouble() * 2 * Math.PI
+        val away = radius * (HALF + brain.random.nextDouble() / 2)
+        return brain.body.location.add(cos(angle) * away, 0.0, sin(angle) * away)
+    }
+
+    // Walks to the ground it eats and stays there; the block is not changed.
+    private fun graze(): BehaviorStatus {
+        val types = (call.args["blocks"] as? List<*>)?.filterIsInstance<String>().orEmpty()
+        val place = point ?: targeters.block(brain, types, call.args["r"] as? Number, 1) ?: return BehaviorStatus.FAILED
+        point = place
+        if (distance(place) > ARRIVED) {
+            if (++ticks > PATIENCE) return BehaviorStatus.FAILED
+            walk(place)
+        } else {
+            effects.halt(brain.body)
+            effects.look(brain.body, place.clone().subtract(0.0, 1.0, 0.0))
+        }
+        return BehaviorStatus.RUNNING
+    }
+
+    // Away from the threat until far enough; with nobody to run from, to some other place.
+    private fun flee(): BehaviorStatus {
+        val reach = number("r", FLEE_RADIUS)
+        val threat = target("threat", reach)
+        if (threat != null && threat.at.world == brain.body.world) {
+            if (distance(threat.at) >= reach) return BehaviorStatus.DONE
+            val away =
+                brain.body.location
+                    .toVector()
+                    .subtract(threat.at.toVector())
+                    .setY(0)
+            if (away.lengthSquared() == 0.0) away.setX(1)
+            walk(brain.body.location.add(away.normalize().multiply(reach / 2)))
+            return BehaviorStatus.RUNNING
+        }
+        val place = point ?: somewhere(reach)
+        point = place
+        if (distance(place) <= ARRIVED || ++ticks > PATIENCE) return BehaviorStatus.DONE
+        walk(place)
+        return BehaviorStatus.RUNNING
+    }
+
+    private fun follow(): BehaviorStatus {
+        val target = target("herd") ?: return BehaviorStatus.FAILED
+        if (distance(target.at) > number("distance", FOLLOW_DISTANCE)) walk(target.at) else effects.halt(brain.body)
+        return BehaviorStatus.RUNNING
+    }
+
+    private fun moveTo(): BehaviorStatus {
+        // The place is taken once: an animal sent to a block goes to that block.
+        val place = point ?: target("self")?.takeIf { it.entity != brain.body }?.at ?: return BehaviorStatus.FAILED
+        point = place
+        if (distance(place) <= number("distance", ARRIVED)) return BehaviorStatus.DONE
+        if (++ticks > PATIENCE) return BehaviorStatus.FAILED
+        walk(place)
+        return BehaviorStatus.RUNNING
+    }
+
+    private fun lookAt(): BehaviorStatus {
+        val target = target("players") ?: return BehaviorStatus.FAILED
+        effects.look(brain.body, target.at)
+        return BehaviorStatus.RUNNING
+    }
+
+    private fun stop(): BehaviorStatus {
+        effects.halt(brain.body)
+        return BehaviorStatus.RUNNING
+    }
+
+    private companion object {
+        private const val HALF = 0.5
+    }
+}

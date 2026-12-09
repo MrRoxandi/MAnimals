@@ -47,6 +47,12 @@ private object Now : AnimalScheduler {
         task: () -> Unit,
     ) = task()
 
+    override fun runOnEntityLater(
+        entity: Entity,
+        delay: Long,
+        task: () -> Unit,
+    ) = task()
+
     override fun runAtRegion(
         location: Location,
         task: () -> Unit,

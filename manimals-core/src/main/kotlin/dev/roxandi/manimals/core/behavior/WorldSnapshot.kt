@@ -1,0 +1,157 @@
+package dev.roxandi.manimals.core.behavior
+
+import dev.roxandi.manimals.api.CompiledSpecies
+import dev.roxandi.manimals.core.time.dayTime
+import dev.roxandi.manimals.engine.behavior.BehaviorEvent
+import dev.roxandi.manimals.engine.behavior.Call
+import org.bukkit.attribute.Attribute
+import org.bukkit.block.BlockFace
+import org.bukkit.entity.Entity
+import org.bukkit.entity.LivingEntity
+import org.bukkit.entity.Mob
+import org.bukkit.entity.Player
+import org.bukkit.util.Vector
+import java.util.UUID
+
+// TODO(Q-112): the ticks of a day that count as night.
+private val NIGHT = 13_000L until 23_000L
+
+/** A living entity near an animal, as it was when the snapshot was taken. */
+internal class Neighbor(
+    /** The entity type, without `minecraft:`. */
+    val type: String,
+    val species: CompiledSpecies?,
+    val player: Boolean,
+    val distance: Double,
+) {
+    /** `player`, `#tag`, a species id or an entity type id. */
+    fun matches(target: String): Boolean {
+        // TODO(Q-111): a tag is one of the `tags` of a species until there are tags of vanilla entities.
+        if (target.startsWith("#")) return species?.tags?.contains(target.substring(1)) == true
+        val id = target.removePrefix("minecraft:")
+        return type == id || (player && id == "player") || species?.id?.toString() == target || species?.id?.path == id
+    }
+
+    fun tagged(tag: String): Boolean = matches("#${tag.removePrefix("#")}") || matches(tag)
+}
+
+/** What an animal sees of the world, taken on its thread and read by the decision on another one. */
+internal class WorldSnapshot(
+    val world: UUID,
+    val position: Vector,
+    /** The time of the day, 0 until 24000. */
+    val time: Long,
+    /** `clear`, `rain` or `thunder`. */
+    val weather: String,
+    val biome: String,
+    val blockBelow: String,
+    val light: Int,
+    val sheltered: Boolean,
+    val inWater: Boolean,
+    val ridden: Boolean,
+    /** The share of the maximum health. */
+    val health: Double,
+    val neighbors: List<Neighbor>,
+) {
+    val night: Boolean get() = time in NIGHT
+}
+
+internal class WorldSnapshotCollector(
+    private val speciesOf: (Entity) -> CompiledSpecies?,
+) {
+    /** Call it on the thread of [body]; entities further than [radius] are not looked for. */
+    fun collect(
+        body: Mob,
+        radius: Double,
+    ): WorldSnapshot {
+        val location = body.location
+        val world = location.world
+        val block = location.block
+        val max = body.getAttribute(Attribute.MAX_HEALTH)?.value ?: body.health
+        return WorldSnapshot(
+            world = world.uid,
+            position = location.toVector(),
+            time = dayTime(world),
+            weather =
+                when {
+                    world.isThundering -> "thunder"
+                    world.hasStorm() -> "rain"
+                    else -> "clear"
+                },
+            biome = block.biome.key.key,
+            blockBelow =
+                block
+                    .getRelative(BlockFace.DOWN)
+                    .type.key.key,
+            light = block.lightLevel.toInt(),
+            sheltered = world.getHighestBlockYAt(location.blockX, location.blockZ) > location.blockY,
+            inWater = body.isInWater,
+            ridden = body.passengers.any { it is LivingEntity },
+            health = if (max > 0) body.health / max else 0.0,
+            neighbors = neighbors(body, radius),
+        )
+    }
+
+    private fun neighbors(
+        body: Mob,
+        radius: Double,
+    ): List<Neighbor> {
+        if (radius <= 0) return emptyList()
+        val here = body.location
+        return body.getNearbyEntities(radius, radius, radius).mapNotNull {
+            if (it !is LivingEntity) return@mapNotNull null
+            val distance = it.location.distance(here)
+            if (distance > radius) return@mapNotNull null
+            Neighbor(it.type.key.key, speciesOf(it), it is Player, distance)
+        }
+    }
+}
+
+/**
+ * The events of the world between two snapshots, of those the behavior listens to ([subscribed]). [near] holds the
+ * `sense` and `player_near` calls that saw something last time and is updated.
+ */
+@Suppress("CyclomaticComplexMethod")
+internal fun worldEvents(
+    previous: WorldSnapshot?,
+    current: WorldSnapshot,
+    subscribed: List<Call>,
+    near: MutableSet<Map<String, Any>>,
+    lowHealth: Double,
+): List<BehaviorEvent> {
+    val events = ArrayList<BehaviorEvent>()
+    subscribed.forEach { call ->
+        val radius = (call.args["r"] as? Number)?.toDouble() ?: return@forEach
+        val seen =
+            when (call.name) {
+                "player_near" -> {
+                    current.neighbors.any { it.player && it.distance <= radius }
+                }
+
+                "sense" -> {
+                    val tag = call.args["tag"] as String
+                    current.neighbors.any { it.distance <= radius && it.tagged(tag) }
+                }
+
+                else -> {
+                    return@forEach
+                }
+            }
+        // Raised when something comes near, not while it stays; one event serves every equal call.
+        val key = call.args + ("event" to call.name)
+        if (!seen) {
+            near -= key
+        } else if (near.add(key)) {
+            events += BehaviorEvent(call.name, call.args)
+        }
+    }
+    if (previous == null) return events
+    if (previous.night != current.night) events += BehaviorEvent(if (current.night) "night" else "day")
+    if (previous.weather != current.weather) {
+        events += BehaviorEvent("weather_change")
+        // TODO(Q-112): `thunder` is the start of a thunderstorm, `sound{type=thunder}` a strike that is heard.
+        if (current.weather == "thunder") events += BehaviorEvent("thunder")
+    }
+    if (previous.health > lowHealth && current.health <= lowHealth) events += BehaviorEvent("low_health")
+    return events
+}

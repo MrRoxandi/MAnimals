@@ -19,6 +19,14 @@ public class PaperScheduler(
         runOnMain(task)
     }
 
+    public override fun runOnEntityLater(
+        entity: Entity,
+        delay: Long,
+        task: () -> Unit,
+    ) {
+        Bukkit.getScheduler().runTaskLater(plugin, Runnable(task), delay)
+    }
+
     public override fun runAtRegion(
         location: Location,
         task: () -> Unit,
@@ -42,6 +50,7 @@ public class PaperScheduler(
     }
 
     private fun runOnMain(task: () -> Unit) {
-        Bukkit.getScheduler().runTask(plugin, Runnable(task))
+        // A decision may come back after the plugin was stopped.
+        if (plugin.isEnabled) Bukkit.getScheduler().runTask(plugin, Runnable(task))
     }
 }

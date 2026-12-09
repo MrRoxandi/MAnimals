@@ -2,6 +2,7 @@ package dev.roxandi.manimals.core.time
 
 import dev.roxandi.manimals.engine.config.TimeUnit
 import dev.roxandi.manimals.engine.time.GameClock
+import org.bukkit.World
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
@@ -86,3 +87,6 @@ public class ClockFile(
         }
     }
 }
+
+/** The time of the day of [world], 0 until 24000. */
+internal fun dayTime(world: World): Long = world.time

@@ -1,0 +1,203 @@
+package dev.roxandi.manimals.core.behavior
+
+import dev.roxandi.manimals.api.BehaviorStateType
+import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.api.Registry
+import dev.roxandi.manimals.engine.behavior.BehaviorRegistries
+import dev.roxandi.manimals.engine.behavior.BehaviorWord
+import dev.roxandi.manimals.engine.behavior.BehaviorWordRegistry
+import dev.roxandi.manimals.engine.behavior.BehaviorWords
+import dev.roxandi.manimals.engine.config.SectionBuilder
+import dev.roxandi.manimals.engine.config.ValueType
+import dev.roxandi.manimals.engine.config.choice
+import dev.roxandi.manimals.engine.config.list
+import dev.roxandi.manimals.engine.config.schema
+
+private val TEXT = ValueType.TEXT
+private val NUMBER = ValueType.NUMBER
+private val DURATION = ValueType.DURATION
+
+internal fun word(
+    id: String,
+    args: SectionBuilder.() -> Unit = {},
+) = BehaviorWord(id, schema(args))
+
+private fun registry(words: List<BehaviorWord>): BehaviorWords =
+    BehaviorWordRegistry { false }.apply { words.forEach(::register) }
+
+/** The goals of `goal:`. */
+internal val GOAL_NAMES = listOf("wander", "graze", "flee", "follow", "move_to", "look_at", "stop")
+
+// `target` names the targeter that says where to; the arguments of that targeter are written beside it.
+internal fun SectionBuilder.goalArgs(variable: Boolean = true) {
+    optional("speed", NUMBER)
+    optional("r", NUMBER)
+    optional("distance", NUMBER)
+    optional("blocks", list(TEXT))
+    optional("target", TEXT)
+    optional("type", TEXT)
+    // `name` of `target: var`; the `goal` mechanic has a `name` of its own.
+    if (variable) optional("name", TEXT)
+    optional("species", TEXT)
+    optional("tag", TEXT)
+}
+
+// TODO(Q-105): words of the reference whose module is not written yet. They load and do nothing.
+internal val FUTURE_MECHANICS: List<BehaviorWord> =
+    listOf(
+        word("need") {
+            required("type", TEXT)
+            optional("add", NUMBER)
+        },
+        word("trust") { optional("add", NUMBER) },
+        word("give_item") {
+            required("item", ValueType.ID)
+            optional("amount", ValueType.INT)
+        },
+        word("drop") {
+            optional("item", ValueType.ID)
+            optional("amount", ValueType.INT)
+        },
+        word("loot") { optional("table", TEXT) },
+        word("place_block") { optional("type", TEXT) },
+        word("break_block"),
+        word("damage") { optional("amount", NUMBER) },
+        word("heal") { optional("amount", NUMBER) },
+        word("effect") {
+            optional("type", TEXT)
+            optional("time", DURATION)
+            optional("level", ValueType.INT)
+        },
+        word("chat_emote") { optional("text", TEXT) },
+        word("throw_rider") { optional("chance", ValueType.CHANCE) },
+        word("notify_owner") { optional("text", TEXT) },
+    )
+
+// `goto`, `cooldown`, `var` and a `signal` to itself are run by the engine.
+private val ENGINE_MECHANICS =
+    listOf(
+        word("goto") { required("state", TEXT) },
+        word("cooldown") {
+            required("state", TEXT)
+            required("time", DURATION)
+        },
+        word("var") {
+            required("name", TEXT)
+            optional("set", TEXT)
+            optional("add", NUMBER)
+        },
+    )
+
+internal val TARGETERS =
+    listOf(
+        word("self"),
+        word("owner"),
+        word("threat"),
+        word("attacker"),
+        word("herd") { optional("r", NUMBER) },
+        word("nearest") {
+            optional("species", TEXT)
+            optional("tag", TEXT)
+            optional("r", NUMBER)
+        },
+        word("players") {
+            optional("r", NUMBER)
+            optional("owner_only", ValueType.BOOL)
+        },
+        word("block") {
+            required("type", TEXT)
+            optional("r", NUMBER)
+        },
+        word("var") { required("name", TEXT) },
+        word("home"),
+        // TODO(Q-105): these point at nothing until their module is written.
+        word("rider"),
+        word("target"),
+        word("leader"),
+        word("mate"),
+        word("young"),
+        word("parent"),
+        word("station") {
+            optional("type", TEXT)
+            optional("r", NUMBER)
+        },
+        word("crop") { optional("r", NUMBER) },
+    )
+
+private val EVENTS =
+    listOf(
+        word("spawn"),
+        word("load"),
+        word("damaged") { optional("by", TEXT) },
+        word("low_health"),
+        word("sense") {
+            required("tag", TEXT)
+            required("r", NUMBER)
+        },
+        word("sound") { optional("type", choice("thunder")) },
+        word("player_near") { required("r", NUMBER) },
+        word("interact") {
+            optional("item", ValueType.ID)
+            optional("bone", TEXT)
+        },
+        word("day"),
+        word("night"),
+        word("weather_change"),
+        word("thunder"),
+        word("goal_done"),
+        word("goal_failed"),
+        word("signal") { required("name", TEXT) },
+        word("timeout"),
+        // TODO(Q-105): nothing raises these until their module is written.
+        word("birth"),
+        word("stage_change"),
+        word("death"),
+        word("fall"),
+        word("in_lava"),
+        word("block_changed") { optional("r", NUMBER) },
+        word("fed") { optional("item", ValueType.ID) },
+        word("petted"),
+        word("brushed"),
+        word("mount"),
+        word("dismount"),
+        word("command") { optional("name", TEXT) },
+        word("owner_join"),
+        word("owner_leave"),
+        word("owner_return"),
+        word("need_low") { optional("need", TEXT) },
+        word("need_critical") { optional("need", TEXT) },
+        word("emotion_above") {
+            optional("type", TEXT)
+            optional("value", NUMBER)
+        },
+        word("herd_leader_changed"),
+        word("mate_found"),
+        word("produce"),
+        BehaviorWord("season_change", plugin = "RealisticSeasons"),
+    )
+
+/** `class:` names a state of the registry of the API; without `:` it belongs to `manimals`. */
+internal fun stateId(text: String): NamespacedId? =
+    NamespacedId.parse(if (':' in text) text else "${NamespacedId.DEFAULT_NAMESPACE}:$text")
+
+private class StateWords(
+    private val states: Registry<BehaviorStateType>,
+) : BehaviorWords {
+    override fun find(id: String): BehaviorWord? =
+        stateId(id)?.takeIf { states.get(it) != null }?.let { BehaviorWord(id) }
+
+    override val ids: Set<String> get() = states.all().map { it.id.toString() }.toSet()
+
+    override fun missing(plugin: String?): Boolean = false
+}
+
+/** Every word of Behavior DSL the plugin knows. */
+internal fun coreBehaviorRegistries(states: Registry<BehaviorStateType>): BehaviorRegistries =
+    BehaviorRegistries(
+        mechanics =
+            registry(CORE_MECHANICS.map { BehaviorWord(it.id, it.args) } + ENGINE_MECHANICS + FUTURE_MECHANICS),
+        targeters = registry(TARGETERS),
+        events = registry(EVENTS),
+        states = StateWords(states),
+        goals = registry(GOAL_NAMES.map { word(it) { goalArgs() } }),
+    )

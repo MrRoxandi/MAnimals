@@ -4,6 +4,7 @@ import dev.roxandi.manimals.api.Animal
 import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.GeneSpec
 import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.engine.behavior.BehaviorSnapshot
 import org.bukkit.persistence.PersistentDataContainer
 import java.util.UUID
 
@@ -33,6 +34,8 @@ public data class Individual(
     public val loadedTicks: Long = 0,
     /** The tick of the game clock when the animal was last saved while loaded, null before the first time. */
     public val seenAt: Long? = null,
+    /** Where the behavior of the animal was when it was saved, null before it ran one. */
+    public val behavior: BehaviorSnapshot? = null,
 ) : Animal {
     /**
      * This animal with its numbers inside the bounds [spec] has now, which a config change may have narrowed. A gene

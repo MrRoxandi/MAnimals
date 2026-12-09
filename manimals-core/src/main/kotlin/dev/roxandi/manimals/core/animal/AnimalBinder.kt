@@ -4,6 +4,8 @@ import dev.roxandi.manimals.api.Animals
 import dev.roxandi.manimals.api.BodySpec
 import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.Species
+import dev.roxandi.manimals.core.behavior.Behaviors
+import dev.roxandi.manimals.core.behavior.Brain
 import dev.roxandi.manimals.core.scheduler.AnimalScheduler
 import dev.roxandi.manimals.engine.time.GameClock
 import org.bukkit.entity.Entity
@@ -25,6 +27,13 @@ private class LiveAnimal(
     @Volatile
     var animator: Animator? = null
 
+    /** What runs the behavior of the animal; null when it has none. */
+    @Volatile
+    var brain: Brain? = null
+
+    /** The animal was never saved: it is new in the world. */
+    var born = data.seenAt == null
+
     fun at(tick: Long): Individual = since?.let { data.copy(loadedTicks = data.loadedTicks + tick - it) } ?: data
 
     /** Writes the animal on its body; a frozen one has nothing new and is left alone. */
@@ -33,7 +42,7 @@ private class LiveAnimal(
         tick: Long,
     ) {
         if (since == null) return
-        data = at(tick).copy(seenAt = tick)
+        data = at(tick).copy(seenAt = tick, behavior = brain?.snapshot() ?: data.behavior)
         since = tick
         savedAt = tick
         codec.write(body.persistentDataContainer, data)
@@ -87,10 +96,15 @@ public class AnimalBinder(
     private val flushPeriod: () -> Long,
     log: (String) -> Unit,
     private val appearance: Appearance = Appearance({ null }, log = log),
+    private val behaviors: Behaviors? = null,
 ) : Animals {
     private val live = ConcurrentHashMap<UUID, LiveAnimal>()
 
     private val reader = AnimalReader(species, codec, log)
+
+    init {
+        behaviors?.speciesOf = { entity -> find(entity)?.let { species.get(it.data.species) } }
+    }
 
     public override fun get(entity: Entity): Individual? {
         // An entity that is not in the world is read, but not kept.
@@ -113,6 +127,7 @@ public class AnimalBinder(
     public fun release(entity: Entity) {
         val animal = find(entity) ?: return
         animal.save(codec, clock.tick)
+        animal.brain?.let { behaviors?.detach(it) }
         live.remove(entity.uniqueId)
     }
 
@@ -123,6 +138,7 @@ public class AnimalBinder(
     public fun releaseAll() {
         live.values.forEach {
             it.save(codec, clock.tick)
+            it.brain?.let { brain -> behaviors?.detach(brain) }
             appearance.strip(it.body)
         }
         live.clear()
@@ -149,6 +165,15 @@ public class AnimalBinder(
         // ponytail: one task for every drawn animal each period; the levels of detail can thin this out.
         live.values.filter { it.animator != null }.forEach { animal ->
             onBody(animal) { animal.animator?.tick(clock.tick) }
+        }
+    }
+
+    /** Gives every animal with a behavior its server tick; call it once a tick. */
+    public fun think() {
+        val behaviors = behaviors ?: return
+        live.values.forEach { animal ->
+            val brain = animal.brain ?: return@forEach
+            if (behaviors.busy(brain)) onBody(animal) { behaviors.tick(brain) }
         }
     }
 
@@ -179,6 +204,8 @@ public class AnimalBinder(
         if (spec == null) {
             animal.save(codec, clock.tick)
             animal.since = null
+            animal.brain?.let { behaviors?.detach(it) }
+            animal.brain = null
             appearance.strip(animal.body)
             return
         }
@@ -190,9 +217,13 @@ public class AnimalBinder(
             if (shape is BodySpec.Carrier && body.isCarrier) dressCarrier(body, shape)
         }
         animal.animator = appearance.draw(body, spec, animal.data.seed, clock.tick)
+        animal.brain = behaviors?.attach(body, animal.data, spec, animal.born)
+        animal.brain?.animator = animal.animator
+        animal.born = false
         val grown = animal.data.withNewGenes(spec)
         if (grown != animal.data) {
             animal.data = grown
+            animal.brain?.animal = grown
             // Saved at once: later bounds must not change what was rolled.
             animal.save(codec, clock.tick)
         }

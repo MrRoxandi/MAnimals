@@ -1,5 +1,6 @@
 package dev.roxandi.manimals.core.registry
 
+import dev.roxandi.manimals.api.BehaviorStateType
 import dev.roxandi.manimals.api.ModuleDataCodec
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.Registries
@@ -87,8 +88,11 @@ public class CoreRegistries(
 ) : Registries {
     public override val moduleData: SimpleRegistry<ModuleDataCodec<*>> = SimpleRegistry("module data", log)
 
+    public override val behaviorStates: SimpleRegistry<BehaviorStateType> = SimpleRegistry("behavior state", log)
+
     /** Freezes every registry after the modules have registered their types. */
     public fun freeze() {
         moduleData.freeze()
+        behaviorStates.freeze()
     }
 }

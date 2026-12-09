@@ -51,7 +51,7 @@ later is rolled for the existing animals the next time they are loaded or the co
 ## Vanilla AI
 
 By default the body of an animal loses the vanilla goals that wander, panic, breed, look for food or follow food, so
-until behaviors drive it an animal stands where it is. It still floats, looks around and keeps goals such as following
+an animal without a [behavior](../features/behavior.md) stands where it is. It still floats, looks around and keeps goals such as following
 its parent.
 
 `body.remove_goals` replaces the default list as a whole. Names are those of Paper's `VanillaGoal`, in lower case;

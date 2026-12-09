@@ -1,0 +1,245 @@
+package dev.roxandi.manimals.core.behavior
+
+import dev.roxandi.manimals.api.BehaviorState
+import dev.roxandi.manimals.api.BehaviorStatus
+import dev.roxandi.manimals.api.CompiledSpecies
+import dev.roxandi.manimals.core.animal.Animator
+import dev.roxandi.manimals.core.animal.Gene
+import dev.roxandi.manimals.core.animal.Individual
+import dev.roxandi.manimals.core.animal.isCarrier
+import dev.roxandi.manimals.engine.behavior.BehaviorEvent
+import dev.roxandi.manimals.engine.behavior.BehaviorHost
+import dev.roxandi.manimals.engine.behavior.BehaviorRuntime
+import dev.roxandi.manimals.engine.behavior.BehaviorSnapshot
+import dev.roxandi.manimals.engine.behavior.CompiledBehavior
+import dev.roxandi.manimals.engine.behavior.Intent
+import dev.roxandi.manimals.engine.behavior.State
+import dev.roxandi.manimals.engine.model.Pose
+import dev.roxandi.manimals.engine.random.RandomSource
+import dev.roxandi.manimals.engine.random.SeededRandom
+import dev.roxandi.manimals.engine.time.GameClock
+import org.bukkit.entity.Entity
+import org.bukkit.entity.Mob
+import java.util.concurrent.ConcurrentLinkedQueue
+
+// The random streams of an animal for its behavior and for its goals.
+private const val BEHAVIOR_STREAM = 3L
+private const val GOAL_STREAM = 4L
+
+private const val ACTIVITY = "activity"
+private const val MOOD = "mood"
+
+/** Who hurt or scared an animal, and until when it remembers. */
+internal class Memory(
+    val entity: Entity,
+    val until: Long,
+)
+
+/** The code of a `class:` state the animal is in. */
+internal class Coded(
+    val state: BehaviorState,
+    var status: BehaviorStatus = BehaviorStatus.RUNNING,
+)
+
+/** What a state or a mechanic wants the body to do now. */
+internal class Movement(
+    val run: GoalRun,
+    /** The path of the state for a `goal:`, the active leaf of `activity` for a mechanic. */
+    val path: String,
+)
+
+/**
+ * The behavior of one loaded animal. [decide] runs away from the server thread; everything else belongs to the
+ * thread of [body]. The runtime itself is guarded, because a save may ask for its snapshot during a decision.
+ */
+@Suppress("TooManyFunctions")
+internal class Brain(
+    val body: Mob,
+    var animal: Individual,
+    var species: CompiledSpecies,
+    behavior: CompiledBehavior,
+    private val clock: GameClock,
+    private val settings: () -> BehaviorSettings,
+    private val log: (String) -> Unit,
+) : BehaviorHost {
+    @Volatile
+    var animator: Animator? = null
+
+    /** What the animal saw last; the decision reads it. */
+    @Volatile
+    var world: WorldSnapshot? = null
+
+    /** Signals, damage and the like; anything may add to it. */
+    val inbox = ConcurrentLinkedQueue<BehaviorEvent>()
+
+    val random: RandomSource = SeededRandom(animal.seed).stream(GOAL_STREAM)
+
+    private val lock = Any()
+    private val runtime =
+        BehaviorRuntime(
+            behavior,
+            clock,
+            SeededRandom(animal.seed).stream(BEHAVIOR_STREAM),
+            this,
+            animal.behavior?.takeIf { it.behaviorId == behavior.id },
+        ) { settings().forcePriority }
+
+    private var subscribed = behavior.events()
+
+    // How far the next snapshot looks; grows with the searches the expressions ask for.
+    @Volatile
+    private var radius = eventRadius()
+
+    private val near = HashSet<Map<String, Any>>()
+
+    @Volatile
+    var deciding = false
+
+    var decideAt = 0L
+
+    var attacker: Memory? = null
+    var threat: Memory? = null
+
+    /** The movement of the active state, and the one a mechanic put over it. */
+    var goal: Movement? = null
+    var order: Movement? = null
+
+    /** Takes the AI goal of the body away. */
+    var release: () -> Unit = {}
+
+    /** The code states that are active, by path. */
+    val coded = LinkedHashMap<String, Coded>()
+
+    val movement: Movement? get() = order ?: goal
+
+    /** A carrier has no AI of its own, so its movement is ticked by the plugin. */
+    val carrier: Boolean = body.isCarrier
+
+    val behavior: CompiledBehavior get() = synchronized(lock) { runtime.behavior }
+
+    fun snapshot(): BehaviorSnapshot = synchronized(lock) { runtime.snapshot() }
+
+    fun rebind(behavior: CompiledBehavior) {
+        synchronized(lock) {
+            if (runtime.behavior === behavior) return
+            runtime.rebind(behavior)
+            subscribed = behavior.events()
+        }
+        near.clear()
+        radius = eventRadius()
+    }
+
+    /** The radius, the events and the snapshot of one decision; call it on the thread of [body]. */
+    fun perceive(collector: WorldSnapshotCollector): List<BehaviorEvent> {
+        val previous = world
+        val current = collector.collect(body, radius)
+        world = current
+        val events = ArrayList<BehaviorEvent>()
+        while (true) events += inbox.poll() ?: break
+        events += worldEvents(previous, current, subscribed, near, settings().lowHealth)
+        return events
+    }
+
+    /** One tick of the behavior: what to do, and the active states of every region. */
+    fun decide(events: List<BehaviorEvent>): Pair<List<Intent>, Map<String, List<State>>> =
+        synchronized(lock) {
+            val intents = runtime.tick(events)
+            intents to runtime.behavior.regions.associate { it.name to runtime.activeStates(it.name) }
+        }
+
+    /** What the active states say about the animation. */
+    fun pose(states: Map<String, List<State>>): Pose {
+        val activity = states[ACTIVITY].orEmpty()
+        return Pose(
+            animation = activity.lastOrNull { it.animation != null }?.animation,
+            mood = states[MOOD]?.firstOrNull()?.name,
+            idleVariants = activity.lastOrNull()?.animationVariants.orEmpty(),
+        )
+    }
+
+    /** The active leaf of `activity`, which ends what a mechanic ordered. */
+    fun activityPath(states: Map<String, List<State>>): String = states[ACTIVITY]?.lastOrNull()?.path.orEmpty()
+
+    fun variable(name: String): Any? = synchronized(lock) { runtime.varValue(name) }
+
+    // ---- what expressions read ----
+
+    @Suppress("CyclomaticComplexMethod")
+    override fun value(
+        name: String,
+        args: List<Any>,
+    ): Any? {
+        val seen = world ?: return null
+        return when (name) {
+            "night" -> seen.night
+
+            "time" -> seen.time.toDouble()
+
+            "weather" -> seen.weather
+
+            "biome" -> seen.biome
+
+            "block_below" -> seen.blockBelow
+
+            "light" -> seen.light.toDouble()
+
+            "sheltered" -> seen.sheltered
+
+            "in_water" -> seen.inWater
+
+            "ridden" -> seen.ridden
+
+            "age" -> animal.loadedTicks.toDouble()
+
+            "gene" -> (animal.genes[args.first()] as? Gene.Number)?.value
+
+            "near" -> near(seen, args)
+
+            // Animals have no owner yet.
+            "owner_online" -> false
+
+            "owner_near" -> false.also { limited(args.first()) }
+
+            // TODO(Q-106): needs, emotions, personality, stage and trust come with their modules.
+            else -> null
+        }
+    }
+
+    override fun warn(message: String) {
+        log("MAnimals: ${species.id}: $message")
+    }
+
+    override fun animationWait(name: String): Long = animator?.waitFor(name) ?: 0
+
+    private fun near(
+        seen: WorldSnapshot,
+        args: List<Any>,
+    ): Boolean {
+        val target = args.first() as String
+        val reach = limited(args[1])
+        // The snapshot may have been taken for a smaller search; the next one is wide enough.
+        if (reach > radius) radius = reach
+        return seen.neighbors.any { it.distance <= reach && it.matches(target) }
+    }
+
+    // TODO(Q-45): a radius over the limit is cut to it with a warning.
+    private fun limited(value: Any): Double {
+        val asked = (value as Number).toDouble()
+        val max = settings().maxRadius
+        if (asked > max) log("MAnimals: a search of $asked blocks is cut to behavior.max_radius ($max)")
+        return asked.coerceAtMost(max)
+    }
+
+    private fun eventRadius(): Double {
+        val asked = subscribed.mapNotNull { it.args["r"] as? Number }.maxOfOrNull { it.toDouble() } ?: 0.0
+        return asked.coerceAtMost(settings().maxRadius)
+    }
+
+    /** Whether the next decision is due at [now]; call [decided] when one starts. */
+    fun due(now: Long): Boolean = !deciding && now >= decideAt
+
+    fun decided(now: Long) {
+        deciding = true
+        decideAt = now + settings().period
+    }
+}

@@ -2,6 +2,11 @@ package dev.roxandi.manimals.core.animal
 
 import dev.roxandi.manimals.api.ModuleDataCodec
 import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.engine.behavior.BehaviorSnapshot
+import dev.roxandi.manimals.engine.behavior.EnteringSnapshot
+import dev.roxandi.manimals.engine.behavior.NodeSnapshot
+import dev.roxandi.manimals.engine.behavior.VarSnapshot
+import dev.roxandi.manimals.engine.config.Ticks
 import dev.roxandi.manimals.testkit.SeededRandom
 import org.bukkit.NamespacedKey
 import org.bukkit.persistence.PersistentDataContainer
@@ -73,9 +78,54 @@ class IndividualCodecTest {
                 genes = genes,
                 loadedTicks = random.nextInt(1_000_000).toLong(),
                 seenAt = if (random.nextInt(2) == 0) null else random.nextInt(1_000_000).toLong(),
+                behavior = if (random.nextInt(2) == 0) null else behavior(random),
             )
         if (random.nextInt(2) == 0) return individual
         return individual.with(CounterCodec(2), random.nextInt(100), holder().adapterContext)
+    }
+
+    // Every kind of value a variable holds, a nested path and an unfinished transition.
+    private fun behavior(random: SeededRandom) =
+        BehaviorSnapshot(
+            behaviorId = "fantasy/griffin",
+            regions =
+                mapOf(
+                    "activity" to
+                        listOf(
+                            NodeSnapshot("activity/Rest", random.nextInt(100).toLong(), listOf(-1, 40), listOf(2)),
+                            NodeSnapshot("activity/Rest/chew", 0),
+                        ),
+                    "mood" to listOf(NodeSnapshot("mood/calm", 7)),
+                ),
+            history = mapOf("activity/Rest" to "activity/Rest/chew"),
+            vars =
+                mapOf(
+                    "count" to VarSnapshot(random.nextInt(100).toLong(), 20, 0.5),
+                    "level" to VarSnapshot(random.nextDouble()),
+                    "flag" to VarSnapshot(true),
+                    "note" to VarSnapshot("world,1,2,3"),
+                    "pause" to VarSnapshot(Ticks(40)),
+                    "empty" to VarSnapshot(null),
+                ),
+            conditions = setOf("activity/Rest#t0"),
+            entering = mapOf("activity" to EnteringSnapshot(1, "activity/Rest#t1"), "mood" to EnteringSnapshot(0)),
+        )
+
+    @Test
+    @Tag("R-SIM-07")
+    fun `the format of version 2 is read without a behavior`() {
+        val holder = versionOne()
+        val data = checkNotNull(holder.get(key("individual"), PersistentDataType.TAG_CONTAINER))
+        data.set(key("version"), PersistentDataType.INTEGER, 2)
+        data.set(key("loaded_ticks"), PersistentDataType.LONG, 500L)
+        data.set(key("seen_at"), PersistentDataType.LONG, 900L)
+        holder.set(key("individual"), PersistentDataType.TAG_CONTAINER, data)
+
+        val read = checkNotNull(codec.read(holder))
+
+        assertEquals(500L, read.loadedTicks)
+        assertEquals(900L, read.seenAt)
+        assertNull(read.behavior)
     }
 
     @Test
@@ -145,7 +195,7 @@ class IndividualCodecTest {
                         data.set(key("seed"), PersistentDataType.LONG, seed + 1)
                     },
             )
-        assertEquals(3, third.version)
+        assertEquals(4, third.version)
         val holder = versionOne()
         val read = checkNotNull(third.read(holder))
         assertEquals(43L, read.seed)
@@ -154,7 +204,7 @@ class IndividualCodecTest {
         assertEquals(3, read.read(CounterCodec(1)))
 
         third.write(holder, read)
-        // Data of version 3 is not migrated again.
+        // Data of the newest version is not migrated again.
         assertEquals(read, third.read(holder))
         assertThrows<IllegalArgumentException> { codec.read(holder) }
     }

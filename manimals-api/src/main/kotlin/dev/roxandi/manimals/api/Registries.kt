@@ -48,4 +48,7 @@ public interface Registry<T : RegistryEntry> {
 public interface Registries {
     /** The codecs of the data that modules keep on animals. */
     public val moduleData: Registry<ModuleDataCodec<*>>
+
+    /** The states of behaviors written in code, `class: <id>`. */
+    public val behaviorStates: Registry<BehaviorStateType>
 }

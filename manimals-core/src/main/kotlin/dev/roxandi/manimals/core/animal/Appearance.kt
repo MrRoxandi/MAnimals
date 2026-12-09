@@ -16,8 +16,12 @@ import java.util.concurrent.ConcurrentHashMap
 private const val ANIMATION_STREAM = 2L
 
 // TODO(Q-91): animals have no stage yet, so the adult model is drawn, or that of the last stage that has one.
-private val CompiledSpecies.drawnModel: String?
+internal val CompiledSpecies.drawnModel: String?
     get() = stages.firstOrNull { it.name == "adult" }?.model ?: stages.lastOrNull { it.model != null }?.model
+
+/** A model name of a species without a namespace belongs to `manimals`. */
+internal fun modelId(name: String): NamespacedId? =
+    NamespacedId.parse(if (':' in name) name else "${NamespacedId.DEFAULT_NAMESPACE}:$name")
 
 /**
  * What a body looks like: the model of its species, or the vanilla entity when there is none. Without a backend
@@ -43,7 +47,7 @@ public class Appearance(
     ): Animator? {
         val models = backend() ?: return null
         val name = spec.drawnModel
-        val id = name?.let { NamespacedId.parse(if (':' in it) it else "${NamespacedId.DEFAULT_NAMESPACE}:$it") }
+        val id = name?.let(::modelId)
         val tracker = id?.let { models.spawnTracker(body, it) }
         if (tracker == null) {
             models.removeTracker(body)

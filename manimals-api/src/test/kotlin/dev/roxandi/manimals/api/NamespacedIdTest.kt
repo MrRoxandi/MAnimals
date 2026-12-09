@@ -3,6 +3,7 @@ package dev.roxandi.manimals.api
 import dev.roxandi.manimals.api.providers.AnimationMode
 import dev.roxandi.manimals.api.providers.ModelTransform
 import dev.roxandi.manimals.api.providers.Vec3
+import org.bukkit.entity.Mob
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -67,6 +68,7 @@ class NamespacedIdTest {
         val registries =
             object : Registries {
                 override val moduleData: Registry<ModuleDataCodec<*>> get() = error("not used")
+                override val behaviorStates: Registry<BehaviorStateType> get() = error("not used")
             }
         module.onLoad(registries)
         val snapshot =
@@ -82,6 +84,15 @@ class NamespacedIdTest {
                 override val species = NamespacedId.of("test")
             }
         module.onTick(animal, Lod.FULL)
+        val state = object : BehaviorState {}
+        val body =
+            java.lang.reflect.Proxy.newProxyInstance(
+                Mob::class.java.classLoader,
+                arrayOf(Mob::class.java),
+            ) { _, _, _ -> null } as Mob
+        state.onEnter(animal, body)
+        assertTrue(state.onTick(animal, body) == BehaviorStatus.RUNNING)
+        state.onExit(animal, body)
         module.onCatchUp(animal, 20)
         assertFalse(Lod.SLEEPING == Lod.FULL)
     }

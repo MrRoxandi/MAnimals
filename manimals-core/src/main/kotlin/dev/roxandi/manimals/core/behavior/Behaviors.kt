@@ -1,0 +1,164 @@
+package dev.roxandi.manimals.core.behavior
+
+import dev.roxandi.manimals.api.BehaviorStateType
+import dev.roxandi.manimals.api.CompiledSpecies
+import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.api.Registry
+import dev.roxandi.manimals.core.animal.Individual
+import dev.roxandi.manimals.core.scheduler.AnimalScheduler
+import dev.roxandi.manimals.engine.behavior.BehaviorEvent
+import dev.roxandi.manimals.engine.behavior.CompiledBehavior
+import dev.roxandi.manimals.engine.time.GameClock
+import org.bukkit.entity.Entity
+import org.bukkit.entity.Mob
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * Runs the behaviors of the loaded animals: every `behavior.period` an animal looks at the world on its thread,
+ * decides away from it and applies the decision on its thread again.
+ */
+@Suppress("LongParameterList")
+public class Behaviors(
+    private val content: () -> Map<NamespacedId, CompiledBehavior>,
+    private val settings: () -> BehaviorSettings,
+    states: Registry<BehaviorStateType>,
+    private val clock: GameClock,
+    private val scheduler: AnimalScheduler,
+    private val effects: BehaviorEffects,
+    private val log: (String) -> Unit,
+) {
+    private val brains = ConcurrentHashMap<UUID, Brain>()
+
+    private val warned = ConcurrentHashMap.newKeySet<String>()
+
+    /** The species of any loaded animal, with or without a behavior; set by whoever keeps the animals. */
+    internal var speciesOf: (Entity) -> CompiledSpecies? = { null }
+
+    private val collector = WorldSnapshotCollector { speciesOf(it) }
+
+    private val applier =
+        IntentApplier(Targeters({ speciesOf(it) }, settings), effects, states, ::brain, scheduler, clock, ::warn)
+
+    internal fun brain(entity: Entity): Brain? = brains[entity.uniqueId]?.takeIf { it.body == entity }
+
+    private fun warn(message: String) {
+        if (warned.add(message)) log(message)
+    }
+
+    /**
+     * Gives the animal on [body] the behavior of its species, or keeps the one it has with the new content. Null when
+     * the species has none. [born] says that the animal was never saved before.
+     */
+    @Suppress("ReturnCount")
+    internal fun attach(
+        body: Entity,
+        animal: Individual,
+        species: CompiledSpecies,
+        born: Boolean,
+    ): Brain? {
+        val behavior = content()[species.id]
+        val old = brain(body)
+        if (behavior == null || body !is Mob) {
+            old?.let(::detach)
+            return null
+        }
+        if (old != null) {
+            old.animal = animal
+            old.species = species
+            old.rebind(behavior)
+            return old
+        }
+        val brain = Brain(body, animal, species, behavior, clock, settings, ::warn)
+        brain.decideAt = clock.tick
+        brain.inbox += BehaviorEvent(if (born) "spawn" else "load")
+        brains[body.uniqueId] = brain
+        if (!brain.carrier) {
+            brain.release = effects.drive(body, { brain.movement != null }) { applier.move(brain) }
+        }
+        return brain
+    }
+
+    /** Forgets the behavior of an animal; call it on its thread. */
+    internal fun detach(brain: Brain) {
+        if (!brains.remove(brain.body.uniqueId, brain)) return
+        brain.coded.keys
+            .toList()
+            .forEach { applier.leave(brain, it) }
+        brain.release()
+    }
+
+    /** Whether [tick] has anything to do now. */
+    internal fun busy(brain: Brain): Boolean = brain.due(clock.tick) || (brain.carrier && brain.movement != null)
+
+    /** One server tick of one animal; call it on its thread. */
+    internal fun tick(brain: Brain) {
+        if (brains[brain.body.uniqueId] !== brain) return
+        if (brain.carrier) applier.move(brain)
+        if (!brain.due(clock.tick)) return
+        brain.decided(clock.tick)
+        val events = brain.perceive(collector)
+        // ponytail: the shared async pool of the server; a pool of its own when decisions crowd out other plugins.
+        scheduler.runAsync { think(brain, events) }
+    }
+
+    @Suppress("TooGenericExceptionCaught")
+    private fun think(
+        brain: Brain,
+        events: List<BehaviorEvent>,
+    ) {
+        try {
+            val (intents, active) = brain.decide(events)
+            scheduler.runOnEntity(brain.body) {
+                brain.deciding = false
+                if (brains[brain.body.uniqueId] === brain) applier.apply(brain, intents, active)
+            }
+        } catch (e: RuntimeException) {
+            brain.deciding = false
+            warn("MAnimals: the behavior of ${brain.species.id} failed: $e")
+        }
+    }
+
+    /** Delivers an event to the animal of [entity], if it has a behavior. */
+    internal fun raise(
+        entity: Entity,
+        event: BehaviorEvent,
+    ) {
+        brain(entity)?.inbox?.add(event)
+    }
+
+    /** [attacker] hurt the animal of [body]. */
+    internal fun hurt(
+        body: Entity,
+        attacker: Entity?,
+        by: String,
+    ) {
+        val brain = brain(body) ?: return
+        if (attacker != null) {
+            val memory = Memory(attacker, clock.tick + settings().threatMemory)
+            brain.attacker = memory
+            brain.threat = memory
+        }
+        brain.inbox += BehaviorEvent("damaged", mapOf("by" to by))
+    }
+
+    /** A thunder at a place: every animal near enough hears it. */
+    internal fun thunder(
+        world: UUID,
+        x: Double,
+        z: Double,
+    ) {
+        val reach = settings().hearingRadius
+        // ponytail: every animal is asked; thunder is rare.
+        brains.values.forEach { brain ->
+            // The place of the last snapshot: the body belongs to another thread.
+            val seen = brain.world ?: return@forEach
+            if (seen.world != world) return@forEach
+            val dx = seen.position.x - x
+            val dz = seen.position.z - z
+            if (dx * dx + dz * dz <= reach * reach) {
+                brain.inbox += BehaviorEvent("sound", mapOf("type" to "thunder"))
+            }
+        }
+    }
+}

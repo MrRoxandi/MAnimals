@@ -1,0 +1,259 @@
+package dev.roxandi.manimals.core.behavior
+
+import dev.roxandi.manimals.engine.behavior.BehaviorEvent
+import dev.roxandi.manimals.engine.behavior.Call
+import dev.roxandi.manimals.engine.config.SectionBuilder
+import dev.roxandi.manimals.engine.config.SectionType
+import dev.roxandi.manimals.engine.config.Ticks
+import dev.roxandi.manimals.engine.config.ValueType
+import dev.roxandi.manimals.engine.config.schema
+import org.bukkit.Color
+import org.bukkit.entity.LivingEntity
+import org.bukkit.entity.Player
+import org.bukkit.util.Vector
+
+private val TEXT = ValueType.TEXT
+private val NUMBER = ValueType.NUMBER
+
+// TODO(Q-104): the numbers of the mechanics when their arguments are not written.
+private const val PARTICLES = 5
+private const val EMOTE_TICKS = 40L
+private const val JUMP = 0.5
+private const val LEAP = 0.8
+private const val LEAP_UP = 0.4
+
+/** One use of a mechanic on one target. */
+internal class MechanicUse(
+    val call: Call,
+    /** The animal whose behavior asks. */
+    val self: Brain,
+    /** Whom it is done to; for a mechanic with [Mechanic.moves] the place the animal goes or looks to. */
+    val target: Target?,
+    /** The behavior of [target], when it is an animal with one. */
+    val brain: Brain?,
+    val effects: BehaviorEffects,
+    /** Makes [self] run the goal of [Call] until the activity changes. */
+    val order: (Call, Target?) -> Unit,
+    val now: Long,
+) {
+    fun text(key: String): String? = call.args[key] as? String
+
+    fun number(
+        key: String,
+        otherwise: Double,
+    ): Double = (call.args[key] as? Number)?.toDouble() ?: otherwise
+
+    /** Warns, once for each text. */
+    fun warn(message: String) = self.warn(message)
+}
+
+/** A mechanic of the actions: its id, its arguments and what it does. */
+internal abstract class Mechanic(
+    val id: String,
+    args: SectionBuilder.() -> Unit = {},
+) {
+    val args: SectionType = schema(args)
+
+    /** The animal itself moves or looks, and the targeter says where to. */
+    open val moves: Boolean = false
+
+    abstract fun apply(use: MechanicUse)
+}
+
+internal object AnimationMechanic : Mechanic("animation", { required("name", TEXT) }) {
+    override fun apply(use: MechanicUse) {
+        use.brain?.animator?.once(use.now, use.text("name") ?: return)
+    }
+}
+
+internal object SoundMechanic : Mechanic("sound", {
+    required("s", TEXT)
+    optional("volume", NUMBER)
+    optional("pitch", NUMBER)
+}) {
+    override fun apply(use: MechanicUse) {
+        val sound = use.text("s") ?: return
+        val at = use.target?.at ?: return
+        use.effects.sound(at, sound, use.number("volume", 1.0).toFloat(), use.number("pitch", 1.0).toFloat())
+    }
+}
+
+internal object ParticlesMechanic : Mechanic("particles", {
+    required("p", TEXT)
+    optional("count", ValueType.INT)
+}) {
+    override fun apply(use: MechanicUse) {
+        val particle = use.text("p") ?: return
+        val at = use.target?.at ?: return
+        val above = at.clone().add(0.0, use.target.entity?.height ?: 0.0, 0.0)
+        if (!use.effects.particles(above, particle, use.number("count", PARTICLES.toDouble()).toInt())) {
+            use.warn("there is no particle $particle that needs no data")
+        }
+    }
+}
+
+internal object EmoteMechanic : Mechanic("emote", {
+    required("icon", TEXT)
+    optional("time", ValueType.DURATION)
+}) {
+    override fun apply(use: MechanicUse) {
+        val entity = use.target?.entity ?: return
+        use.effects.emote(entity, use.text("icon") ?: return, (use.call.args["time"] as? Ticks)?.value ?: EMOTE_TICKS)
+    }
+}
+
+internal object TintMechanic : Mechanic("tint", {
+    optional("color", TEXT)
+    required("bone", TEXT)
+}) {
+    override fun apply(use: MechanicUse) {
+        val bone = use.text("bone") ?: return
+        // Without a colour the tint is taken off.
+        val text = use.text("color")
+        val color = text?.removePrefix("#")?.toIntOrNull(HEX)?.takeIf { it in 0..WHITE }
+        if (text != null && color == null) {
+            use.warn("a colour is written as #rrggbb, not $text")
+            return
+        }
+        use.brain?.animator?.tint(bone, color?.let(Color::fromRGB))
+    }
+
+    private const val HEX = 16
+    private const val WHITE = 0xFFFFFF
+}
+
+internal object BoneVisibleMechanic : Mechanic("bone_visible", {
+    required("bone", TEXT)
+    required("visible", ValueType.BOOL)
+}) {
+    override fun apply(use: MechanicUse) {
+        val bone = use.text("bone") ?: return
+        use.brain?.animator?.show(bone, use.call.args["visible"] == true)
+    }
+}
+
+internal object GoalMechanic : Mechanic("goal", {
+    required("name", ValueType.TEXT)
+    goalArgs(variable = false)
+}) {
+    override fun apply(use: MechanicUse) {
+        val name = use.text("name") ?: return
+        if (name !in GOAL_NAMES) {
+            use.warn("there is no goal $name")
+            return
+        }
+        // The goal of another animal belongs to its own behavior; only its own can be ordered.
+        if (use.brain === use.self) use.order(Call(name, use.call.args - "name", use.call.source), null)
+    }
+}
+
+// The movement mechanics are the goals of the same names, until the activity changes.
+internal abstract class MovementMechanic(
+    id: String,
+) : Mechanic(id, { goalArgs() }) {
+    override val moves: Boolean = true
+
+    override fun apply(use: MechanicUse) = use.order(use.call, use.target)
+}
+
+internal object MoveToMechanic : MovementMechanic("move_to")
+
+internal object LookAtMechanic : MovementMechanic("look_at")
+
+internal object FollowMechanic : MovementMechanic("follow")
+
+internal object FleeMechanic : MovementMechanic("flee")
+
+internal object StopMechanic : MovementMechanic("stop")
+
+internal object JumpMechanic : Mechanic("jump", { optional("power", NUMBER) }) {
+    override fun apply(use: MechanicUse) {
+        val entity = use.target?.entity ?: return
+        use.effects.push(entity, entity.velocity.setY(use.number("power", JUMP)))
+    }
+}
+
+internal object LeapMechanic : Mechanic("leap", { optional("power", NUMBER) }) {
+    override val moves: Boolean = true
+
+    // Towards the target, or ahead without one.
+    override fun apply(use: MechanicUse) {
+        val body = use.self.body
+        val to = use.target?.takeIf { it.entity != body && it.at.world == body.world }
+        val way: Vector =
+            to?.at?.toVector()?.subtract(body.location.toVector())
+                ?: body.location.direction
+        way.setY(0)
+        if (way.lengthSquared() == 0.0) return
+        use.effects.push(body, way.normalize().multiply(use.number("power", LEAP)).setY(LEAP_UP))
+    }
+}
+
+internal object EmotionMechanic : Mechanic("emotion", {
+    required("type", TEXT)
+    optional("add", NUMBER)
+}) {
+    // TODO(Q-107): there are no emotions yet.
+    override fun apply(use: MechanicUse) = Unit
+}
+
+// A signal to itself never gets here: the engine delivers it in the same tick.
+@Suppress("ReturnCount")
+internal object SignalMechanic : Mechanic("signal", { required("name", TEXT) }) {
+    override fun apply(use: MechanicUse) {
+        val receiver = use.brain ?: return
+        val name = use.text("name") ?: return
+        if (receiver === use.self) return
+        // Who the sender is afraid of is a threat to those it warns.
+        use.self.threat
+            ?.takeIf { it.until >= use.now }
+            ?.let { receiver.threat = it }
+        receiver.inbox += BehaviorEvent("signal", mapOf("name" to name))
+    }
+}
+
+internal object MessageMechanic : Mechanic("message", { required("text", TEXT) }) {
+    override fun apply(use: MechanicUse) {
+        val player = use.target?.entity as? Player ?: return
+        use.effects.message(player, use.text("text") ?: return)
+    }
+}
+
+internal object ActionbarMechanic : Mechanic("actionbar", { required("text", TEXT) }) {
+    override fun apply(use: MechanicUse) {
+        val player = use.target?.entity as? Player ?: return
+        use.effects.actionbar(player, use.text("text") ?: return)
+    }
+}
+
+internal object CommandMechanic : Mechanic("command", { required("cmd", TEXT) }) {
+    // Once for each target.
+    override fun apply(use: MechanicUse) {
+        if (use.target?.entity != null && use.target.entity !is LivingEntity) return
+        use.effects.command(use.text("cmd") ?: return)
+    }
+}
+
+/** The mechanics that do something to the world or to another animal. */
+internal val CORE_MECHANICS: List<Mechanic> =
+    listOf(
+        AnimationMechanic,
+        SoundMechanic,
+        ParticlesMechanic,
+        EmoteMechanic,
+        TintMechanic,
+        BoneVisibleMechanic,
+        GoalMechanic,
+        MoveToMechanic,
+        LookAtMechanic,
+        FollowMechanic,
+        FleeMechanic,
+        StopMechanic,
+        JumpMechanic,
+        LeapMechanic,
+        EmotionMechanic,
+        SignalMechanic,
+        MessageMechanic,
+        ActionbarMechanic,
+        CommandMechanic,
+    )
