@@ -45,6 +45,8 @@ The plugin reads these keys now; it draws [models](../features/models.md), but n
 | `breeds` | Breed names, or a map of breeds. |
 | `cosmetic_slots.<name>` | `order` (default 0), `bone` or `bones`, `max` (default 1). |
 | `max_attached` | The most separate models attached at once. |
+| `drops` | The own loot of the species: `entries` of `item`, `amount`, `chance` and `causes`, and `diseased_mult`; see [Death and drops](../features/death.md). |
+| `death_loot` | The table of RoseLoot, `roseloot:<table>`, used instead of `drops` when the plugin is installed. |
 
 A new animal gets every gene at random, evenly between the bounds of its species. If you narrow the bounds later,
 animals outside them are treated as being at the nearest bound; what is saved on them is not rewritten. A gene you add
@@ -102,8 +104,13 @@ genes:
 
 The mean is checked and stored but does not change newly spawned animals yet.
 
-## Removing a species
+## Death and drops
 
+An animal drops the `drops:` table of its species, or the `death_loot:` table of RoseLoot when that plugin is there;
+without either it keeps the vanilla drops of its body. The reason of every death is recorded. See
+[Death and drops](../features/death.md).
+
+## Removing a species
 Animals of a species that is no longer in the content are frozen: they stay in the world as vanilla entities (carriers
 stay invisible), their data is kept, their time stops, and the server log has a warning. Restore the species file and run `/ma reload` to bring them back.
 Keep the file name: renaming it makes a different species.

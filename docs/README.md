@@ -13,6 +13,7 @@
 
 - [Behavior](features/behavior.md)
 - [Feeding](features/feeding.md)
+- [Death and drops](features/death.md)
 - [Models](features/models.md)
 
 ## Administration

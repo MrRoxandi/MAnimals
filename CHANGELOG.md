@@ -25,6 +25,10 @@ All notable changes to MAnimals are documented here. The format follows
 - Feeding: a species writes `diet` and `favorite` on its `hunger` need; food is fed from a hand (the `fed` event),
   eaten from the ground with the `eat` goal and mechanic, and grazed as grass that turns into dirt. The quality of a
   food scales its hunger and weight, and the favourite food raises `excitement`. See `docs/features/feeding.md`.
+- Death and drops: every death records its reason (`starvation`, `dehydration`, `disease:<id>`, `old_age`, `predator`,
+  `player`, `environment`, `other`) and is published as `AnimalDeathEvent`; a species describes its own loot with
+  `drops:` and may name a RoseLoot table with `death_loot:`, through the new `manimals-bridge-roseloot`. See
+  `docs/features/death.md`.
 
 ### Changed
 
