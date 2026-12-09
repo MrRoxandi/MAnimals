@@ -1,0 +1,10 @@
+t=0 horse activity: - -> activity/idle
+t=0 horse mood: - -> mood/calm
+t=0 horse posture: - -> posture/stand
+t=1 horse activity: activity/idle -> activity/graze
+t=1153 horse activity: activity/graze -> activity/rest/chew
+t=1153 horse posture: posture/stand -> posture/lie
+t=1154 horse activity: activity/rest/chew -> activity/flee
+t=1154 horse posture: posture/lie -> posture/stand
+t=1314 horse activity: activity/flee -> activity/rest/chew
+t=1314 horse posture: posture/stand -> posture/lie

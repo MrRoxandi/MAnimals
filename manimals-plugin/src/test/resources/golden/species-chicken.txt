@@ -1,0 +1,19 @@
+species/chicken:
+  body:
+    type: CHICKEN
+    movement: ground
+  personality:
+    bravery: 0.2
+    sociability: 0.9
+    docility: 0.7
+  behavior:
+    extends:
+      -: base/animal
+      -: herd
+      -: prey
+      -: grazer
+  name: <white>Курица
+  model:
+    stages:
+      adult:
+        model: chicken

@@ -1,0 +1,3 @@
+name: '<white>Курица'
+extends: [farm_bird]
+model: { stages: { adult: { model: chicken } } }

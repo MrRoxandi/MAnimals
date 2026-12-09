@@ -1,0 +1,5 @@
+# A farm bird: a small body on the ground that grazes, follows its flock and runs from a threat.
+abstract: true
+body: { type: CHICKEN, movement: ground }
+personality: { bravery: 0.2, sociability: 0.9, docility: 0.7 }
+behavior: { extends: [base/animal, herd, prey, grazer] }

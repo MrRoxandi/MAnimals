@@ -1,0 +1,4 @@
+name: '<white>Корова'
+extends: [ungulate]
+body: { type: COW }
+model: { stages: { adult: { model: cow } } }
