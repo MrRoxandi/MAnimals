@@ -23,7 +23,11 @@ open class MAnimalsPlugin : JavaPlugin() {
                 enabled = { bridgeEnabled(config, it) },
                 version = pluginMeta.version,
             )
-        core.onLoad(BuiltinModules.modules(core, dataFolder.toPath(), logger::warning) + bridges)
+        core.onLoad(
+            BuiltinModules.modules(core, dataFolder.toPath(), logger::warning) +
+                bridges +
+                cardModule(this, core, logger::warning),
+        )
         MaRuntime.commands = MaCommands(core, server)
     }
 
