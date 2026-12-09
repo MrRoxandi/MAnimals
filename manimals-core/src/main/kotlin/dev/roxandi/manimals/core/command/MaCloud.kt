@@ -28,7 +28,9 @@ public fun registerMaOnCloud(
 
     val suggestions =
         SuggestionProvider.blockingStrings<Source> { command, input ->
-            commands()?.suggest(command.sender().source(), input.remainingInput()).orEmpty()
+            greedySuggestions(input.remainingInput()) { args ->
+                commands()?.suggest(command.sender().source(), args).orEmpty()
+            }
         }
 
     manager.command(
