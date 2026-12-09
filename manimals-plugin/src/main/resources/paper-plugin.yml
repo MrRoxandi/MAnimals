@@ -14,6 +14,9 @@ dependencies:
     zMenu:
       load: BEFORE
       required: true
+    CraftEngine:
+      load: BEFORE
+      required: false
 permissions:
   manimals.admin:
     description: Use every MAnimals command

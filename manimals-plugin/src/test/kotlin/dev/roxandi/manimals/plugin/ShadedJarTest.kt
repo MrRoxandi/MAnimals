@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test
 import java.io.File
 import java.lang.reflect.Proxy
 import java.net.URLClassLoader
+import java.util.zip.ZipFile
 
 private const val ENGINE = "dev.roxandi.manimals.engine"
 
@@ -65,6 +66,27 @@ class ShadedJarTest {
     fun `the jar does not register JEXL as a script engine of the server`() {
         URLClassLoader(arrayOf(jar.toURI().toURL()), null).use {
             assertNull(it.getResource("META-INF/services/javax.script.ScriptEngineFactory"))
+        }
+    }
+
+    @Test
+    fun `the API of CraftEngine is compiled against but not packed into the jar`() {
+        URLClassLoader(arrayOf(jar.toURI().toURL()), null).use { loader ->
+            assertThrows(ClassNotFoundException::class.java) {
+                loader.loadClass("net.momirealms.craftengine.core.item.ItemManager")
+            }
+            // The bridge itself is in the jar; only the API of its plugin is not.
+            loader.loadClass("dev.roxandi.manimals.bridge.craftengine.CraftEngineBridge")
+        }
+        ZipFile(jar).use { zip ->
+            val foreign =
+                zip
+                    .entries()
+                    .asSequence()
+                    .map { it.name }
+                    .filter { it.startsWith("net/momirealms/") }
+                    .toList()
+            assertEquals(emptyList<String>(), foreign)
         }
     }
 

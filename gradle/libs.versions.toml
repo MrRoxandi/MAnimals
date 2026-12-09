@@ -31,6 +31,8 @@ mockbukkit = "4.116.3"
 mockk = "1.14.13"
 # Compiled against the same version the server needs.
 bettermodel = "3.8.0"
+# Compiled against the same version the server needs; the bridge is compile-only.
+craftengine = "26.11"
 jmh = "0.7.4"
 shadow = "9.6.1"
 runpaper = "3.1.0"
@@ -64,6 +66,8 @@ miniplaceholders-api = { module = "io.github.miniplaceholders:miniplaceholders-a
 placeholderapi = { module = "me.clip:placeholderapi", version.ref = "placeholderapi" }
 packetevents-spigot = { module = "com.github.retrooper:packetevents-spigot", version.ref = "packetevents" }
 bettermodel-api = { module = "io.github.toxicity188:bettermodel-bukkit-api", version.ref = "bettermodel" }
+craftengine-core = { module = "net.momirealms:craft-engine-core", version.ref = "craftengine" }
+craftengine-bukkit = { module = "net.momirealms:craft-engine-bukkit", version.ref = "craftengine" }
 mockk = { module = "io.mockk:mockk", version.ref = "mockk" }
 junit-jupiter = { module = "org.junit.jupiter:junit-jupiter", version.ref = "junit" }
 junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher", version.ref = "junit" }
