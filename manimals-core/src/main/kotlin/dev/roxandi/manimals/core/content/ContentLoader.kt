@@ -3,11 +3,13 @@ package dev.roxandi.manimals.core.content
 import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.ContentSnapshot
 import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.api.providers.ItemProviders
 import dev.roxandi.manimals.core.behavior.BehaviorContent
 import dev.roxandi.manimals.core.behavior.BehaviorSettings
 import dev.roxandi.manimals.core.behavior.BehaviorSources
 import dev.roxandi.manimals.core.behavior.SpeciesBehavior
 import dev.roxandi.manimals.core.behavior.behaviorSettings
+import dev.roxandi.manimals.core.items.CoreItemProviders
 import dev.roxandi.manimals.core.simulation.SimulationSettings
 import dev.roxandi.manimals.core.simulation.simulationSettings
 import dev.roxandi.manimals.engine.behavior.CompiledBehavior
@@ -76,6 +78,8 @@ public class CoreSnapshot(
     public val behavior: BehaviorSettings = BehaviorSettings(),
     /** `simulation` of `config.yml`: the levels of detail, the budget and the catch-up. */
     public val simulation: SimulationSettings = SimulationSettings(),
+    /** `tags/`: the item tags, the rations and the entity tags, expanded through the item providers. */
+    public val tags: Tags = Tags(),
 ) : ContentSnapshot {
     public companion object {
         /** The snapshot before any content was loaded; a failed first load still gives modules something. */
@@ -95,6 +99,7 @@ public class ContentLoader(
     private val compiler: ContentCompiler = ContentCompiler { _, _ -> emptyMap() },
     private val config: () -> String? = { null },
     private val behaviors: BehaviorContent? = null,
+    private val items: ItemProviders = CoreItemProviders(),
     private val log: (String) -> Unit = {},
 ) {
     @Volatile
@@ -132,6 +137,7 @@ public class ContentLoader(
         }
         val origins = files.associate { "${it.category}/${it.id}" to it.origin }
         val patches = PatchApplier(emptyList(), diagnostics) { category, id -> origins["$category/$id"] }
+        val tags = TagResolver(items, diagnostics).resolve(tagFiles(parsed))
         val templates =
             parsed.values.filter { it.file.category == "templates" }.associate { it.file.id to it.root }
         val settings = settings(diagnostics)
@@ -168,6 +174,7 @@ public class ContentLoader(
                     compiled,
                     behaviorSettings,
                     simulation,
+                    tags,
                 ).also { published = it }
             } else {
                 null
@@ -222,6 +229,9 @@ public class ContentLoader(
 
     private fun behaviorFiles(parsed: Map<String, Parsed>): Map<String, MapNode> =
         parsed.values.filter { it.file.category == "behaviors" }.associate { it.file.id to it.root }
+
+    private fun tagFiles(parsed: Map<String, Parsed>): Map<String, MapNode> =
+        parsed.values.filter { it.file.category == "tags" }.associate { it.file.id to it.root }
 
     private fun parse(
         files: List<ContentFile>,

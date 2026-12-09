@@ -1,0 +1,36 @@
+# Item tags of the content: `#name` is another tag of this file, `provider:id` an item of any installed plugin.
+# The rations of `tags/diet.yml` and `holding(#tag)` of a behavior name these tags.
+
+grain:
+  - minecraft:wheat
+  - minecraft:hay_block
+
+seeds:
+  - minecraft:wheat_seeds
+  - minecraft:melon_seeds
+  - minecraft:pumpkin_seeds
+  - minecraft:beetroot_seeds
+
+meat:
+  - minecraft:beef
+  - minecraft:porkchop
+  - minecraft:chicken
+  - minecraft:mutton
+  - minecraft:rabbit
+
+fish:
+  - minecraft:cod
+  - minecraft:salmon
+  - minecraft:tropical_fish
+  - minecraft:pufferfish
+
+nectar:
+  - minecraft:honey_bottle
+  - minecraft:sweet_berries
+
+# What a person carries to a station or a stall.
+tools:
+  - minecraft:shears
+  - minecraft:bucket
+  - minecraft:brush
+  - minecraft:lead
