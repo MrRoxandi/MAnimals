@@ -199,6 +199,8 @@ class BehaviorFlowTest {
                 "- { random: [ unknown_mechanic ] }",
                 "- { random: [ { weight: [], do: [] } ] }",
                 "- delay{soon}",
+                "- var{name=note, set=a} @herd",
+                "- { mechanic: goto, state: flee, target: '@herd' }",
             )
         cases.forEach {
             val test = BehaviorTest()

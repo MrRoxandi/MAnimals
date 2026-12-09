@@ -25,6 +25,19 @@ internal fun word(
 private fun registry(words: List<BehaviorWord>): BehaviorWords =
     BehaviorWordRegistry { false }.apply { words.forEach(::register) }
 
+/** Remembers which of the words that do nothing yet were asked for. */
+private class Noted(
+    private val words: BehaviorWords,
+    private val inert: List<BehaviorWord>,
+    private val kind: String,
+    private val used: MutableSet<String>,
+) : BehaviorWords by words {
+    override fun find(id: String): BehaviorWord? {
+        if (inert.any { it.id == id }) used += "$kind$id"
+        return words.find(id)
+    }
+}
+
 /** The goals of `goal:`. */
 internal val GOAL_NAMES = listOf("wander", "graze", "flee", "follow", "move_to", "look_at", "stop")
 
@@ -42,7 +55,7 @@ internal fun SectionBuilder.goalArgs(variable: Boolean = true) {
     optional("tag", TEXT)
 }
 
-// TODO(Q-105): words of the reference whose module is not written yet. They load and do nothing.
+// Words of the reference whose module is not written yet. They load, do nothing and are named in a warning.
 internal val FUTURE_MECHANICS: List<BehaviorWord> =
     listOf(
         word("need") {
@@ -73,6 +86,8 @@ internal val FUTURE_MECHANICS: List<BehaviorWord> =
         word("notify_owner") { optional("text", TEXT) },
     )
 
+private val INERT_MECHANICS = FUTURE_MECHANICS + word("emotion")
+
 // `goto`, `cooldown`, `var` and a `signal` to itself are run by the engine.
 private val ENGINE_MECHANICS =
     listOf(
@@ -88,7 +103,7 @@ private val ENGINE_MECHANICS =
         },
     )
 
-internal val TARGETERS =
+private val WORKING_TARGETERS =
     listOf(
         word("self"),
         word("owner"),
@@ -110,7 +125,11 @@ internal val TARGETERS =
         },
         word("var") { required("name", TEXT) },
         word("home"),
-        // TODO(Q-105): these point at nothing until their module is written.
+    )
+
+// These point at nothing until their module is written.
+private val FUTURE_TARGETERS =
+    listOf(
         word("rider"),
         word("target"),
         word("leader"),
@@ -124,7 +143,9 @@ internal val TARGETERS =
         word("crop") { optional("r", NUMBER) },
     )
 
-private val EVENTS =
+internal val TARGETERS = WORKING_TARGETERS + FUTURE_TARGETERS
+
+private val WORKING_EVENTS =
     listOf(
         word("spawn"),
         word("load"),
@@ -148,7 +169,11 @@ private val EVENTS =
         word("goal_failed"),
         word("signal") { required("name", TEXT) },
         word("timeout"),
-        // TODO(Q-105): nothing raises these until their module is written.
+    )
+
+// Nothing raises these until their module is written.
+private val FUTURE_EVENTS =
+    listOf(
         word("birth"),
         word("stage_change"),
         word("death"),
@@ -192,12 +217,20 @@ private class StateWords(
 }
 
 /** Every word of Behavior DSL the plugin knows. */
-internal fun coreBehaviorRegistries(states: Registry<BehaviorStateType>): BehaviorRegistries =
+internal fun coreBehaviorRegistries(
+    states: Registry<BehaviorStateType>,
+    inert: MutableSet<String> = mutableSetOf(),
+): BehaviorRegistries =
     BehaviorRegistries(
         mechanics =
-            registry(CORE_MECHANICS.map { BehaviorWord(it.id, it.args) } + ENGINE_MECHANICS + FUTURE_MECHANICS),
-        targeters = registry(TARGETERS),
-        events = registry(EVENTS),
+            Noted(
+                registry(CORE_MECHANICS.map { BehaviorWord(it.id, it.args) } + ENGINE_MECHANICS + FUTURE_MECHANICS),
+                INERT_MECHANICS,
+                "",
+                inert,
+            ),
+        targeters = Noted(registry(TARGETERS), FUTURE_TARGETERS, "@", inert),
+        events = Noted(registry(WORKING_EVENTS + FUTURE_EVENTS), FUTURE_EVENTS, "on: ", inert),
         states = StateWords(states),
         goals = registry(GOAL_NAMES.map { word(it) { goalArgs() } }),
     )

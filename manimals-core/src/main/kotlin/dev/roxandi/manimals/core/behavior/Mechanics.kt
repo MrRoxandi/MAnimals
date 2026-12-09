@@ -18,8 +18,6 @@ private val NUMBER = ValueType.NUMBER
 // TODO(Q-104): the numbers of the mechanics when their arguments are not written.
 private const val PARTICLES = 5
 private const val EMOTE_TICKS = 40L
-private const val JUMP = 0.5
-private const val LEAP = 0.8
 private const val LEAP_UP = 0.4
 
 /** One use of a mechanic on one target. */
@@ -169,7 +167,7 @@ internal object StopMechanic : MovementMechanic("stop")
 internal object JumpMechanic : Mechanic("jump", { optional("power", NUMBER) }) {
     override fun apply(use: MechanicUse) {
         val entity = use.target?.entity ?: return
-        use.effects.push(entity, entity.velocity.setY(use.number("power", JUMP)))
+        use.effects.push(entity, entity.velocity.setY(use.number("power", use.self.settings().jumpPower)))
     }
 }
 
@@ -185,7 +183,10 @@ internal object LeapMechanic : Mechanic("leap", { optional("power", NUMBER) }) {
                 ?: body.location.direction
         way.setY(0)
         if (way.lengthSquared() == 0.0) return
-        use.effects.push(body, way.normalize().multiply(use.number("power", LEAP)).setY(LEAP_UP))
+        use.effects.push(
+            body,
+            way.normalize().multiply(use.number("power", use.self.settings().leapPower)).setY(LEAP_UP),
+        )
     }
 }
 

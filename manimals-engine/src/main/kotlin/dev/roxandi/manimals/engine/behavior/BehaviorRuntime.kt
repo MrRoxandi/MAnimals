@@ -716,7 +716,7 @@ class BehaviorRuntime(
         }
     }
 
-    // TODO(Q-109): `goto`, `cooldown` and `var` change the behavior itself, so a targeter does not move them elsewhere.
+    // `goto`, `cooldown` and `var` change the behavior itself; the parser refuses them another targeter.
     private fun own(
         call: Call,
         local: MutableList<BehaviorEvent>,

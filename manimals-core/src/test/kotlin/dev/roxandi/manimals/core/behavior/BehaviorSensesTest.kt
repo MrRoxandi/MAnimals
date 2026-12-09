@@ -416,6 +416,42 @@ class BehaviorSensesTest {
     }
 
     @Test
+    fun `words without a module are named in one warning`() {
+        val behavior =
+            """
+            regions:
+              activity:
+                states:
+                  idle: {}
+            triggers:
+              - { on: petted, do: [ "need{type=hunger, add=1}", "sound{s=a} @rider" ] }
+            """
+        val rig = BehaviorRig(mutableMapOf("species/horse.yml" to horse(behavior))).also { this.rig = it }
+
+        rig.load()
+
+        assertEquals(
+            listOf("MAnimals: behaviors use words that do nothing yet: @rider, need, on: petted"),
+            rig.logs.filter { "do nothing yet" in it },
+        )
+    }
+
+    @Test
+    fun `the numbers of goals and mechanics are settings`() {
+        val config =
+            "behavior: { wander_radius: 1, flee_radius: 2, follow_distance: 4, jump_power: 5, " +
+                "leap_power: 6, carrier_speed: 7 }"
+        val rig = BehaviorRig(mutableMapOf("species/wolf.yml" to WOLF), config).also { this.rig = it }
+
+        val settings = checkNotNull(rig.load().snapshot).behavior
+
+        assertEquals(
+            listOf(1.0, 2.0, 4.0, 5.0, 6.0, 7.0),
+            with(settings) { listOf(wanderRadius, fleeRadius, followDistance, jumpPower, leapPower, carrierSpeed) },
+        )
+    }
+
+    @Test
     fun `every example compiles with its behavior`() {
         val rig = BehaviorRig(Fixtures.all().filterKeys { it.endsWith(".yml") && '/' in it }.toMutableMap())
         this.rig = rig

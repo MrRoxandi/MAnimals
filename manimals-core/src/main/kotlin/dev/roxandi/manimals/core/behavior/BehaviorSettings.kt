@@ -8,7 +8,6 @@ import dev.roxandi.manimals.engine.config.ScalarNode
 import dev.roxandi.manimals.engine.config.Ticks
 import dev.roxandi.manimals.engine.config.ValueParser
 
-// TODO(Q-45): the limit of the radii; TODO(Q-104): the other numbers of this section.
 private const val PERIOD = 5L
 private const val FORCE_PRIORITY = 100
 private const val MAX_RADIUS = 64.0
@@ -17,6 +16,12 @@ private const val HEARING_RADIUS = 32.0
 private const val THREAT_MEMORY = 200L
 private const val LOW_HEALTH = 0.25
 private const val BLOCK_RADIUS = 8
+private const val WANDER_RADIUS = 8.0
+private const val FLEE_RADIUS = 16.0
+private const val FOLLOW_DISTANCE = 3.0
+private const val JUMP_POWER = 0.5
+private const val LEAP_POWER = 0.8
+private const val CARRIER_SPEED = 0.15
 
 // A search of blocks grows with the cube of its radius.
 private const val MOST_BLOCK_RADIUS = 16
@@ -39,9 +44,22 @@ public data class BehaviorSettings(
     val lowHealth: Double = LOW_HEALTH,
     /** `@block` and the `graze` goal look no further; every block inside is looked at. */
     val blockRadius: Int = BLOCK_RADIUS,
+    /** `r` of the `wander` goal when it is not written. */
+    val wanderRadius: Double = WANDER_RADIUS,
+    /** `r` of the `flee` goal when it is not written. */
+    val fleeRadius: Double = FLEE_RADIUS,
+    /** `distance` of the `follow` goal when it is not written. */
+    val followDistance: Double = FOLLOW_DISTANCE,
+    /** `power` of `jump` when it is not written. */
+    val jumpPower: Double = JUMP_POWER,
+    /** `power` of `leap` when it is not written. */
+    val leapPower: Double = LEAP_POWER,
+    /** How fast a carrier moves at speed 1, in blocks per tick. */
+    val carrierSpeed: Double = CARRIER_SPEED,
 )
 
 /** A key that is absent or wrong keeps its default; a wrong one is an error. */
+@Suppress("CyclomaticComplexMethod")
 internal fun behaviorSettings(
     settings: MapNode?,
     diagnostics: MutableList<Diagnostic>,
@@ -58,6 +76,12 @@ internal fun behaviorSettings(
         threatMemory = reader.duration("threat_memory", 0) ?: defaults.threatMemory,
         lowHealth = section["low_health"]?.let { reader.values.chance(it) } ?: defaults.lowHealth,
         blockRadius = reader.number("block_radius")?.toInt()?.coerceAtMost(MOST_BLOCK_RADIUS) ?: defaults.blockRadius,
+        wanderRadius = reader.number("wander_radius") ?: defaults.wanderRadius,
+        fleeRadius = reader.number("flee_radius") ?: defaults.fleeRadius,
+        followDistance = reader.number("follow_distance") ?: defaults.followDistance,
+        jumpPower = reader.number("jump_power") ?: defaults.jumpPower,
+        leapPower = reader.number("leap_power") ?: defaults.leapPower,
+        carrierSpeed = reader.number("carrier_speed") ?: defaults.carrierSpeed,
     )
 }
 

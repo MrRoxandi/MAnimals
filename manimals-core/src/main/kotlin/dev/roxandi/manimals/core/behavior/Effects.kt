@@ -93,9 +93,7 @@ public interface BehaviorEffects {
     ): () -> Unit
 }
 
-// How fast a body without AI moves at speed 1, in blocks per tick, and how high it hops over a block.
-// TODO(Q-104): the speed of a carrier; its movement controller replaces this.
-private const val CARRIER_STEP = 0.15
+// How high a body without AI hops over a block.
 private const val CARRIER_HOP = 0.42
 private const val HALF_TURN = 180.0
 
@@ -104,6 +102,7 @@ private const val HALF_TURN = 180.0
 public class PaperEffects(
     private val plugin: Plugin,
     private val scheduler: AnimalScheduler,
+    private val settings: () -> BehaviorSettings = { BehaviorSettings() },
 ) : BehaviorEffects {
     public override fun sound(
         at: Location,
@@ -171,7 +170,7 @@ public class PaperEffects(
         // ponytail: straight line and a hop at walls; the navigator of the movement controllers replaces it.
         val way = to.toVector().subtract(mob.location.toVector()).setY(0)
         if (way.lengthSquared() == 0.0) return
-        val step = way.normalize().multiply(CARRIER_STEP * speed)
+        val step = way.normalize().multiply(settings().carrierSpeed * speed)
         val up = if (mob.isOnGround && mob.velocity.lengthSquared() < STUCK) CARRIER_HOP else mob.velocity.y
         mob.velocity = Vector(step.x, up, step.z)
         mob.setRotation(yaw(way), 0f)

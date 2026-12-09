@@ -191,7 +191,7 @@ internal class BehaviorRig(
             config = { config },
             behaviors =
                 BehaviorContent(
-                    { coreBehaviorRegistries(registries.behaviorStates) },
+                    { coreBehaviorRegistries(registries.behaviorStates, it) },
                     clock,
                     { false },
                     { null },

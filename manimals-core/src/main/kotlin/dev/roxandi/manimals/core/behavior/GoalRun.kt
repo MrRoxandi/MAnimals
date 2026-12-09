@@ -6,10 +6,6 @@ import org.bukkit.Location
 import kotlin.math.cos
 import kotlin.math.sin
 
-// TODO(Q-104): the numbers of the goals when their arguments are not written.
-private const val WANDER_RADIUS = 8.0
-private const val FLEE_RADIUS = 16.0
-private const val FOLLOW_DISTANCE = 3.0
 private const val ARRIVED = 1.5
 
 // A walk that takes longer than this, in goal ticks, is given up: the place cannot be reached.
@@ -85,7 +81,7 @@ internal class GoalRun(
     private fun wander(): BehaviorStatus {
         val current = point
         if (current == null || distance(current) <= ARRIVED || ++ticks > PATIENCE) {
-            point = somewhere(number("r", WANDER_RADIUS))
+            point = somewhere(number("r", brain.settings().wanderRadius))
             ticks = 0
         }
         walk(checkNotNull(point))
@@ -115,7 +111,7 @@ internal class GoalRun(
 
     // Away from the threat until far enough; with nobody to run from, to some other place.
     private fun flee(): BehaviorStatus {
-        val reach = number("r", FLEE_RADIUS)
+        val reach = number("r", brain.settings().fleeRadius)
         val threat = target("threat", reach)
         if (threat != null && threat.at.world == brain.body.world) {
             if (distance(threat.at) >= reach) return BehaviorStatus.DONE
@@ -137,7 +133,13 @@ internal class GoalRun(
 
     private fun follow(): BehaviorStatus {
         val target = target("herd") ?: return BehaviorStatus.FAILED
-        if (distance(target.at) > number("distance", FOLLOW_DISTANCE)) walk(target.at) else effects.halt(brain.body)
+        if (distance(target.at) >
+            number("distance", brain.settings().followDistance)
+        ) {
+            walk(target.at)
+        } else {
+            effects.halt(brain.body)
+        }
         return BehaviorStatus.RUNNING
     }
 

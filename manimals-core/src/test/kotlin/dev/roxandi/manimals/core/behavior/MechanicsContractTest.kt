@@ -128,7 +128,7 @@ class MechanicsContractTest {
 
         assertEquals(
             listOf("particles", "colour", "goal dance", "trust"),
-            rig.logs.filter { "MAnimals" in it }.map { log ->
+            rig.logs.filter { "MAnimals" in it && "do nothing yet" !in it }.map { log ->
                 listOf("particle", "colour", "goal dance", "trust").first { it in log }.let {
                     if (it == "particle") "particles" else it
                 }

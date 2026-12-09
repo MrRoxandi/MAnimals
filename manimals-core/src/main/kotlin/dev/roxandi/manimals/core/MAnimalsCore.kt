@@ -100,7 +100,7 @@ public class MAnimalsCore(
             log = log,
             behaviors =
                 BehaviorContent(
-                    { coreBehaviorRegistries(registries.behaviorStates) },
+                    { inert -> coreBehaviorRegistries(registries.behaviorStates, inert) },
                     gameClock,
                     { name -> plugin.server.pluginManager.getPlugin(name) != null },
                     ::modelAnimations,
@@ -128,7 +128,7 @@ public class MAnimalsCore(
             states = registries.behaviorStates,
             clock = gameClock,
             scheduler = scheduler,
-            effects = effects ?: PaperEffects(plugin, scheduler),
+            effects = effects ?: PaperEffects(plugin, scheduler) { snapshot()?.behavior ?: BehaviorSettings() },
             log = log,
         )
 

@@ -36,7 +36,8 @@ public class SpeciesBehavior(
  * known; the `animations:` names of the species count as present.
  */
 public class BehaviorContent(
-    private val registries: () -> BehaviorRegistries,
+    /** The words; they add to the given set those used that do nothing yet. */
+    private val registries: (MutableSet<String>) -> BehaviorRegistries,
     private val clock: GameClock,
     private val hasPlugin: (String) -> Boolean,
     private val animations: (CompiledSpecies) -> Set<String>?,
@@ -55,7 +56,9 @@ public class BehaviorContent(
             ExpressionCompiler(FunctionRegistry(hasPlugin), clock, sources.curves) {
                 if (warned.add(it)) log("MAnimals: $it")
             }
-        val compiler = BehaviorCompiler(sources.files, registries(), expressions, sources.patches, sources.constants)
+        val inert = sortedSetOf<String>()
+        val compiler =
+            BehaviorCompiler(sources.files, registries(inert), expressions, sources.patches, sources.constants)
         val result = LinkedHashMap<NamespacedId, CompiledBehavior>()
         species.forEach { entry ->
             val own = ArrayList<Diagnostic>()
@@ -64,6 +67,7 @@ public class BehaviorContent(
             // A mistake of a shared template is told once.
             diagnostics += own.filter { it !in diagnostics }
         }
+        if (inert.isNotEmpty()) log("MAnimals: behaviors use words that do nothing yet: ${inert.joinToString()}")
         return result
     }
 
