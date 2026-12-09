@@ -28,9 +28,8 @@ public data class ProductSpec(
 
 /**
  * The defaults of the products module. The age and the yield gene do not reach the module yet, so their defaults are
- * used for every animal (see TODO(Q-240) and TODO(Q-241)).
+ * used for every animal (see TODO(Q-240) and TODO(Q-241)). The formula of `products.quality` is fixed (TODO(Q-247)).
  */
-// TODO(Q-247): `products.quality` is a fixed formula; a Formula of the content is not read yet.
 public data class ProductsSettings(
     public val weights: QualityWeights = QualityWeights(),
     // TODO(Q-240): the yield gene is not in the Animal API; the middle of the bounds is used.
