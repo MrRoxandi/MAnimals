@@ -343,6 +343,8 @@ public class MAnimalsCore(
             emotionsAt = emotions.at,
             behavior = behavior,
             choose = brain?.chooseScores().orEmpty(),
+            needs = data.needs,
+            weight = data.weight,
         )
     }
 

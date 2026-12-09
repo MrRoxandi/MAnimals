@@ -374,6 +374,8 @@ class MaCommandTest {
                         conditions = setOf("activity/idle#t0"),
                     ),
                 choose = mapOf("activity/approach" to 0.8),
+                needs = mapOf(NamespacedId.of("hunger") to 87.5),
+                weight = 0.9,
             )
         GoldenFile.assertMatches("inspect.txt", InspectFormat.lines(view).joinToString("\n", postfix = "\n"))
     }
