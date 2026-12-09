@@ -6,7 +6,6 @@ import dev.roxandi.manimals.api.AnimalModule
 import dev.roxandi.manimals.api.MAnimals
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.SimulationTurn
-import dev.roxandi.manimals.modules.needs.domain.NeedIds
 import dev.roxandi.manimals.modules.products.domain.Average
 import dev.roxandi.manimals.modules.products.domain.Cooldown
 import dev.roxandi.manimals.modules.products.domain.ProductQuality
@@ -44,11 +43,14 @@ public data class ProductsSettings(
     }
 }
 
+private val COMFORT = NamespacedId.of("comfort")
+
 /**
  * Products that come on a timer or by an action, with their quality (R-PRD-03, R-PRD-04). A product is an event
  * `product` for the behavior of the animal with its `product`, `quality` and `station`; the behavior puts the item
  * into the station. The products of a species come from [specs], which the content does not fill yet (TODO(Q-242)).
- * The state lives in memory, so a restart starts the timers again (TODO(Q-243)).
+ * The state lives in memory, so a restart starts the timers again (TODO(Q-243)). The module reads the needs only
+ * through the API and knows the `comfort` need by its id: modules never import each other.
  */
 public class ProductsModule(
     private val services: MAnimals,
@@ -105,7 +107,7 @@ public class ProductsModule(
         needs: Map<NamespacedId, Double>,
     ): Int {
         val satisfaction = state.average.mean() ?: satisfaction(needs)
-        val comfort = needs[NamespacedId.of(NeedIds.COMFORT)] ?: satisfaction
+        val comfort = needs[COMFORT] ?: satisfaction
         return ProductQuality.of(
             QualityInput(satisfaction, comfort, settings.yield, settings.age),
             settings.weights,
