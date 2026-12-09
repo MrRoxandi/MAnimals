@@ -8,7 +8,24 @@ All notable changes to MAnimals are documented here. The format follows
 
 ### Added
 
+- Needs: `hunger`, `thirst`, `energy`, `social` and `comfort` from the `needs` section of a species, with `need(x)`,
+  the `need` mechanic, the `need_low`/`need_critical` events, weight and the `starvation`/`dehydration` damage, and
+  the `light`/`medium`/`hardcore` realism presets. Built-in modules now load through the public API. See
+  `docs/configuration/needs.md`.
+- Item providers and tags: `tags/items.yml`, `tags/diet.yml` and `tags/entities.yml` are expanded once at load
+  through every installed item provider, with nested tags, rations, and a report of an unknown item, an unknown tag
+  or a plugin that is not installed. `holding(item|#tag)` is a new condition of a behavior.
+- CraftEngine bridge: items and blocks of `craftengine:<id>` in tags and conditions, switched by
+  `bridges.craftengine`. A bridge is now its own Gradle module, and `manimals-bridge-template` is the skeleton of one.
 - Nightly smoke workflow: a scheduled build with the tests and the validation of the built-in content.
+
+### Changed
+
+- API: `AnimalModule.onTick`/`onCatchUp` are replaced by `onSimulate(SimulationTurn)`; `MAnimals.control()` gives a
+  module the needs, the weight, a behavior event and damage of an animal. `Registries` has `needs`, `personalityAxes`
+  and `emotions`, and `CompiledSpecies` has `needs`.
+- API: `BehaviorRuntime.goto(region, state)` moves a region as the `goto` mechanic does, which the emotions use for
+  the `mood` region.
 
 ## [0.1.0] - 2026-12-09
 
@@ -101,15 +118,6 @@ All notable changes to MAnimals are documented here. The format follows
   `prey` and `grazer`, and the species `chicken`, `cow` and `horse`. Files of the server replace them one by one.
   Without their models the species look vanilla, with a warning in the log.
 - `behavior.vanilla_tags` of `config.yml`: wolves and foxes are `predator`, so `@nearest{tag=predator}` finds them.
-- Needs: `hunger`, `thirst`, `energy`, `social` and `comfort` from the `needs` section of a species, with `need(x)`,
-  the `need` mechanic, the `need_low`/`need_critical` events, weight and the `starvation`/`dehydration` damage, and
-  the `light`/`medium`/`hardcore` realism presets. Built-in modules now load through the public API. See
-  `docs/configuration/needs.md`.
-- Item providers and tags: `tags/items.yml`, `tags/diet.yml` and `tags/entities.yml` are expanded once at load
-  through every installed item provider, with nested tags, rations, and a report of an unknown item, an unknown tag
-  or a plugin that is not installed. `holding(item|#tag)` is a new condition of a behavior.
-- CraftEngine bridge: items and blocks of `craftengine:<id>` in tags and conditions, switched by
-  `bridges.craftengine`. A bridge is now its own Gradle module, and `manimals-bridge-template` is the skeleton of one.
 
 ### Changed
 
@@ -118,8 +126,3 @@ All notable changes to MAnimals are documented here. The format follows
 - API: `ModelBackend` has `removeTracker(entity)`, and `boneWorldTransform` returns null for a missing bone.
 - API: `ModelBackend.listAnimations` returns the animation names with their length in ticks (a map, was a set).
 - API: `CompiledSpecies` has `personality`, the mean of each character axis of the species.
-- API: `AnimalModule.onTick`/`onCatchUp` are replaced by `onSimulate(SimulationTurn)`; `MAnimals.control()` gives a
-  module the needs, the weight, a behavior event and damage of an animal. `Registries` has `needs`, `personalityAxes`
-  and `emotions`, and `CompiledSpecies` has `needs`.
-- API: `BehaviorRuntime.goto(region, state)` moves a region as the `goto` mechanic does, which the emotions use for
-  the `mood` region.
