@@ -9,7 +9,7 @@ public class MaCommands(
     core: MAnimalsCore,
     server: Server,
 ) {
-    private val command = MaCommand(CoreMaActions(core), server)
+    private val command = MaCommand(CoreMaActions(core), server, { core.localization })
 
     public fun handle(
         sender: CommandSender,

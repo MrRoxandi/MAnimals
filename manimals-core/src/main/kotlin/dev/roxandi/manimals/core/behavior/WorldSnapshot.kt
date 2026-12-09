@@ -51,6 +51,8 @@ internal class WorldSnapshot(
     val sheltered: Boolean,
     val inWater: Boolean,
     val ridden: Boolean,
+    /** The player who rides the animal, for `papi()`; null when it goes on its own. */
+    val rider: Player?,
     /** The share of the maximum health. */
     val health: Double,
     val neighbors: List<Neighbor>,
@@ -76,6 +78,7 @@ internal class WorldSnapshotCollector(
         val block = location.block
         val max = body.getAttribute(Attribute.MAX_HEALTH)?.value ?: body.health
         val seen = nearby(body, radius)
+        val rider = body.passengers.filterIsInstance<Player>().firstOrNull()
         return WorldSnapshot(
             world = world.uid,
             position = location.toVector(),
@@ -95,6 +98,7 @@ internal class WorldSnapshotCollector(
             sheltered = world.getHighestBlockYAt(location.blockX, location.blockZ) > location.blockY,
             inWater = body.isInWater,
             ridden = body.passengers.any { it is LivingEntity },
+            rider = rider,
             health = if (max > 0) body.health / max else 0.0,
             neighbors = seen.neighbors,
             held = seen.held,

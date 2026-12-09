@@ -97,12 +97,13 @@ public interface BehaviorEffects {
 private const val CARRIER_HOP = 0.42
 private const val HALF_TURN = 180.0
 
-/** [BehaviorEffects] of a Paper server. */
+/** [BehaviorEffects] of a Paper server. [text] turns a config text into the language of a player: a key of `lang/`. */
 @Suppress("TooManyFunctions")
 public class PaperEffects(
     private val plugin: Plugin,
     private val scheduler: AnimalScheduler,
     private val settings: () -> BehaviorSettings = { BehaviorSettings() },
+    private val localize: (String, Player?) -> String = { value, _ -> value },
 ) : BehaviorEffects {
     public override fun sound(
         at: Location,
@@ -132,7 +133,7 @@ public class PaperEffects(
     ) {
         val display =
             entity.world.spawn(entity.location, TextDisplay::class.java) {
-                it.text(MiniMessage.miniMessage().deserialize(text))
+                it.text(MiniMessage.miniMessage().deserialize(localize(text, null)))
                 it.billboard = Display.Billboard.CENTER
                 it.isPersistent = false
             }
@@ -144,14 +145,14 @@ public class PaperEffects(
         player: Player,
         text: String,
     ) {
-        player.sendMessage(MiniMessage.miniMessage().deserialize(text))
+        player.sendMessage(MiniMessage.miniMessage().deserialize(localize(text, player)))
     }
 
     public override fun actionbar(
         player: Player,
         text: String,
     ) {
-        player.sendActionBar(MiniMessage.miniMessage().deserialize(text))
+        player.sendActionBar(MiniMessage.miniMessage().deserialize(localize(text, player)))
     }
 
     public override fun command(line: String) {

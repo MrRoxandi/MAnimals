@@ -2,6 +2,7 @@ package dev.roxandi.manimals.api
 
 import org.bukkit.Location
 import org.bukkit.entity.Entity
+import org.bukkit.entity.Player
 
 /** The entry point of the plugin for addons: the services behind the loaded animals, species, spawner and modules. */
 public interface MAnimals {
@@ -59,4 +60,20 @@ public interface Modules {
 
     /** The module of [id], or null when it is not loaded. */
     public fun get(id: NamespacedId): AnimalModule?
+}
+
+/**
+ * The values of the animals that the placeholder bridges show, as `%manimals_count%` in PlaceholderAPI and as
+ * `<manimals_count>` in MiniPlaceholders (R-BRG-07). Both bridges read this one service, so the values never differ.
+ * The core registers `manimals:core`; an addon may replace it.
+ */
+public interface PlaceholderService : RegistryEntry {
+    /**
+     * The value of [key] without the `manimals_` prefix, such as `count`, for [player], or null when there is no such
+     * value. Called on the thread of the request, which is not always the server thread.
+     */
+    public fun value(
+        key: String,
+        player: Player?,
+    ): String?
 }

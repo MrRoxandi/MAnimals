@@ -6,9 +6,11 @@ import dev.roxandi.manimals.api.ModuleDataCodec
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.NeedType
 import dev.roxandi.manimals.api.PersonalityAxis
+import dev.roxandi.manimals.api.PlaceholderService
 import dev.roxandi.manimals.api.Registries
 import dev.roxandi.manimals.api.Registry
 import dev.roxandi.manimals.api.RegistryEntry
+import dev.roxandi.manimals.api.providers.PlaceholderProvider
 import dev.roxandi.manimals.core.items.CoreItemProviders
 
 /**
@@ -102,6 +104,11 @@ public class CoreRegistries(
 
     public override val itemProviders: CoreItemProviders = CoreItemProviders()
 
+    public override val placeholders: SimpleRegistry<PlaceholderService> = SimpleRegistry("placeholders", log)
+
+    public override val placeholderProviders: SimpleRegistry<PlaceholderProvider> =
+        SimpleRegistry("placeholder provider", log)
+
     /** Freezes every registry after the modules have registered their types. */
     public fun freeze() {
         moduleData.freeze()
@@ -110,5 +117,8 @@ public class CoreRegistries(
         personalityAxes.freeze()
         emotions.freeze()
         itemProviders.freeze()
+
+        placeholders.freeze()
+        placeholderProviders.freeze()
     }
 }

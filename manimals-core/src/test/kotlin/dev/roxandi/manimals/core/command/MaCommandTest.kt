@@ -84,6 +84,7 @@ internal class FakeActions(
         breed: String?,
         genes: Map<String, Double>,
         at: Location,
+        sender: CommandSender,
     ): List<String> {
         spawned = Triple(species, genes, at)
         return listOf("MAnimals: spawned")
@@ -92,6 +93,7 @@ internal class FakeActions(
     override fun inspect(
         entity: Entity,
         source: String?,
+        sender: CommandSender,
     ): List<String> {
         this.source = source
         return listOf("MAnimals: animal ${entity.uniqueId}")
@@ -124,7 +126,10 @@ internal class FakeActions(
         return true
     }
 
-    override fun timeScale(value: Double?): List<String> {
+    override fun timeScale(
+        value: Double?,
+        sender: CommandSender,
+    ): List<String> {
         if (value != null) scale = value
         return listOf("MAnimals: time scale $scale")
     }

@@ -1,6 +1,8 @@
 package dev.roxandi.manimals.engine.expr
 
+import dev.roxandi.manimals.engine.config.Diagnostic
 import dev.roxandi.manimals.engine.config.DiagnosticCode
+import dev.roxandi.manimals.testkit.VirtualClock
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
@@ -115,6 +117,18 @@ class CompileErrorTest {
         assertTrue("RealisticSeasons" in message, message)
         // Real mistakes in the same expression come first.
         fails("season = winter & oops", DiagnosticCode.UNKNOWN_NAME)
+    }
+
+    @Test
+    @Tag("R-CFG-11")
+    fun `papi is MA-CFG-030 without PlaceholderAPI and compiles with it`() {
+        val diagnostics = mutableListOf<Diagnostic>()
+        ExpressionCompiler(FunctionRegistry { false }, VirtualClock()) {}
+            .condition("papi('%x%') = 'y'", AT, diagnostics)
+        assertEquals(DiagnosticCode.MISSING_PLUGIN, diagnostics.single().code)
+        assertTrue("PlaceholderAPI" in diagnostics.single().message, diagnostics.single().message)
+
+        assertTrue(Compiling().condition("papi('%x%') = 'y'") != null)
     }
 
     @Test

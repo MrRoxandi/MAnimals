@@ -13,11 +13,16 @@ dependencies {
     implementation(project(":manimals-adapter-bettermodel"))
     implementation(project(":manimals-adapter-zmenu"))
     implementation(project(":manimals-bridge-craftengine"))
+    implementation(project(":manimals-bridge-placeholderapi"))
+    implementation(project(":manimals-bridge-miniplaceholders"))
 
     testImplementation(project(":manimals-engine"))
     testImplementation(project(":manimals-testkit"))
     testImplementation(libs.paper.api)
     testImplementation(libs.mockbukkit)
+    // The bridges talk to the optional plugins; the test that compares them needs those APIs.
+    testImplementation(libs.placeholderapi)
+    testImplementation(libs.miniplaceholders.api)
 }
 
 // The built-in content, compiled by the test that loads it; `./gradlew :manimals-plugin:validateContent` runs only that.

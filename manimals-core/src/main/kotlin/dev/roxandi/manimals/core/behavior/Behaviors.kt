@@ -5,8 +5,10 @@ import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.Registry
 import dev.roxandi.manimals.api.providers.ItemProviders
+import dev.roxandi.manimals.api.providers.PlaceholderProvider
 import dev.roxandi.manimals.core.animal.Individual
 import dev.roxandi.manimals.core.content.Tags
+import dev.roxandi.manimals.core.placeholder.UnknownPlaceholders
 import dev.roxandi.manimals.core.scheduler.AnimalScheduler
 import dev.roxandi.manimals.engine.behavior.BehaviorEvent
 import dev.roxandi.manimals.engine.behavior.CompiledBehavior
@@ -31,6 +33,8 @@ public class Behaviors(
     private val effects: BehaviorEffects,
     private val items: () -> ItemProviders,
     private val tags: () -> Tags,
+    /** The placeholders of another plugin for `papi()`; the core's own leaves them as they are. */
+    private val placeholders: () -> PlaceholderProvider = { UnknownPlaceholders },
     private val log: (String) -> Unit,
 ) {
     private val brains = ConcurrentHashMap<UUID, Brain>()
@@ -84,7 +88,7 @@ public class Behaviors(
             old.rebind(behavior)
             return old
         }
-        val brain = Brain(body, animal, species, behavior, clock, settings, ::warn, tags, update)
+        val brain = Brain(body, animal, species, behavior, clock, settings, placeholders, ::warn, tags, update)
         brain.decideAt = clock.tick
         brain.inbox += BehaviorEvent(if (born) "spawn" else "load")
         brains[body.uniqueId] = brain

@@ -17,6 +17,12 @@ dependencies:
     CraftEngine:
       load: BEFORE
       required: false
+    PlaceholderAPI:
+      load: BEFORE
+      required: false
+    MiniPlaceholders:
+      load: BEFORE
+      required: false
 permissions:
   manimals.admin:
     description: Use every MAnimals command

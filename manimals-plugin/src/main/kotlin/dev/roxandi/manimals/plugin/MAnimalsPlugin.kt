@@ -21,6 +21,7 @@ open class MAnimalsPlugin : JavaPlugin() {
                 // In onLoad no plugin is enabled yet: a plugin that loads before this one is only loaded.
                 hasPlugin = { server.pluginManager.getPlugin(it) != null },
                 enabled = { bridgeEnabled(config, it) },
+                version = pluginMeta.version,
             )
         core.onLoad(BuiltinModules.modules(core, dataFolder.toPath(), logger::warning) + bridges)
         MaRuntime.commands = MaCommands(core, server)

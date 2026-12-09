@@ -27,6 +27,14 @@ branch = 65
 line = 75
 branch = 65
 
+[modules."manimals-bridge-placeholderapi"]
+line = 75
+branch = 65
+
+[modules."manimals-bridge-miniplaceholders"]
+line = 75
+branch = 65
+
 [modules."manimals-plugin"]
 line = 60
 branch = 50

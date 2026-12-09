@@ -1,6 +1,8 @@
 package dev.roxandi.manimals.api.providers
 
+import dev.roxandi.manimals.api.RegistryEntry
 import org.bukkit.block.Block
+import org.bukkit.entity.Player
 import org.bukkit.inventory.ItemStack
 
 /**
@@ -91,6 +93,12 @@ public interface ProtectionProvider
 
 /**
  * Replaces `%…%` placeholders of another plugin in text and in expressions. The core always has an implementation
- * that leaves an unknown placeholder as it is.
+ * that leaves an unknown placeholder as it is; the bridge of the plugin replaces it by one that asks the plugin.
  */
-public interface PlaceholderProvider
+public interface PlaceholderProvider : RegistryEntry {
+    /** [text] with the placeholders of the plugin replaced for [player]; null when the text is not about a player. */
+    public fun replace(
+        text: String,
+        player: Player?,
+    ): String
+}

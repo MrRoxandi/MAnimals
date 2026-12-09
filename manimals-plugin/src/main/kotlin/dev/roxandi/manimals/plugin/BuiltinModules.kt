@@ -2,19 +2,26 @@ package dev.roxandi.manimals.plugin
 
 import dev.roxandi.manimals.api.AnimalModule
 import dev.roxandi.manimals.bridge.craftengine.CraftEngineBridge
+import dev.roxandi.manimals.bridge.miniplaceholders.MiniPlaceholdersBridge
+import dev.roxandi.manimals.bridge.placeholderapi.PlaceholderApiBridge
 
 /**
  * The modules the plugin carries. A bridge is added only when its plugin is installed and `bridges.<name>` of
- * `config.yml` is not false.
+ * `config.yml` is not false (R-BRG-01).
  */
 internal fun builtinModules(
     hasPlugin: (String) -> Boolean,
     enabled: (String) -> Boolean,
+    version: String = "",
 ): List<AnimalModule> =
     buildList {
         if (hasPlugin(CRAFT_ENGINE) && enabled(CRAFT_ENGINE_CONFIG)) add(CraftEngineBridge())
+        if (hasPlugin(PLACEHOLDER_API)) add(PlaceholderApiBridge(version))
+        if (hasPlugin(MINI_PLACEHOLDERS)) add(MiniPlaceholdersBridge(version))
     }
 
 // The name of the plugin in `paper-plugin.yml` and the key of `bridges` in `config.yml`.
 private const val CRAFT_ENGINE = "CraftEngine"
 private const val CRAFT_ENGINE_CONFIG = "craftengine"
+private const val PLACEHOLDER_API = "PlaceholderAPI"
+private const val MINI_PLACEHOLDERS = "MiniPlaceholders"

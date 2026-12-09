@@ -1,5 +1,6 @@
 package dev.roxandi.manimals.core.command
 
+import dev.roxandi.manimals.core.i18n.Localization
 import io.papermc.paper.plugin.bootstrap.BootstrapContext
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.minimessage.MiniMessage
@@ -56,10 +57,13 @@ internal fun send(
     line: String,
 ) {
     if (commands == null) {
-        sender.sendMessage(Component.text("MAnimals is not ready"))
+        sender.sendMessage(Component.text(NOT_READY.line("command.notReady", sender)))
         return
     }
     commands.handle(sender, line).forEach {
         sender.sendMessage(MiniMessage.miniMessage().deserialize(it))
     }
 }
+
+// The plugin is not ready only between the bootstrap and the load; the built-in English is enough there.
+private val NOT_READY: Localization by lazy { Localization.builtin() }

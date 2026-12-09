@@ -1,0 +1,69 @@
+# Текст плагина для игроков в формате MiniMessage; `{name}` подставляет команда.
+# Язык файла — его имя: en.yml — английский, ru.yml — русский (R-CFG-14).
+command:
+  notReady: "MAnimals ещё не готов"
+  denied: "MAnimals: нужно право {permission}"
+  on: "вкл"
+  off: "выкл"
+  noTarget: "MAnimals: посмотрите на животное или укажите id сущности"
+  noBehavior: "MAnimals: у этого животного нет поведения"
+  usage: |-
+    MAnimals: /ma <reload|validate|spawn|inspect|debug|behavior|time>
+    MAnimals: /ma spawn <вид> [порода] [ген=значение…] [--at мир,x,y,z]
+    MAnimals: /ma inspect [сущность] [--source <путь>]
+    MAnimals: /ma debug <lod|tag>
+    MAnimals: /ma behavior <trace|graph|set|emit>
+    MAnimals: /ma time [множитель]
+  reload:
+    done: "контент ревизии {revision} опубликован"
+    failed: "контент не перезагружен; остаётся ревизия {revision}"
+  validate:
+    ok: "контент корректен"
+    failed: "контент некорректен"
+    notSpecies: "MAnimals: это не id вида: {id}"
+    compiled: "MAnimals: вид {id} скомпилирован"
+    notCompiled: "MAnimals: вид {id} не скомпилирован"
+  spawn:
+    at: "MAnimals: для --at нужны мир,x,y,z внутри мира"
+    usage: "MAnimals: /ma spawn <вид> [порода] [ген=значение…] [--at мир,x,y,z]"
+    unknown: "MAnimals: вида {species} нет"
+    noGene: "MAnimals: у вида {species} нет гена {gene}"
+    alleles: "MAnimals: ген {gene} — пара аллелей; задавайте его разведению"
+    number: "MAnimals: гену {gene} нужно число"
+    numberOrDuration: "MAnimals: гену {gene} нужно число или длительность"
+    range: "MAnimals: ген {gene} от {min} до {max}, а не {value}"
+    unexpected: "MAnimals: лишнее «{token}»"
+    console: "MAnimals: из консоли укажите --at мир,x,y,z"
+    scheduled: "MAnimals: спавн запланирован в {where}"
+    cannot: "MAnimals: не удалось заспавнить {species}; причина в логе сервера"
+    done: "MAnimals: заспавнен {species} {id} в {where}"
+  inspect:
+    usage: "MAnimals: /ma inspect [сущность] [--source <путь>]"
+    notAnimal: "MAnimals: {id} — не животное"
+    source:
+      missing: "MAnimals: источник {path}: файла вида нет в текущем контенте"
+      noPart: "MAnimals: источник {path}: {part} не найдено"
+      inside: "MAnimals: источник {path}: {part} внутри значения"
+      value: "MAnimals: источник {path}:{value} в {pos} (слой, откуда пришло значение, не сохраняется)"
+  debug:
+    usage: "MAnimals: /ma debug <lod|tag>"
+    tagOn: "MAnimals: отладочная метка включена {id}"
+    tagOff: "MAnimals: отладочная метка выключена {id}"
+    lod:
+      counts: "MAnimals: LOD {counts}"
+      tick: "MAnimals: за последний тик обслужено {served} животных за {millis} мс из {budget} мс; до {max} животных за тик"
+  behavior:
+    usage: "MAnimals: /ma behavior <trace|graph|set|emit>"
+    noAnimal: "MAnimals: посмотрите на животное или назовите вид"
+    noGraph: "MAnimals: у вида {species} нет поведения"
+    graph: "MAnimals: граф поведения {species}"
+    traceUsage: "MAnimals: /ma behavior trace <on|off> [сущность]"
+    trace: "MAnimals: трассировка поведения {state} {id}"
+    setUsage: "MAnimals: /ma behavior set <регион> <состояние> [сущность]"
+    set: "MAnimals: {region} переходит в {state}"
+    noState: "MAnimals: в поведении нет состояния {region}/{state}"
+    emitUsage: "MAnimals: /ma behavior emit <событие> [ключ=значение…] [сущность]"
+    emitted: "MAnimals: событие {event} отправлено {id}"
+  time:
+    range: "MAnimals: множитель времени — число от 0 до {max}"
+    scale: "MAnimals: множитель времени {scale}"

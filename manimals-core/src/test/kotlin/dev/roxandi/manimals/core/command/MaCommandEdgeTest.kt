@@ -11,6 +11,7 @@ import dev.roxandi.manimals.core.simulation.BudgetSettings
 import dev.roxandi.manimals.core.simulation.LodStatus
 import dev.roxandi.manimals.engine.behavior.BehaviorEvent
 import org.bukkit.Location
+import org.bukkit.command.CommandSender
 import org.bukkit.entity.Entity
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -41,6 +42,7 @@ private class EdgeActions : MaActions {
         breed: String?,
         genes: Map<String, Double>,
         at: Location,
+        sender: CommandSender,
     ): List<String> {
         spawned = true
         return listOf("MAnimals: spawned")
@@ -49,6 +51,7 @@ private class EdgeActions : MaActions {
     override fun inspect(
         entity: Entity,
         source: String?,
+        sender: CommandSender,
     ) = listOf("MAnimals: inspected")
 
     override fun behaviorGraph(species: NamespacedId) = null
@@ -69,7 +72,10 @@ private class EdgeActions : MaActions {
         event: BehaviorEvent,
     ) = false
 
-    override fun timeScale(value: Double?) = listOf("MAnimals: time scale 1.0")
+    override fun timeScale(
+        value: Double?,
+        sender: CommandSender,
+    ) = listOf("MAnimals: time scale 1.0")
 
     override fun debugTag(entity: Entity) = false
 

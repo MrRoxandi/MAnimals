@@ -123,6 +123,8 @@ class ModuleRegistryTest {
                 override val personalityAxes get() = error("not used")
                 override val emotions get() = error("not used")
                 override val itemProviders get() = error("not used")
+                override val placeholders get() = error("not used")
+                override val placeholderProviders get() = error("not used")
             }
         ordered.forEach { it.onLoad(registries) }
         assertEquals(listOf("a", "b", "c"), calls)

@@ -6,10 +6,12 @@ import dev.roxandi.manimals.api.ModuleDataCodec
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.NeedType
 import dev.roxandi.manimals.api.PersonalityAxis
+import dev.roxandi.manimals.api.PlaceholderService
 import dev.roxandi.manimals.api.Registries
 import dev.roxandi.manimals.api.Registry
 import dev.roxandi.manimals.api.RegistryEntry
 import dev.roxandi.manimals.api.providers.ItemProviders
+import dev.roxandi.manimals.api.providers.PlaceholderProvider
 
 /** A registry that only remembers what was registered; enough to check the built-in modules. */
 internal class ListRegistry<T : RegistryEntry> : Registry<T> {
@@ -41,4 +43,6 @@ internal class FakeRegistries : Registries {
     override val personalityAxes: Registry<PersonalityAxis> = ListRegistry()
     override val emotions: Registry<EmotionType> = ListRegistry()
     override val itemProviders: ItemProviders get() = error("not used")
+    override val placeholders: Registry<PlaceholderService> = ListRegistry()
+    override val placeholderProviders: Registry<PlaceholderProvider> = ListRegistry()
 }
