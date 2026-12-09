@@ -5,6 +5,7 @@ import dev.roxandi.manimals.api.MAnimals
 import dev.roxandi.manimals.modules.emotions.EmotionsModule
 import dev.roxandi.manimals.modules.needs.NeedsModule
 import dev.roxandi.manimals.modules.personality.PersonalityModule
+import dev.roxandi.manimals.modules.products.ProductsModule
 import dev.roxandi.manimals.modules.stations.StationsModule
 import java.nio.file.Path
 
@@ -24,5 +25,6 @@ public object BuiltinModules {
             EmotionsModule(),
             NeedsModule(services, dataFolder, log),
             StationsModule(),
+            ProductsModule(services),
         )
 }

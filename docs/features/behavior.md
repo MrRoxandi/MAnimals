@@ -95,7 +95,7 @@ Write the actions as block lists (`- ...`): the braces of a mechanic break the `
 ## Events
 
 `spawn`, `load`, `damaged{by}`, `low_health`, `sense{tag, r}`, `sound{type=thunder}`, `player_near{r}`,
-`interact{item, bone}`, `fed{item, quality, favorite}`, `drank{quality}`, `day`, `night`, `weather_change`,
+`interact{item, bone}`, `fed{item, quality, favorite}`, `drank{quality}`, `product{product, quality, station}`, `day`, `night`, `weather_change`,
 `thunder`, `goal_done`, `goal_failed`, `signal:<name>`, `timeout`.
 
 `tag` is one of the `tags` of a species. The other events of the examples (`petted`, `mount`, ...) load but are
