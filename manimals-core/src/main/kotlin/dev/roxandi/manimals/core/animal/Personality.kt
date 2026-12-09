@@ -14,12 +14,13 @@ private const val PERSONALITY_STREAM = 2L
 internal fun Individual.withPersonality(
     spec: CompiledSpecies,
     spread: Double,
+    axes: Collection<String> = Personality.AXES,
 ): Individual =
     if (personality.isNotEmpty()) {
         this
     } else {
         copy(
             personality =
-                Personality.roll(spec.personality, spread, SeededRandom(seed).stream(PERSONALITY_STREAM)),
+                Personality.roll(spec.personality, spread, SeededRandom(seed).stream(PERSONALITY_STREAM), axes),
         )
     }

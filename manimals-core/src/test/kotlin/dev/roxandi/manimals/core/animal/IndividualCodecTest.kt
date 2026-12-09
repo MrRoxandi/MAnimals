@@ -89,6 +89,16 @@ class IndividualCodecTest {
                         mapOf("fear" to random.nextDouble(), "joy" to random.nextDouble())
                     },
                 emotionsAt = random.nextInt(1_000_000).toLong(),
+                needs =
+                    if (random.nextInt(2) == 0) {
+                        emptyMap()
+                    } else {
+                        mapOf(
+                            NamespacedId.of("hunger") to random.nextDouble() * 100,
+                            NamespacedId.of("dragons", "magic") to random.nextDouble() * 100,
+                        )
+                    },
+                weight = random.nextDouble(),
                 loadedTicks = random.nextInt(1_000_000).toLong(),
                 seenAt = if (random.nextInt(2) == 0) null else random.nextInt(1_000_000).toLong(),
                 behavior = if (random.nextInt(2) == 0) null else behavior(random),
@@ -155,10 +165,13 @@ class IndividualCodecTest {
         assertEquals(emptyMap<String, Double>(), read.personality)
         assertEquals(emptyMap<String, Double>(), read.emotions)
         assertEquals(0L, read.emotionsAt)
+        // Version 4 had no needs and no weight yet.
+        assertEquals(emptyMap<NamespacedId, Double>(), read.needs)
+        assertEquals(1.0, read.weight)
         val saved = holder()
         codec.write(saved, read)
         val written = checkNotNull(saved.get(key("individual"), PersistentDataType.TAG_CONTAINER))
-        assertEquals(4, written.get(key("version"), PersistentDataType.INTEGER))
+        assertEquals(5, written.get(key("version"), PersistentDataType.INTEGER))
     }
 
     @Test
@@ -228,7 +241,7 @@ class IndividualCodecTest {
                         data.set(key("seed"), PersistentDataType.LONG, seed + 1)
                     },
             )
-        assertEquals(5, third.version)
+        assertEquals(6, third.version)
         val holder = versionOne()
         val read = checkNotNull(third.read(holder))
         assertEquals(43L, read.seed)

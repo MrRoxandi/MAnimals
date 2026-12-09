@@ -4,6 +4,7 @@ import dev.roxandi.manimals.adapter.bettermodel.BetterModelBackend
 import dev.roxandi.manimals.adapter.bettermodel.onBetterModelReload
 import dev.roxandi.manimals.core.MAnimalsCore
 import dev.roxandi.manimals.core.command.MaCommands
+import dev.roxandi.manimals.modules.BuiltinModules
 import org.bukkit.plugin.java.JavaPlugin
 
 // Open because MockBukkit loads a generated subclass.
@@ -13,7 +14,7 @@ open class MAnimalsPlugin : JavaPlugin() {
 
     override fun onLoad() {
         core = MAnimalsCore(this)
-        core.onLoad(emptyList())
+        core.onLoad(BuiltinModules.modules(core, dataFolder.toPath(), logger::warning))
         MaRuntime.commands = MaCommands(core, server)
     }
 

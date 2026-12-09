@@ -26,15 +26,16 @@ public object Personality {
         )
 
     /**
-     * The character of a newborn without parents (R-PERS-02): every axis is uniform in `mean ± spread` and limited to
-     * 0…1. An axis the species does not set has the mean 0.5.
+     * The character of a newborn without parents (R-PERS-02): every axis of [axes] is uniform in `mean ± spread` and
+     * limited to 0…1. An axis the species does not set has the mean 0.5.
      */
     public fun roll(
         means: Map<String, Double>,
         spread: Double,
         random: RandomSource,
+        axes: Collection<String> = AXES,
     ): Map<String, Double> =
-        AXES.associateWith { axis ->
+        axes.associateWith { axis ->
             val mean = means[axis] ?: MIDDLE
             (mean + (random.nextDouble() * 2 - 1) * spread).coerceIn(0.0, 1.0)
         }

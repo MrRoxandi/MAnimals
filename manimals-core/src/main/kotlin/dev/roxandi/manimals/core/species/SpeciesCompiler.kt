@@ -7,6 +7,7 @@ import dev.roxandi.manimals.api.CosmeticSlotSpec
 import dev.roxandi.manimals.api.GeneSpec
 import dev.roxandi.manimals.api.MovementClass
 import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.api.NeedSpec
 import dev.roxandi.manimals.api.StageSpec
 import dev.roxandi.manimals.core.content.ContentCompiler
 import dev.roxandi.manimals.engine.config.Diagnostic
@@ -30,6 +31,9 @@ private const val CARRIER = "carrier"
 
 // Gene and breed names become keys of the saved data.
 private val NAME = Regex("[a-z0-9_.-]+")
+
+// A need is a satisfaction from 0 to 100.
+private const val MAX_SATISFACTION = 100.0
 
 /**
  * Builds [CompiledSpecies] from merged `species/` trees and the `breeds/<species>/<breed>.yml` files. The trees have
@@ -95,6 +99,7 @@ private class SpeciesBuilder(
             tags = strings(tree["tags"]).toSet(),
             genes = genes,
             personality = personality(),
+            needs = needs(),
             breeds = breeds(genes, breedFiles),
             cosmeticSlots = slots(),
             maxAttached = tree.int("max_attached"),
@@ -161,6 +166,43 @@ private class SpeciesBuilder(
             }
         }
         return result
+    }
+
+    private fun needs(): Map<NamespacedId, NeedSpec> {
+        val result = LinkedHashMap<NamespacedId, NeedSpec>()
+        (tree["needs"] as MapNode?)?.entries.orEmpty().forEach { (name, entry) ->
+            val id = NamespacedId.parse(if (':' in name) name else "${NamespacedId.DEFAULT_NAMESPACE}:$name")
+            val section = entry.value as? MapNode
+            if (id == null) {
+                diagnostics.wrong(entry.key, "a need name uses only a-z, 0-9, _, - and .")
+                return@forEach
+            }
+            if (section == null) {
+                diagnostics.wrong(entry.value, "a need takes decay, and low and critical")
+                return@forEach
+            }
+            val decay = section["decay"]?.let { values.rate(it) }
+            if (section["decay"] != null && decay == null) return@forEach
+            val low = threshold(section, "low", NeedSpec.DEFAULT_LOW)
+            val critical = threshold(section, "critical", NeedSpec.DEFAULT_CRITICAL)
+            if (low != null && critical != null && critical >= low) {
+                diagnostics.wrong(section, "needs.$name: critical must be lower than low")
+            } else if (low != null && critical != null) {
+                result[id] = NeedSpec(decay?.perTick, low, critical)
+            }
+        }
+        return result
+    }
+
+    private fun threshold(
+        section: MapNode,
+        key: String,
+        default: Double,
+    ): Double? {
+        val node = section[key] ?: return default
+        val value = (node as? ScalarNode)?.value?.toDoubleOrNull()?.takeIf { it in 0.0..MAX_SATISFACTION }
+        if (value == null) diagnostics.wrong(node, "needs.$key is a satisfaction from 0 to 100")
+        return value
     }
 
     private fun alleles(gene: MapNode): GeneSpec.Alleles? {

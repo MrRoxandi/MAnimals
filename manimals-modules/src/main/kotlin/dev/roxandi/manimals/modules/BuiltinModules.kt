@@ -1,0 +1,26 @@
+package dev.roxandi.manimals.modules
+
+import dev.roxandi.manimals.api.AnimalModule
+import dev.roxandi.manimals.api.MAnimals
+import dev.roxandi.manimals.modules.emotions.EmotionsModule
+import dev.roxandi.manimals.modules.needs.NeedsModule
+import dev.roxandi.manimals.modules.personality.PersonalityModule
+import java.nio.file.Path
+
+/**
+ * The built-in modules, in load order. They are written against the API like an addon: the plugin gives them the
+ * running services and its data folder, and never their classes to the core.
+ */
+public object BuiltinModules {
+    /** Every built-in module of this version. */
+    public fun modules(
+        services: MAnimals,
+        dataFolder: Path,
+        log: (String) -> Unit = {},
+    ): List<AnimalModule> =
+        listOf(
+            PersonalityModule(),
+            EmotionsModule(),
+            NeedsModule(services, dataFolder, log),
+        )
+}

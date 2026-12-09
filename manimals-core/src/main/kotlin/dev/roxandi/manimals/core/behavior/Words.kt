@@ -58,10 +58,6 @@ internal fun SectionBuilder.goalArgs(variable: Boolean = true) {
 // Words of the reference whose module is not written yet. They load, do nothing and are named in a warning.
 internal val FUTURE_MECHANICS: List<BehaviorWord> =
     listOf(
-        word("need") {
-            required("type", TEXT)
-            optional("add", NUMBER)
-        },
         word("trust") { optional("add", NUMBER) },
         word("give_item") {
             required("item", ValueType.ID)
@@ -169,6 +165,8 @@ private val WORKING_EVENTS =
         word("goal_failed"),
         word("signal") { required("name", TEXT) },
         word("timeout"),
+        word("need_low") { optional("need", TEXT) },
+        word("need_critical") { optional("need", TEXT) },
     )
 
 // Nothing raises these until their module is written.
@@ -189,8 +187,6 @@ private val FUTURE_EVENTS =
         word("owner_join"),
         word("owner_leave"),
         word("owner_return"),
-        word("need_low") { optional("need", TEXT) },
-        word("need_critical") { optional("need", TEXT) },
         word("emotion_above") {
             optional("type", TEXT)
             optional("value", NUMBER)

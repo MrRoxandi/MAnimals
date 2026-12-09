@@ -210,6 +210,26 @@ internal object EmotionMechanic : Mechanic("emotion", {
     }
 }
 
+internal object NeedMechanic : Mechanic("need", {
+    required("type", TEXT)
+    optional("add", NUMBER)
+}) {
+    private val NAME = Regex("[a-z0-9_./-]+")
+
+    override fun apply(use: MechanicUse) {
+        val type = use.text("type")
+        val add = (use.call.args["add"] as? Number)?.toDouble()
+        val receiver = use.brain ?: return
+        if (type != null && add != null) {
+            if (NAME.matches(type)) {
+                receiver.addNeed(type, add)
+            } else {
+                use.warn("a need is named a-z, 0-9, _, -, . or /, not $type")
+            }
+        }
+    }
+}
+
 // A signal to itself never gets here: the engine delivers it in the same tick.
 @Suppress("ReturnCount")
 internal object SignalMechanic : Mechanic("signal", { required("name", TEXT) }) {
@@ -265,6 +285,7 @@ internal val CORE_MECHANICS: List<Mechanic> =
         JumpMechanic,
         LeapMechanic,
         EmotionMechanic,
+        NeedMechanic,
         SignalMechanic,
         MessageMechanic,
         ActionbarMechanic,

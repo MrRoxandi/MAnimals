@@ -41,6 +41,8 @@ public class BehaviorContent(
     private val clock: GameClock,
     private val hasPlugin: (String) -> Boolean,
     private val animations: (CompiledSpecies) -> Set<String>?,
+    /** The names of the needs a species may ask for with `need(x)` (R-EXP-04), or null to check none. */
+    private val needs: (() -> Collection<String>)? = null,
     private val log: (String) -> Unit,
 ) {
     // An expression that fails for one animal fails for the next one too; one line is enough.
@@ -52,8 +54,13 @@ public class BehaviorContent(
         diagnostics: MutableList<Diagnostic>,
     ): Map<NamespacedId, CompiledBehavior> {
         warned.clear()
+        val functions =
+            FunctionRegistry(hasPlugin).also { registry ->
+                // A misspelled need is an error of the file, not a condition that quietly never fires (R-EXP-04).
+                needs?.let { names -> registry.vocabulary("need", names()) }
+            }
         val expressions =
-            ExpressionCompiler(FunctionRegistry(hasPlugin), clock, sources.curves) {
+            ExpressionCompiler(functions, clock, sources.curves) {
                 if (warned.add(it)) log("MAnimals: $it")
             }
         val inert = sortedSetOf<String>()

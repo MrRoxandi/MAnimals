@@ -69,6 +69,9 @@ class NamespacedIdTest {
             object : Registries {
                 override val moduleData: Registry<ModuleDataCodec<*>> get() = error("not used")
                 override val behaviorStates: Registry<BehaviorStateType> get() = error("not used")
+                override val needs: Registry<NeedType> get() = error("not used")
+                override val personalityAxes: Registry<PersonalityAxis> get() = error("not used")
+                override val emotions: Registry<EmotionType> get() = error("not used")
             }
         module.onLoad(registries)
         val snapshot =
@@ -83,7 +86,7 @@ class NamespacedIdTest {
                 override val id = java.util.UUID.randomUUID()
                 override val species = NamespacedId.of("test")
             }
-        module.onTick(animal, Lod.FULL)
+        module.onSimulate(SimulationTurn(animal, Lod.FULL, 1))
         val state = object : BehaviorState {}
         val body =
             java.lang.reflect.Proxy.newProxyInstance(
@@ -93,7 +96,7 @@ class NamespacedIdTest {
         state.onEnter(animal, body)
         assertTrue(state.onTick(animal, body) == BehaviorStatus.RUNNING)
         state.onExit(animal, body)
-        module.onCatchUp(animal, 20)
+        module.onSimulate(SimulationTurn(animal, Lod.SLEEPING, 20, catchUp = true))
         assertFalse(Lod.SLEEPING == Lod.FULL)
     }
 

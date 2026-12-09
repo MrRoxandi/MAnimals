@@ -20,6 +20,8 @@ private val GENES = key("genes")
 private val PERSONALITY = key("personality")
 private val EMOTIONS = key("emotions")
 private val EMOTIONS_AT = key("emotions_at")
+private val NEEDS = key("needs")
+private val WEIGHT = key("weight")
 private val MODULES = key("modules")
 private val LOADED_TICKS = key("loaded_ticks")
 private val SEEN_AT = key("seen_at")
@@ -34,7 +36,7 @@ public typealias IndividualMigration = (PersistentDataContainer) -> Unit
 
 /**
  * The migrations of the plugin. Version 2 added the time of the animal, version 3 its behavior, version 4 its
- * character and emotions.
+ * character and emotions, version 5 its needs and weight.
  */
 internal val INDIVIDUAL_MIGRATIONS: List<IndividualMigration> =
     listOf(
@@ -42,6 +44,8 @@ internal val INDIVIDUAL_MIGRATIONS: List<IndividualMigration> =
         // The behavior is optional: an older animal starts its behavior from the beginning.
         { },
         // The character of an older animal is rolled on its next load, and it has no emotions yet.
+        { },
+        // An older animal has no needs yet; the needs module fills them on its next load (R-SIM-07).
         { },
     )
 
@@ -83,6 +87,12 @@ public class IndividualCodec(
         data.set(PERSONALITY, PersistentDataType.TAG_CONTAINER, numbers(context, individual.personality))
         data.set(EMOTIONS, PersistentDataType.TAG_CONTAINER, numbers(context, individual.emotions))
         data.set(EMOTIONS_AT, PersistentDataType.LONG, individual.emotionsAt)
+        val needs = context.newPersistentDataContainer()
+        individual.needs.forEach { (need, value) ->
+            needs.set(NamespacedKey(need.namespace, need.path), PersistentDataType.DOUBLE, value)
+        }
+        data.set(NEEDS, PersistentDataType.TAG_CONTAINER, needs)
+        data.set(WEIGHT, PersistentDataType.DOUBLE, individual.weight)
         val modules = context.newPersistentDataContainer()
         individual.sections.forEach { (id, section) ->
             modules.set(NamespacedKey(id.namespace, id.path), PersistentDataType.TAG_CONTAINER, section)
@@ -118,6 +128,8 @@ public class IndividualCodec(
             personality = data.get(PERSONALITY, PersistentDataType.TAG_CONTAINER)?.doubles().orEmpty(),
             emotions = data.get(EMOTIONS, PersistentDataType.TAG_CONTAINER)?.doubles().orEmpty(),
             emotionsAt = data.get(EMOTIONS_AT, PersistentDataType.LONG) ?: 0,
+            needs = needs(data),
+            weight = data.get(WEIGHT, PersistentDataType.DOUBLE) ?: 1.0,
             sections =
                 modules.keys.associate {
                     NamespacedId.of(it.namespace, it.key) to modules.required(it, PersistentDataType.TAG_CONTAINER)
@@ -158,3 +170,10 @@ private fun numbers(
 
 private fun PersistentDataContainer.doubles(): Map<String, Double> =
     keys.associate { it.key to required(it, PersistentDataType.DOUBLE) }
+
+private fun needs(data: PersistentDataContainer): Map<NamespacedId, Double> {
+    val container = data.get(NEEDS, PersistentDataType.TAG_CONTAINER) ?: return emptyMap()
+    return container.keys.associate { key ->
+        NamespacedId.of(key.namespace, key.key) to container.required(key, PersistentDataType.DOUBLE)
+    }
+}

@@ -1,0 +1,134 @@
+package dev.roxandi.manimals.modules.needs
+
+import dev.roxandi.manimals.api.AnimalControl
+import dev.roxandi.manimals.api.AnimalModule
+import dev.roxandi.manimals.api.CompiledSpecies
+import dev.roxandi.manimals.api.ContentSnapshot
+import dev.roxandi.manimals.api.MAnimals
+import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.api.NeedType
+import dev.roxandi.manimals.api.Registries
+import dev.roxandi.manimals.api.SimulationTurn
+import dev.roxandi.manimals.engine.config.MapNode
+import dev.roxandi.manimals.engine.config.YamlLoader
+import dev.roxandi.manimals.modules.needs.config.NeedsSettings
+import dev.roxandi.manimals.modules.needs.config.needsSettings
+import dev.roxandi.manimals.modules.needs.domain.DefaultDecay
+import dev.roxandi.manimals.modules.needs.domain.FULL_SATISFACTION
+import dev.roxandi.manimals.modules.needs.domain.NeedDecay
+import dev.roxandi.manimals.modules.needs.domain.NeedIds
+import dev.roxandi.manimals.modules.needs.domain.NeedStatus
+import dev.roxandi.manimals.modules.needs.domain.NeedThresholds
+import dev.roxandi.manimals.modules.needs.domain.Starvation
+import dev.roxandi.manimals.modules.needs.domain.Thresholds
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.floor
+
+private const val STARVATION = "starvation"
+private const val DEHYDRATION = "dehydration"
+
+/**
+ * Food, water, energy, company and comfort (R-NEED-01…09). The module only computes: the values live in the data of
+ * the animal and are changed through [AnimalControl], so a reload keeps them, and the behavior reads them with
+ * `need(x)`. The multipliers of activity and the preset are applied once per turn (R-PRE-01), so a catch-up over
+ * many ticks gives the same values as the ticks it replaces (R-SIM-06).
+ */
+@Suppress("TooManyFunctions")
+public class NeedsModule(
+    private val services: MAnimals,
+    private val dataFolder: Path? = null,
+    private val log: (String) -> Unit = {},
+) : AnimalModule {
+    override val id: NamespacedId = NamespacedId.of("needs")
+
+    @Volatile
+    private var settings: NeedsSettings = NeedsSettings()
+
+    // The damage below one point of health waits here for the next turns; it is not saved with the animal.
+    // TODO(Q-163): the whole points and the waiting rest should be cleared when an animal is unloaded.
+    private val pendingDamage = ConcurrentHashMap<UUID, Double>()
+
+    // Which thresholds an animal already reported; a restart starts from its stored values (R-NEED-08).
+    private val statuses = ConcurrentHashMap<UUID, MutableMap<NamespacedId, NeedStatus>>()
+
+    override fun onLoad(registries: Registries) {
+        NeedIds.ALL.forEach { need -> registries.needs.register(Type(NamespacedId.of(need))) }
+    }
+
+    override fun onEnable(snapshot: ContentSnapshot) {
+        readSettings()
+    }
+
+    override fun onReload(snapshot: ContentSnapshot) {
+        readSettings()
+    }
+
+    override fun onSimulate(turn: SimulationTurn) {
+        val species = services.species().get(turn.animal.species) ?: return
+        if (species.needs.isEmpty()) return
+        val control = services.control()
+        val stored = control.needs(turn.animal)
+        val rules = settings
+        val next = LinkedHashMap<NamespacedId, Double>(species.needs.size)
+        val status = statuses.getOrPut(turn.animal.id) { ConcurrentHashMap() }
+        species.needs.forEach { (need, spec) ->
+            val old = stored[need] ?: FULL_SATISFACTION
+            val decay = spec.decay ?: DefaultDecay.perTick(need.path) ?: 0.0
+            val value = NeedDecay.step(old, decay, turn.elapsed, rules.factors(turn.speed))
+            next[need] = value
+            // The events go down only, and repeat after the need rose above the threshold plus the hysteresis.
+            val thresholds = NeedThresholds(spec.low, spec.critical)
+            val before = status[need] ?: Thresholds.initial(old, thresholds)
+            val crossing = Thresholds.cross(before, value, thresholds, rules.hysteresis)
+            status[need] = crossing.status
+            if (crossing.sentLow) control.emit(turn.animal, "need_low", mapOf("need" to need.path))
+            if (crossing.sentCritical) control.emit(turn.animal, "need_critical", mapOf("need" to need.path))
+        }
+        control.setNeeds(turn.animal, next)
+        starve(turn, control, next)
+    }
+
+    /** R-NEED-03 and R-NEED-04: no food loses weight and then health, no water hurts at once. */
+    private fun starve(
+        turn: SimulationTurn,
+        control: AnimalControl,
+        values: Map<NamespacedId, Double>,
+    ) {
+        val hunger = values[NamespacedId.of(NeedIds.HUNGER)] ?: return
+        val thirst = values[NamespacedId.of(NeedIds.THIRST)] ?: FULL_SATISFACTION
+        val state = Starvation.step(control.weight(turn.animal), hunger, thirst, turn.elapsed, settings.weight)
+        control.setWeight(turn.animal, state.weight)
+        if (state.damage > 0) {
+            val pending = (pendingDamage[turn.animal.id] ?: 0.0) + state.damage
+            val whole = floor(pending)
+            pendingDamage[turn.animal.id] = pending - whole
+            if (whole > 0) {
+                control.damage(turn.animal, whole, if (thirst <= 0) DEHYDRATION else STARVATION)
+            }
+        }
+    }
+
+    private fun readSettings() {
+        val text = text("config.yml")
+        val root = text?.let { YamlLoader.load("config.yml", it).root as? MapNode }
+        settings = needsSettings(root, ::preset, log)
+    }
+
+    // The presets of the server come first, the ones in the jar of the plugin after them.
+    private fun preset(id: String): String? = text("presets/$id.yml") ?: resource("/presets/$id.yml")
+
+    private fun text(name: String): String? {
+        val file = dataFolder?.resolve(name) ?: return null
+        return if (Files.isRegularFile(file)) Files.readString(file) else null
+    }
+
+    private fun resource(name: String): String? =
+        javaClass.getResourceAsStream(name)?.bufferedReader()?.use { it.readText() }
+
+    private class Type(
+        override val id: NamespacedId,
+    ) : NeedType
+}

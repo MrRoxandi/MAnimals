@@ -1,0 +1,4 @@
+# A gentle preset: needs fall slower and hunger hurts less (R-PRE-01). Only the multipliers differ between presets.
+decay: 0.5
+damage: 0.5
+disease: 0.5

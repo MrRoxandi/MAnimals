@@ -1,0 +1,4 @@
+# A hard preset: needs fall twice as fast and hunger hurts twice as much (R-PRE-01).
+decay: 2.0
+damage: 2.0
+disease: 2.0

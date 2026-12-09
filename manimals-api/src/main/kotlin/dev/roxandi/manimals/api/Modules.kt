@@ -1,0 +1,69 @@
+package dev.roxandi.manimals.api
+
+/** A kind of need an animal may have, such as `manimals:hunger` (R-NEED). */
+public interface NeedType : RegistryEntry
+
+/** One axis of character, such as `manimals:bravery` (R-PERS-01); an addon registers its own. */
+public interface PersonalityAxis : RegistryEntry
+
+/** A kind of emotion, such as `manimals:fear` (R-EMO-01). */
+public interface EmotionType : RegistryEntry
+
+/**
+ * The `needs.<id>` section of a species: how fast one need falls and the thresholds of its events (R-NEED-01,
+ * R-NEED-08). Every number is a satisfaction in 0…100, where 100 is fully satisfied.
+ */
+public data class NeedSpec(
+    /** Satisfaction lost per game tick before the multipliers of R-NEED-01; null takes the default of the need. */
+    public val decay: Double? = null,
+    /** Below this the need is low and `need_low` is sent. */
+    public val low: Double = NeedSpec.DEFAULT_LOW,
+    /** Below this the need is critical and `need_critical` is sent. */
+    public val critical: Double = NeedSpec.DEFAULT_CRITICAL,
+) {
+    public companion object {
+        /** The low threshold of R-NEED-08. */
+        public const val DEFAULT_LOW: Double = 30.0
+
+        /** The critical threshold of R-NEED-08. */
+        public const val DEFAULT_CRITICAL: Double = 10.0
+    }
+}
+
+/**
+ * What a module may do to a live animal: read and change the needs and the weight, send a behavior event and hurt
+ * the body. Call every method on the thread of the animal.
+ */
+public interface AnimalControl {
+    /** The satisfaction of each need of [animal] in 0…100, as it was last stored; empty before a needs module ran. */
+    public fun needs(animal: Animal): Map<NamespacedId, Double>
+
+    /** Stores [values] as the satisfaction of the needs of [animal], every one kept in 0…100. */
+    public fun setNeeds(
+        animal: Animal,
+        values: Map<NamespacedId, Double>,
+    )
+
+    /** The weight of [animal] as a share 0…1 of the best weight of its species (R-NEED-03). */
+    public fun weight(animal: Animal): Double
+
+    /** Stores the weight of [animal], kept in 0…1. */
+    public fun setWeight(
+        animal: Animal,
+        value: Double,
+    )
+
+    /** Sends [event] to the behavior of [animal], as `on: <event>` receives it (R-BHV-06). */
+    public fun emit(
+        animal: Animal,
+        event: String,
+        args: Map<String, Any> = emptyMap(),
+    )
+
+    /** Hurts [animal] by [amount] health points; [cause] is the reason, such as `starvation` (R-NEED-03). */
+    public fun damage(
+        animal: Animal,
+        amount: Double,
+        cause: String,
+    )
+}

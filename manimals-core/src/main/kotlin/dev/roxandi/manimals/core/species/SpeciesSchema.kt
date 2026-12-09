@@ -20,7 +20,6 @@ private val UNCHECKED =
         "death_loot",
         "drops",
         "hybrids",
-        "needs",
         "predator_of",
         "products",
         "reproduction",
@@ -51,6 +50,18 @@ private val stage =
         optional("rideable", ValueType.BOOL)
         optional("incubation", AnyType)
         optional("behavior", AnyType)
+    }
+
+// A need of a species: addons may add needs, so the names are not a choice (R-NEED-01, R-NEED-08).
+// `diet`, `crowding` and `light` are the factors of the later feeding and comfort rules (P2-03, P3-01).
+private val needSection: SectionType =
+    schema {
+        optional("decay", ValueType.RATE)
+        optional("low", ValueType.NUMBER)
+        optional("critical", ValueType.NUMBER)
+        optional("diet", list(ValueType.TAG))
+        optional("crowding", ValueType.DENSITY)
+        optional("light", ValueType.BOOL)
     }
 
 /** Registers the sections of a species file that the core reads. */
@@ -97,6 +108,7 @@ internal fun SchemaRegistry.registerSpecies() {
     section("breeds", anyOf(list(ValueType.TEXT), map(breed)))
     // The mean of a character axis; addons may add axes, so the names are not a choice.
     section("personality", map(ValueType.NUMBER))
+    section("needs", map(needSection))
     section(
         "cosmetic_slots",
         map(

@@ -1,12 +1,12 @@
 package dev.roxandi.manimals.core.animal
 
-import dev.roxandi.manimals.api.Animal
 import dev.roxandi.manimals.api.AnimalModule
 import dev.roxandi.manimals.api.BodySpec
 import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.Lod
 import dev.roxandi.manimals.api.MovementClass
 import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.api.SimulationTurn
 import dev.roxandi.manimals.api.Species
 import dev.roxandi.manimals.core.scheduler.AnimalScheduler
 import dev.roxandi.manimals.core.simulation.SimulationSettings
@@ -93,18 +93,8 @@ class LodTest {
         object : AnimalModule {
             override val id = NamespacedId.of("test", "recorder")
 
-            override fun onTick(
-                animal: Animal,
-                lod: Lod,
-            ) {
-                levels += lod
-            }
-
-            override fun onCatchUp(
-                animal: Animal,
-                elapsed: Long,
-            ) {
-                catchUps += elapsed
+            override fun onSimulate(turn: SimulationTurn) {
+                if (turn.catchUp) catchUps += turn.elapsed else levels += turn.lod
             }
         }
 

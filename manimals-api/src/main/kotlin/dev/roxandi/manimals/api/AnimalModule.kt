@@ -9,6 +9,12 @@ public interface Animal {
 
     /** The species this animal was spawned as. */
     public val species: NamespacedId
+
+    /** The satisfaction of each need in 0…100, as it was last stored; empty until a needs module ran. */
+    public val needs: Map<NamespacedId, Double> get() = emptyMap()
+
+    /** The weight as a share 0…1 of the best weight of the species (R-NEED-03); 1 until a needs module ran. */
+    public val weight: Double get() = 1.0
 }
 
 /** How much of the simulation runs for one animal. */
@@ -51,15 +57,24 @@ public interface AnimalModule {
     /** The plugin stops: save what is dirty and let go of the world. */
     public fun onDisable() {}
 
-    /** One simulation tick of [animal] at [lod]. */
-    public fun onTick(
-        animal: Animal,
-        lod: Lod,
-    ) {}
-
-    /** [elapsed] ticks passed while the animal was not simulated; catch up in one step. */
-    public fun onCatchUp(
-        animal: Animal,
-        elapsed: Long,
-    ) {}
+    /**
+     * One simulation turn of [turn]'s animal. A usual tick stands for one game tick; after a load the turn stands for
+     * the whole gap (R-SIM-05), so a module that multiplies by [SimulationTurn.elapsed] gives the same result as the
+     * ticks it missed (R-SIM-06).
+     */
+    public fun onSimulate(turn: SimulationTurn) {}
 }
+
+/** One simulation turn of one animal, as a module sees it. */
+public data class SimulationTurn(
+    /** The animal as it was saved before this turn; read its needs with [AnimalControl.needs]. */
+    public val animal: Animal,
+    /** How much of the simulation runs for the animal now (R-SIM-01…03). */
+    public val lod: Lod,
+    /** Game ticks this turn stands for: 1 on a usual tick, the loaded gap after a catch-up (R-SIM-05). */
+    public val elapsed: Long,
+    /** The turn covers a gap of game time, not one tick (R-SIM-05). */
+    public val catchUp: Boolean = false,
+    /** The horizontal speed of the body in blocks per tick, which scales the decay of the needs (R-NEED-01). */
+    public val speed: Double = 0.0,
+)

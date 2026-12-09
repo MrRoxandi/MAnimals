@@ -40,6 +40,7 @@ private val CONTRACTS =
         "jump" to Contract("jump{power=1}", "push 0.0 1.0 0.0", "jump{power=high}"),
         "leap" to Contract("leap{power=2} @players", "push 2.0 0.4 0.0", "leap{power=high}"),
         "emotion" to Contract("emotion{type=fear, add=0.4}", null, "emotion{add=1}"),
+        "need" to Contract("need{type=hunger, add=1}", null, "need{add=1}"),
         "signal" to Contract("signal{name=danger} @herd", "sound heard 1.0 1.0", "signal{} @herd"),
         "message" to Contract("message{text=hi} @players", "message Player0 hi", "message @players"),
         "actionbar" to Contract("actionbar{text=hi} @players", "actionbar Player0 hi", "actionbar @players"),
