@@ -5,6 +5,5 @@ tags: [herd]
 personality: { bravery: 0.2, sociability: 0.9, docility: 0.7 }
 needs:
   hunger: { decay: 4/h }
-  thirst: { decay: 3/h }
   energy: { decay: 3/h }
 behavior: { extends: [base/animal, herd, prey, grazer] }

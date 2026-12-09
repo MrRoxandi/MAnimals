@@ -7,6 +7,8 @@ import dev.roxandi.manimals.engine.behavior.Call
 import dev.roxandi.manimals.engine.behavior.CompiledBehavior
 import dev.roxandi.manimals.engine.behavior.Intent
 
+private const val SATISFACTION = 100.0
+
 /**
  * Several animals on one virtual clock with fake needs, emotions and character. It is the host of the
  * runtimes: it applies their intents, delivers signals on the next tick and writes a journal of every region whose
@@ -128,7 +130,8 @@ class SimWorld(
             "need" -> {
                 val need = call.args["type"] as? String ?: return
                 val add = (call.args["add"] as? Number)?.toDouble() ?: return
-                targets.forEach { add(it, "need($need)", add) }
+                // The mechanic adds satisfaction 0…100; need(x) reads how sharp the need is.
+                targets.forEach { add(it, "need($need)", -add / SATISFACTION) }
             }
 
             "emotion" -> {

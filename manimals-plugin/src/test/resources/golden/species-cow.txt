@@ -11,8 +11,6 @@ species/cow:
   needs:
     hunger:
       decay: 3/h
-    thirst:
-      decay: 3/h
     energy:
       decay: 3/h
   behavior:

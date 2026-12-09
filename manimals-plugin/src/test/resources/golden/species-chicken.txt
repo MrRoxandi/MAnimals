@@ -11,8 +11,6 @@ species/chicken:
   needs:
     hunger:
       decay: 4/h
-    thirst:
-      decay: 3/h
     energy:
       decay: 3/h
   behavior:

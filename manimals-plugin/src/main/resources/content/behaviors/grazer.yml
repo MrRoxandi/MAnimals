@@ -1,5 +1,5 @@
-# Grazers eat the grass around them, walk, rest and chew the cud. Needs come with P2-01: until then every need is 0,
-# so the base of the grazing choice keeps them grazing for `graze_time` (TODO(Q-123)). The bases of the choices
+# Grazers eat the grass around them, walk, rest and chew the cud. Grazing feeds them (graze_feed) until P2-03; the bases
+# of the choices are close on purpose, so an idle animal grazes, walks, rests and follows its herd in turn (Q-123 closed).
 # are close on purpose: an idle animal picks one at random, grazes, walks, rests and follows its herd in turn.
 id: grazer
 extends: [base/animal]
@@ -7,6 +7,7 @@ params:
   graze_on: [grass_block]
   graze_base: 0.3
   graze_time: 20s..40s
+  graze_feed: 12
   chew_time: 20s..40s
   wander_base: 0.15
   rest_base: 0.25
@@ -32,6 +33,9 @@ regions:
         goal: graze{blocks=${graze_on}}
         animation: graze
         after: ${graze_time} -> ^idle
+        # Until the feeding of P2-03 grazing is the only food: without it every animal would starve (TODO(Q-186)).
+        on_enter:
+          - need{type=hunger, add=${graze_feed}}
         transitions:
           - on: goal_failed -> seek_food
       flee:
