@@ -43,6 +43,7 @@ class CompileErrorTest {
         fails("need(1) > 0", DiagnosticCode.UNKNOWN_ARGUMENT)
         fails("need(#hunger) > 0", DiagnosticCode.UNKNOWN_ARGUMENT)
         fails("near(1, 1)", DiagnosticCode.UNKNOWN_ARGUMENT)
+        fails("holding(1)", DiagnosticCode.UNKNOWN_ARGUMENT)
         fails("papi(name) > 1", DiagnosticCode.UNKNOWN_ARGUMENT)
         fails("owner_near(night)", DiagnosticCode.WRONG_VALUE)
     }

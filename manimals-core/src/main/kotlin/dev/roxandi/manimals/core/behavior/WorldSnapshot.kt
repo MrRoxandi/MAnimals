@@ -10,6 +10,7 @@ import org.bukkit.entity.Entity
 import org.bukkit.entity.LivingEntity
 import org.bukkit.entity.Mob
 import org.bukkit.entity.Player
+import org.bukkit.inventory.ItemStack
 import org.bukkit.util.Vector
 import java.util.UUID
 
@@ -53,6 +54,8 @@ internal class WorldSnapshot(
     /** The share of the maximum health. */
     val health: Double,
     val neighbors: List<Neighbor>,
+    /** The items held by the players around, as `provider:id` references (`holding`). */
+    val held: Set<String> = emptySet(),
 ) {
     val night: Boolean get() = time in NIGHT
 }
@@ -60,6 +63,8 @@ internal class WorldSnapshot(
 internal class WorldSnapshotCollector(
     private val vanillaTags: (String) -> Set<String> = { emptySet() },
     private val speciesOf: (Entity) -> CompiledSpecies?,
+    /** The `provider:id` of an item, or null when no provider claims it. */
+    private val itemRef: (ItemStack) -> String? = { null },
 ) {
     /** Call it on the thread of [body]; entities further than [radius] are not looked for. */
     fun collect(
@@ -70,6 +75,7 @@ internal class WorldSnapshotCollector(
         val world = location.world
         val block = location.block
         val max = body.getAttribute(Attribute.MAX_HEALTH)?.value ?: body.health
+        val seen = nearby(body, radius)
         return WorldSnapshot(
             world = world.uid,
             position = location.toVector(),
@@ -90,22 +96,34 @@ internal class WorldSnapshotCollector(
             inWater = body.isInWater,
             ridden = body.passengers.any { it is LivingEntity },
             health = if (max > 0) body.health / max else 0.0,
-            neighbors = neighbors(body, radius),
+            neighbors = seen.neighbors,
+            held = seen.held,
         )
     }
 
-    private fun neighbors(
+    private class Nearby(
+        val neighbors: List<Neighbor>,
+        val held: Set<String>,
+    )
+
+    private fun nearby(
         body: Mob,
         radius: Double,
-    ): List<Neighbor> {
-        if (radius <= 0) return emptyList()
+    ): Nearby {
+        if (radius <= 0) return Nearby(emptyList(), emptySet())
         val here = body.location
-        return body.getNearbyEntities(radius, radius, radius).mapNotNull {
-            if (it !is LivingEntity) return@mapNotNull null
+        val neighbors = ArrayList<Neighbor>()
+        val held = HashSet<String>()
+        body.getNearbyEntities(radius, radius, radius).forEach {
+            if (it !is LivingEntity) return@forEach
             val distance = it.location.distance(here)
-            if (distance > radius) return@mapNotNull null
-            Neighbor(it.type.key.key, speciesOf(it), it is Player, distance, vanillaTags(it.type.key.key))
+            if (distance > radius) return@forEach
+            neighbors += Neighbor(it.type.key.key, speciesOf(it), it is Player, distance, vanillaTags(it.type.key.key))
+            if (it is Player) {
+                held += listOfNotNull(itemRef(it.inventory.itemInMainHand), itemRef(it.inventory.itemInOffHand))
+            }
         }
+        return Nearby(neighbors, held)
     }
 }
 

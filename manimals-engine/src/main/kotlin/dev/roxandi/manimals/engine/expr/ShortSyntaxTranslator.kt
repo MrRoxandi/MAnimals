@@ -371,6 +371,7 @@ private class Parser(
             args
         }
 
+    @Suppress("CyclomaticComplexMethod")
     private fun argument(
         function: String,
         type: ArgType,
@@ -396,6 +397,19 @@ private class Parser(
                     next.text == "tag" && tokens[at + 1].text == "(" -> word()
                     isName() -> textValue(take().text)
                     else -> badArgument("$function takes #tag or a species")
+                }
+            }
+
+            ArgType.Item -> {
+                when {
+                    next.kind == TokenKind.TAG -> tag(take().text)
+
+                    next.text == "tag" && tokens[at + 1].text == "(" -> word()
+
+                    // Kept whole: `minecraft:apple` and `craftengine:farm:egg` are references of a provider.
+                    isName() -> quoted(take().text)
+
+                    else -> badArgument("$function takes #tag or an item")
                 }
             }
         }

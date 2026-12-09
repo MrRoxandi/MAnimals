@@ -38,6 +38,7 @@ import dev.roxandi.manimals.core.content.CoreSnapshot
 import dev.roxandi.manimals.core.content.DEFAULT_FLUSH_PERIOD
 import dev.roxandi.manimals.core.content.DirectoryContentSource
 import dev.roxandi.manimals.core.content.LoadReport
+import dev.roxandi.manimals.core.content.Tags
 import dev.roxandi.manimals.core.module.ModuleRegistry
 import dev.roxandi.manimals.core.registry.CoreRegistries
 import dev.roxandi.manimals.core.scheduler.AnimalScheduler
@@ -121,6 +122,7 @@ public class MAnimalsCore(
             schemas = schemas,
             compiler = SpeciesCompiler(),
             config = configText,
+            items = registries.itemProviders,
             log = log,
             behaviors =
                 BehaviorContent(
@@ -154,6 +156,8 @@ public class MAnimalsCore(
             clock = gameClock,
             scheduler = scheduler,
             effects = effects ?: PaperEffects(plugin, scheduler) { snapshot()?.behavior ?: BehaviorSettings() },
+            items = { registries.itemProviders },
+            tags = { snapshot()?.tags ?: Tags() },
             log = log,
         )
 

@@ -42,6 +42,7 @@ private val OTHER_CONDITIONS =
         "posture != lie",
         "stage = adult & owner_near(8)",
         "near(#predator, 16)",
+        "holding(#grain) & holding(minecraft:apple)",
         "near(wolf, 4) | near(minecraft:fox, 4)",
         "near('fantasy/griffin', 4)",
         "block_below = minecraft:dirt",
