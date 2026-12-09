@@ -4,6 +4,7 @@ import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.core.MAnimalsCore
 import dev.roxandi.manimals.core.content.LoadReport
+import dev.roxandi.manimals.core.i18n.Localization
 import dev.roxandi.manimals.core.simulation.LodStatus
 import dev.roxandi.manimals.engine.behavior.BehaviorEvent
 import dev.roxandi.manimals.engine.behavior.BehaviorGraph
@@ -12,12 +13,14 @@ import dev.roxandi.manimals.engine.config.RawNode
 import dev.roxandi.manimals.engine.config.ScalarNode
 import org.bukkit.Bukkit
 import org.bukkit.Location
+import org.bukkit.command.CommandSender
 import org.bukkit.entity.Entity
 
 /** [MaActions] over the running core. Every call is on the server thread; the scheduler guards the world. */
 @Suppress("TooManyFunctions")
 internal class CoreMaActions(
     private val core: MAnimalsCore,
+    private val lang: () -> Localization = { core.localization },
 ) : MaActions {
     override fun reload(): LoadReport = core.reload()
 
@@ -35,18 +38,24 @@ internal class CoreMaActions(
         breed: String?,
         genes: Map<String, Double>,
         at: Location,
+        sender: CommandSender,
     ): List<String> {
         if (!Bukkit.isPrimaryThread()) {
             core.scheduler.runAtRegion(at) { core.spawnAnimal(species, at, breed, genes) }
-            return listOf("MAnimals: spawn scheduled at ${at.world?.name} ${at.x} ${at.y} ${at.z}")
+            return listOf(line("command.spawn.scheduled", sender, "where" to where(at)))
         }
         val spawned = core.spawnAnimal(species, at, breed, genes)
         return listOf(
             if (spawned == null) {
-                "MAnimals: cannot spawn $species; the server log says why"
+                line("command.spawn.cannot", sender, "species" to species.toString())
             } else {
-                "MAnimals: spawned ${spawned.animal.species} ${spawned.body.uniqueId} at " +
-                    "${at.world?.name} ${at.x} ${at.y} ${at.z}"
+                line(
+                    "command.spawn.done",
+                    sender,
+                    "species" to spawned.animal.species.toString(),
+                    "id" to spawned.body.uniqueId.toString(),
+                    "where" to where(at),
+                )
             },
         )
     }
@@ -54,10 +63,13 @@ internal class CoreMaActions(
     override fun inspect(
         entity: Entity,
         source: String?,
+        sender: CommandSender,
     ): List<String> {
-        val view = core.inspectView(entity) ?: return listOf("MAnimals: ${entity.uniqueId} is not an animal")
+        val view =
+            core.inspectView(entity)
+                ?: return listOf(line("command.inspect.notAnimal", sender, "id" to entity.uniqueId.toString()))
         val lines = InspectFormat.lines(view)
-        return if (source == null) lines else lines + source(view.species, source)
+        return if (source == null) lines else lines + source(view.species, source, sender)
     }
 
     override fun behaviorGraph(species: NamespacedId): String? =
@@ -87,33 +99,69 @@ internal class CoreMaActions(
         return true
     }
 
-    override fun timeScale(value: Double?): List<String> {
+    override fun timeScale(
+        value: Double?,
+        sender: CommandSender,
+    ): List<String> {
         if (value != null) core.timeScale(value)
-        return listOf("MAnimals: time scale ${core.timeScale}")
+        return listOf(line("command.time.scale", sender, "scale" to core.timeScale.toString()))
     }
 
     override fun debugTag(entity: Entity): Boolean = core.toggleDebugTag(entity)
 
     override fun lod(): LodStatus = core.lodStatus()
 
+    private fun where(at: Location): String = "${at.world?.name} ${at.x} ${at.y} ${at.z}"
+
+    private fun line(
+        key: String,
+        sender: CommandSender,
+        vararg values: Pair<String, String>,
+    ): String = lang().line(key, sender, values.toMap())
+
     // The merged species tree keeps where each value came from; the layer it came through is not saved.
     @Suppress("ReturnCount")
     private fun source(
         species: NamespacedId,
         path: String,
+        sender: CommandSender,
     ): String {
         var node: RawNode =
             core.snapshot()?.files?.get("species/${species.path}")
-                ?: return "MAnimals: source $path: the species file is not in the current content"
+                ?: return line("command.inspect.source.missing", sender, "path" to path)
         path.split('.').forEach { part ->
             node =
                 when (node) {
-                    is MapNode -> node[part] ?: return "MAnimals: source $path: there is no $part"
-                    is ScalarNode -> return "MAnimals: source $path: $part is inside a value"
-                    else -> return "MAnimals: source $path: there is no $part"
+                    is MapNode -> {
+                        node[part] ?: return line(
+                            "command.inspect.source.noPart",
+                            sender,
+                            "path" to path,
+                            "part" to part,
+                        )
+                    }
+
+                    is ScalarNode -> {
+                        return line(
+                            "command.inspect.source.inside",
+                            sender,
+                            "path" to path,
+                            "part" to part,
+                        )
+                    }
+
+                    else -> {
+                        return line("command.inspect.source.noPart", sender, "path" to path, "part" to part)
+                    }
                 }
         }
         val value = if (node is ScalarNode) " = \"${node.value}\"" else ""
-        return "MAnimals: source $path:$value at ${node.pos} (the layer it came from is not saved)"
+        return line(
+            "command.inspect.source.value",
+            sender,
+            "path" to path,
+            "value" to value,
+            "pos" to node.pos.toString(),
+        )
     }
 }

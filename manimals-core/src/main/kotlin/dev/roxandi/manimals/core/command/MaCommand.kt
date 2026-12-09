@@ -4,6 +4,7 @@ import dev.roxandi.manimals.api.GeneSpec
 import dev.roxandi.manimals.api.Lod
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.core.content.LoadReport
+import dev.roxandi.manimals.core.i18n.Localization
 import dev.roxandi.manimals.core.simulation.LodStatus
 import dev.roxandi.manimals.engine.behavior.BehaviorEvent
 import dev.roxandi.manimals.engine.config.MiniMessageStyle
@@ -19,14 +20,26 @@ import java.util.Locale
 import java.util.UUID
 
 // The lines of `/ma debug lod`: the animals by level, then what the last server tick served and spent.
-private fun lodLines(status: LodStatus): List<String> {
+private fun lodLines(
+    status: LodStatus,
+    sender: CommandSender,
+    lang: Localization,
+): List<String> {
     val counts = Lod.entries.joinToString(", ") { "${it.name.lowercase()} ${status.counts[it] ?: 0}" }
     val spent = String.format(Locale.ROOT, "%.2f", status.millis)
     val budget = String.format(Locale.ROOT, "%.1f", status.budget.maxMillis)
     return listOf(
-        "MAnimals: LOD $counts",
-        "MAnimals: last tick served ${status.served} animals in $spent ms of $budget ms; " +
-            "up to ${status.budget.maxAnimals} animals a tick",
+        lang.line("command.debug.lod.counts", sender, mapOf("counts" to counts)),
+        lang.line(
+            "command.debug.lod.tick",
+            sender,
+            mapOf(
+                "served" to status.served.toString(),
+                "millis" to spent,
+                "budget" to budget,
+                "max" to status.budget.maxAnimals.toString(),
+            ),
+        ),
     )
 }
 
@@ -38,10 +51,13 @@ private const val MOST_TIME_SCALE = 100.0
 
 private val DURATION = Regex("""(\d{1,19}(?:\.\d{1,19})?)(t|s|m|h|d|gd)""")
 
+// The built-in English, for the tests and the moment before the content is loaded.
+private val BUILTIN: Localization by lazy { Localization.builtin() }
+
 /**
  * `/ma reload`, `validate`, `spawn`, `inspect`, `debug`, `behavior` and `time`. It parses the arguments and formats
- * the answer; [MaActions] does the work. Each subcommand needs `manimals.admin.<name>`; the wildcard
- * `manimals.admin.*` grants all of them.
+ * the answer in the language of the sender; [MaActions] does the work. Each subcommand needs `manimals.admin.<name>`;
+ * the wildcard `manimals.admin.*` grants all of them.
  */
 @Suppress(
     "TooManyFunctions",
@@ -54,6 +70,7 @@ private val DURATION = Regex("""(\d{1,19}(?:\.\d{1,19})?)(t|s|m|h|d|gd)""")
 internal class MaCommand(
     private val actions: MaActions,
     private val server: Server,
+    private val lang: () -> Localization = { BUILTIN },
 ) {
     /** The lines of one command; MiniMessage markup is already escaped by the report. */
     @Suppress("CyclomaticComplexMethod", "ReturnCount")
@@ -63,24 +80,26 @@ internal class MaCommand(
     ): List<String> {
         val sub = args.firstOrNull()?.lowercase()
         if (sub == null || sub == "help") {
-            if (!sender.hasPermission(ROOT)) return denied(ROOT)
-            return usage()
+            if (!sender.hasPermission(ROOT)) return denied(ROOT, sender)
+            return usage(sender)
         }
         if (!sender.hasPermission(ROOT) && !sender.hasPermission("$ROOT.$sub")) {
-            return denied("$ROOT.$sub or $ROOT")
+            return denied("$ROOT.$sub or $ROOT", sender)
         }
         val rest = args.drop(1)
         return when (sub) {
             "reload" -> {
                 report(
                     actions.reload(),
-                    "content revision ${actions.revision()} published",
-                    "content is not reloaded; revision ${actions.revision()} stays",
+                    "command.reload.done",
+                    "command.reload.failed",
+                    sender,
+                    mapOf("revision" to actions.revision().toString()),
                 )
             }
 
             "validate" -> {
-                validate(rest)
+                validate(rest, sender)
             }
 
             "spawn" -> {
@@ -100,11 +119,11 @@ internal class MaCommand(
             }
 
             "time" -> {
-                time(rest)
+                time(rest, sender)
             }
 
             else -> {
-                usage()
+                usage(sender)
             }
         }
     }
@@ -137,13 +156,17 @@ internal class MaCommand(
         }
     }
 
-    private fun validate(rest: List<String>): List<String> {
+    private fun validate(
+        rest: List<String>,
+        sender: CommandSender,
+    ): List<String> {
         val report = actions.validate()
-        val lines = report(report, "content is valid", "content is not valid")
+        val lines = report(report, "command.validate.ok", "command.validate.failed", sender)
         val asked = rest.firstOrNull() ?: return lines
-        val id = speciesId(asked) ?: return lines + "MAnimals: not a species id: $asked"
+        val id = speciesId(asked) ?: return lines + line("command.validate.notSpecies", sender, "id" to asked)
         val compiled = actions.species().any { it.id == id }
-        return lines + if (compiled) "MAnimals: species $id is compiled" else "MAnimals: species $id is not compiled"
+        val key = if (compiled) "command.validate.compiled" else "command.validate.notCompiled"
+        return lines + line(key, sender, "id" to id.toString())
     }
 
     @Suppress("ReturnCount")
@@ -153,14 +176,14 @@ internal class MaCommand(
     ): List<String> {
         val (plain, at) = splitAt(raw)
         if ("--at" in raw && at == null) {
-            return listOf("MAnimals: --at needs world,x,y,z inside the world")
+            return listOf(line("command.spawn.at", sender))
         }
         val id =
             plain.firstOrNull()?.let { speciesId(it) }
-                ?: return listOf("MAnimals: /ma spawn <species> [breed] [gene=value…] [--at world,x,y,z]")
+                ?: return listOf(line("command.spawn.usage", sender))
         val species =
             actions.species().firstOrNull { it.id == id }
-                ?: return listOf("MAnimals: there is no species $id")
+                ?: return listOf(line("command.spawn.unknown", sender, "species" to id.toString()))
         var breed: String? = null
         val genes = LinkedHashMap<String, Double>()
         plain.drop(1).forEach { token ->
@@ -168,29 +191,49 @@ internal class MaCommand(
                 val name = token.substringBefore('=')
                 val gene =
                     species.genes[name]
-                        ?: return listOf("MAnimals: the species $id has no gene $name")
+                        ?: return listOf(
+                            line(
+                                "command.spawn.noGene",
+                                sender,
+                                "species" to id.toString(),
+                                "gene" to name,
+                            ),
+                        )
                 if (gene !is GeneSpec.Range) {
-                    return listOf("MAnimals: gene $name is a pair of alleles; give it to breeding instead")
+                    return listOf(line("command.spawn.alleles", sender, "gene" to name))
                 }
                 val value =
                     value(token.substringAfter('='), gene)
                         ?: return listOf(
-                            "MAnimals: gene $name needs a number${if (gene.isDuration) " or a duration" else ""}",
+                            line(
+                                if (gene.isDuration) "command.spawn.numberOrDuration" else "command.spawn.number",
+                                sender,
+                                "gene" to name,
+                            ),
                         )
                 if (value !in gene.min..gene.max) {
-                    return listOf("MAnimals: gene $name is from ${gene.min} to ${gene.max}, not $value")
+                    return listOf(
+                        line(
+                            "command.spawn.range",
+                            sender,
+                            "gene" to name,
+                            "min" to gene.min.toString(),
+                            "max" to gene.max.toString(),
+                            "value" to value.toString(),
+                        ),
+                    )
                 }
                 genes[name] = value
             } else if (breed == null) {
                 breed = token
             } else {
-                return listOf("MAnimals: unexpected \"$token\"")
+                return listOf(line("command.spawn.unexpected", sender, "token" to token))
             }
         }
         val location =
             at ?: (sender as? Player)?.location
-                ?: return listOf("MAnimals: from the console give --at world,x,y,z")
-        return actions.spawn(id, breed, genes, location)
+                ?: return listOf(line("command.spawn.console", sender))
+        return actions.spawn(id, breed, genes, location, sender)
     }
 
     private fun inspect(
@@ -199,13 +242,13 @@ internal class MaCommand(
     ): List<String> {
         val sourceIndex = raw.indexOf("--source")
         if (sourceIndex >= 0 && sourceIndex == raw.lastIndex) {
-            return listOf("MAnimals: /ma inspect [entity] [--source <path>]")
+            return listOf(line("command.inspect.usage", sender))
         }
         val source = raw.getOrNull(sourceIndex + 1).takeIf { sourceIndex >= 0 }
         val plain = without(raw, "--source")
-        if (plain.size > 1) return listOf("MAnimals: /ma inspect [entity] [--source <path>]")
+        if (plain.size > 1) return listOf(line("command.inspect.usage", sender))
         val entity = entity(sender, plain.firstOrNull())
-        return entity?.let { actions.inspect(it, source) } ?: noTarget()
+        return entity?.let { actions.inspect(it, source, sender) } ?: noTarget(sender)
     }
 
     private fun debug(
@@ -214,20 +257,17 @@ internal class MaCommand(
     ): List<String> =
         when (raw.firstOrNull()) {
             "lod" -> {
-                lodLines(actions.lod())
+                lodLines(actions.lod(), sender, lang())
             }
 
             "tag" -> {
-                val entity = entity(sender, raw.drop(1).firstOrNull()) ?: return noTarget()
-                if (actions.debugTag(entity)) {
-                    listOf("MAnimals: debug tag on ${entity.uniqueId}")
-                } else {
-                    listOf("MAnimals: debug tag off ${entity.uniqueId}")
-                }
+                val entity = entity(sender, raw.drop(1).firstOrNull()) ?: return noTarget(sender)
+                val key = if (actions.debugTag(entity)) "command.debug.tagOn" else "command.debug.tagOff"
+                listOf(line(key, sender, "id" to entity.uniqueId.toString()))
             }
 
             else -> {
-                listOf("MAnimals: /ma debug <lod|tag>")
+                listOf(line("command.debug.usage", sender))
             }
         }
 
@@ -236,16 +276,19 @@ internal class MaCommand(
         sender: CommandSender,
         raw: List<String>,
     ): List<String> {
-        val what = raw.firstOrNull() ?: return listOf("MAnimals: /ma behavior <trace|graph|set|emit>")
+        val what = raw.firstOrNull() ?: return listOf(line("command.behavior.usage", sender))
         when (what) {
             "graph" -> {
                 val plain = raw.drop(1).filterNot { it.startsWith("--") }
                 val id =
                     plain.firstOrNull()?.let(::speciesId)
                         ?: entity(sender, null)?.let { e -> actions.speciesOf(e)?.id }
-                        ?: return listOf("MAnimals: point at an animal or name a species")
-                val graph = actions.behaviorGraph(id) ?: return listOf("MAnimals: species $id has no behavior")
-                return listOf("MAnimals: behavior graph $id") + graph.trimEnd().lines()
+                        ?: return listOf(line("command.behavior.noAnimal", sender))
+                val graph =
+                    actions.behaviorGraph(id)
+                        ?: return listOf(line("command.behavior.noGraph", sender, "species" to id.toString()))
+                return listOf(line("command.behavior.graph", sender, "species" to id.toString())) +
+                    graph.trimEnd().lines()
             }
 
             "trace" -> {
@@ -253,35 +296,44 @@ internal class MaCommand(
                     when (raw.getOrNull(1)?.lowercase()) {
                         "on" -> true
                         "off" -> false
-                        else -> return listOf("MAnimals: /ma behavior trace <on|off> [entity]")
+                        else -> return listOf(line("command.behavior.traceUsage", sender))
                     }
-                val entity = entity(sender, raw.getOrNull(2)) ?: return noTarget()
-                if (raw.size > TRACE_PARTS) return listOf("MAnimals: /ma behavior trace <on|off> [entity]")
+                val entity = entity(sender, raw.getOrNull(2)) ?: return noTarget(sender)
+                if (raw.size > TRACE_PARTS) return listOf(line("command.behavior.traceUsage", sender))
                 return if (actions.behaviorTrace(entity, on)) {
-                    listOf("MAnimals: behavior trace ${if (on) "on" else "off"} ${entity.uniqueId}")
+                    listOf(
+                        line(
+                            "command.behavior.trace",
+                            sender,
+                            "state" to line(if (on) "command.on" else "command.off", sender),
+                            "id" to entity.uniqueId.toString(),
+                        ),
+                    )
                 } else {
-                    noBehavior()
+                    noBehavior(sender)
                 }
             }
 
             "set" -> {
-                val region = raw.getOrNull(1) ?: return listOf("MAnimals: /ma behavior set <region> <state> [entity]")
-                val state = raw.getOrNull(2) ?: return listOf("MAnimals: /ma behavior set <region> <state> [entity]")
-                val entity = entity(sender, raw.getOrNull(3)) ?: return noTarget()
-                if (raw.size > SET_PARTS) return listOf("MAnimals: /ma behavior set <region> <state> [entity]")
+                val region =
+                    raw.getOrNull(1) ?: return listOf(line("command.behavior.setUsage", sender))
+                val state =
+                    raw.getOrNull(2) ?: return listOf(line("command.behavior.setUsage", sender))
+                val entity = entity(sender, raw.getOrNull(3)) ?: return noTarget(sender)
+                if (raw.size > SET_PARTS) return listOf(line("command.behavior.setUsage", sender))
                 return if (actions.behaviorSet(entity, region, state)) {
-                    listOf("MAnimals: $region goes to $state")
+                    listOf(line("command.behavior.set", sender, "region" to region, "state" to state))
                 } else {
-                    listOf("MAnimals: the behavior has no state $region/$state")
+                    listOf(line("command.behavior.noState", sender, "region" to region, "state" to state))
                 }
             }
 
             "emit" -> {
                 val event =
-                    raw.getOrNull(1) ?: return listOf("MAnimals: /ma behavior emit <event> [key=value…] [entity]")
+                    raw.getOrNull(1) ?: return listOf(line("command.behavior.emitUsage", sender))
                 val arguments = raw.drop(2).filter { '=' in it }
                 val target = raw.drop(2).lastOrNull()?.takeIf { '=' !in it }
-                val entity = entity(sender, target) ?: return noTarget()
+                val entity = entity(sender, target) ?: return noTarget(sender)
                 val sent =
                     actions.behaviorEmit(
                         entity,
@@ -294,46 +346,53 @@ internal class MaCommand(
                         ),
                     )
                 return if (sent) {
-                    listOf("MAnimals: event $event sent to ${entity.uniqueId}")
+                    listOf(
+                        line("command.behavior.emitted", sender, "event" to event, "id" to entity.uniqueId.toString()),
+                    )
                 } else {
-                    noBehavior()
+                    noBehavior(sender)
                 }
             }
 
             else -> {
-                return listOf("MAnimals: /ma behavior <trace|graph|set|emit>")
+                return listOf(line("command.behavior.usage", sender))
             }
         }
     }
 
-    private fun time(raw: List<String>): List<String> {
+    private fun time(
+        raw: List<String>,
+        sender: CommandSender,
+    ): List<String> {
         val text = raw.firstOrNull()
-        if (text == null) return actions.timeScale(null)
+        if (text == null) return actions.timeScale(null, sender)
         val value =
             text.toDoubleOrNull()?.takeIf { it.isFinite() && it in 0.0..MOST_TIME_SCALE }
-                ?: return listOf("MAnimals: a time scale is a number from 0 to $MOST_TIME_SCALE")
-        return actions.timeScale(value)
+                ?: return listOf(
+                    line("command.time.range", sender, "max" to MOST_TIME_SCALE.toString()),
+                )
+        return actions.timeScale(value, sender)
     }
 
     private fun report(
         result: LoadReport,
         success: String,
         failure: String,
-    ): List<String> = reportLines(result, success, failure)
+        sender: CommandSender,
+        values: Map<String, String> = emptyMap(),
+    ): List<String> = reportLines(result, lang().line(success, sender, values), lang().line(failure, sender, values))
 
-    private fun usage(): List<String> =
-        listOf(
-            "MAnimals: /ma <reload|validate|spawn|inspect|debug|behavior|time>",
-            "MAnimals: /ma spawn <species> [breed] [gene=value…] [--at world,x,y,z]",
-            "MAnimals: /ma inspect [entity] [--source <path>]",
-            "MAnimals: /ma debug <lod|tag>",
-            "MAnimals: /ma behavior <trace|graph|set|emit>",
-            "MAnimals: /ma time [multiplier]",
-        )
+    private fun usage(sender: CommandSender): List<String> = lang().lines("command.usage", sender)
 
-    private fun noTarget(): List<String> = listOf("MAnimals: point at an animal or give its entity id")
+    private fun line(
+        key: String,
+        sender: CommandSender,
+        vararg values: Pair<String, String>,
+    ): String = lang().line(key, sender, values.toMap())
 
-    private fun noBehavior(): List<String> = listOf("MAnimals: this animal has no behavior")
+    private fun noTarget(sender: CommandSender): List<String> = listOf(line("command.noTarget", sender))
+
+    private fun noBehavior(sender: CommandSender): List<String> = listOf(line("command.noBehavior", sender))
 
     private fun speciesIds(prefix: String): List<String> =
         actions
@@ -412,6 +471,11 @@ internal class MaCommand(
             else -> text
         }
 
+    private fun denied(
+        permission: String,
+        sender: CommandSender,
+    ): List<String> = listOf(line("command.denied", sender, "permission" to permission))
+
     private companion object {
         private const val ROOT = "manimals.admin"
         private const val AT_PARTS = 4
@@ -421,9 +485,10 @@ internal class MaCommand(
     }
 }
 
-private fun denied(permission: String): List<String> = listOf("MAnimals: you need $permission")
-
-/** The lines of a load report; `/ma reload` and `/ma validate` show the same. */
+/**
+ * The lines of a load report; `/ma reload` and `/ma validate` show the same. [success] and [failure] are already in
+ * the language of the sender; the note about the schemas is technical and stays in English.
+ */
 internal fun reportLines(
     result: LoadReport,
     success: String,

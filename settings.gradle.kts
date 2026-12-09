@@ -14,6 +14,8 @@ include(
     "manimals-bridge-craftengine",
     "manimals-bridge-template",
     "manimals-plugin",
+    "manimals-bridge-placeholderapi",
+    "manimals-bridge-miniplaceholders",
     "manimals-testkit",
     "manimals-architecture-tests",
     "manimals-benchmarks",

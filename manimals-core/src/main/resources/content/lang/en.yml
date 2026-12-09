@@ -1,0 +1,69 @@
+# The text of the plugin for players, in the MiniMessage format; `{name}` is filled by the command.
+# The locale of the file is its name: en.yml is English, ru.yml is Russian (R-CFG-14).
+command:
+  notReady: "MAnimals is not ready"
+  denied: "MAnimals: you need {permission}"
+  on: "on"
+  off: "off"
+  noTarget: "MAnimals: point at an animal or give its entity id"
+  noBehavior: "MAnimals: this animal has no behavior"
+  usage: |-
+    MAnimals: /ma <reload|validate|spawn|inspect|debug|behavior|time>
+    MAnimals: /ma spawn <species> [breed] [gene=value…] [--at world,x,y,z]
+    MAnimals: /ma inspect [entity] [--source <path>]
+    MAnimals: /ma debug <lod|tag>
+    MAnimals: /ma behavior <trace|graph|set|emit>
+    MAnimals: /ma time [multiplier]
+  reload:
+    done: "content revision {revision} published"
+    failed: "content is not reloaded; revision {revision} stays"
+  validate:
+    ok: "content is valid"
+    failed: "content is not valid"
+    notSpecies: "MAnimals: not a species id: {id}"
+    compiled: "MAnimals: species {id} is compiled"
+    notCompiled: "MAnimals: species {id} is not compiled"
+  spawn:
+    at: "MAnimals: --at needs world,x,y,z inside the world"
+    usage: "MAnimals: /ma spawn <species> [breed] [gene=value…] [--at world,x,y,z]"
+    unknown: "MAnimals: there is no species {species}"
+    noGene: "MAnimals: the species {species} has no gene {gene}"
+    alleles: "MAnimals: gene {gene} is a pair of alleles; give it to breeding instead"
+    number: "MAnimals: gene {gene} needs a number"
+    numberOrDuration: "MAnimals: gene {gene} needs a number or a duration"
+    range: "MAnimals: gene {gene} is from {min} to {max}, not {value}"
+    unexpected: "MAnimals: unexpected \"{token}\""
+    console: "MAnimals: from the console give --at world,x,y,z"
+    scheduled: "MAnimals: spawn scheduled at {where}"
+    cannot: "MAnimals: cannot spawn {species}; the server log says why"
+    done: "MAnimals: spawned {species} {id} at {where}"
+  inspect:
+    usage: "MAnimals: /ma inspect [entity] [--source <path>]"
+    notAnimal: "MAnimals: {id} is not an animal"
+    source:
+      missing: "MAnimals: source {path}: the species file is not in the current content"
+      noPart: "MAnimals: source {path}: there is no {part}"
+      inside: "MAnimals: source {path}: {part} is inside a value"
+      value: "MAnimals: source {path}:{value} at {pos} (the layer it came from is not saved)"
+  debug:
+    usage: "MAnimals: /ma debug <lod|tag>"
+    tagOn: "MAnimals: debug tag on {id}"
+    tagOff: "MAnimals: debug tag off {id}"
+    lod:
+      counts: "MAnimals: LOD {counts}"
+      tick: "MAnimals: last tick served {served} animals in {millis} ms of {budget} ms; up to {max} animals a tick"
+  behavior:
+    usage: "MAnimals: /ma behavior <trace|graph|set|emit>"
+    noAnimal: "MAnimals: point at an animal or name a species"
+    noGraph: "MAnimals: species {species} has no behavior"
+    graph: "MAnimals: behavior graph {species}"
+    traceUsage: "MAnimals: /ma behavior trace <on|off> [entity]"
+    trace: "MAnimals: behavior trace {state} {id}"
+    setUsage: "MAnimals: /ma behavior set <region> <state> [entity]"
+    set: "MAnimals: {region} goes to {state}"
+    noState: "MAnimals: the behavior has no state {region}/{state}"
+    emitUsage: "MAnimals: /ma behavior emit <event> [key=value…] [entity]"
+    emitted: "MAnimals: event {event} sent to {id}"
+  time:
+    range: "MAnimals: a time scale is a number from 0 to {max}"
+    scale: "MAnimals: time scale {scale}"

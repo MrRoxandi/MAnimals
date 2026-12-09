@@ -5,6 +5,7 @@ package dev.roxandi.manimals.core.behavior
 import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.Species
+import dev.roxandi.manimals.api.providers.PlaceholderProvider
 import dev.roxandi.manimals.core.animal.AnimalBinder
 import dev.roxandi.manimals.core.animal.Appearance
 import dev.roxandi.manimals.core.animal.BodyListener
@@ -16,6 +17,7 @@ import dev.roxandi.manimals.core.content.ContentLoader
 import dev.roxandi.manimals.core.content.ContentSource
 import dev.roxandi.manimals.core.content.LoadReport
 import dev.roxandi.manimals.core.content.Tags
+import dev.roxandi.manimals.core.placeholder.UnknownPlaceholders
 import dev.roxandi.manimals.core.registry.CoreRegistries
 import dev.roxandi.manimals.core.scheduler.AnimalScheduler
 import dev.roxandi.manimals.core.simulation.LodSettings
@@ -167,6 +169,8 @@ internal class RecordedEffects(
 internal class BehaviorRig(
     private val files: MutableMap<String, String>,
     private val config: String? = null,
+    private val plugins: (String) -> Boolean = { false },
+    private val placeholders: () -> PlaceholderProvider = { UnknownPlaceholders },
 ) : AutoCloseable {
     val mock: ServerMock = MockBukkit.mock()
     val world = BodyWorld(mock).also(mock::addWorld)
@@ -196,7 +200,7 @@ internal class BehaviorRig(
                 BehaviorContent(
                     { coreBehaviorRegistries(registries.behaviorStates, it) },
                     clock,
-                    { false },
+                    plugins,
                     { null },
                 ) { logs += it },
             items = registries.itemProviders,
@@ -224,6 +228,7 @@ internal class BehaviorRig(
             effects = effects,
             items = { registries.itemProviders },
             tags = { loader.snapshot()?.tags ?: Tags() },
+            placeholders = placeholders,
         ) { logs += it }
 
     val binder =

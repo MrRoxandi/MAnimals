@@ -100,5 +100,10 @@ private fun builtIns(): List<FunctionSignature> {
             function("min", ExprType.NUMBER, number, number),
             function("max", ExprType.NUMBER, number, number),
             function("curve", ExprType.NUMBER, ArgType.Name("curve"), number),
+            // R-EXP-02: the bridge of PlaceholderAPI answers it; without that plugin it is off (R-CFG-11).
+            FunctionSignature("papi", listOf(ArgType.Text), ExprType.ANY, plugin = PLACEHOLDER_API),
         )
 }
+
+/** The plugin whose placeholders `papi()` reads. */
+const val PLACEHOLDER_API: String = "PlaceholderAPI"

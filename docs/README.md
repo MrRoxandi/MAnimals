@@ -7,6 +7,7 @@
 - [Species and breeds](configuration/species.md)
 - [Needs and realism presets](configuration/needs.md)
 - [Item and entity tags, CraftEngine](configuration/tags.md)
+- [Localization and placeholders](configuration/localization.md)
 
 ## Features
 

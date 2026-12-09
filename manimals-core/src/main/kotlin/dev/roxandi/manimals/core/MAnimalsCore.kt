@@ -17,6 +17,7 @@ import dev.roxandi.manimals.core.animal.BodyListener
 import dev.roxandi.manimals.core.animal.CoreControl
 import dev.roxandi.manimals.core.animal.CoreSpawner
 import dev.roxandi.manimals.core.animal.GoalController
+import dev.roxandi.manimals.core.animal.Individual
 import dev.roxandi.manimals.core.animal.IndividualCodec
 import dev.roxandi.manimals.core.animal.PaperGoalController
 import dev.roxandi.manimals.core.animal.drawnModel
@@ -39,7 +40,11 @@ import dev.roxandi.manimals.core.content.DEFAULT_FLUSH_PERIOD
 import dev.roxandi.manimals.core.content.DirectoryContentSource
 import dev.roxandi.manimals.core.content.LoadReport
 import dev.roxandi.manimals.core.content.Tags
+import dev.roxandi.manimals.core.i18n.Localization
 import dev.roxandi.manimals.core.module.ModuleRegistry
+import dev.roxandi.manimals.core.placeholder.CORE_ID
+import dev.roxandi.manimals.core.placeholder.CorePlaceholders
+import dev.roxandi.manimals.core.placeholder.UnknownPlaceholders
 import dev.roxandi.manimals.core.registry.CoreRegistries
 import dev.roxandi.manimals.core.scheduler.AnimalScheduler
 import dev.roxandi.manimals.core.scheduler.PaperScheduler
@@ -144,6 +149,13 @@ public class MAnimalsCore(
 
     private val codec = IndividualCodec()
 
+    /** The text for players in the languages of the content; English until the first load. */
+    @Volatile
+    private var localizationValue: Localization = Localization.builtin(log)
+
+    /** The text for players, `/ma` and the behaviors use it. */
+    public val localization: Localization get() = localizationValue
+
     /** Draws the animals, once it is set and [redraw] has run; without one they look vanilla. */
     @Volatile
     public var models: ModelBackend? = null
@@ -155,9 +167,14 @@ public class MAnimalsCore(
             states = registries.behaviorStates,
             clock = gameClock,
             scheduler = scheduler,
-            effects = effects ?: PaperEffects(plugin, scheduler) { snapshot()?.behavior ?: BehaviorSettings() },
             items = { registries.itemProviders },
             tags = { snapshot()?.tags ?: Tags() },
+            effects =
+                effects
+                    ?: PaperEffects(plugin, scheduler, { snapshot()?.behavior ?: BehaviorSettings() }) { text, player ->
+                        localizationValue.find(text, player) ?: text
+                    },
+            placeholders = { registries.placeholderProviders.get(CORE_ID) ?: UnknownPlaceholders },
             log = log,
         )
 
@@ -197,6 +214,15 @@ public class MAnimalsCore(
         )
 
     private val control = CoreControl(binder, behaviors, log)
+    private val placeholders = CorePlaceholders(binder::tracked, binder::get, ::moodOf)
+
+    // The leading emotion of an animal (R-EMO-02); an axis that was not rolled is the middle of the scale.
+    private fun moodOf(data: Individual): String =
+        Emotions(snapshot()?.behavior?.mood ?: MoodSettings()).leading(
+            EmotionState(data.emotions, data.emotionsAt),
+            data.personality["bravery"] ?: MOOD_MIDDLE,
+            gameClock.tick,
+        )
 
     private val debugTags =
         DebugTags(plugin.server, scheduler, lines = { entity -> inspectView(entity)?.let(InspectFormat::tag) })
@@ -230,6 +256,8 @@ public class MAnimalsCore(
 
     /** Registers [modules], calls their `onLoad` in dependency order and freezes the registries. */
     public fun onLoad(modules: List<AnimalModule>) {
+        registries.placeholders.register(placeholders)
+        registries.placeholderProviders.register(UnknownPlaceholders)
         modules.forEach(this.modules::register)
         val ordered = this.modules.resolve()
         ordered.forEach { it.onLoad(registries) }
@@ -246,6 +274,7 @@ public class MAnimalsCore(
         val report = loader.reload()
         logSummary("load", report)
         val snapshot = report.snapshot ?: loader.snapshot() ?: CoreSnapshot.empty()
+        localizationValue = Localization.of(snapshot.files, log)
         modules.all().forEach { it.onEnable(snapshot) }
         plugin.server.pluginManager.registerEvents(BodyListener(binder), plugin)
         plugin.server.pluginManager.registerEvents(BehaviorListener(behaviors), plugin)
@@ -261,6 +290,7 @@ public class MAnimalsCore(
         val report = loader.reload()
         logSummary("reload", report)
         report.snapshot?.let { snapshot ->
+            localizationValue = Localization.of(snapshot.files, log)
             binder.refresh()
             modules.all().forEach { it.onReload(snapshot) }
         }
@@ -375,6 +405,9 @@ public class MAnimalsCore(
     private companion object {
         // How often the movement of the bodies is looked at, in ticks.
         private const val ANIMATION_PERIOD = 2L
+
+        // The middle of a character axis that was not rolled.
+        private const val MOOD_MIDDLE = 0.5
 
         // How often the debug tags above the animals are refreshed, in ticks.
         private const val DEBUG_PERIOD = 20L

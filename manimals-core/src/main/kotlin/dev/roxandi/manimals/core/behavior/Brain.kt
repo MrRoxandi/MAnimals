@@ -5,6 +5,7 @@ import dev.roxandi.manimals.api.BehaviorStatus
 import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.providers.ItemRef
+import dev.roxandi.manimals.api.providers.PlaceholderProvider
 import dev.roxandi.manimals.core.animal.Animator
 import dev.roxandi.manimals.core.animal.Gene
 import dev.roxandi.manimals.core.animal.Individual
@@ -72,6 +73,8 @@ internal class Brain(
     behavior: CompiledBehavior,
     private val clock: GameClock,
     val settings: () -> BehaviorSettings,
+    /** The placeholders of another plugin for `papi()`. */
+    private val placeholders: () -> PlaceholderProvider,
     private val log: (String) -> Unit,
     /** The tags of the current content, for `holding(#tag)`. */
     private val tags: () -> Tags,
@@ -239,13 +242,24 @@ internal class Brain(
 
     // ---- what expressions read ----
 
-    @Suppress("CyclomaticComplexMethod")
     override fun value(
         name: String,
         args: List<Any>,
-    ): Any? {
-        val seen = world ?: return null
-        return when (name) {
+    ): Any? =
+        when {
+            // The placeholders of another plugin (R-EXP-02); they see the rider of the animal, or no player.
+            name == "papi" -> (args.firstOrNull() as? String)?.let { placeholders().replace(it, world?.rider) }
+
+            else -> world?.let { read(it, name, args) }
+        }
+
+    @Suppress("CyclomaticComplexMethod")
+    private fun read(
+        seen: WorldSnapshot,
+        name: String,
+        args: List<Any>,
+    ): Any? =
+        when (name) {
             "night" -> seen.night
 
             "time" -> seen.time.toDouble()
@@ -289,7 +303,6 @@ internal class Brain(
             // Stage and trust come with their modules.
             else -> null.also { warn("\"$name\" has no value yet: conditions that use it do not work") }
         }
-    }
 
     override fun warn(message: String) {
         log("MAnimals: ${species.id}: $message")

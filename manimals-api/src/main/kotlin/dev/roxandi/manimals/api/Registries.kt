@@ -1,6 +1,7 @@
 package dev.roxandi.manimals.api
 
 import dev.roxandi.manimals.api.providers.ItemProviders
+import dev.roxandi.manimals.api.providers.PlaceholderProvider
 
 /** A type that a registry holds: a need, a gene, a mechanic, a movement controller and so on. */
 public interface RegistryEntry {
@@ -68,4 +69,10 @@ public interface Registries {
      * `onLoad`; after that the set is frozen and the content tags are expanded through it.
      */
     public val itemProviders: ItemProviders
+
+    /** The values the placeholder bridges show; the core registers `manimals:core`. */
+    public val placeholders: Registry<PlaceholderService>
+
+    /** The plugin whose placeholders `papi()` reads; the core keeps its own until a bridge replaces it. */
+    public val placeholderProviders: Registry<PlaceholderProvider>
 }
