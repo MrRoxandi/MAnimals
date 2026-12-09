@@ -118,6 +118,7 @@ class ModuleRegistryTest {
         val registries =
             object : Registries {
                 override val moduleData get() = error("not used")
+                override val behaviorStates get() = error("not used")
             }
         ordered.forEach { it.onLoad(registries) }
         assertEquals(listOf("a", "b", "c"), calls)

@@ -19,6 +19,7 @@ private val GENES = key("genes")
 private val MODULES = key("modules")
 private val LOADED_TICKS = key("loaded_ticks")
 private val SEEN_AT = key("seen_at")
+private val BEHAVIOR = key("behavior")
 
 /** Whether something is saved as an individual on this entity, readable or not. */
 internal val Entity.hasIndividual: Boolean
@@ -27,9 +28,13 @@ internal val Entity.hasIndividual: Boolean
 /** Rewrites the data of one format version into the next, in place. */
 public typealias IndividualMigration = (PersistentDataContainer) -> Unit
 
-/** The migrations of the plugin. Version 2 added the time of the animal. */
+/** The migrations of the plugin. Version 2 added the time of the animal, version 3 its behavior. */
 internal val INDIVIDUAL_MIGRATIONS: List<IndividualMigration> =
-    listOf { data -> data.set(LOADED_TICKS, PersistentDataType.LONG, 0) }
+    listOf(
+        { data -> data.set(LOADED_TICKS, PersistentDataType.LONG, 0) },
+        // The behavior is optional: an older animal starts its behavior from the beginning.
+        { },
+    )
 
 /**
  * Saves an [Individual] under `manimals:individual`. The data carries its format version; [migrations] bring older
@@ -73,6 +78,9 @@ public class IndividualCodec(
         data.set(MODULES, PersistentDataType.TAG_CONTAINER, modules)
         data.set(LOADED_TICKS, PersistentDataType.LONG, individual.loadedTicks)
         individual.seenAt?.let { data.set(SEEN_AT, PersistentDataType.LONG, it) }
+        individual.behavior?.let {
+            data.set(BEHAVIOR, PersistentDataType.TAG_CONTAINER, BehaviorCodec.write(data.adapterContext, it))
+        }
         holder.set(INDIVIDUAL, PersistentDataType.TAG_CONTAINER, data)
     }
 
@@ -101,6 +109,7 @@ public class IndividualCodec(
                 },
             loadedTicks = data.required(LOADED_TICKS, PersistentDataType.LONG),
             seenAt = data.get(SEEN_AT, PersistentDataType.LONG),
+            behavior = data.get(BEHAVIOR, PersistentDataType.TAG_CONTAINER)?.let(BehaviorCodec::read),
         )
     }
 
@@ -117,7 +126,7 @@ public class IndividualCodec(
     }
 }
 
-private fun <C : Any> PersistentDataContainer.required(
+internal fun <C : Any> PersistentDataContainer.required(
     key: NamespacedKey,
     type: PersistentDataType<*, C>,
 ): C = requireNotNull(if (has(key, type)) get(key, type) else null) { "${key.key} is missing or of a wrong type" }

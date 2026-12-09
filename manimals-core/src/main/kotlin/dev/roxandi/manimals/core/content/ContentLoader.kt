@@ -3,6 +3,12 @@ package dev.roxandi.manimals.core.content
 import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.ContentSnapshot
 import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.core.behavior.BehaviorContent
+import dev.roxandi.manimals.core.behavior.BehaviorSettings
+import dev.roxandi.manimals.core.behavior.BehaviorSources
+import dev.roxandi.manimals.core.behavior.SpeciesBehavior
+import dev.roxandi.manimals.core.behavior.behaviorSettings
+import dev.roxandi.manimals.engine.behavior.CompiledBehavior
 import dev.roxandi.manimals.engine.config.AnsiStyle
 import dev.roxandi.manimals.engine.config.Diagnostic
 import dev.roxandi.manimals.engine.config.DiagnosticCode
@@ -62,6 +68,10 @@ public class CoreSnapshot(
     public val flushPeriod: Long = DEFAULT_FLUSH_PERIOD,
     /** `animation` of `config.yml`. */
     public val animation: AnimationSettings = AnimationSettings(),
+    /** The behaviors of the species that have one. */
+    public val behaviors: Map<NamespacedId, CompiledBehavior> = emptyMap(),
+    /** `behavior` of `config.yml`. */
+    public val behavior: BehaviorSettings = BehaviorSettings(),
 ) : ContentSnapshot {
     public companion object {
         /** The snapshot before any content was loaded; a failed first load still gives modules something. */
@@ -74,11 +84,13 @@ public class CoreSnapshot(
  * the schemas of the core, modules and bridges, compile, and publish a new [CoreSnapshot] only when nothing failed.
  * Every diagnostic, warnings included, goes to [log]. A failed load keeps the previous snapshot (R-CFG-12).
  */
+@Suppress("TooManyFunctions")
 public class ContentLoader(
     private val sources: List<ContentSource>,
     private val schemas: SchemaRegistry,
     private val compiler: ContentCompiler = ContentCompiler { _, _ -> emptyMap() },
     private val config: () -> String? = { null },
+    private val behaviors: BehaviorContent? = null,
     private val log: (String) -> Unit = {},
 ) {
     @Volatile
@@ -121,26 +133,54 @@ public class ContentLoader(
         val constants = (settings?.get("constants") as? MapNode)?.entries?.mapValues { it.value.value }.orEmpty()
         val flushPeriod = flushPeriod(settings, diagnostics)
         val animation = animationSettings(settings, diagnostics)
+        val behaviorSettings = behaviorSettings(settings, diagnostics)
+        val params = HashMap<String, Map<String, RawNode>>()
         val merged = LinkedHashMap<String, MapNode>()
         val compilable = LinkedHashMap<String, MapNode>()
         parsed.forEach { (key, file) ->
             val before = diagnostics.size
-            val (tree, abstract) = resolve(file, templates, patches, constants, diagnostics) ?: return@forEach
+            val (tree, abstract) = resolve(file, templates, patches, constants, params, diagnostics) ?: return@forEach
             merged[key] = tree
             val broken = diagnostics.drop(before).any { it.severity == Severity.ERROR }
             if (!abstract && !broken) compilable[key] = tree
         }
         val species = compiler.compile(compilable, diagnostics)
+        val behaviorContent = BehaviorSources(behaviorFiles(parsed), curves, constants, patches)
+        val compiled = compileBehaviors(behaviorContent, species.values, compilable, params, diagnostics)
         val errors = diagnostics.any { it.severity == Severity.ERROR }
         val snapshot =
             if (publish && !errors) {
                 revision++
-                CoreSnapshot(revision, merged, diagnostics.toList(), curves, species, flushPeriod, animation)
-                    .also { published = it }
+                CoreSnapshot(
+                    revision,
+                    merged,
+                    diagnostics.toList(),
+                    curves,
+                    species,
+                    flushPeriod,
+                    animation,
+                    compiled,
+                    behaviorSettings,
+                ).also { published = it }
             } else {
                 null
             }
         return finish(diagnostics, snapshot)
+    }
+
+    private fun compileBehaviors(
+        content: BehaviorSources,
+        species: Collection<CompiledSpecies>,
+        trees: Map<String, MapNode>,
+        params: Map<String, Map<String, RawNode>>,
+        diagnostics: MutableList<Diagnostic>,
+    ): Map<NamespacedId, CompiledBehavior> {
+        val sections =
+            species.mapNotNull { spec ->
+                val key = "species/${spec.id.path}"
+                (trees[key]?.get("behavior") as? MapNode)?.let { SpeciesBehavior(spec, it, params[key].orEmpty()) }
+            }
+        return behaviors?.compile(content, sections, diagnostics).orEmpty()
     }
 
     private fun mergeSources(): List<ContentFile> {
@@ -172,6 +212,9 @@ public class ContentLoader(
         val file: ContentFile,
         val root: MapNode,
     )
+
+    private fun behaviorFiles(parsed: Map<String, Parsed>): Map<String, MapNode> =
+        parsed.values.filter { it.file.category == "behaviors" }.associate { it.file.id to it.root }
 
     private fun parse(
         files: List<ContentFile>,
@@ -214,6 +257,7 @@ public class ContentLoader(
         templates: Map<String, MapNode>,
         patches: PatchApplier,
         constants: Map<String, RawNode>,
+        params: MutableMap<String, Map<String, RawNode>>,
         diagnostics: MutableList<Diagnostic>,
     ): Pair<MapNode, Boolean>? {
         val category = parsed.file.category
@@ -222,6 +266,7 @@ public class ContentLoader(
         if (category == "species") IdResolver.resolve("$id.yml", parsed.root, null, diagnostics)
         val resolver = TemplateResolver(templates, "templates", patches, constants)
         return resolver.resolve(category, id, parsed.root, diagnostics)?.let {
+            params["$category/$id"] = it.params
             // The sections are those of a species: a template or an abstract species is only a part of one.
             val merged = LayerStack.merge(it.layers, diagnostics)
             val concrete = category == "species" && !it.abstract

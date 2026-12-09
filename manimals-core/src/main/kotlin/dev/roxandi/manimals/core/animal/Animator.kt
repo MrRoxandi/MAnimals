@@ -4,9 +4,11 @@ import dev.roxandi.manimals.api.MovementClass
 import dev.roxandi.manimals.api.providers.AnimationMode
 import dev.roxandi.manimals.api.providers.ModelBackend
 import dev.roxandi.manimals.api.providers.ModelTracker
+import dev.roxandi.manimals.engine.model.AnimationCommand
 import dev.roxandi.manimals.engine.model.AnimationPlayer
 import dev.roxandi.manimals.engine.model.AnimationSettings
 import dev.roxandi.manimals.engine.model.Pose
+import org.bukkit.Color
 import org.bukkit.entity.Entity
 import kotlin.math.hypot
 
@@ -23,6 +25,10 @@ internal class Animator(
     private val settings: () -> AnimationSettings,
     private var seenAt: Long,
 ) {
+    /** What the behavior says about the animation; empty without one, then the movement alone picks it. */
+    @Volatile
+    var pose: Pose = Pose()
+
     private val flies = movement == MovementClass.FLYING || movement == MovementClass.HOVER
     private var seen = body.location
 
@@ -35,8 +41,35 @@ internal class Animator(
         seen = here
         seenAt = now
         val motion = settings().motion(moved, body.isInWater, flies && !body.isOnGround)
-        // Nothing drives the behavior of the animals yet, so their movement alone picks the animation.
-        val command = player.tick(now, Pose(), motion) ?: return
+        play(player.tick(now, pose, motion) ?: return)
+    }
+
+    /** Plays an animation once; nothing happens when the model lacks it. */
+    fun once(
+        now: Long,
+        name: String,
+    ) {
+        play(player.once(now, name, pose.mood) ?: return)
+    }
+
+    /** The ticks a transition waits for the animation [name]. */
+    fun waitFor(name: String): Long = player.wait(name, pose.mood)
+
+    fun tint(
+        bone: String,
+        color: Color?,
+    ) {
+        models.setTint(tracker, bone, color)
+    }
+
+    fun show(
+        bone: String,
+        visible: Boolean,
+    ) {
+        models.setPartVisible(tracker, bone, visible)
+    }
+
+    private fun play(command: AnimationCommand) {
         val name = command.name
         if (name == null) {
             models.stopAnimation(tracker)

@@ -1,0 +1,94 @@
+package dev.roxandi.manimals.core.behavior
+
+import dev.roxandi.manimals.engine.config.Diagnostic
+import dev.roxandi.manimals.engine.config.DiagnosticCode
+import dev.roxandi.manimals.engine.config.MapNode
+import dev.roxandi.manimals.engine.config.RawNode
+import dev.roxandi.manimals.engine.config.ScalarNode
+import dev.roxandi.manimals.engine.config.Ticks
+import dev.roxandi.manimals.engine.config.ValueParser
+
+// TODO(Q-45): the limit of the radii; TODO(Q-104): the other numbers of this section.
+private const val PERIOD = 5L
+private const val FORCE_PRIORITY = 100
+private const val MAX_RADIUS = 64.0
+private const val HERD_RADIUS = 16.0
+private const val HEARING_RADIUS = 32.0
+private const val THREAT_MEMORY = 200L
+private const val LOW_HEALTH = 0.25
+private const val BLOCK_RADIUS = 8
+
+// A search of blocks grows with the cube of its radius.
+private const val MOST_BLOCK_RADIUS = 16
+
+/** The `behavior` section of `config.yml`. Radii are in blocks. */
+public data class BehaviorSettings(
+    /** How often an animal decides, in ticks. */
+    val period: Long = PERIOD,
+    /** An interrupt of this priority leaves a state before its `min_time`. */
+    val forcePriority: Int = FORCE_PRIORITY,
+    /** No search of an expression, event, targeter or goal reaches further. */
+    val maxRadius: Double = MAX_RADIUS,
+    /** `@herd` without `r`, and the search of `@threat`. */
+    val herdRadius: Double = HERD_RADIUS,
+    /** How far thunder is heard. */
+    val hearingRadius: Double = HEARING_RADIUS,
+    /** How long an animal remembers who hurt it, in ticks. */
+    val threatMemory: Long = THREAT_MEMORY,
+    /** The share of the maximum health below which `low_health` is raised. */
+    val lowHealth: Double = LOW_HEALTH,
+    /** `@block` and the `graze` goal look no further; every block inside is looked at. */
+    val blockRadius: Int = BLOCK_RADIUS,
+)
+
+/** A key that is absent or wrong keeps its default; a wrong one is an error. */
+internal fun behaviorSettings(
+    settings: MapNode?,
+    diagnostics: MutableList<Diagnostic>,
+): BehaviorSettings {
+    val section = settings?.get("behavior") as? MapNode ?: return BehaviorSettings()
+    val defaults = BehaviorSettings()
+    val reader = Reader(section, diagnostics)
+    return BehaviorSettings(
+        period = reader.duration("period", 1) ?: defaults.period,
+        forcePriority = reader.number("force_priority")?.toInt() ?: defaults.forcePriority,
+        maxRadius = reader.number("max_radius") ?: defaults.maxRadius,
+        herdRadius = reader.number("herd_radius") ?: defaults.herdRadius,
+        hearingRadius = reader.number("hearing_radius") ?: defaults.hearingRadius,
+        threatMemory = reader.duration("threat_memory", 0) ?: defaults.threatMemory,
+        lowHealth = section["low_health"]?.let { reader.values.chance(it) } ?: defaults.lowHealth,
+        blockRadius = reader.number("block_radius")?.toInt()?.coerceAtMost(MOST_BLOCK_RADIUS) ?: defaults.blockRadius,
+    )
+}
+
+private class Reader(
+    private val section: MapNode,
+    private val diagnostics: MutableList<Diagnostic>,
+) {
+    val values = ValueParser(diagnostics)
+
+    @Suppress("ReturnCount")
+    fun duration(
+        key: String,
+        least: Long,
+    ): Long? {
+        val node = section[key] ?: return null
+        val ticks = values.duration(node)?.value ?: return null
+        if (ticks < least) wrong(node, "behavior.$key must be at least ${Ticks(least).format()}")
+        return ticks.takeIf { it >= least }
+    }
+
+    fun number(key: String): Double? {
+        val node = section[key] ?: return null
+        val number = (node as? ScalarNode)?.value?.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 }
+        if (number == null) wrong(node, "behavior.$key is a number from 0")
+        return number
+    }
+
+    private fun wrong(
+        node: RawNode,
+        message: String,
+    ) {
+        diagnostics += Diagnostic(DiagnosticCode.WRONG_VALUE, message, node.pos)
+    }
+}

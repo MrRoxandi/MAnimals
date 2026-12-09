@@ -1,0 +1,187 @@
+package dev.roxandi.manimals.core.behavior
+
+import dev.roxandi.manimals.api.CompiledSpecies
+import org.bukkit.Location
+import org.bukkit.entity.Entity
+import org.bukkit.entity.LivingEntity
+import org.bukkit.entity.Player
+import org.bukkit.util.Vector
+import java.util.UUID
+
+// The species tag `@threat` looks for.
+private const val PREDATOR = "#predator"
+
+/** What a targeter found: a place, and the entity that is there if there is one. */
+internal class Target(
+    val entity: Entity?,
+    val at: Location,
+) {
+    constructor(entity: Entity) : this(entity, entity.location)
+}
+
+/** The targeters of the actions (`@herd{r=8}`). Call them on the thread of the animal. */
+internal class Targeters(
+    private val speciesOf: (Entity) -> CompiledSpecies?,
+    private val settings: () -> BehaviorSettings,
+) {
+    /** An empty list when there is nobody. */
+    @Suppress("CyclomaticComplexMethod")
+    fun find(
+        brain: Brain,
+        name: String,
+        args: Map<String, Any>,
+        now: Long,
+    ): List<Target> =
+        when (name) {
+            "self" -> {
+                listOf(Target(brain.body))
+            }
+
+            "attacker" -> {
+                one(brain.attacker, now)
+            }
+
+            // TODO(Q-113): a threat is who hurt this animal or its herd, else a predator nearby.
+            "threat" -> {
+                one(brain.threat, now).ifEmpty { nearest(brain, settings().herdRadius, PREDATOR) }
+            }
+
+            "herd" -> {
+                around(brain, radius(args)) { speciesOf(it)?.id == brain.species.id }.map(::Target)
+            }
+
+            "nearest" -> {
+                nearest(brain, radius(args), args["species"] as? String, tag(args["tag"] as? String))
+            }
+
+            "players" -> {
+                // Animals have no owner yet.
+                if (args["owner_only"] == true) {
+                    emptyList()
+                } else {
+                    around(brain, radius(args)) { it is Player }.map(::Target)
+                }
+            }
+
+            "block" -> {
+                listOfNotNull(block(brain, args["type"] as? String, args["r"] as? Number)?.let { Target(null, it) })
+            }
+
+            "var" -> {
+                listOfNotNull(variable(brain, args["name"] as? String))
+            }
+
+            // Owner, home, rider, family, stations and crops come with their modules.
+            else -> {
+                emptyList()
+            }
+        }
+
+    private fun one(
+        memory: Memory?,
+        now: Long,
+    ): List<Target> = listOfNotNull(memory?.takeIf { it.until >= now && it.entity.isValid }?.let { Target(it.entity) })
+
+    private fun radius(args: Map<String, Any>): Double =
+        ((args["r"] as? Number)?.toDouble() ?: settings().herdRadius).coerceAtMost(settings().maxRadius)
+
+    private fun tag(tag: String?): String? = tag?.let { "#${it.removePrefix("#")}" }
+
+    // The closest first.
+    private fun around(
+        brain: Brain,
+        radius: Double,
+        wanted: (Entity) -> Boolean,
+    ): List<Entity> {
+        val here = brain.body.location
+        return brain.body
+            .getNearbyEntities(radius, radius, radius)
+            .filter { it is LivingEntity && wanted(it) }
+            .map { it to it.location.distanceSquared(here) }
+            .filter { it.second <= radius * radius }
+            .sortedBy { it.second }
+            .map { it.first }
+    }
+
+    private fun nearest(
+        brain: Brain,
+        radius: Double,
+        vararg wanted: String?,
+    ): List<Target> {
+        val targets = wanted.filterNotNull()
+        val found =
+            around(brain, radius.coerceAtMost(settings().maxRadius)) { entity ->
+                val seen = Neighbor(entity.type.key.key, speciesOf(entity), entity is Player, 0.0)
+                targets.all(seen::matches)
+            }
+        return listOfNotNull(found.firstOrNull()?.let(::Target))
+    }
+
+    // ponytail: looks at every block of the cube; behavior.block_radius keeps it small.
+    fun block(
+        brain: Brain,
+        type: String?,
+        radius: Number?,
+    ): Location? = block(brain, listOfNotNull(type), radius, 0)
+
+    /** The closest block of [types]; [below] looks for the ground an animal can stand on, one block lower. */
+    fun block(
+        brain: Brain,
+        types: List<String>,
+        radius: Number?,
+        below: Int,
+    ): Location? {
+        val wanted = types.map { it.removePrefix("minecraft:") }.toSet()
+        if (wanted.isEmpty()) return null
+        val limit = settings().blockRadius
+        val reach = (radius?.toInt() ?: limit).coerceIn(0, limit)
+        val here = brain.body.location
+        val world = here.world
+        var best: Location? = null
+        var distance = Double.MAX_VALUE
+        for (x in -reach..reach) {
+            // Nothing is above or below the world.
+            val lowest = (here.blockY - below - reach).coerceAtLeast(world.minHeight)
+            val highest = (here.blockY - below + reach).coerceAtMost(world.maxHeight - 1)
+            for (y in lowest..highest) {
+                for (z in -reach..reach) {
+                    val block = world.getBlockAt(here.blockX + x, y, here.blockZ + z)
+                    if (block.type.key.key !in wanted) continue
+                    val at = block.location.add(HALF, below.toDouble(), HALF)
+                    val found = at.distanceSquared(here)
+                    if (found < distance) {
+                        best = at
+                        distance = found
+                    }
+                }
+            }
+        }
+        return best
+    }
+
+    // `x,y,z`, `world,x,y,z` or the id of an entity.
+    @Suppress("ReturnCount")
+    private fun variable(
+        brain: Brain,
+        name: String?,
+    ): Target? {
+        val text = name?.let { brain.variable(it) } as? String ?: return null
+        val parts = text.split(',').map(String::trim)
+        if (parts.size == 1) {
+            val id = runCatching { UUID.fromString(text) }.getOrNull() ?: return null
+            return brain.body.server
+                .getEntity(id)
+                ?.let(::Target)
+        }
+        val numbers = parts.takeLast(AXES).mapNotNull(String::toDoubleOrNull)
+        if (numbers.size != AXES || parts.size > AXES + 1) return null
+        val world =
+            if (parts.size == AXES) brain.body.world else brain.body.server.getWorld(parts.first()) ?: return null
+        return Target(null, Vector(numbers[0], numbers[1], numbers[2]).toLocation(world))
+    }
+
+    private companion object {
+        private const val AXES = 3
+        private const val HALF = 0.5
+    }
+}

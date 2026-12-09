@@ -64,7 +64,11 @@ All notable changes to MAnimals are documented here. The format follows
   idle variants, fallbacks and the `model.animations` names of the species; the `animation` section of `config.yml`
   sets the speeds, the pause between variants and `anim_timeout`.
 - Behavior runtime: a transition waits for the `exit_anim` of the state it leaves, at most `anim_timeout`, and
-  `idle_variants` no longer replace the loop animation of a state. The plugin does not load behavior yet.
+  `idle_variants` no longer replace the loop animation of a state.
+- Behaviors run on the animals: goals, mechanics, targeters, events and conditions, the flows `sequence`, `random`,
+  `chance`, `repeat` and `if`, and the `behavior` section of `config.yml`. See `docs/features/behavior.md`.
+- Individual data format 3 keeps the behavior of an animal; older data is migrated when read.
+- API: `Registries.behaviorStates` for states written in code (`BehaviorStateType`).
 
 ### Changed
 

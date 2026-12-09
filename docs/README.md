@@ -8,4 +8,5 @@
 
 ## Features
 
+- [Behavior](features/behavior.md)
 - [Models](features/models.md)

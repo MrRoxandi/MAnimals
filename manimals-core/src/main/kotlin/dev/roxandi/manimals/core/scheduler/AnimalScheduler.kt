@@ -14,6 +14,13 @@ public interface AnimalScheduler {
         task: () -> Unit,
     )
 
+    /** Runs [task] in the context of [entity] after [delay] ticks, if the server still runs then. */
+    public fun runOnEntityLater(
+        entity: Entity,
+        delay: Long,
+        task: () -> Unit,
+    )
+
     /** Runs [task] in the context of the region of [location]. */
     public fun runAtRegion(
         location: Location,

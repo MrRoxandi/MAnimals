@@ -67,6 +67,22 @@ class ArchitectureTest {
     @Test
     fun `built-in modules are registered and tested`() = assertNone(animalModulesAreRegisteredAndTested(sources))
 
+    // Rule 11. Checked against the page for server owners: the internal reference is not in the repository.
+    @Test
+    fun `every mechanic is documented`() {
+        val page = root.resolve("docs/features/behavior.md").readText()
+        val mechanics =
+            root
+                .resolve("manimals-core/src/main")
+                .walk()
+                .filter { it.extension == "kt" }
+                .flatMap { Regex("""Mechanic\("(\w+)"""").findAll(it.readText()) }
+                .map { it.groupValues[1] }
+                .toList()
+        assertTrue("signal" in mechanics)
+        assertNone(mechanics.filter { "`$it`" !in page })
+    }
+
     @Test
     fun `public API types have KDoc`() =
         assertNone(publicApiHasKDoc(production().slice { "/manimals-api/" in it.path.replace('\\', '/') }))

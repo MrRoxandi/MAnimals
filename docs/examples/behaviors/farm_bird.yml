@@ -1,0 +1,4 @@
+# The own behaviors of farm birds; nothing yet.
+id: farm_bird
+abstract: true
+regions: {}

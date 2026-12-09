@@ -1,0 +1,290 @@
+@file:Suppress("StringShouldBeRawString")
+
+package dev.roxandi.manimals.core.behavior
+
+import dev.roxandi.manimals.api.CompiledSpecies
+import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.api.Species
+import dev.roxandi.manimals.core.animal.AnimalBinder
+import dev.roxandi.manimals.core.animal.Appearance
+import dev.roxandi.manimals.core.animal.BodyListener
+import dev.roxandi.manimals.core.animal.BodyWorld
+import dev.roxandi.manimals.core.animal.CoreSpawner
+import dev.roxandi.manimals.core.animal.IndividualCodec
+import dev.roxandi.manimals.core.content.ContentFile
+import dev.roxandi.manimals.core.content.ContentLoader
+import dev.roxandi.manimals.core.content.ContentSource
+import dev.roxandi.manimals.core.content.LoadReport
+import dev.roxandi.manimals.core.registry.CoreRegistries
+import dev.roxandi.manimals.core.scheduler.AnimalScheduler
+import dev.roxandi.manimals.core.species.SpeciesCompiler
+import dev.roxandi.manimals.core.species.registerSpecies
+import dev.roxandi.manimals.engine.config.FileOrigin
+import dev.roxandi.manimals.engine.config.SchemaRegistry
+import dev.roxandi.manimals.testkit.FakeModelBackend
+import dev.roxandi.manimals.testkit.SeededRandom
+import dev.roxandi.manimals.testkit.VirtualClock
+import org.bukkit.Location
+import org.bukkit.entity.Entity
+import org.bukkit.entity.Mob
+import org.bukkit.entity.Player
+import org.bukkit.util.Vector
+import org.mockbukkit.mockbukkit.MockBukkit
+import org.mockbukkit.mockbukkit.ServerMock
+import java.util.ArrayDeque
+
+internal enum class Context { SERVER, ENTITY, REGION, ASYNC }
+
+/** Runs everything at once and remembers on which kind of thread it would run. */
+internal class ThreadsOfTest : AnimalScheduler {
+    private val contexts = ArrayDeque<Context>()
+
+    val context: Context get() = contexts.peek() ?: Context.SERVER
+
+    private fun run(
+        context: Context,
+        task: () -> Unit,
+    ) {
+        contexts.push(context)
+        try {
+            task()
+        } finally {
+            contexts.pop()
+        }
+    }
+
+    override fun runOnEntity(
+        entity: Entity,
+        task: () -> Unit,
+    ) = run(Context.ENTITY, task)
+
+    override fun runOnEntityLater(
+        entity: Entity,
+        delay: Long,
+        task: () -> Unit,
+    ) = run(Context.ENTITY, task)
+
+    override fun runAtRegion(
+        location: Location,
+        task: () -> Unit,
+    ) = run(Context.REGION, task)
+
+    override fun runAsync(task: () -> Unit) = run(Context.ASYNC, task)
+
+    override fun runGlobal(task: () -> Unit) = run(Context.SERVER, task)
+
+    override fun runGlobalRepeating(
+        period: Long,
+        task: () -> Unit,
+    ) = Unit
+}
+
+/** The world of the behaviors as a list of what was done to it, and the threads it was done on. */
+@Suppress("TooManyFunctions")
+internal class RecordedEffects(
+    private val threads: ThreadsOfTest,
+) : BehaviorEffects {
+    val done = mutableListOf<String>()
+    val contexts = mutableSetOf<Context>()
+    val driven = mutableMapOf<Mob, Pair<() -> Boolean, () -> Unit>>()
+
+    private fun record(what: String) {
+        contexts += threads.context
+        done += what
+    }
+
+    override fun sound(
+        at: Location,
+        sound: String,
+        volume: Float,
+        pitch: Float,
+    ) = record("sound $sound $volume $pitch")
+
+    override fun particles(
+        at: Location,
+        particle: String,
+        count: Int,
+    ): Boolean {
+        record("particles $particle $count")
+        return particle != "nothing"
+    }
+
+    override fun emote(
+        entity: Entity,
+        text: String,
+        ticks: Long,
+    ) = record("emote $text $ticks")
+
+    override fun message(
+        player: Player,
+        text: String,
+    ) = record("message ${player.name} $text")
+
+    override fun actionbar(
+        player: Player,
+        text: String,
+    ) = record("actionbar ${player.name} $text")
+
+    override fun command(line: String) = record("command $line")
+
+    override fun walk(
+        mob: Mob,
+        to: Location,
+        speed: Double,
+    ) = record("walk ${to.blockX} ${to.blockZ} $speed")
+
+    override fun halt(mob: Mob) = record("halt")
+
+    override fun look(
+        mob: Mob,
+        at: Location,
+    ) = record("look ${at.blockX} ${at.blockZ}")
+
+    override fun push(
+        entity: Entity,
+        velocity: Vector,
+    ) = record("push ${"%.1f %.1f %.1f".format(java.util.Locale.ROOT, velocity.x, velocity.y, velocity.z)}")
+
+    override fun drive(
+        mob: Mob,
+        active: () -> Boolean,
+        tick: () -> Unit,
+    ): () -> Unit {
+        driven[mob] = active to tick
+        return { driven.remove(mob) }
+    }
+
+    /** One tick of the AI goals, as the server gives it to the mobs. */
+    fun tickGoals() {
+        driven.values.toList().forEach { (active, tick) -> if (active()) tick() }
+    }
+}
+
+/** Species and behaviors from texts, a mock world and the animals in it. */
+internal class BehaviorRig(
+    private val files: MutableMap<String, String>,
+    private val config: String? = null,
+) : AutoCloseable {
+    val mock: ServerMock = MockBukkit.mock()
+    val world = BodyWorld(mock).also(mock::addWorld)
+    val clock = VirtualClock(1_000)
+    val threads = ThreadsOfTest()
+    val effects = RecordedEffects(threads)
+    val models = FakeModelBackend()
+    val logs = mutableListOf<String>()
+    val registries = CoreRegistries()
+    private val codec = IndividualCodec()
+
+    private val loader =
+        ContentLoader(
+            sources =
+                listOf(
+                    ContentSource {
+                        files.map { (path, text) ->
+                            val name = path.substringAfter('/').removeSuffix(".yml")
+                            ContentFile(path.substringBefore('/'), name, text, FileOrigin.SERVER)
+                        }
+                    },
+                ),
+            schemas = SchemaRegistry { false }.apply { registerSpecies() },
+            compiler = SpeciesCompiler(),
+            config = { config },
+            behaviors =
+                BehaviorContent(
+                    { coreBehaviorRegistries(registries.behaviorStates) },
+                    clock,
+                    { false },
+                    { null },
+                ) { logs += it },
+        )
+
+    private val service =
+        object : Species {
+            override fun get(id: NamespacedId): CompiledSpecies? = loader.snapshot()?.species?.get(id)
+
+            override fun all(): Collection<CompiledSpecies> =
+                loader
+                    .snapshot()
+                    ?.species
+                    ?.values
+                    .orEmpty()
+        }
+
+    val behaviors =
+        Behaviors(
+            content = { loader.snapshot()?.behaviors.orEmpty() },
+            settings = { loader.snapshot()?.behavior ?: BehaviorSettings() },
+            states = registries.behaviorStates,
+            clock = clock,
+            scheduler = threads,
+            effects = effects,
+        ) { logs += it }
+
+    val binder =
+        AnimalBinder(
+            species = service,
+            codec = codec,
+            goals = { _, _ -> },
+            clock = clock,
+            scheduler = threads,
+            flushPeriod = { 600 },
+            log = { logs += it },
+            appearance = Appearance({ models }) { logs += it },
+            behaviors = behaviors,
+        )
+
+    private val spawner = CoreSpawner(service, codec, SeededRandom(1)) { logs += it }
+
+    init {
+        val plugin = MockBukkit.createMockPlugin("MAnimals")
+        mock.pluginManager.registerEvents(BodyListener(binder), plugin)
+        mock.pluginManager.registerEvents(BehaviorListener(behaviors), plugin)
+    }
+
+    fun load(): LoadReport = loader.reload()
+
+    /** A new load of [files], applied to the animals. */
+    fun reload(changed: Map<String, String>): LoadReport {
+        files.putAll(changed)
+        return loader.reload().also { binder.refresh() }
+    }
+
+    fun spawn(
+        species: String,
+        x: Double = 0.0,
+        z: Double = 0.0,
+    ): Mob =
+        checkNotNull(spawner.spawn(NamespacedId.of(species), Location(world, x, 5.0, z))).let { animal ->
+            world.entities.filterIsInstance<Mob>().first { binder.get(it)?.id == animal.id }
+        }
+
+    /** [ticks] server ticks of the animals. */
+    fun run(ticks: Int = 5) {
+        repeat(ticks) {
+            clock.advanceTicks(1)
+            binder.think()
+        }
+    }
+
+    fun state(
+        body: Mob,
+        region: String = "activity",
+    ): String? =
+        checkNotNull(behaviors.brain(body))
+            .snapshot()
+            .regions[region]
+            ?.last()
+            ?.path
+
+    override fun close() {
+        MockBukkit.unmock()
+    }
+}
+
+/** A species of horses whose behavior is [behavior], the text under `regions:` and the like. */
+internal fun horse(
+    behavior: String,
+    extra: String = "",
+): String =
+    "body: { type: HORSE, movement: ground }\n" + extra + "\nbehavior:\n" +
+        behavior.trimIndent().prependIndent("  ")

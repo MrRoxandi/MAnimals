@@ -4,11 +4,14 @@ import org.bukkit.Location
 import org.bukkit.entity.EntityType
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.mockbukkit.mockbukkit.MockBukkit
 import org.mockbukkit.mockbukkit.ServerMock
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 class PaperSchedulerTest {
     private lateinit var mock: ServerMock
@@ -35,9 +38,13 @@ class PaperSchedulerTest {
         scheduler.runOnEntity(entity) { calls += "entity" }
         scheduler.runAtRegion(Location(world, 0.0, 0.0, 0.0)) { calls += "region" }
         scheduler.runGlobal { calls += "global" }
-        scheduler.runAsync { calls += "async" }
+        val ran = CountDownLatch(1)
+        scheduler.runAsync {
+            calls += "async"
+            ran.countDown()
+        }
         mock.scheduler.performTicks(2)
-        mock.scheduler.waitAsyncTasksFinished()
+        assertTrue(ran.await(5, TimeUnit.SECONDS))
         assertEquals(setOf("entity", "region", "global", "async"), calls.toSet())
     }
 }
