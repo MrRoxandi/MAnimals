@@ -47,6 +47,9 @@ jobs:
           echo "VERSION=$version" >> "$GITHUB_ENV"
           awk -v v="## [$version]" 'index($0, v) == 1 {on=1; next} /^(## |\[)/ {on=0} on' CHANGELOG.md > notes.md
 
+      - name: Validate content
+        run: ./gradlew :manimals-plugin:validateContent --stacktrace
+
       - name: Build
         run: ./gradlew build --stacktrace
 
