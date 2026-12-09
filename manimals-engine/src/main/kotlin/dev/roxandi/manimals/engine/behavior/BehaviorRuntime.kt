@@ -545,7 +545,8 @@ class BehaviorRuntime(
         val current = leafPath(state)
         var best: String? = null
         var bestScore = Double.NEGATIVE_INFINITY
-        lastChoose.clear()
+        // Only the options of this choose are replaced; another region keeps its last scores.
+        choose.options.forEach { lastChoose.remove(it.target) }
         choose.options.forEach { option ->
             if (option.condition?.test(context) == false) return@forEach
             if (blocked(state, option.target, false)) return@forEach
