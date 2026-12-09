@@ -232,4 +232,81 @@ class StationsTest {
         assertNotNull(rig.stations.stationAt(block))
         assertEquals(0.5, rig.stations.dirt(station), 1e-9)
     }
+
+    @Test
+    @Tag("R-STN-03")
+    @Suppress("DEPRECATION")
+    fun `a click that is not a clean of a stall is left alone`() {
+        val rig =
+            open(
+                """
+                stations:
+                  blocks: { minecraft:hay_block: stall, minecraft:barrel: feed }
+                """,
+            )
+        rig.registries.stations.register(type("stall", StationUse.HOME))
+        rig.registries.stations.register(type("feed", StationUse.FEED))
+        val stall = rig.world.getBlockAt(4, 5, 0).apply { type = Material.HAY_BLOCK }
+        val feeder = rig.world.getBlockAt(6, 5, 0).apply { type = Material.BARREL }
+        val plain = rig.world.getBlockAt(8, 5, 0).apply { type = Material.STONE }
+        rig.stations.placed(stall)
+        rig.stations.placed(feeder)
+        rig.stations.addDirt(checkNotNull(rig.stations.stationAt(stall)), 0.5)
+        val player = rig.mock.addPlayer()
+
+        fun click(
+            action: Action,
+            item: ItemStack?,
+            block: org.bukkit.block.Block,
+            hand: EquipmentSlot = EquipmentSlot.HAND,
+        ): Boolean {
+            val event = PlayerInteractEvent(player, action, item, block, org.bukkit.block.BlockFace.UP, hand)
+            rig.mock.pluginManager.callEvent(event)
+            return event.isCancelled
+        }
+
+        val shovel = ItemStack(Material.IRON_SHOVEL)
+        assertFalse(click(Action.LEFT_CLICK_BLOCK, shovel, stall), "only a right click cleans")
+        assertFalse(click(Action.RIGHT_CLICK_BLOCK, shovel, stall, EquipmentSlot.OFF_HAND), "only the main hand cleans")
+        assertFalse(click(Action.RIGHT_CLICK_BLOCK, shovel, plain), "a plain block is no station")
+        assertFalse(click(Action.RIGHT_CLICK_BLOCK, shovel, feeder), "a feeder has no dirt to clean")
+        assertFalse(click(Action.RIGHT_CLICK_BLOCK, null, stall), "an empty hand cleans nothing")
+        assertEquals(0.5, rig.stations.dirt(checkNotNull(rig.stations.stationAt(stall))), 1e-9)
+    }
+
+    @Test
+    @Tag("R-STN-01")
+    fun `a block of an unregistered type is reported once and the dirt of a stall is capped and dropped with it`() {
+        val rig = open()
+        val logs = mutableListOf<String>()
+        val registry =
+            dev.roxandi.manimals.core.registry
+                .SimpleRegistry<StationType>("station type")
+        registry.register(type("stall", StationUse.HOME))
+        val settings =
+            StationSettings(blocks = mapOf("minecraft:hay_block" to "manimals:stall", "minecraft:barrel" to "ghost"))
+        val stations = Stations({ registry }, { settings }, logs::add)
+        val hay = rig.world.getBlockAt(4, 5, 0).apply { type = Material.HAY_BLOCK }
+        val barrel = rig.world.getBlockAt(6, 5, 0).apply { type = Material.BARREL }
+
+        stations.placed(barrel)
+        stations.placed(barrel)
+        stations.placed(hay)
+
+        assertEquals(1, logs.size, "the unknown type is reported once")
+        assertNull(stations.stationAt(barrel))
+        val stall = checkNotNull(stations.stationAt(hay))
+        assertNull(stations.nearest(hay.location, 8.0, use = StationUse.FEED))
+        assertEquals(stall, stations.nearest(hay.location, 8.0, type = "manimals:stall", use = StationUse.HOME))
+        assertNull(stations.nearest(hay.location, 8.0, type = "other"))
+        stations.addDirt(stall, 0.8)
+        stations.addDirt(stall, 0.8)
+        stations.addDirt(stall, -1.0)
+        assertEquals(1.0, stations.dirt(stall), 1e-9)
+
+        stations.broken(hay)
+
+        assertNull(stations.stationAt(hay))
+        assertEquals(0.0, stations.dirt(stall), 1e-9)
+    }
 }
