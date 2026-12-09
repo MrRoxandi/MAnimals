@@ -6,6 +6,7 @@
 - [Curves](configuration/curves.md)
 - [Species and breeds](configuration/species.md)
 - [Needs and realism presets](configuration/needs.md)
+- [Item and entity tags, CraftEngine](configuration/tags.md)
 
 ## Features
 

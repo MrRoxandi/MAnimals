@@ -99,7 +99,9 @@ are not raised yet.
 ## Conditions
 
 `night`, `time`, `weather`, `biome`, `block_below`, `light`, `sheltered`, `in_water`, `ridden`, `age`, `gene(...)`,
-`bravery`, `aggression`, `sociability`, `curiosity`, `docility`, `emotion(...)` and `near(tag, r)` have values. Needs,
+`bravery`, `aggression`, `sociability`, `curiosity`, `docility`, `emotion(...)`, `near(tag, r)` and
+`holding(item|#tag)` have values. `holding` is true when a player around holds the item in either hand; the item is
+`minecraft:apple`, the id of another provider, or a tag of [`tags/items.yml`](../configuration/tags.md). Needs,
 stage, trust and owners are not there yet; the console says so when a condition first asks for one.
 
 ## Personality and emotions
