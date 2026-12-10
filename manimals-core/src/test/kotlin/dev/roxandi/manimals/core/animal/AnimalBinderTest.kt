@@ -4,6 +4,7 @@ import com.destroystokyo.paper.event.entity.EntityAddToWorldEvent
 import com.destroystokyo.paper.event.entity.EntityRemoveFromWorldEvent
 import dev.roxandi.manimals.api.BodySpec
 import dev.roxandi.manimals.api.CompiledSpecies
+import dev.roxandi.manimals.api.Gene
 import dev.roxandi.manimals.api.GeneSpec
 import dev.roxandi.manimals.api.GrowthSpec
 import dev.roxandi.manimals.api.MovementClass
@@ -43,6 +44,7 @@ import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.mockbukkit.mockbukkit.MockBukkit
 import org.mockbukkit.mockbukkit.ServerMock
+import java.util.Locale
 
 private object Now : AnimalScheduler {
     override fun runOnEntity(
@@ -194,6 +196,21 @@ class AnimalBinderTest {
             ),
             models.journal,
         )
+    }
+
+    @Test
+    @Tag("R-GEN-05")
+    fun `the size gene scales the model of the stage`() {
+        draw(HORSE, stage("baby", "test_quadruped", duration = 100, scale = 0.5), stage("adult", "test_bird"))
+        content[HORSE] =
+            content.getValue(HORSE).copy(genes = horse.genes + ("size" to GeneSpec.Range(0.85, 1.15, 0.0, false)))
+        val body = spawn()
+        putStage(body, "baby")
+        tick(50)
+        val size = (saved(body).genes.getValue("size") as Gene.Number).value
+
+        assertEquals("test_quadruped", models.modelOn(body))
+        assertEquals("scale test_quadruped %.3f".format(Locale.ROOT, 0.75 * size), models.journal.last())
     }
 
     @Test

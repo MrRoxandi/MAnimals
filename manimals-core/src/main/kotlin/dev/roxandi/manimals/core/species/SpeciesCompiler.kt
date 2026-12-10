@@ -15,6 +15,7 @@ import dev.roxandi.manimals.api.NeedSpec
 import dev.roxandi.manimals.api.ProductSpec
 import dev.roxandi.manimals.api.StageAppearance
 import dev.roxandi.manimals.api.StageSpec
+import dev.roxandi.manimals.api.TraitSpec
 import dev.roxandi.manimals.api.providers.ItemRef
 import dev.roxandi.manimals.api.providers.Seasons
 import dev.roxandi.manimals.core.content.ContentCompiler
@@ -123,6 +124,7 @@ private class SpeciesBuilder(
             products = products(),
             growth = growth(),
             aging = aging(),
+            traits = traits(),
         )
     }
 
@@ -216,6 +218,21 @@ private class SpeciesBuilder(
             } else {
                 val spec = if (gene["alleles"] != null) alleles(gene) else range(gene)
                 if (spec != null) result[name] = spec
+            }
+        }
+        return result
+    }
+
+    // R-GEN-04: a trait and the chance of it at birth; the other keys describe what it does (v0.4).
+    private fun traits(): Map<String, TraitSpec> {
+        val result = LinkedHashMap<String, TraitSpec>()
+        (tree["traits"] as MapNode?)?.entries.orEmpty().forEach { (name, entry) ->
+            val section = entry.value as MapNode
+            val chance = section["chance"]?.let { values.chance(it) }
+            if (!NAME.matches(name)) {
+                diagnostics.wrong(entry.key, "a trait name uses only a-z, 0-9, _, - and .")
+            } else if (chance != null) {
+                result[name] = TraitSpec(name, chance)
             }
         }
         return result
@@ -357,16 +374,18 @@ private class SpeciesBuilder(
         val min = gene["min"] as ScalarNode?
         val max = gene["max"] as ScalarNode?
         val mutation = gene.text("mutation")?.toDouble() ?: 0.0
+        val sd = gene.text("sd")?.toDouble() ?: 0.0
         val from = min?.let(::geneValue)
         val to = max?.let(::geneValue)
         val ordered = from != null && to != null && from <= to
         val duration = min?.isDuration() == true
-        val valid = ordered && duration == max.isDuration() && mutation >= 0
+        val valid = ordered && duration == max.isDuration() && mutation >= 0 && sd >= 0 && sd.isFinite()
         if (!valid) {
-            val message = "a gene takes min and max of one kind with min <= max, and a mutation that is not negative"
+            val message =
+                "a gene takes min and max of one kind with min <= max, a mutation that is not negative and a spread sd"
             diagnostics.wrong(gene, message)
         }
-        return if (valid) GeneSpec.Range(checkNotNull(from), checkNotNull(to), mutation, duration) else null
+        return if (valid) GeneSpec.Range(checkNotNull(from), checkNotNull(to), mutation, duration, sd) else null
     }
 
     private fun geneValue(node: ScalarNode): Double? =

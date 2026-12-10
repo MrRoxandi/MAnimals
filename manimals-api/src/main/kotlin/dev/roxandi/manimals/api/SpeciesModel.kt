@@ -53,6 +53,11 @@ public sealed interface GeneSpec {
         public val max: Double,
         public val mutation: Double,
         public val isDuration: Boolean,
+        /**
+         * The spread of a wild roll of a breed: with a breed mean the roll is `normal(mean, sd)` inside the bounds
+         * (R-GEN-06); zero keeps the uniform roll.
+         */
+        public val sd: Double = 0.0,
     ) : GeneSpec
 
     /** A pair of alleles; [alleles] are ordered from the most dominant to the most recessive. */
@@ -60,6 +65,12 @@ public sealed interface GeneSpec {
         public val alleles: List<String>,
     ) : GeneSpec
 }
+
+/** A trait a species may have and a newborn may get, with the chance of it (R-GEN-04). */
+public data class TraitSpec(
+    public val id: String,
+    public val chance: Double,
+)
 
 /** A place for cosmetics: its layer, the bones it attaches to and how many items it holds. */
 public data class CosmeticSlotSpec(
@@ -136,4 +147,6 @@ public data class CompiledSpecies(
     public val growth: GrowthSpec = GrowthSpec(),
     /** The `aging:` of the species (R-LIFE-04): what the `old` stage takes away. */
     public val aging: AgingSpec = AgingSpec(),
+    /** The `traits:` of the species by id, with the chance of each at birth (R-GEN-04). */
+    public val traits: Map<String, TraitSpec> = emptyMap(),
 )

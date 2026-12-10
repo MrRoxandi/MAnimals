@@ -2,6 +2,7 @@ package dev.roxandi.manimals.core.animal
 
 import dev.roxandi.manimals.api.BodySpec
 import dev.roxandi.manimals.api.CompiledSpecies
+import dev.roxandi.manimals.api.Gene
 import dev.roxandi.manimals.api.GeneSpec
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.Spawner
@@ -16,7 +17,11 @@ import org.bukkit.entity.LivingEntity
 import org.bukkit.entity.Mob
 import org.bukkit.event.entity.CreatureSpawnEvent
 import java.util.UUID
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.ln
 import kotlin.math.roundToLong
+import kotlin.math.sqrt
 
 // The stream of the seed of an animal that its genes are rolled from.
 private const val GENE_STREAM = 0L
@@ -27,10 +32,11 @@ private const val NEW_GENE_STREAM = 1L
 /** This animal with the genes of [spec] it does not have yet, rolled from its seed. */
 internal fun Individual.withNewGenes(spec: CompiledSpecies): Individual {
     val random = SeededRandom(seed).stream(NEW_GENE_STREAM)
+    val means = breed?.let(spec.breeds::get)?.geneMeans.orEmpty()
     val rolled =
         spec.genes
             .filterKeys { it !in genes }
-            .mapValues { (name, gene) -> roll(gene, random.stream(name.hashCode().toLong())) }
+            .mapValues { (name, gene) -> roll(gene, means[name], random.stream(name.hashCode().toLong())) }
     return copy(genes = genes + rolled)
 }
 
@@ -40,7 +46,7 @@ internal class SpawnedAnimal(
     val body: Entity,
 )
 
-/** Spawns animals without parents: every gene is uniform inside the bounds of the species. */
+/** Spawns animals without parents: every gene falls inside the bounds of the species (R-GEN-06). */
 public class CoreSpawner(
     private val species: Species,
     private val codec: IndividualCodec,
@@ -123,7 +129,8 @@ public class CoreSpawner(
     ): Individual {
         val seed = random.nextInt(Int.MAX_VALUE).toLong().shl(Int.SIZE_BITS) or random.nextInt(Int.MAX_VALUE).toLong()
         val stream = SeededRandom(seed).stream(GENE_STREAM)
-        // TODO(Q-73): a breed mean does not move the uniform roll until genes have a distribution.
+        // R-GEN-06: a breed mean turns the wild roll into a normal one; without one the roll is uniform.
+        val means = breed?.let(spec.breeds::get)?.geneMeans.orEmpty()
         return Individual(
             id = UUID.randomUUID(),
             species = spec.id,
@@ -135,7 +142,7 @@ public class CoreSpawner(
                     if (fixed != null && gene is GeneSpec.Range && fixed in gene.min..gene.max) {
                         Gene.Number(fixed)
                     } else {
-                        roll(gene, stream)
+                        roll(gene, means[name], stream)
                     }
                 },
         ).withPersonality(spec, settings().personalitySpread, axes())
@@ -144,12 +151,19 @@ public class CoreSpawner(
 
 private fun roll(
     spec: GeneSpec,
+    mean: Double?,
     random: RandomSource,
 ): Gene =
     when (spec) {
         is GeneSpec.Range -> {
-            val value = spec.min + random.nextDouble() * (spec.max - spec.min)
-            Gene.Number(if (spec.isDuration) value.roundToLong().toDouble() else value)
+            val value =
+                if (mean != null && spec.sd > 0) {
+                    mean + gaussian(random) * spec.sd
+                } else {
+                    spec.min + random.nextDouble() * (spec.max - spec.min)
+                }
+            val kept = value.coerceIn(spec.min, spec.max)
+            Gene.Number(if (spec.isDuration) kept.roundToLong().toDouble() else kept)
         }
 
         is GeneSpec.Alleles -> {
@@ -159,3 +173,16 @@ private fun roll(
             )
         }
     }
+
+// Box-Muller: one normal number from two uniforms of the stream.
+private fun gaussian(random: RandomSource): Double {
+    val first = random.nextDouble().coerceAtLeast(LEAST_UNIFORM)
+    val second = random.nextDouble()
+    return sqrt(-NORMAL_FACTOR * ln(first)) * cos(NORMAL_FACTOR * PI * second)
+}
+
+// A zero would take the logarithm to infinity; the smallest uniform keeps the result finite.
+private const val LEAST_UNIFORM = 1e-12
+
+// The factor of the Box-Muller transform.
+private const val NORMAL_FACTOR = 2.0

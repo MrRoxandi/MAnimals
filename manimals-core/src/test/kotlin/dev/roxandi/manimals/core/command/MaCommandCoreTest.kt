@@ -2,6 +2,7 @@
 
 package dev.roxandi.manimals.core.command
 
+import dev.roxandi.manimals.api.Gene
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.core.MAnimalsCore
 import dev.roxandi.manimals.core.animal.BodyWorld
@@ -93,7 +94,7 @@ class MaCommandCoreTest {
     fun `spawn writes the gene it is given`() {
         val body = spawn()
         val animal = checkNotNull(core.animals().get(body) as? dev.roxandi.manimals.core.animal.Individual)
-        assertEquals(0.3, (animal.genes["speed"] as dev.roxandi.manimals.core.animal.Gene.Number).value, 1e-9)
+        assertEquals(0.3, (animal.genes["speed"] as Gene.Number).value, 1e-9)
     }
 
     @Test

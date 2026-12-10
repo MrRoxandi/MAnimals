@@ -7,6 +7,7 @@ import dev.roxandi.manimals.api.CALM
 import dev.roxandi.manimals.api.CardSettings
 import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.ContentSnapshot
+import dev.roxandi.manimals.api.Genetics
 import dev.roxandi.manimals.api.MAnimals
 import dev.roxandi.manimals.api.Modules
 import dev.roxandi.manimals.api.NamespacedId
@@ -445,6 +446,8 @@ public class MAnimalsCore(
 
     public override fun card(): CardSettings = cardSettings()
 
+    public override fun genetics(): Genetics? = registries.genetics.all().lastOrNull()
+
     /** The behavior of [entity], or null when it has none; `/ma behavior` uses it. */
     internal fun brainOf(entity: Entity): Brain? = behaviors.brain(entity)
 
@@ -505,6 +508,7 @@ public class MAnimalsCore(
             weight = data.weight,
             stage = data.stage,
             stageTicks = data.stageTicks,
+            traits = data.traits,
         )
     }
 

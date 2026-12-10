@@ -28,6 +28,10 @@ behavior:
   vanilla_tags: { wolf: [predator], fox: [predator] }
 personality:
   spread: 0.15          # around the mean of the species
+  inheritance: 0.5      # the share of the parents in a child, when breeding
+traits:
+  inherit_mult: 5       # a trait one of the parents has is this much as likely
+  max_chance: 1         # the highest chance after the multiplier
 emotions:
   threshold: 0.2        # the weakest leading emotion
   longing: { half_life: 1gd }
@@ -91,6 +95,9 @@ stations:
 | `behavior.carrier_speed` | How fast a carrier moves at speed 1, in blocks per tick. Default `0.15`. |
 | `behavior.vanilla_tags` | Tags of vanilla entity types, such as `wolf: [predator]`; `@nearest{tag=predator}` finds them. Replaces the whole list. Default `wolf` and `fox` are `predator`. |
 | `personality.spread` | How far a character axis of a newborn may be from the mean of its species. Default `0.15`. |
+| `personality.inheritance` | The share of the two parents in an axis of a bred animal; the rest is a roll around the mean of the species. Default `0.5`. See [Genetics](../features/genetics.md#character). |
+| `traits.inherit_mult` | How much more likely a trait is when one of the parents has it. Default `5`. |
+| `traits.max_chance` | A chance of a trait never goes above this after the multiplier. Default `1`. |
 | `emotions.threshold` | An emotion weaker than this does not lead. Default `0.2`. |
 | `emotions.<name>.half_life` | The time in which an emotion loses half of its strength. Default `30s`; `longing` is `1gd`. |
 | `emotions.panic.threshold` | Fear above this turns into panic for an animal with `bravery` below `bravery_max`. Default `0.8`. |

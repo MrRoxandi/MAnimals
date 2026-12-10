@@ -1,7 +1,7 @@
 package dev.roxandi.manimals.core.placeholder
 
+import dev.roxandi.manimals.api.Gene
 import dev.roxandi.manimals.api.NamespacedId
-import dev.roxandi.manimals.core.animal.Gene
 import dev.roxandi.manimals.core.animal.Individual
 import org.bukkit.Location
 import org.bukkit.entity.Player

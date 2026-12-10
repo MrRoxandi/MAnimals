@@ -1,5 +1,6 @@
 package dev.roxandi.manimals.core.animal
 
+import dev.roxandi.manimals.api.Gene
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.core.MAnimalsCore
 import dev.roxandi.manimals.testkit.SeededRandom
@@ -33,11 +34,12 @@ import kotlin.io.path.writeText
 private const val HORSE_FILE = """
 body: { type: HORSE, movement: ground }
 genes:
-  speed: { min: 0.18, max: 0.34 }
+  speed: { min: 0.18, max: 0.34, sd: 0.02 }
   lifespan: { min: 1d, max: 2d }
   color: { alleles: [W, B], dominance: W > B }
 personality: { bravery: 0.2, sociability: 0.8 }
-breeds: [arab]
+breeds:
+  arab: { genes: { speed: { mean: 0.3 } } }
 """
 
 class SpawnerTest {
@@ -112,11 +114,24 @@ class SpawnerTest {
     fun `narrowed bounds limit what is read and leave the saved number`() {
         val saved = (spawn().genes.getValue("speed") as Gene.Number).value
         val body = horses().single()
-        root.resolve("species/horse.yml").writeText(HORSE_FILE.replace("min: 0.18, max: 0.34", "min: 0.5, max: 0.6"))
+        root.resolve("species/horse.yml").writeText(
+            HORSE_FILE
+                .replace("min: 0.18, max: 0.34, sd: 0.02", "min: 0.5, max: 0.6")
+                .replace("mean: 0.3", "mean: 0.55"),
+        )
         core.reload()
 
         assertEquals(Gene.Number(0.5), (core.animals().get(body) as Individual).genes["speed"])
         assertEquals(Gene.Number(saved), IndividualCodec().read(body.persistentDataContainer)?.genes?.get("speed"))
+    }
+
+    @Test
+    @Tag("R-GEN-06")
+    fun `a breed mean rolls a normal gene around it inside the bounds`() {
+        val speeds = List(400) { (spawn().genes.getValue("speed") as Gene.Number).value }
+
+        assertTrue(speeds.all { it in 0.18..0.34 }, "a speed left the bounds")
+        assertEquals(0.3, speeds.average(), 0.01)
     }
 
     @Test

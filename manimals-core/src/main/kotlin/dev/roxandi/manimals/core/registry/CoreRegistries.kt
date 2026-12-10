@@ -2,6 +2,7 @@ package dev.roxandi.manimals.core.registry
 
 import dev.roxandi.manimals.api.BehaviorStateType
 import dev.roxandi.manimals.api.EmotionType
+import dev.roxandi.manimals.api.Genetics
 import dev.roxandi.manimals.api.GuiTab
 import dev.roxandi.manimals.api.ModuleDataCodec
 import dev.roxandi.manimals.api.NamespacedId
@@ -121,6 +122,7 @@ public class CoreRegistries(
     public override val guiTabs: SimpleRegistry<GuiTab> = SimpleRegistry("GUI tab", log)
     public override val stations: SimpleRegistry<StationType> = SimpleRegistry("station type", log)
     public override val cropProviders: SimpleRegistry<CropProvider> = SimpleRegistry("crop provider", log)
+    public override val genetics: SimpleRegistry<Genetics> = SimpleRegistry("genetics", log)
 
     /** Freezes every registry after the modules have registered their types. */
     public fun freeze() {
@@ -138,5 +140,6 @@ public class CoreRegistries(
         guiTabs.freeze()
         stations.freeze()
         cropProviders.freeze()
+        genetics.freeze()
     }
 }

@@ -2,6 +2,7 @@ package dev.roxandi.manimals.testkit
 
 import dev.roxandi.manimals.api.BehaviorStateType
 import dev.roxandi.manimals.api.EmotionType
+import dev.roxandi.manimals.api.Genetics
 import dev.roxandi.manimals.api.GuiTab
 import dev.roxandi.manimals.api.ModuleDataCodec
 import dev.roxandi.manimals.api.NamespacedId
@@ -32,6 +33,7 @@ public class FakeRegistries : Registries {
     override val emotions: Registry<EmotionType> = FakeRegistry()
     override val stations: Registry<StationType> = FakeRegistry()
     override val cropProviders: Registry<CropProvider> = FakeRegistry()
+    override val genetics: Registry<Genetics> = FakeRegistry()
     override val itemProviders: ItemProviders get() = error("not used")
 }
 

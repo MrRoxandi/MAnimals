@@ -13,6 +13,7 @@
 
 - [Behavior](features/behavior.md)
 - [Feeding](features/feeding.md)
+- [Genetics and traits](features/genetics.md)
 - [Crops and CustomCrops](features/crops.md)
 - [Stations](features/stations.md)
 - [Products](features/products.md)

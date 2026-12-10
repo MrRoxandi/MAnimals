@@ -301,7 +301,10 @@ public class AnimalBinder(
         modules().forEach { it.onSimulate(turn) }
         onTurn(animal.body, elapsed)
         if (stage == null) {
-            animal.growth?.let { animal.animator?.scale(it.scale(it.age(data.stage, data.stageTicks))) }
+            animal.growth?.let {
+                val age = it.age(data.stage, data.stageTicks)
+                animal.animator?.scale(it.scale(age) * sizeScale(data.genes))
+            }
         } else {
             apply(animal)
             behaviors?.raise(
@@ -402,7 +405,10 @@ public class AnimalBinder(
         val growth = animal.growth ?: spec.growth()?.also { animal.growth = it }
         val age = growth?.age(animal.data.stage, animal.data.stageTicks)
         val scale = if (growth == null || age == null) 1.0 else growth.scale(age)
-        return spec.look(animal.data.breed?.let(spec.breeds::get), age, scale)
+        return spec.look(animal.data.breed?.let(spec.breeds::get), age, scale).let {
+            // R-GEN-05: the `size` gene scales the model of the stage, it does not replace it.
+            it.copy(scale = it.scale * sizeScale(animal.data.genes))
+        }
     }
 
     private fun onBody(

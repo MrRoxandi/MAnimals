@@ -3,11 +3,11 @@ package dev.roxandi.manimals.core.behavior
 import dev.roxandi.manimals.api.BehaviorState
 import dev.roxandi.manimals.api.BehaviorStatus
 import dev.roxandi.manimals.api.CompiledSpecies
+import dev.roxandi.manimals.api.Gene
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.providers.ItemRef
 import dev.roxandi.manimals.api.providers.PlaceholderProvider
 import dev.roxandi.manimals.core.animal.Animator
-import dev.roxandi.manimals.core.animal.Gene
 import dev.roxandi.manimals.core.animal.Individual
 import dev.roxandi.manimals.core.animal.isCarrier
 import dev.roxandi.manimals.core.content.Tags
@@ -321,6 +321,9 @@ internal class Brain(
             "stage" -> animal.stage
 
             "gene" -> (animal.genes[args.first()] as? Gene.Number)?.value
+
+            // R-GEN-04: a trait is 1 when the animal has it, 0 otherwise.
+            "trait" -> if (args.first() as String in animal.traits) 1.0 else 0.0
 
             "near" -> near(seen, args)
 

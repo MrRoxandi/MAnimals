@@ -1,7 +1,7 @@
 package dev.roxandi.manimals.core.command
 
+import dev.roxandi.manimals.api.Gene
 import dev.roxandi.manimals.api.NamespacedId
-import dev.roxandi.manimals.core.animal.Gene
 import dev.roxandi.manimals.engine.behavior.BehaviorSnapshot
 import java.util.UUID
 
@@ -25,6 +25,8 @@ internal data class InspectView(
     /** The life stage of the animal and the ticks it has lived in it (R-LIFE-01); null for a species without stages. */
     val stage: String? = null,
     val stageTicks: Long = 0,
+    /** The traits of the animal (R-GEN-04). */
+    val traits: Set<String> = emptySet(),
 )
 
 /** The text of `/ma inspect`; the order of the lines is part of the golden files. */
@@ -41,6 +43,7 @@ internal object InspectFormat {
                     (view.seenAt?.let { ", saved at $it" } ?: ", never saved"),
             )
             view.genes.forEach { (name, gene) -> add("  gene $name: ${render(gene)}") }
+            view.traits.sorted().forEach { add("  trait $it") }
             view.personality.forEach { (axis, value) -> add("  personality $axis: $value") }
             if (view.emotions.isEmpty()) {
                 add("  emotions: none")

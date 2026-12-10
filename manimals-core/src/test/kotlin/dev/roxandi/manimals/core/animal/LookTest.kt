@@ -3,6 +3,7 @@ package dev.roxandi.manimals.core.animal
 import dev.roxandi.manimals.api.BodySpec
 import dev.roxandi.manimals.api.CompiledBreed
 import dev.roxandi.manimals.api.CompiledSpecies
+import dev.roxandi.manimals.api.Gene
 import dev.roxandi.manimals.api.MovementClass
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.StageAppearance
@@ -68,6 +69,17 @@ class LookTest {
             Look("chick", mapOf("peck" to "peck_feathers"), mapOf("run" to "trot"), 0.8),
             species.look(SILKIE, StageAge("baby", 500), 0.8),
         )
+    }
+
+    @Test
+    @Tag("R-GEN-05")
+    fun `the size gene scales the model by at most fifteen percent`() {
+        assertEquals(1.0, sizeScale(emptyMap()))
+        assertEquals(1.1, sizeScale(mapOf("size" to Gene.Number(1.1))))
+        assertEquals(1.15, sizeScale(mapOf("size" to Gene.Number(2.0))))
+        assertEquals(0.85, sizeScale(mapOf("size" to Gene.Number(0.1))))
+        // A pair of alleles is not a size.
+        assertEquals(1.0, sizeScale(mapOf("size" to Gene.Alleles("W", "s"))))
     }
 
     @Test
