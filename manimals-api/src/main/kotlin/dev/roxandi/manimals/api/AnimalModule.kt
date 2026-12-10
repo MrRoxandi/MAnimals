@@ -12,14 +12,28 @@ public interface Animal {
     /** The species this animal was spawned as. */
     public val species: NamespacedId
 
+    /** The breed of this animal, or null when it has none. */
+    public val breed: String? get() = null
+
     /** The satisfaction of each need in 0…100, as it was last stored; empty until a needs module ran. */
     public val needs: Map<NamespacedId, Double> get() = emptyMap()
 
     /** The weight as a share 0…1 of the best weight of the species (R-NEED-03); 1 until a needs module ran. */
     public val weight: Double get() = 1.0
 
+    /** Every gene of this animal by name, number genes and pairs of alleles alike. */
+    public val genes: Map<String, Gene> get() = emptyMap()
+
     /** The number genes of this animal by name, such as `yield`; empty for a gene that is a pair of alleles. */
-    public val geneNumbers: Map<String, Double> get() = emptyMap()
+    public val geneNumbers: Map<String, Double>
+        get() =
+            genes.mapNotNull { (name, gene) -> (gene as? Gene.Number)?.let { name to it.value } }.toMap()
+
+    /** The strength of each axis of character in 0…1, as it was rolled at birth (R-PERS-01). */
+    public val personality: Map<String, Double> get() = emptyMap()
+
+    /** The traits of this animal, such as a fast one (R-GEN-04). */
+    public val traits: Set<String> get() = emptySet()
 
     /** The life stage of this animal (R-LIFE-01), such as `adult`; null before the core has aged it once. */
     public val stage: String? get() = null

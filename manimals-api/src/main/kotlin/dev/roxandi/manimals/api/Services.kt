@@ -26,6 +26,9 @@ public interface MAnimals {
 
     /** The `card` section of `config.yml`: the animal card and its nameplate (P2-08). */
     public fun card(): CardSettings
+
+    /** The crossing of two animals into a newborn (P3-02), or null without the genetics module. */
+    public fun genetics(): Genetics? = null
 }
 
 /** Reading live animals. */

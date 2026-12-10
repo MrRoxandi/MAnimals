@@ -94,6 +94,7 @@ class NamespacedIdTest {
                 override val guiTabs: Registry<GuiTab> get() = error("not used")
                 override val stations: Registry<StationType> get() = error("not used")
                 override val cropProviders: Registry<CropProvider> get() = error("not used")
+                override val genetics: Registry<Genetics> get() = error("not used")
             }
         module.onLoad(registries)
         val snapshot =
