@@ -172,6 +172,13 @@ public class AnimalBinder(
         find(entity)?.save(codec, clock.tick)
     }
 
+    /** Tells the modules that the animal of [entity] died, so that they drop what they keep for it. */
+    public fun forget(entity: Entity) {
+        val animal = find(entity) ?: return
+        val data = animal.at(clock.tick)
+        modules().forEach { it.onForget(data) }
+    }
+
     /** Saves the animal of [entity] and forgets it. Call it on the thread of the entity. */
     public fun release(entity: Entity) {
         val animal = find(entity) ?: return

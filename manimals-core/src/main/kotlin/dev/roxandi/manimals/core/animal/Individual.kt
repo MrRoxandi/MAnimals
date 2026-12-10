@@ -56,16 +56,21 @@ public data class Individual(
      * This animal with its numbers inside the bounds [spec] has now, which a config change may have narrowed. A gene
      * the species does not have is kept as it is.
      */
-    public fun within(spec: CompiledSpecies): Individual =
-        copy(
-            genes =
-                genes.mapValues { (name, gene) ->
-                    val bounds = spec.genes[name] as? GeneSpec.Range
-                    if (gene is Gene.Number && bounds != null) {
-                        Gene.Number(gene.value.coerceIn(bounds.min, bounds.max))
-                    } else {
-                        gene
-                    }
-                },
-        )
+    public fun within(spec: CompiledSpecies): Individual {
+        fun clamped(
+            name: String,
+            gene: Gene,
+        ): Gene {
+            val bounds = spec.genes[name] as? GeneSpec.Range
+            return if (gene is Gene.Number && bounds != null) {
+                val value = gene.value.coerceIn(bounds.min, bounds.max)
+                if (value == gene.value) gene else Gene.Number(value)
+            } else {
+                gene
+            }
+        }
+        // Most animals are inside the bounds: then nothing is copied.
+        val fixed = genes.mapValues { (name, gene) -> clamped(name, gene) }
+        return if (genes.all { (name, gene) -> fixed.getValue(name) === gene }) this else copy(genes = fixed)
+    }
 }

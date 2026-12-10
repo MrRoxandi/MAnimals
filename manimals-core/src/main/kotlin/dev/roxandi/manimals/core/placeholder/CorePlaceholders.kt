@@ -4,6 +4,7 @@ import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.PlaceholderService
 import dev.roxandi.manimals.api.providers.PlaceholderProvider
 import dev.roxandi.manimals.core.animal.Individual
+import org.bukkit.Bukkit
 import org.bukkit.entity.Entity
 import org.bukkit.entity.Player
 import java.util.Locale
@@ -32,17 +33,33 @@ internal class CorePlaceholders(
         player: Player?,
     ): String? =
         when (key) {
-            "count" -> tracked().toString()
+            "count" -> {
+                tracked().toString()
+            }
 
             // Riding does not keep stamina yet (R-RIDE-04 comes with P4-07).
             // TODO(Q-181)
-            "mount_stamina" -> null
+            "mount_stamina" -> {
+                null
+            }
 
-            "mount_speed" -> player?.let(vehicle)?.let { speed(it) }
+            "mount_speed" -> {
+                player?.takeIf { Bukkit.isPrimaryThread() }?.let(vehicle)?.let { speed(it) }
+            }
 
-            "mount_mood" -> player?.let(vehicle)?.let(animal)?.let(mood)
+            // An animal is bound, with its model and goals, when it is first read: only on the main thread, while a
+            // scoreboard plugin may expand placeholders anywhere.
+            "mount_mood" -> {
+                player
+                    ?.takeIf { Bukkit.isPrimaryThread() }
+                    ?.let(vehicle)
+                    ?.let(animal)
+                    ?.let(mood)
+            }
 
-            else -> null
+            else -> {
+                null
+            }
         }
 
     private fun speed(body: Entity): String =

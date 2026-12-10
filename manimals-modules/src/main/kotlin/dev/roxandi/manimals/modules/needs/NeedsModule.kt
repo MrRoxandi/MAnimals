@@ -1,5 +1,6 @@
 package dev.roxandi.manimals.modules.needs
 
+import dev.roxandi.manimals.api.Animal
 import dev.roxandi.manimals.api.AnimalControl
 import dev.roxandi.manimals.api.AnimalModule
 import dev.roxandi.manimals.api.CompiledSpecies
@@ -47,12 +48,18 @@ public class NeedsModule(
     @Volatile
     private var settings: NeedsSettings = NeedsSettings()
 
-    // The damage below one point of health waits here for the next turns; it is not saved with the animal.
-    // TODO(Q-163): the whole points and the waiting rest should be cleared when an animal is unloaded.
+    // The damage below one point of health waits here for the next turns; it is not saved with the animal. A dead
+    // animal is dropped in onForget.
     private val pendingDamage = ConcurrentHashMap<UUID, Double>()
 
-    // Which thresholds an animal already reported; a restart starts from its stored values (R-NEED-08).
+    // Which thresholds an animal already reported; nothing is stored, so after a restart an animal that is below a
+    // threshold counts as already reported (R-NEED-08).
     private val statuses = ConcurrentHashMap<UUID, MutableMap<NamespacedId, NeedStatus>>()
+
+    override fun onForget(animal: Animal) {
+        pendingDamage.remove(animal.id)
+        statuses.remove(animal.id)
+    }
 
     override fun onLoad(registries: Registries) {
         NeedIds.ALL.forEach { need -> registries.needs.register(Type(NamespacedId.of(need))) }

@@ -68,6 +68,10 @@ public class ProductsModule(
 
     private val states = ConcurrentHashMap<UUID, MutableMap<String, ProductState>>()
 
+    override fun onForget(animal: Animal) {
+        states.remove(animal.id)
+    }
+
     override fun onSimulate(turn: SimulationTurn) {
         val list = specs(turn.animal.species)
         if (list.isEmpty()) return

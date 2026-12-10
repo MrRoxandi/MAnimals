@@ -147,6 +147,13 @@ class BehaviorRuntime(
         return state.chain.map { it.state }
     }
 
+    /**
+     * The tick each active state of [region] was entered at, by path. A state that is entered again has a new tick,
+     * which is how a host tells the second visit from the first.
+     */
+    fun entryTicks(region: String): Map<String, Long> =
+        regions[region]?.chain?.associate { it.state.path to it.enteredAt }.orEmpty()
+
     /** A value of a variable, for the host and for tests. */
     fun varValue(name: String): Any? = vars.get(name)
 

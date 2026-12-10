@@ -70,6 +70,12 @@ public interface AnimalModule {
     public fun onSimulate(turn: SimulationTurn) {}
 
     /**
+     * [animal] is gone for good, it died: drop everything the module keeps for [Animal.id]. An animal that only
+     * unloads keeps its state, because it comes back.
+     */
+    public fun onForget(animal: Animal) {}
+
+    /**
      * [player] right-clicked [animal] with [item] in the main hand, after the feeding has not taken the click. A module
      * that handles it, such as milking, returns true and the click is cancelled. Called on the thread of the animal.
      */

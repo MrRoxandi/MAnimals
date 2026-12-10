@@ -227,6 +227,8 @@ class BehaviorSensesTest {
                 "species/wolf.yml" to WOLF,
             )
         val body = rig.spawn("horse")
+        // The search reads only loaded chunks; the stone is in the chunk west of the horse.
+        rig.world.loadChunk(-1, 0)
         rig.world.getBlockAt(-3, 5, 2).type = Material.STONE
         rig.spawn("wolf", z = 7.0)
         rig.run()

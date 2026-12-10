@@ -96,9 +96,10 @@ public data class NeedCrossing(
 )
 
 /**
- * The thresholds of R-NEED-08. The first time a need is seen below a threshold its event is sent; then it waits
- * until the need rose above the threshold plus the hysteresis (5 by default), so a value that hovers just under a
- * threshold is reported once.
+ * The thresholds of R-NEED-08. A need that falls below a threshold sends its event once; then it waits until the need
+ * rose above the threshold plus the hysteresis (5 by default), so a value that hovers just under a threshold is
+ * reported once. A need that is first seen already below a threshold counts as reported: it sends nothing until it
+ * has risen and fallen again.
  */
 public object Thresholds {
     /** The status of a need seen for the first time at [value]; nothing was sent yet. */
