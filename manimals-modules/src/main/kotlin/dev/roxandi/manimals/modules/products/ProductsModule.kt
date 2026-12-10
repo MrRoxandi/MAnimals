@@ -86,7 +86,9 @@ public class ProductsModule(
             state.average.add(satisfaction(needs), turn.elapsed)
             state.cooldown.tick(turn.elapsed)
             val due = state.timer?.step(turn.elapsed) ?: 0
-            repeat(minOf(due, settings.perTurnMax)) { give(turn.animal, spec, quality(turn.animal, state, needs), null) }
+            repeat(
+                minOf(due, settings.perTurnMax),
+            ) { give(turn.animal, spec, quality(turn.animal, state, needs), null) }
             if (due > 0) state.average.reset()
         }
     }
