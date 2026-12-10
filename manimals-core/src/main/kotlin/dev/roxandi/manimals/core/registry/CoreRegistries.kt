@@ -14,6 +14,7 @@ import dev.roxandi.manimals.api.RegistryEntry
 import dev.roxandi.manimals.api.StationType
 import dev.roxandi.manimals.api.providers.LootProvider
 import dev.roxandi.manimals.api.providers.PlaceholderProvider
+import dev.roxandi.manimals.api.providers.SeasonProvider
 import dev.roxandi.manimals.core.items.CoreItemProviders
 
 /**
@@ -114,6 +115,8 @@ public class CoreRegistries(
 
     public override val lootProviders: SimpleRegistry<LootProvider> = SimpleRegistry("loot provider", log)
 
+    public override val seasonProviders: SimpleRegistry<SeasonProvider> = SimpleRegistry("season provider", log)
+
     public override val guiTabs: SimpleRegistry<GuiTab> = SimpleRegistry("GUI tab", log)
     public override val stations: SimpleRegistry<StationType> = SimpleRegistry("station type", log)
 
@@ -129,6 +132,7 @@ public class CoreRegistries(
         placeholders.freeze()
         placeholderProviders.freeze()
         lootProviders.freeze()
+        seasonProviders.freeze()
         guiTabs.freeze()
         stations.freeze()
     }

@@ -135,6 +135,8 @@ public class AnimalBinder(
     private val onTurn: (Entity, Long) -> Unit = { _, _ -> },
     /** An animal died: whatever the core keeps for its body is dropped. */
     private val onDeath: (Entity) -> Unit = {},
+    /** The season of the world of an animal, one of `Seasons.ALL`; null without a `SeasonProvider` (R-BRG-02). */
+    private val seasonOf: (Entity) -> String? = { null },
     private val nanos: NanoClock = SystemNanoClock(),
 ) : Animals {
     private val live = ConcurrentHashMap<UUID, LiveAnimal>()
@@ -282,7 +284,7 @@ public class AnimalBinder(
         val (elapsed, speed) = progress(animal, now)
         animal.worked = now
         val data = animal.at(clock.tick)
-        val turn = SimulationTurn(data, lod, elapsed, speed = speed)
+        val turn = SimulationTurn(data, lod, elapsed, speed = speed, season = seasonOf(animal.body))
         modules().forEach { it.onSimulate(turn) }
         onTurn(animal.body, elapsed)
         val brain = animal.brain
@@ -333,7 +335,14 @@ public class AnimalBinder(
         val seen = animal.data.seenAt ?: return
         val elapsed = minOf(clock.tick - seen, simulation().catchUpMax)
         if (elapsed > 0) {
-            val turn = SimulationTurn(animal.at(clock.tick), Lod.SLEEPING, elapsed, catchUp = true)
+            val turn =
+                SimulationTurn(
+                    animal.at(clock.tick),
+                    Lod.SLEEPING,
+                    elapsed,
+                    catchUp = true,
+                    season = seasonOf(animal.body),
+                )
             modules().forEach { it.onSimulate(turn) }
             onTurn(animal.body, elapsed)
         }

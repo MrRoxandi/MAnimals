@@ -1,6 +1,7 @@
 package dev.roxandi.manimals.core.behavior
 
 import dev.roxandi.manimals.api.CompiledSpecies
+import dev.roxandi.manimals.api.providers.SeasonProvider
 import dev.roxandi.manimals.core.time.dayTime
 import dev.roxandi.manimals.engine.behavior.BehaviorEvent
 import dev.roxandi.manimals.engine.behavior.Call
@@ -58,6 +59,10 @@ internal class WorldSnapshot(
     val neighbors: List<Neighbor>,
     /** The items held by the players around, as `provider:id` references (`holding`). */
     val held: Set<String> = emptySet(),
+    /** The season of the world now, one of `Seasons.ALL`; null without a `SeasonProvider` (R-BRG-02). */
+    val season: String? = null,
+    /** The temperature where the animal is, or null without a `SeasonProvider`. */
+    val temperature: Double? = null,
 ) {
     val night: Boolean get() = time in NIGHT
 }
@@ -67,6 +72,8 @@ internal class WorldSnapshotCollector(
     private val speciesOf: (Entity) -> CompiledSpecies?,
     /** The `provider:id` of an item, or null when no provider claims it. */
     private val itemRef: (ItemStack) -> String? = { null },
+    /** The season of a world and its temperature; without a `SeasonProvider` there is none (R-BRG-02). */
+    private val seasons: () -> SeasonProvider? = { null },
 ) {
     /** Call it on the thread of [body]; entities further than [radius] are not looked for. */
     fun collect(
@@ -79,6 +86,7 @@ internal class WorldSnapshotCollector(
         val max = body.getAttribute(Attribute.MAX_HEALTH)?.value ?: body.health
         val seen = nearby(body, radius)
         val rider = body.passengers.filterIsInstance<Player>().firstOrNull()
+        val season = seasons()
         return WorldSnapshot(
             world = world.uid,
             position = location.toVector(),
@@ -102,6 +110,8 @@ internal class WorldSnapshotCollector(
             health = if (max > 0) body.health / max else 0.0,
             neighbors = seen.neighbors,
             held = seen.held,
+            season = season?.season(world)?.lowercase(),
+            temperature = season?.temperature(world, location),
         )
     }
 
@@ -171,6 +181,13 @@ internal fun worldEvents(
     }
     if (previous == null) return events
     if (previous.night != current.night) events += BehaviorEvent(if (current.night) "night" else "day")
+    if (previous.season != current.season && current.season != null) {
+        events +=
+            BehaviorEvent(
+                "season_change",
+                mapOf("from" to (previous.season ?: ""), "to" to current.season),
+            )
+    }
     if (previous.weather != current.weather) {
         events += BehaviorEvent("weather_change")
         // TODO(Q-112): `thunder` is the start of a thunderstorm, `sound{type=thunder}` a strike that is heard.

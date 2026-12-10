@@ -98,4 +98,6 @@ public data class SimulationTurn(
     public val catchUp: Boolean = false,
     /** The horizontal speed of the body in blocks per tick, which scales the decay of the needs (R-NEED-01). */
     public val speed: Double = 0.0,
+    /** The season of the world now, one of [dev.roxandi.manimals.api.providers.Seasons]; null without a provider. */
+    public val season: String? = null,
 )

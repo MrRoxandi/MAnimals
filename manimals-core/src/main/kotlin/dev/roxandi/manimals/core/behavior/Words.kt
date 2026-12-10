@@ -22,8 +22,10 @@ internal fun word(
     args: SectionBuilder.() -> Unit = {},
 ) = BehaviorWord(id, schema(args))
 
-private fun registry(words: List<BehaviorWord>): BehaviorWords =
-    BehaviorWordRegistry { false }.apply { words.forEach(::register) }
+private fun registry(
+    words: List<BehaviorWord>,
+    hasPlugin: (String) -> Boolean = { false },
+): BehaviorWords = BehaviorWordRegistry(hasPlugin).apply { words.forEach(::register) }
 
 /** Remembers which of the words that do nothing yet were asked for. */
 private class Noted(
@@ -180,6 +182,15 @@ private val WORKING_EVENTS =
             optional("quality", ValueType.INT)
             optional("station", TEXT)
         },
+        // R-BRG-02: raised by the core for every animal when the season of its world changes.
+        BehaviorWord(
+            "season_change",
+            schema {
+                optional("from", TEXT)
+                optional("to", TEXT)
+            },
+            plugin = "RealisticSeasons",
+        ),
     )
 
 // Nothing raises these until their module is written.
@@ -205,7 +216,6 @@ private val FUTURE_EVENTS =
         },
         word("herd_leader_changed"),
         word("mate_found"),
-        BehaviorWord("season_change", plugin = "RealisticSeasons"),
     )
 
 /** `class:` names a state of the registry of the API; without `:` it belongs to `manimals`. */
@@ -223,21 +233,25 @@ private class StateWords(
     override fun missing(plugin: String?): Boolean = false
 }
 
-/** Every word of Behavior DSL the plugin knows. */
+/** Every word of Behavior DSL the plugin knows. [hasPlugin] turns off the words of a plugin that is absent (R-CFG-11). */
 internal fun coreBehaviorRegistries(
     states: Registry<BehaviorStateType>,
     inert: MutableSet<String> = mutableSetOf(),
+    hasPlugin: (String) -> Boolean = { false },
 ): BehaviorRegistries =
     BehaviorRegistries(
         mechanics =
             Noted(
-                registry(CORE_MECHANICS.map { BehaviorWord(it.id, it.args) } + ENGINE_MECHANICS + FUTURE_MECHANICS),
+                registry(
+                    CORE_MECHANICS.map { BehaviorWord(it.id, it.args) } + ENGINE_MECHANICS + FUTURE_MECHANICS,
+                    hasPlugin,
+                ),
                 INERT_MECHANICS,
                 "",
                 inert,
             ),
-        targeters = Noted(registry(TARGETERS), FUTURE_TARGETERS, "@", inert),
-        events = Noted(registry(WORKING_EVENTS + FUTURE_EVENTS), FUTURE_EVENTS, "on: ", inert),
+        targeters = Noted(registry(TARGETERS, hasPlugin), FUTURE_TARGETERS, "@", inert),
+        events = Noted(registry(WORKING_EVENTS + FUTURE_EVENTS, hasPlugin), FUTURE_EVENTS, "on: ", inert),
         states = StateWords(states),
-        goals = registry(GOAL_NAMES.map { word(it) { goalArgs() } }),
+        goals = registry(GOAL_NAMES.map { word(it) { goalArgs() } }, hasPlugin),
     )

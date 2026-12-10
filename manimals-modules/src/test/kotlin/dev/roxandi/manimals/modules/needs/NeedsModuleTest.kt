@@ -210,6 +210,38 @@ class NeedsModuleTest {
     }
 
     @Test
+    @Tag("R-BRG-02")
+    fun `the season of the world multiplies the decay of a need that names it`() {
+        val wintered =
+            species(
+                mapOf(
+                    "hunger" to
+                        NeedSpec(
+                            decay = 4.0 / 72_000.0,
+                            seasons = mapOf("winter" to 1.5, "summer" to 0.5),
+                        ),
+                ),
+            )
+        val fake = FakeServices(mapOf(NamespacedId.of("cow") to wintered), control)
+        val module = NeedsModule(fake)
+        module.onEnable(SNAPSHOT)
+        val hunger = NamespacedId.of("hunger")
+
+        control.values = mapOf(hunger to 100.0)
+        module.onSimulate(SimulationTurn(animal, dev.roxandi.manimals.api.Lod.FULL, 72_000, season = "winter"))
+        assertEquals(94.0, control.values.getValue(hunger), 1e-9)
+
+        control.values = mapOf(hunger to 100.0)
+        module.onSimulate(SimulationTurn(animal, dev.roxandi.manimals.api.Lod.FULL, 72_000, season = "summer"))
+        assertEquals(98.0, control.values.getValue(hunger), 1e-9)
+
+        // A season the need does not name, or no season at all, is 1.
+        control.values = mapOf(hunger to 100.0)
+        module.onSimulate(SimulationTurn(animal, dev.roxandi.manimals.api.Lod.FULL, 72_000, season = "spring"))
+        assertEquals(96.0, control.values.getValue(hunger), 1e-9)
+    }
+
+    @Test
     @Tag("R-NEED-08")
     fun `need_low and need_critical follow a downward crossing with hysteresis`() {
         module.onEnable(SNAPSHOT)

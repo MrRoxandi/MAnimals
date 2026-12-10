@@ -6,6 +6,7 @@ import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.Registry
 import dev.roxandi.manimals.api.providers.ItemProviders
 import dev.roxandi.manimals.api.providers.PlaceholderProvider
+import dev.roxandi.manimals.api.providers.SeasonProvider
 import dev.roxandi.manimals.core.animal.Individual
 import dev.roxandi.manimals.core.content.Tags
 import dev.roxandi.manimals.core.feeding.Feeding
@@ -41,6 +42,8 @@ public class Behaviors(
     private val feeding: () -> Feeding? = { null },
     /** The index of the stations the targeters and goals look in (R-STN-01); null when there is none. */
     private val stations: () -> Stations? = { null },
+    /** The season and the temperature of a world; null without a `SeasonProvider` (R-BRG-02). */
+    private val seasons: () -> SeasonProvider? = { null },
     private val log: (String) -> Unit,
 ) {
     private val brains = ConcurrentHashMap<UUID, Brain>()
@@ -55,6 +58,7 @@ public class Behaviors(
             { type -> settings().vanillaTags[type].orEmpty() + tags().ofEntity(type) },
             { speciesOf(it) },
             { items().refOf(it)?.toString() },
+            seasons,
         )
 
     private val applier =

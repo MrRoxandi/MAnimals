@@ -4,6 +4,7 @@ import dev.roxandi.manimals.api.Animal
 import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.RegistryEntry
 import org.bukkit.Location
+import org.bukkit.World
 import org.bukkit.block.Block
 import org.bukkit.entity.Entity
 import org.bukkit.entity.Player
@@ -116,10 +117,37 @@ public data class LootContext(
 )
 
 /**
- * Tells the season and the temperature of a world. The core always has an empty implementation that reports no
- * season; the bridge replaces it when its plugin is installed.
+ * Tells the season and the temperature of a world. A bridge registers one when its plugin is installed, and then the
+ * content may use `season`, `temperature` and `season_change`; without one the core reports no season and these words
+ * are off (R-BRG-02). There is no calendar of MAnimals itself.
  */
-public interface SeasonProvider
+public interface SeasonProvider : RegistryEntry {
+    /**
+     * The season of [world] now: one of [Seasons], or null when the plugin has no calendar for that world. Call it on
+     * the thread of the world.
+     */
+    public fun season(world: World): String?
+
+    /**
+     * The temperature at [location] in degrees Celsius, as the plugin computes it from the season, the biome and the
+     * height, or null when it has no value for that place. Call it on the thread of the world.
+     */
+    public fun temperature(
+        world: World,
+        location: Location,
+    ): Double?
+}
+
+/** The seasons a [SeasonProvider] reports, in the order of the year. */
+public object Seasons {
+    public const val SPRING: String = "spring"
+    public const val SUMMER: String = "summer"
+    public const val AUTUMN: String = "autumn"
+    public const val WINTER: String = "winter"
+
+    /** Every season, as `season` and the `seasons:` multipliers of a species write them. */
+    public val ALL: List<String> = listOf(SPRING, SUMMER, AUTUMN, WINTER)
+}
 
 /**
  * Answers whether an action is allowed where the animal is: riding, flying, breeding, spawning, damage. The core
