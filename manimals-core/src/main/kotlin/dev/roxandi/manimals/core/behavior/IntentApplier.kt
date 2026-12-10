@@ -5,6 +5,7 @@ import dev.roxandi.manimals.api.BehaviorState
 import dev.roxandi.manimals.api.BehaviorStateType
 import dev.roxandi.manimals.api.BehaviorStatus
 import dev.roxandi.manimals.api.Registry
+import dev.roxandi.manimals.api.providers.CropProvider
 import dev.roxandi.manimals.core.scheduler.AnimalScheduler
 import dev.roxandi.manimals.engine.behavior.BehaviorEvent
 import dev.roxandi.manimals.engine.behavior.Call
@@ -14,7 +15,7 @@ import dev.roxandi.manimals.engine.time.GameClock
 import org.bukkit.entity.Entity
 import java.util.concurrent.ConcurrentHashMap
 
-private val MECHANICS = CORE_MECHANICS.associateBy { it.id }
+private val MECHANICS = (CORE_MECHANICS + BRIDGE_MECHANICS).associateBy { it.id }
 
 /**
  * Turns a decision into changes of the world: the goal and the code of the new states, then the actions in their
@@ -29,6 +30,8 @@ internal class IntentApplier(
     private val scheduler: AnimalScheduler,
     private val clock: GameClock,
     private val log: (String) -> Unit,
+    /** The plantings of the crop bridge (R-BRG-05); null without the bridge. */
+    private val crops: () -> CropProvider? = { null },
 ) {
     private val warned = ConcurrentHashMap.newKeySet<String>()
 
@@ -161,23 +164,33 @@ internal class IntentApplier(
             if (warned.add(call.name)) log("MAnimals: the mechanic ${call.name} does nothing yet")
             return
         }
+        if (!usable(mechanic)) return
         val order: (Call, Target?) -> Unit = { goal, target ->
             brain.order = Movement(run(brain, goal, target), activity)
         }
         val targets = targets(brain, mechanic, targeter)
         if (mechanic.moves) {
             mechanic.apply(use(brain, call, targets.firstOrNull(), order))
-            return
-        }
-        targets.forEach { target ->
-            val entity = target.entity
-            val use = use(brain, call, target, order)
-            when {
-                entity == null -> scheduler.runAtRegion(target.at) { mechanic.apply(use) }
-                entity == brain.body -> mechanic.apply(use)
-                else -> scheduler.runOnEntity(entity) { mechanic.apply(use) }
+        } else {
+            targets.forEach { target ->
+                val entity = target.entity
+                val use = use(brain, call, target, order)
+                when {
+                    entity == null -> scheduler.runAtRegion(target.at) { mechanic.apply(use) }
+                    entity == brain.body -> mechanic.apply(use)
+                    else -> scheduler.runOnEntity(entity) { mechanic.apply(use) }
+                }
             }
         }
+    }
+
+    // R-BRG-05: a word of a bridge is off without the plugin and without the bridge, even when both are installed.
+    private fun usable(mechanic: Mechanic): Boolean {
+        if (mechanic.plugin == null || crops() != null) return true
+        if (warned.add(mechanic.id)) {
+            log("MAnimals: the mechanic ${mechanic.id} does nothing without the bridge of ${mechanic.plugin}")
+        }
+        return false
     }
 
     private fun use(
@@ -185,7 +198,7 @@ internal class IntentApplier(
         call: Call,
         target: Target?,
         order: (Call, Target?) -> Unit,
-    ) = MechanicUse(call, brain, target, target?.entity?.let(brainOf), effects, order, clock.tick)
+    ) = MechanicUse(call, brain, target, target?.entity?.let(brainOf), effects, order, clock.tick, crops)
 
     private fun targets(
         brain: Brain,

@@ -4,6 +4,7 @@ import dev.roxandi.manimals.api.BehaviorStateType
 import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.Registry
+import dev.roxandi.manimals.api.providers.CropProvider
 import dev.roxandi.manimals.api.providers.ItemProviders
 import dev.roxandi.manimals.api.providers.PlaceholderProvider
 import dev.roxandi.manimals.core.animal.Individual
@@ -41,6 +42,8 @@ public class Behaviors(
     private val feeding: () -> Feeding? = { null },
     /** The index of the stations the targeters and goals look in (R-STN-01); null when there is none. */
     private val stations: () -> Stations? = { null },
+    /** The plantings of the crop bridge (R-BRG-05); null without the bridge. */
+    private val crops: () -> CropProvider? = { null },
     private val log: (String) -> Unit,
 ) {
     private val brains = ConcurrentHashMap<UUID, Brain>()
@@ -59,13 +62,14 @@ public class Behaviors(
 
     private val applier =
         IntentApplier(
-            Targeters({ speciesOf(it) }, settings, stations),
+            Targeters({ speciesOf(it) }, settings, stations, crops),
             effects,
             states,
             ::brain,
             scheduler,
             clock,
             ::warn,
+            crops,
         )
 
     internal fun brain(entity: Entity): Brain? = brains[entity.uniqueId]?.takeIf { it.body == entity }

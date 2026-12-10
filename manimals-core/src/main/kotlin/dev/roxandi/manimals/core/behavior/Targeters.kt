@@ -2,6 +2,7 @@ package dev.roxandi.manimals.core.behavior
 
 import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.StationUse
+import dev.roxandi.manimals.api.providers.CropProvider
 import dev.roxandi.manimals.core.stations.Station
 import dev.roxandi.manimals.core.stations.Stations
 import org.bukkit.Location
@@ -32,6 +33,8 @@ internal class Targeters(
     private val speciesOf: (Entity) -> CompiledSpecies?,
     private val settings: () -> BehaviorSettings,
     private val stations: () -> Stations? = { null },
+    /** The plantings of the crop bridge (R-BRG-05); null without the bridge. */
+    private val crops: () -> CropProvider? = { null },
 ) {
     /** The quality of a drink at a water station. */
     val waterQuality: Int get() = stations()?.waterQuality ?: DEFAULT_WATER_QUALITY
@@ -86,6 +89,11 @@ internal class Targeters(
             // R-STN-03: the stall an animal calls home.
             "home" -> {
                 listOfNotNull(station(brain, null, StationUse.HOME, null))
+            }
+
+            // R-BRG-05: a planting of the crop bridge; a ripe one unless the behavior says otherwise.
+            "crop" -> {
+                listOfNotNull(crop(brain, radius(args), args["ripe"] as? Boolean))
             }
 
             "var" -> {
@@ -197,6 +205,30 @@ internal class Targeters(
         val index = stations() ?: return null
         val reach = (radius?.toDouble() ?: index.searchRadius).coerceAtMost(settings().maxRadius)
         return index.nearest(brain.body.location, reach, type, use)?.let { Target(null, it.at, it) }
+    }
+
+    // R-BRG-05: the nearest planting of the bridge within [radius], a ripe one unless `ripe` says otherwise. The
+    // bridge reads the data of its plugin, so no block of the world is looked at here.
+    fun crop(
+        brain: Brain,
+        radius: Double,
+        ripe: Boolean?,
+    ): Target? {
+        val provider = crops() ?: return null
+        val wanted = ripe ?: true
+        val here = brain.body.location
+        return provider
+            .cropsAround(here, radius)
+            .filter { it.ripe == wanted }
+            .map { it to it.block.location.distanceSquared(here) }
+            .filter { it.second <= radius * radius }
+            .minByOrNull { it.second }
+            ?.first
+            ?.block
+            ?.location
+            ?.clone()
+            ?.add(HALF, 0.0, HALF)
+            ?.let { Target(null, it) }
     }
 
     // `x,y,z`, `world,x,y,z` or the id of an entity.

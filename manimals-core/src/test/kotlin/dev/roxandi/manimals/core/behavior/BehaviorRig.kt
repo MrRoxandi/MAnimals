@@ -208,7 +208,7 @@ internal class BehaviorRig(
             config = { config },
             behaviors =
                 BehaviorContent(
-                    { coreBehaviorRegistries(registries.behaviorStates, it) },
+                    { coreBehaviorRegistries(registries.behaviorStates, it, plugins) },
                     clock,
                     plugins,
                     { null },
@@ -241,6 +241,7 @@ internal class BehaviorRig(
             placeholders = placeholders,
             feeding = { feeding },
             stations = { stations },
+            crops = { registries.cropProviders.all().firstOrNull() },
         ) { logs += it }
 
     /** R-STN-01: the stations of the test world; a test registers its types and places the blocks. */

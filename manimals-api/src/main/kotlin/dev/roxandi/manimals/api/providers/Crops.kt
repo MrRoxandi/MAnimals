@@ -1,6 +1,7 @@
 package dev.roxandi.manimals.api.providers
 
 import dev.roxandi.manimals.api.RegistryEntry
+import org.bukkit.Location
 import org.bukkit.block.Block
 
 /**
@@ -9,10 +10,21 @@ import org.bukkit.block.Block
  * as food need no bridge: the items of the other plugin reach the diet through [ItemProvider] and the item tags.
  */
 public interface CropProvider : RegistryEntry {
+    /**
+     * The plantings of this provider within [radius] blocks of [center], in the chunks that are loaded. The targeter
+     * `@crop` calls it on the thread of the animal, from its decision.
+     */
+    public fun cropsAround(
+        center: Location,
+        radius: Double,
+    ): List<Crop>
+
     /** The planting at [block], or null when nothing of this provider grows there. Call it on the thread of the block. */
     public fun cropAt(block: Block): Crop?
 
-    /** Takes the ripe planting as a mouthful of the animal (R-PRD-01): it is gone afterwards. False for nothing eaten. */
+    /**
+     * Takes the ripe planting as a mouthful of the animal (R-PRD-01): it is gone afterwards. False for nothing eaten.
+     */
     public fun eat(crop: Crop): Boolean
 
     /** Feeds the planting the manure of an animal, so that it grows faster. False when the planting takes none. */
@@ -26,7 +38,7 @@ public interface CropProvider : RegistryEntry {
 public data class Crop(
     /** The block the planting is in. */
     public val block: Block,
-    /** The planting as the provider names it, such as `tomato`; an eaten mouthful is named by it. */
+    /** The planting as a `provider:id` reference, such as `customcrops:tomato`; an eaten mouthful is named by it. */
     public val id: String,
     /** The planting has reached its last stage: it can be eaten or harvested. */
     public val ripe: Boolean,

@@ -134,6 +134,8 @@ public class MAnimalsCore(
         if (Files.isRegularFile(file)) file.readText() else null
     }
 
+    private val hasPlugin: (String) -> Boolean = { name -> plugin.server.pluginManager.getPlugin(name) != null }
+
     private val loader: ContentLoader =
         ContentLoader(
             sources = listOf(BuiltinContentSource(), DirectoryContentSource(contentRoot)),
@@ -144,9 +146,9 @@ public class MAnimalsCore(
             log = log,
             behaviors =
                 BehaviorContent(
-                    { inert -> coreBehaviorRegistries(registries.behaviorStates, inert) },
+                    { inert -> coreBehaviorRegistries(registries.behaviorStates, inert, hasPlugin) },
                     gameClock,
-                    { name -> plugin.server.pluginManager.getPlugin(name) != null },
+                    hasPlugin,
                     ::modelAnimations,
                     needs = { registries.needs.all().map { it.id.path } },
                     log = log,
@@ -194,6 +196,7 @@ public class MAnimalsCore(
             placeholders = { registries.placeholderProviders.get(CORE_ID) ?: UnknownPlaceholders },
             feeding = { feeding },
             stations = { stations },
+            crops = { registries.cropProviders.all().firstOrNull() },
             log = log,
         )
 

@@ -1,5 +1,6 @@
 package dev.roxandi.manimals.core.behavior
 
+import dev.roxandi.manimals.api.providers.CropProvider
 import dev.roxandi.manimals.engine.behavior.BehaviorEvent
 import dev.roxandi.manimals.engine.behavior.Call
 import dev.roxandi.manimals.engine.config.SectionBuilder
@@ -33,6 +34,8 @@ internal class MechanicUse(
     /** Makes [self] run the goal of [Call] until the activity changes. */
     val order: (Call, Target?) -> Unit,
     val now: Long,
+    /** The plantings of the crop bridge (R-BRG-05); null without the bridge. */
+    val crops: () -> CropProvider? = { null },
 ) {
     fun text(key: String): String? = call.args[key] as? String
 
@@ -49,6 +52,8 @@ internal class MechanicUse(
 internal abstract class Mechanic(
     val id: String,
     args: SectionBuilder.() -> Unit = {},
+    /** The plugin that owns the word; without it the word is off (R-CFG-11), `null` for the words of the core. */
+    val plugin: String? = null,
 ) {
     val args: SectionType = schema(args)
 
@@ -269,6 +274,56 @@ internal object CommandMechanic : Mechanic("command", { required("cmd", TEXT) })
         use.effects.command(use.text("cmd") ?: return)
     }
 }
+
+/**
+ * R-BRG-05: the animal eats the ripe planting at the target and the mouthful feeds it, as a block of `graze` does.
+ * The planting is found by the targeter `@crop{r, ripe}` or by the block under the feet, and the bridge eats it.
+ */
+internal object EatCropMechanic : Mechanic("eat_crop", plugin = CUSTOM_CROPS) {
+    override fun apply(use: MechanicUse) {
+        val provider = use.crops() ?: return
+        val crop =
+            use.target
+                ?.at
+                ?.block
+                ?.let(provider::cropAt)
+        if (crop != null && crop.ripe && provider.eat(crop)) {
+            use.self.grass(crop.id)?.let(use.self::feed)
+        }
+    }
+}
+
+/** R-BRG-05: the manure of the animal makes the planting at the target grow faster. */
+internal object FertilizeMechanic : Mechanic("fertilize", plugin = CUSTOM_CROPS) {
+    override fun apply(use: MechanicUse) {
+        val provider = use.crops() ?: return
+        val crop =
+            use.target
+                ?.at
+                ?.block
+                ?.let(provider::cropAt) ?: return
+        provider.fertilize(crop)
+    }
+}
+
+/** R-BRG-05: the animal tills the ground at the target into the farmland of the crop plugin. */
+internal object TillMechanic : Mechanic("till", plugin = CUSTOM_CROPS) {
+    override fun apply(use: MechanicUse) {
+        val provider = use.crops() ?: return
+        use.target
+            ?.at
+            ?.block
+            ?.let(provider::till)
+    }
+}
+
+/** The mechanics that only work with the bridge of the crop plugin (R-BRG-05). */
+internal val BRIDGE_MECHANICS: List<Mechanic> =
+    listOf(
+        EatCropMechanic,
+        FertilizeMechanic,
+        TillMechanic,
+    )
 
 /** The mechanics that do something to the world or to another animal. */
 internal val CORE_MECHANICS: List<Mechanic> =
