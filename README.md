@@ -23,7 +23,7 @@
 ## What is MAnimals?
 
 MAnimals turns vanilla animals into animals that live on your server. They get hungry and thirsty,
-graze, rest, take a dust bath, sit in a nest, run from predators and remember how you treated them.
+graze, rest, take a dust bath, sit in a nest, run from predators.
 A farm stops being a pen full of mobs and becomes a place you have to look after — which is exactly
 what a roleplay server needs.
 
@@ -65,7 +65,7 @@ species, behaviour and recipe is plain YAML that you can change without touching
 
 - A public API: write your own modules, needs, station types and menu tabs the same way the
   built-in ones are written.
-- Folia-friendly design: the world is touched only on the thread of the entity or its region.
+- Built for Folia: the world is touched only on the thread of the entity or its region. Folia support itself is not tested yet.
 
 ## Roadmap
 
