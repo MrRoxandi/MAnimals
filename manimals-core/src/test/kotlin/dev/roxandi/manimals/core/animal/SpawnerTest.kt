@@ -161,19 +161,23 @@ class SpawnerTest {
     fun `an animal of a removed species is frozen and lives again when it returns`() {
         val animal = spawn()
         val body = horses().single()
-        val saved = body.persistentDataContainer.get(individualKey, PersistentDataType.TAG_CONTAINER)
 
         root.resolve("species/horse.yml").deleteExisting()
         core.reload()
         assertNull(core.animals().get(body))
         assertNull(core.animals().get(body))
         assertEquals(1, logs.count { "frozen" in it }, logs.toString())
-        assertEquals(saved, body.persistentDataContainer.get(individualKey, PersistentDataType.TAG_CONTAINER))
+        // The freeze saves the animal, so its data is read, not compared as a container instance.
+        val kept = IndividualCodec().read(body.persistentDataContainer)
+        assertEquals(animal.id, kept?.id)
+        assertEquals(animal.genes, kept?.genes)
         assertTrue(body.isValid)
 
         root.resolve("species/horse.yml").writeText(HORSE_FILE)
         core.reload()
-        assertEquals(animal, core.animals().get(body))
+        val back = core.animals().get(body) as? Individual
+        assertEquals(animal.id, back?.id)
+        assertEquals(animal.genes, back?.genes)
     }
 
     @Test

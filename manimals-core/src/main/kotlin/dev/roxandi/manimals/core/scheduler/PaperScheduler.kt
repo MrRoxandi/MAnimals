@@ -16,7 +16,8 @@ public class PaperScheduler(
         entity: Entity,
         task: () -> Unit,
     ) {
-        runOnMain(task)
+        // Already in the thread of every entity: a task of its own would only add a queue entry per animal per tick.
+        if (Bukkit.isPrimaryThread()) task() else runOnMain(task)
     }
 
     public override fun runOnEntityLater(
