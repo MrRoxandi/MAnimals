@@ -27,3 +27,4 @@
 ## Release
 
 - [0.1.0 manual checklist](release/v0.1.md)
+- [0.2.0 manual checklist](release/v0.2.md)
