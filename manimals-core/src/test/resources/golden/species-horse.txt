@@ -9,10 +9,10 @@ tags: []
 personality bravery: 0.4
 personality sociability: 0.8
 personality docility: 0.6
-gene speed: Range(min=0.18, max=0.34, mutation=0.01, isDuration=false)
-gene jump: Range(min=0.4, max=1.0, mutation=0.0, isDuration=false)
-gene stamina: Range(min=60.0, max=140.0, mutation=0.0, isDuration=false)
-gene draft: Range(min=0.5, max=1.5, mutation=0.0, isDuration=false)
+gene speed: Range(min=0.18, max=0.34, mutation=0.01, isDuration=false, sd=0.0)
+gene jump: Range(min=0.4, max=1.0, mutation=0.0, isDuration=false, sd=0.0)
+gene stamina: Range(min=60.0, max=140.0, mutation=0.0, isDuration=false, sd=0.0)
+gene draft: Range(min=0.5, max=1.5, mutation=0.0, isDuration=false, sd=0.0)
 slot saddle: CosmeticSlotSpec(order=2, bones=[], max=1)
 slot blanket: CosmeticSlotSpec(order=1, bones=[], max=1)
 slot armor: CosmeticSlotSpec(order=0, bones=[], max=1)

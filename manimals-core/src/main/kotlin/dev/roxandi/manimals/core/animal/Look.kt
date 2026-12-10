@@ -2,11 +2,20 @@ package dev.roxandi.manimals.core.animal
 
 import dev.roxandi.manimals.api.CompiledBreed
 import dev.roxandi.manimals.api.CompiledSpecies
+import dev.roxandi.manimals.api.Gene
 import dev.roxandi.manimals.api.StageSpec
 import dev.roxandi.manimals.engine.life.ADULT
 import dev.roxandi.manimals.engine.life.Growth
 import dev.roxandi.manimals.engine.life.Stage
 import dev.roxandi.manimals.engine.life.StageAge
+
+// R-GEN-05: the `size` gene moves the scale of a stage by at most 15 %.
+private const val MIN_SIZE = 0.85
+private const val MAX_SIZE = 1.15
+
+/** R-GEN-05: the factor the `size` gene of an animal gives the model of its stage; 1 without the gene. */
+internal fun sizeScale(genes: Map<String, Gene>): Double =
+    ((genes["size"] as? Gene.Number)?.value ?: 1.0).coerceIn(MIN_SIZE, MAX_SIZE)
 
 /** What the body of one animal looks like now: the model, what animates it and how big it is (Q-250). */
 internal data class Look(

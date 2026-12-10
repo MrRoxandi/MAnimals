@@ -402,7 +402,10 @@ public class AnimalBinder(
         val growth = animal.growth ?: spec.growth()?.also { animal.growth = it }
         val age = growth?.age(animal.data.stage, animal.data.stageTicks)
         val scale = if (growth == null || age == null) 1.0 else growth.scale(age)
-        return spec.look(animal.data.breed?.let(spec.breeds::get), age, scale)
+        return spec.look(animal.data.breed?.let(spec.breeds::get), age, scale).let {
+            // R-GEN-05: the `size` gene scales the model of the stage, it does not replace it.
+            it.copy(scale = it.scale * sizeScale(animal.data.genes))
+        }
     }
 
     private fun onBody(

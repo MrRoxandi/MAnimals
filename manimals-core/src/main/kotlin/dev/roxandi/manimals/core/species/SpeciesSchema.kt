@@ -26,7 +26,6 @@ private val UNCHECKED =
         "social",
         "sterile",
         "taming",
-        "traits",
         "worldguard",
     )
 
@@ -138,19 +137,7 @@ internal fun SchemaRegistry.registerSpecies() {
     )
     section("modules", list(ValueType.TEXT))
     section("tags", list(ValueType.TAG))
-    section(
-        "genes",
-        map(
-            schema {
-                optional("min", geneValue)
-                optional("max", geneValue)
-                optional("mutation", ValueType.NUMBER)
-                optional("alleles", list(ValueType.TEXT))
-                optional("dominance", ValueType.TEXT)
-            },
-        ),
-    )
-    section("breeds", anyOf(list(ValueType.TEXT), map(breed)))
+    registerGeneticsSections()
     registerLifeSections()
     // The mean of a character axis; addons may add axes, so the names are not a choice.
     section("personality", map(ValueType.NUMBER))
@@ -170,6 +157,36 @@ internal fun SchemaRegistry.registerSpecies() {
     registerDeathSections()
     section("products", map(product))
     UNCHECKED.forEach { section(it, AnyType) }
+}
+
+// The genes, the breeds and the traits of a species (R-GEN).
+private fun SchemaRegistry.registerGeneticsSections() {
+    section(
+        "genes",
+        map(
+            schema {
+                optional("min", geneValue)
+                optional("max", geneValue)
+                optional("mutation", ValueType.NUMBER)
+                optional("sd", ValueType.NUMBER)
+                optional("alleles", list(ValueType.TEXT))
+                optional("dominance", ValueType.TEXT)
+            },
+        ),
+    )
+    section("breeds", anyOf(list(ValueType.TEXT), map(breed)))
+    // R-GEN-04: a trait and the chance of it at birth; the rest describes what it does (v0.4).
+    section(
+        "traits",
+        map(
+            schema {
+                required("chance", ValueType.CHANCE)
+                optional("active", ValueType.BOOL)
+                optional("cost", ValueType.NUMBER)
+                optional("cooldown", ValueType.DURATION)
+            },
+        ),
+    )
 }
 
 // The stages, the growth and the aging of a species (R-LIFE-01…04).
