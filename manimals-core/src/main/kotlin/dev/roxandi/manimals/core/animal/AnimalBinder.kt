@@ -17,8 +17,12 @@ import dev.roxandi.manimals.core.simulation.SimulationSettings
 import dev.roxandi.manimals.core.simulation.TickQueue
 import dev.roxandi.manimals.core.time.NanoClock
 import dev.roxandi.manimals.core.time.SystemNanoClock
+import dev.roxandi.manimals.engine.behavior.BehaviorEvent
 import dev.roxandi.manimals.engine.emotion.MoodSettings
 import dev.roxandi.manimals.engine.emotion.Personality
+import dev.roxandi.manimals.engine.life.FeedBonus
+import dev.roxandi.manimals.engine.life.Growth
+import dev.roxandi.manimals.engine.life.StageAge
 import dev.roxandi.manimals.engine.time.GameClock
 import org.bukkit.entity.Entity
 import org.bukkit.entity.Mob
@@ -27,6 +31,9 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.hypot
 
 private const val NANOS_PER_MILLI = 1_000_000.0
+
+// The behavior event of R-LIFE-01 when an animal moves to its next stage.
+private const val STAGE_CHANGE = "stage_change"
 
 /** One loaded entity with an individual. */
 private class LiveAnimal(
@@ -45,6 +52,10 @@ private class LiveAnimal(
     /** What runs the behavior of the animal; null when it has none. */
     @Volatile
     var brain: Brain? = null
+
+    /** The stages of the species of this animal (R-LIFE-01); set when the body is drawn. */
+    @Volatile
+    var growth: Growth? = null
 
     /** The animal was never saved: it is new in the world. */
     var born = data.seenAt == null
@@ -281,14 +292,48 @@ public class AnimalBinder(
         if (skipsTurn(animal, lod, now, settings)) return
         val (elapsed, speed) = progress(animal, now)
         animal.worked = now
+        val spec = reader.spec(animal.data) ?: return
+        val stage = grow(animal, spec, elapsed)
         val data = animal.at(clock.tick)
         val turn = SimulationTurn(data, lod, elapsed, speed = speed)
         modules().forEach { it.onSimulate(turn) }
         onTurn(animal.body, elapsed)
+        if (stage == null) {
+            animal.growth?.let { animal.animator?.scale(it.scale(it.age(data.stage, data.stageTicks))) }
+        } else {
+            apply(animal)
+            behaviors?.raise(
+                animal.body,
+                BehaviorEvent(
+                    STAGE_CHANGE,
+                    mapOf(
+                        "from" to stage,
+                        "stage" to data.stage.orEmpty(),
+                    ),
+                ),
+            )
+        }
         val brain = animal.brain
         if (lod != Lod.SLEEPING && brain != null) {
             behaviors?.takeIf { it.busy(brain) }?.tick(brain, lod == Lod.FULL)
         }
+    }
+
+    /**
+     * R-LIFE-01: ages [animal] by [elapsed] game ticks, feeding included (R-LIFE-03). The stage it left, or null when
+     * it stayed where it was.
+     */
+    private fun grow(
+        animal: LiveAnimal,
+        spec: CompiledSpecies,
+        elapsed: Long,
+    ): String? {
+        val growth = animal.growth ?: spec.growth()?.also { animal.growth = it } ?: return null
+        val age = growth.age(animal.data.stage, animal.data.stageTicks)
+        val grown = growth.advance(age, elapsed)
+        animal.data = animal.at(clock.tick).copy(stage = grown.age.stage, stageTicks = grown.age.ticks)
+        animal.since = clock.tick
+        return age.stage.takeIf { grown.changed }
     }
 
     // R-SIM-03: a sleeping animal gets its needs and mood once in a while, and no decisions.
@@ -333,10 +378,22 @@ public class AnimalBinder(
         val seen = animal.data.seenAt ?: return
         val elapsed = minOf(clock.tick - seen, simulation().catchUpMax)
         if (elapsed > 0) {
+            reader.spec(animal.data)?.let { grow(animal, it, elapsed) }
             val turn = SimulationTurn(animal.at(clock.tick), Lod.SLEEPING, elapsed, catchUp = true)
             modules().forEach { it.onSimulate(turn) }
             onTurn(animal.body, elapsed)
         }
+    }
+
+    /** What the body of [animal] of [spec] looks like now (Q-250): its breed, its stage and how far it grew. */
+    private fun look(
+        animal: LiveAnimal,
+        spec: CompiledSpecies,
+    ): Look {
+        val growth = animal.growth ?: spec.growth()?.also { animal.growth = it }
+        val age = growth?.age(animal.data.stage, animal.data.stageTicks)
+        val scale = if (growth == null || age == null) 1.0 else growth.scale(age)
+        return spec.look(animal.data.breed?.let(spec.breeds::get), age, scale)
     }
 
     private fun onBody(
@@ -385,6 +442,63 @@ public class AnimalBinder(
     /** The weight of the loaded [animal] as it is now. */
     internal fun weightOf(animal: Animal): Double = byId[animal.id]?.data?.weight ?: animal.weight
 
+    /**
+     * R-LIFE-03: a delicacy eaten by an animal that has not grown up adds the bonus of its species to its age, never
+     * more than a day of the species allows. Call it on the thread of the animal.
+     */
+    internal fun growOnFeed(
+        animal: Animal,
+        favorite: Boolean,
+    ) {
+        val live = byId[animal.id]?.takeIf { it.since != null }
+        val spec = live?.let { reader.spec(it.data) }
+        // Food that is not a delicacy, or a species that gives no bonus, leaves the growth alone.
+        val perMouthful = if (favorite) spec?.growth?.feedBonus else null
+        if (live != null && spec != null && perMouthful != null) bonus(live, spec, perMouthful)
+    }
+
+    // The bonus of one delicacy, when the animal is young and the day of its species has something left.
+    private fun bonus(
+        live: LiveAnimal,
+        spec: CompiledSpecies,
+        perMouthful: Long,
+    ) {
+        val growth = live.growth ?: spec.growth()?.also { live.growth = it }
+        val age = growth?.age(live.data.stage, live.data.stageTicks)
+        if (growth != null && age != null) {
+            val day = clock.day
+            val bonus = FeedBonus(perMouthful, spec.growth.maxBonusPerDay)
+            val given = bonus.grant(day, live.data.bonusDay, live.data.bonusGiven)
+            if (growth.young(age) && given > 0) grown(live, growth, age, day, given)
+        }
+    }
+
+    private fun grown(
+        live: LiveAnimal,
+        growth: Growth,
+        age: StageAge,
+        day: Long,
+        given: Long,
+    ) {
+        val grown = growth.advance(age, given)
+        val before = live.data.bonusGiven.takeIf { live.data.bonusDay == day } ?: 0
+        live.data =
+            live.at(clock.tick).copy(
+                stage = grown.age.stage,
+                stageTicks = grown.age.ticks,
+                bonusDay = day,
+                bonusGiven = before + given,
+            )
+        live.since = clock.tick
+        if (grown.changed) {
+            apply(live)
+            behaviors?.raise(
+                live.body,
+                BehaviorEvent(STAGE_CHANGE, mapOf("from" to age.stage, "stage" to grown.age.stage)),
+            )
+        }
+    }
+
     /** Gives the body what its species asks for now, or freezes the animal when there is no species. */
     private fun apply(animal: LiveAnimal) {
         // The next drawing starts its own animation; the one that plays must not stay under it.
@@ -400,13 +514,14 @@ public class AnimalBinder(
             return
         }
         if (animal.since == null) animal.since = clock.tick
+        animal.growth = spec.growth()
         val body = animal.body
         if (body is Mob) {
             goals.remove(body, spec.removedGoals)
             val shape = spec.body
             if (shape is BodySpec.Carrier && body.isCarrier) dressCarrier(body, shape)
         }
-        animal.animator = appearance.draw(body, spec, animal.data.seed, clock.tick)
+        animal.animator = appearance.draw(body, spec, look(animal, spec), animal.data.seed, clock.tick)
         animal.brain =
             behaviors?.attach(body, animal.data, spec, animal.born) { changed ->
                 // Not `at(tick)`: the loaded time since the last save is not added to the data here.

@@ -27,6 +27,10 @@ private val LOADED_TICKS = key("loaded_ticks")
 private val SEEN_AT = key("seen_at")
 private val BEHAVIOR = key("behavior")
 private val DEATH_CAUSE = key("death_cause")
+private val STAGE = key("stage")
+private val STAGE_TICKS = key("stage_ticks")
+private val BONUS_DAY = key("bonus_day")
+private val BONUS_GIVEN = key("bonus_given")
 
 /** Whether something is saved as an individual on this entity, readable or not. */
 internal val Entity.hasIndividual: Boolean
@@ -37,7 +41,7 @@ public typealias IndividualMigration = (PersistentDataContainer) -> Unit
 
 /**
  * The migrations of the plugin. Version 2 added the time of the animal, version 3 its behavior, version 4 its
- * character and emotions, version 5 its needs and weight, version 6 the cause of its death.
+ * character and emotions, version 5 its needs and weight, version 6 the cause of its death, version 7 its stage.
  */
 internal val INDIVIDUAL_MIGRATIONS: List<IndividualMigration> =
     listOf(
@@ -49,6 +53,8 @@ internal val INDIVIDUAL_MIGRATIONS: List<IndividualMigration> =
         // An older animal has no needs yet; the needs module fills them on its next load (R-SIM-07).
         { },
         // The cause of a death is optional: an older animal has not died.
+        { },
+        // An older animal has no stage yet; it starts in the stage its species starts in (R-LIFE-01).
         { },
     )
 
@@ -107,6 +113,10 @@ public class IndividualCodec(
             data.set(BEHAVIOR, PersistentDataType.TAG_CONTAINER, BehaviorCodec.write(data.adapterContext, it))
         }
         individual.deathCause?.let { data.set(DEATH_CAUSE, PersistentDataType.STRING, it) }
+        individual.stage?.let { data.set(STAGE, PersistentDataType.STRING, it) }
+        if (individual.stageTicks != 0L) data.set(STAGE_TICKS, PersistentDataType.LONG, individual.stageTicks)
+        individual.bonusDay?.let { data.set(BONUS_DAY, PersistentDataType.LONG, it) }
+        if (individual.bonusGiven != 0L) data.set(BONUS_GIVEN, PersistentDataType.LONG, individual.bonusGiven)
         holder.set(INDIVIDUAL, PersistentDataType.TAG_CONTAINER, data)
     }
 
@@ -142,6 +152,10 @@ public class IndividualCodec(
             seenAt = data.get(SEEN_AT, PersistentDataType.LONG),
             behavior = data.get(BEHAVIOR, PersistentDataType.TAG_CONTAINER)?.let(BehaviorCodec::read),
             deathCause = data.get(DEATH_CAUSE, PersistentDataType.STRING),
+            stage = data.get(STAGE, PersistentDataType.STRING),
+            stageTicks = data.get(STAGE_TICKS, PersistentDataType.LONG) ?: 0,
+            bonusDay = data.get(BONUS_DAY, PersistentDataType.LONG),
+            bonusGiven = data.get(BONUS_GIVEN, PersistentDataType.LONG) ?: 0,
         )
     }
 

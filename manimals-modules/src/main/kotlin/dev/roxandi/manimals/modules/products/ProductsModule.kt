@@ -2,17 +2,20 @@ package dev.roxandi.manimals.modules.products
 
 import dev.roxandi.manimals.api.Animal
 import dev.roxandi.manimals.api.AnimalModule
+import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.GeneSpec
 import dev.roxandi.manimals.api.MAnimals
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.ProductSpec
 import dev.roxandi.manimals.api.SimulationTurn
+import dev.roxandi.manimals.engine.life.atOldStage
 import dev.roxandi.manimals.modules.products.domain.Average
 import dev.roxandi.manimals.modules.products.domain.Cooldown
 import dev.roxandi.manimals.modules.products.domain.ProductItem
 import dev.roxandi.manimals.modules.products.domain.ProductItemFormat
 import dev.roxandi.manimals.modules.products.domain.ProductQuality
 import dev.roxandi.manimals.modules.products.domain.ProductTimer
+import dev.roxandi.manimals.modules.products.domain.Productivity
 import dev.roxandi.manimals.modules.products.domain.QualityInput
 import dev.roxandi.manimals.modules.products.domain.QualityWeights
 import org.bukkit.entity.Player
@@ -79,19 +82,28 @@ public class ProductsModule(
         val list = specs(turn.animal.species)
         if (list.isEmpty()) return
         val control = services.control()
+        val species = services.species().get(turn.animal.species)
         val byProduct = states.getOrPut(turn.animal.id) { ConcurrentHashMap() }
         val needs = control.needs(turn.animal)
         list.forEach { spec ->
-            val state = byProduct.getOrPut(spec.id) { ProductState(spec) }
+            val every = every(spec, species, turn.animal.stage)
+            val state = byProduct.getOrPut(spec.id) { ProductState(spec, every) }
             state.average.add(satisfaction(needs), turn.elapsed)
             state.cooldown.tick(turn.elapsed)
-            val due = state.timer?.step(turn.elapsed) ?: 0
+            val due = state.timer(every)?.step(turn.elapsed) ?: 0
             repeat(
                 minOf(due, settings.perTurnMax),
             ) { give(turn.animal, spec, quality(turn.animal, state, needs), null) }
             if (due > 0) state.average.reset()
         }
     }
+
+    // R-LIFE-04: an old animal gives its products by the share the aging of its species asks for.
+    private fun every(
+        spec: ProductSpec,
+        species: CompiledSpecies?,
+        stage: String?,
+    ): Long? = spec.every?.let { Productivity.period(it, atOldStage(stage, species?.aging?.productivity ?: 1.0)) }
 
     override fun onInteract(
         animal: Animal,
@@ -134,7 +146,7 @@ public class ProductsModule(
     private fun stateOf(
         animal: Animal,
         spec: ProductSpec,
-    ): ProductState = states.getOrPut(animal.id) { ConcurrentHashMap() }.getOrPut(spec.id) { ProductState(spec) }
+    ): ProductState = states.getOrPut(animal.id) { ConcurrentHashMap() }.getOrPut(spec.id) { ProductState(spec, null) }
 
     private fun quality(
         animal: Animal,
@@ -165,10 +177,21 @@ public class ProductsModule(
 
     private class ProductState(
         spec: ProductSpec,
+        every: Long?,
     ) {
-        val timer: ProductTimer? = spec.every?.let(::ProductTimer)
         val cooldown = Cooldown(spec.cooldown)
         val average = Average()
+        private var every = every
+        private var timer: ProductTimer? = every?.let(::ProductTimer)
+
+        /** The timer of the product; a share of R-LIFE-04 that changed starts it again. */
+        fun timer(every: Long?): ProductTimer? {
+            if (every != this.every) {
+                this.every = every
+                timer = every?.let(::ProductTimer)
+            }
+            return timer
+        }
     }
 
     public companion object {

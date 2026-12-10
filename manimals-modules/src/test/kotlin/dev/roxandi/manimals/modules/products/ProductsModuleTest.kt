@@ -1,12 +1,16 @@
 package dev.roxandi.manimals.modules.products
 
+import dev.roxandi.manimals.api.AgingSpec
 import dev.roxandi.manimals.api.Animal
 import dev.roxandi.manimals.api.AnimalControl
 import dev.roxandi.manimals.api.Animals
+import dev.roxandi.manimals.api.BodySpec
 import dev.roxandi.manimals.api.CardSettings
+import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.Lod
 import dev.roxandi.manimals.api.MAnimals
 import dev.roxandi.manimals.api.Modules
+import dev.roxandi.manimals.api.MovementClass
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.ProductSpec
 import dev.roxandi.manimals.api.SimulationTurn
@@ -30,8 +34,47 @@ private val MILK =
 /** One game day (`gd`) of ticks (R-TIME-01). */
 private const val DAY_TICKS = 24_000L
 
+/** A world without species: a product module that reads no aging of the content (R-LIFE-04). */
+private object NoSpecies : Species {
+    override fun get(id: NamespacedId): CompiledSpecies? = null
+
+    override fun all(): Collection<CompiledSpecies> = emptyList()
+}
+
+/** A species of the test content with the aging of R-LIFE-04. */
+private class AgingSpecies(
+    private val aging: AgingSpec,
+) : Species {
+    override fun get(id: NamespacedId): CompiledSpecies? =
+        if (id != CHICKEN) {
+            null
+        } else {
+            CompiledSpecies(
+                id = CHICKEN,
+                name = null,
+                body = BodySpec.Vanilla(org.bukkit.entity.EntityType.CHICKEN),
+                movement = MovementClass.GROUND,
+                stages = emptyList(),
+                modules = emptyList(),
+                animations = emptyMap(),
+                animationFallback = emptyMap(),
+                tags = emptySet(),
+                genes = emptyMap(),
+                personality = emptyMap(),
+                breeds = emptyMap(),
+                cosmeticSlots = emptyMap(),
+                maxAttached = null,
+                removedGoals = emptySet(),
+                aging = aging,
+            )
+        }
+
+    override fun all(): Collection<CompiledSpecies> = listOfNotNull(get(CHICKEN))
+}
+
 private class Chicken(
     override val id: UUID = UUID.randomUUID(),
+    override val stage: String? = null,
 ) : Animal {
     override val species: NamespacedId = CHICKEN
     override val geneNumbers: Map<String, Double> = mapOf("yield" to 1.5)
@@ -86,10 +129,11 @@ private class Control : AnimalControl {
 
 private class Services(
     val control: Control,
+    val species: Species = NoSpecies,
 ) : MAnimals {
     override fun animals(): Animals = error("not used")
 
-    override fun species(): Species = error("not used")
+    override fun species(): Species = species
 
     override fun spawner(): Spawner = error("not used")
 
@@ -176,6 +220,28 @@ class ProductsModuleTest {
         module.onSimulate(turn(Chicken(), 10 * DAY_TICKS))
 
         assertEquals(3, control.events.size)
+    }
+
+    @Test
+    @Tag("R-LIFE-04")
+    fun `an old hen lays half as often as its species says`() {
+        val control = Control().apply { needs = needs(100.0) }
+        val module =
+            ProductsModule(
+                Services(control, AgingSpecies(AgingSpec(productivity = 0.5))),
+                specs = { if (it == CHICKEN) listOf(EGG) else emptyList() },
+                yieldOf = { 0.5 },
+            )
+        val old = Chicken(stage = "old")
+
+        module.onSimulate(turn(old, DAY_TICKS))
+        assertEquals(0, control.events.size)
+
+        module.onSimulate(turn(old, DAY_TICKS))
+        assertEquals(1, control.events.size)
+        // A young hen of the same species keeps the period of the content.
+        module.onSimulate(turn(Chicken(stage = "adult"), DAY_TICKS))
+        assertEquals(2, control.events.size)
     }
 
     @Test

@@ -24,6 +24,7 @@ private fun read(model: NamespacedId): BbmodelContents? =
  * A model backend without a server: the model `x` is the synthetic `models/x.bbmodel`, and every change is written
  * to [journal], such as `play test_bird fly LOOP`.
  */
+@Suppress("TooManyFunctions")
 class FakeModelBackend : ModelBackend {
     private val trackers = HashMap<UUID, ModelTracker>()
 
@@ -67,6 +68,13 @@ class FakeModelBackend : ModelBackend {
 
     override fun stopAnimation(tracker: ModelTracker) {
         live(tracker)?.let { journal += "stop ${it.model}" }
+    }
+
+    override fun setScale(
+        tracker: ModelTracker,
+        scale: Double,
+    ) {
+        live(tracker)?.let { journal += "scale ${it.model} ${"%.3f".format(java.util.Locale.ROOT, scale)}" }
     }
 
     override fun setTint(

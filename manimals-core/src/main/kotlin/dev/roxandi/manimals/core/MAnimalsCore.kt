@@ -24,7 +24,6 @@ import dev.roxandi.manimals.core.animal.GoalController
 import dev.roxandi.manimals.core.animal.Individual
 import dev.roxandi.manimals.core.animal.IndividualCodec
 import dev.roxandi.manimals.core.animal.PaperGoalController
-import dev.roxandi.manimals.core.animal.drawnModel
 import dev.roxandi.manimals.core.animal.modelId
 import dev.roxandi.manimals.core.behavior.BehaviorContent
 import dev.roxandi.manimals.core.behavior.BehaviorEffects
@@ -180,6 +179,7 @@ public class MAnimalsCore(
     private val behaviors =
         Behaviors(
             content = { snapshot()?.behaviors.orEmpty() },
+            stageContent = { snapshot()?.stageBehaviors.orEmpty() },
             settings = { snapshot()?.behavior ?: BehaviorSettings() },
             states = registries.behaviorStates,
             clock = gameClock,
@@ -261,6 +261,7 @@ public class MAnimalsCore(
             tags = { snapshot()?.tags ?: Tags() },
             settings = { snapshot()?.feeding ?: FeedingSettings() },
             control = { control },
+            grown = { animal, food -> binder.growOnFeed(animal, food.favorite) },
         )
 
     private val deaths =
@@ -493,13 +494,20 @@ public class MAnimalsCore(
             choose = brain?.chooseScores().orEmpty(),
             needs = data.needs,
             weight = data.weight,
+            stage = data.stage,
+            stageTicks = data.stageTicks,
         )
     }
 
-    // Null while there is no model plugin or no such model: then the animations of a behavior are not checked.
+    // Null while there is no model plugin or no such model: then the animations of a behavior are not checked. Every
+    // stage and every breed may bring a model of its own (Q-250), so all of them count as known.
     private fun modelAnimations(species: CompiledSpecies): Set<String>? {
-        val id = species.drawnModel?.let(::modelId) ?: return null
-        return models?.listAnimations(id)?.keys?.takeIf { it.isNotEmpty() }
+        val names =
+            species.stages.mapNotNull { it.model }.toSet() +
+                species.breeds.values.flatMap { breed -> breed.stages.values.mapNotNull { it.model } }
+        val animations =
+            names.flatMap { name -> modelId(name)?.let { models?.listAnimations(it)?.keys.orEmpty() }.orEmpty() }
+        return animations.toSet().takeIf { it.isNotEmpty() }
     }
 
     private fun logSummary(

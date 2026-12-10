@@ -43,6 +43,8 @@ public class Feeding(
     private val tags: () -> Tags,
     private val settings: () -> FeedingSettings,
     private val control: () -> AnimalControl,
+    /** R-LIFE-03: what a mouthful does to the growth of the animal; null when feeding does not shorten it. */
+    private val grown: (Animal, Food) -> Unit = { _, _ -> },
 ) {
     /** The food [stack] is for [species], or null when it is not in its diet. */
     @Suppress("ReturnCount")
@@ -96,6 +98,7 @@ public class Feeding(
             "fed",
             mapOf("item" to food.item, "quality" to food.quality, "favorite" to food.favorite),
         )
+        grown(animal, food)
         return true
     }
 

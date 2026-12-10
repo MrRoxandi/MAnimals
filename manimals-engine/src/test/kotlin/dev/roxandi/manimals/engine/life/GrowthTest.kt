@@ -90,18 +90,32 @@ class GrowthTest {
     @Tag("R-LIFE-03")
     fun `a delicacy shortens the growth of a young animal, but a day has a limit`() {
         val bonus = FeedBonus(perMouthful = 600, perDay = 1_000)
-        assertEquals(600, bonus.grant(day = 3))
-        assertEquals(400, bonus.grant(day = 3))
-        assertEquals(0, bonus.grant(day = 3))
+        assertEquals(600, bonus.grant(day = 3, storedDay = null, given = 0))
+        assertEquals(400, bonus.grant(day = 3, storedDay = 3, given = 600))
+        assertEquals(0, bonus.grant(day = 3, storedDay = 3, given = 1_000))
         // The next day starts its own allowance.
-        assertEquals(600, bonus.grant(day = 4))
+        assertEquals(600, bonus.grant(day = 4, storedDay = 3, given = 1_000))
+        assertEquals(600, bonus.grant(day = 4, storedDay = null, given = 0))
     }
 
     @Test
     @Tag("R-LIFE-03")
     fun `a species that allows no bonus gives none`() {
-        assertEquals(0, FeedBonus(perMouthful = 600, perDay = 0).grant(day = 1))
-        assertEquals(0, FeedBonus(perMouthful = 0, perDay = 1_000).grant(day = 1))
+        assertEquals(0, FeedBonus(perMouthful = 600, perDay = 0).grant(day = 1, storedDay = null, given = 0))
+        assertEquals(0, FeedBonus(perMouthful = 0, perDay = 1_000).grant(day = 1, storedDay = null, given = 0))
+    }
+
+    @Test
+    @Tag("R-LIFE-03")
+    fun `only an animal that has not grown up grows faster`() {
+        assertTrue(CHICKEN.young(StageAge("egg")))
+        assertTrue(CHICKEN.young(StageAge("baby")))
+        assertFalse(CHICKEN.young(StageAge("adult", 10)))
+        assertFalse(CHICKEN.young(StageAge("old")))
+        // A species without an adult stage counts every stage but the last one as young.
+        val noAdult = Growth(listOf(Stage("baby", 100), Stage("juvenile", 100)))
+        assertTrue(noAdult.young(StageAge("baby")))
+        assertFalse(noAdult.young(StageAge("juvenile")))
     }
 
     @Test

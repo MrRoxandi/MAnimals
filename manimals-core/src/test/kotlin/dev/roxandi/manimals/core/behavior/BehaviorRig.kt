@@ -231,6 +231,7 @@ internal class BehaviorRig(
     val behaviors =
         Behaviors(
             content = { loader.snapshot()?.behaviors.orEmpty() },
+            stageContent = { loader.snapshot()?.stageBehaviors.orEmpty() },
             settings = { loader.snapshot()?.behavior ?: BehaviorSettings() },
             states = registries.behaviorStates,
             clock = clock,

@@ -32,12 +32,15 @@ public data class Grown(
  */
 public class Growth(
     public val stages: List<Stage>,
+    start: String? = null,
 ) {
     init {
         require(stages.isNotEmpty()) { "a species needs at least one stage" }
     }
 
-    private val start: Int = stages.indexOfFirst { it.name == ADULT }.coerceAtLeast(0)
+    private val start: Int =
+        stages.indexOfFirst { it.name == start }.takeIf { it >= 0 }
+            ?: stages.indexOfFirst { it.name == ADULT }.coerceAtLeast(0)
 
     /** The stage an animal of this species starts in. */
     public val startStage: Stage get() = stages[start]
@@ -80,28 +83,37 @@ public class Growth(
         val share = (age.ticks.toDouble() / duration).coerceIn(0.0, 1.0)
         return here.scale + (next.scale - here.scale) * share
     }
+
+    /**
+     * R-LIFE-03: whether the animal has not grown up yet, so that feeding it a delicacy shortens its growth. A species
+     * without an adult stage counts every stage but the last one as young.
+     */
+    public fun young(age: StageAge): Boolean {
+        val at = indexOf(age.stage) ?: start
+        val adult = stages.indexOfFirst { it.name == ADULT }
+        return if (adult >= 0) at < adult else at < stages.lastIndex
+    }
 }
 
 /**
- * How much a delicacy adds to the age of a young animal (R-LIFE-03). The bonus of one mouthful is [perMouthful] ticks
- * and a day gives at most [perDay], so a bucket of treats cannot replace days of growth.
+ * How much a delicacy adds to the age of a young animal (R-LIFE-03). One mouthful gives [perMouthful] game ticks and a
+ * day gives at most [perDay], so a bucket of treats cannot replace days of growth.
  */
 public class FeedBonus(
     private val perMouthful: Long,
     private val perDay: Long,
 ) {
-    private var day: Long? = null
-    private var given: Long = 0
-
-    /** The ticks a mouthful eaten on game day [day] adds; zero when the day has given all it may. */
-    public fun grant(day: Long): Long {
-        if (this.day != day) {
-            this.day = day
-            given = 0
-        }
-        val grant = minOf(perMouthful, perDay - given).coerceAtLeast(0)
-        given += grant
-        return grant
+    /**
+     * The ticks a mouthful eaten on game day [day] adds; [storedDay] and [given] are the bonus the animal had before,
+     * so a day that has passed starts its own allowance.
+     */
+    public fun grant(
+        day: Long,
+        storedDay: Long?,
+        given: Long,
+    ): Long {
+        val used = if (storedDay == day) given else 0
+        return minOf(perMouthful, perDay - used).coerceAtLeast(0)
     }
 }
 

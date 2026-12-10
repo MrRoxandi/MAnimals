@@ -10,7 +10,11 @@ import dev.roxandi.manimals.engine.model.AnimationSettings
 import dev.roxandi.manimals.engine.model.Pose
 import org.bukkit.Color
 import org.bukkit.entity.Entity
+import kotlin.math.abs
 import kotlin.math.hypot
+
+// How much the scale of a model has to change before the backend is told, R-LIFE-02.
+private const val SCALE_STEP = 0.005
 
 /**
  * Tells the model of one body what to play: the movement is measured from where the body was at the last tick, and
@@ -24,6 +28,7 @@ internal class Animator(
     private val player: AnimationPlayer,
     private val settings: () -> AnimationSettings,
     private var seenAt: Long,
+    scale: Double,
 ) {
     /** What the behavior says about the animation; empty without one, then the movement alone picks it. */
     @Volatile
@@ -31,6 +36,7 @@ internal class Animator(
 
     private val flies = movement == MovementClass.FLYING || movement == MovementClass.HOVER
     private var seen = body.location
+    private var drawnScale = scale
 
     /** Call it on the thread of the entity. */
     fun tick(now: Long) {
@@ -67,6 +73,16 @@ internal class Animator(
         visible: Boolean,
     ) {
         models.setPartVisible(tracker, bone, visible)
+    }
+
+    /**
+     * R-LIFE-02: the model grows with the animal. Only a visible change is sent, so a turn does not cost an update of
+     * the model of a body that barely grew.
+     */
+    fun scale(value: Double) {
+        if (abs(value - drawnScale) < SCALE_STEP) return
+        drawnScale = value
+        models.setScale(tracker, value)
     }
 
     private fun play(command: AnimationCommand) {
