@@ -3,8 +3,8 @@
 package dev.roxandi.manimals.core.command
 
 import dev.roxandi.manimals.api.CompiledSpecies
+import dev.roxandi.manimals.api.Gene
 import dev.roxandi.manimals.api.NamespacedId
-import dev.roxandi.manimals.core.animal.Gene
 import dev.roxandi.manimals.core.content.CoreSnapshot
 import dev.roxandi.manimals.core.content.LoadReport
 import dev.roxandi.manimals.core.simulation.BudgetSettings

@@ -4,6 +4,7 @@ MAnimals: animal 00000000-0000-0001-0000-000000000002
   seed: 42
   loaded: 500 ticks, saved at 900
   gene speed: 0.3
+  trait fast
   personality bravery: 0.4
   emotion fear: 0.25 (at 1000)
   need manimals:hunger: 87.5

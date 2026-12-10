@@ -1,5 +1,6 @@
 package dev.roxandi.manimals.core.animal
 
+import dev.roxandi.manimals.api.Gene
 import dev.roxandi.manimals.api.ModuleDataCodec
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.engine.behavior.BehaviorSnapshot
@@ -42,6 +43,9 @@ private class CounterCodec(
         from: PersistentDataContainer,
     ): Int = checkNotNull(from.get(key(if (version == 1) "count" else "found"), PersistentDataType.INTEGER))
 }
+
+private fun traits(random: SeededRandom): Set<String> =
+    if (random.nextInt(2) == 0) emptySet() else setOf("fast", "fluffy${random.nextInt(3)}")
 
 class IndividualCodecTest {
     private val codec = IndividualCodec()
@@ -106,6 +110,7 @@ class IndividualCodecTest {
                 stageTicks = if (random.nextInt(2) == 0) 0 else random.nextInt(1_000_000).toLong(),
                 bonusDay = if (random.nextInt(2) == 0) null else random.nextInt(1_000_000).toLong(),
                 bonusGiven = if (random.nextInt(2) == 0) 0 else random.nextInt(100_000).toLong(),
+                traits = traits(random),
             )
         if (random.nextInt(2) == 0) return individual
         return individual.with(CounterCodec(2), random.nextInt(100), holder().adapterContext)
@@ -179,10 +184,12 @@ class IndividualCodecTest {
         assertEquals(0L, read.stageTicks)
         assertNull(read.bonusDay)
         assertEquals(0L, read.bonusGiven)
+        // Version 8 added the traits of an animal: only a newborn inherits them.
+        assertEquals(emptySet<String>(), read.traits)
         val saved = holder()
         codec.write(saved, read)
         val written = checkNotNull(saved.get(key("individual"), PersistentDataType.TAG_CONTAINER))
-        assertEquals(7, written.get(key("version"), PersistentDataType.INTEGER))
+        assertEquals(8, written.get(key("version"), PersistentDataType.INTEGER))
     }
 
     @Test
@@ -252,7 +259,7 @@ class IndividualCodecTest {
                         data.set(key("seed"), PersistentDataType.LONG, seed + 1)
                     },
             )
-        assertEquals(8, third.version)
+        assertEquals(9, third.version)
         val holder = versionOne()
         val read = checkNotNull(third.read(holder))
         assertEquals(43L, read.seed)

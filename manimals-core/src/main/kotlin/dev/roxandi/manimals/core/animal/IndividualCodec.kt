@@ -1,5 +1,6 @@
 package dev.roxandi.manimals.core.animal
 
+import dev.roxandi.manimals.api.Gene
 import dev.roxandi.manimals.api.NamespacedId
 import org.bukkit.NamespacedKey
 import org.bukkit.entity.Entity
@@ -31,6 +32,7 @@ private val STAGE = key("stage")
 private val STAGE_TICKS = key("stage_ticks")
 private val BONUS_DAY = key("bonus_day")
 private val BONUS_GIVEN = key("bonus_given")
+private val TRAITS = key("traits")
 
 /** Whether something is saved as an individual on this entity, readable or not. */
 internal val Entity.hasIndividual: Boolean
@@ -41,7 +43,8 @@ public typealias IndividualMigration = (PersistentDataContainer) -> Unit
 
 /**
  * The migrations of the plugin. Version 2 added the time of the animal, version 3 its behavior, version 4 its
- * character and emotions, version 5 its needs and weight, version 6 the cause of its death, version 7 its stage.
+ * character and emotions, version 5 its needs and weight, version 6 the cause of its death, version 7 its stage,
+ * version 8 its traits.
  */
 internal val INDIVIDUAL_MIGRATIONS: List<IndividualMigration> =
     listOf(
@@ -55,6 +58,8 @@ internal val INDIVIDUAL_MIGRATIONS: List<IndividualMigration> =
         // The cause of a death is optional: an older animal has not died.
         { },
         // An older animal has no stage yet; it starts in the stage its species starts in (R-LIFE-01).
+        { },
+        // An older animal has no traits; only a newborn inherits them (R-GEN-04).
         { },
     )
 
@@ -117,6 +122,7 @@ public class IndividualCodec(
         if (individual.stageTicks != 0L) data.set(STAGE_TICKS, PersistentDataType.LONG, individual.stageTicks)
         individual.bonusDay?.let { data.set(BONUS_DAY, PersistentDataType.LONG, it) }
         if (individual.bonusGiven != 0L) data.set(BONUS_GIVEN, PersistentDataType.LONG, individual.bonusGiven)
+        data.set(TRAITS, PersistentDataType.LIST.strings(), individual.traits.toList())
         holder.set(INDIVIDUAL, PersistentDataType.TAG_CONTAINER, data)
     }
 
@@ -156,6 +162,7 @@ public class IndividualCodec(
             stageTicks = data.get(STAGE_TICKS, PersistentDataType.LONG) ?: 0,
             bonusDay = data.get(BONUS_DAY, PersistentDataType.LONG),
             bonusGiven = data.get(BONUS_GIVEN, PersistentDataType.LONG) ?: 0,
+            traits = data.get(TRAITS, PersistentDataType.LIST.strings())?.toSet().orEmpty(),
         )
     }
 

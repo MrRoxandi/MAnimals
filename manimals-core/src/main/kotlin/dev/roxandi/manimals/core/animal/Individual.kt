@@ -2,34 +2,23 @@ package dev.roxandi.manimals.core.animal
 
 import dev.roxandi.manimals.api.Animal
 import dev.roxandi.manimals.api.CompiledSpecies
+import dev.roxandi.manimals.api.Gene
 import dev.roxandi.manimals.api.GeneSpec
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.engine.behavior.BehaviorSnapshot
 import org.bukkit.persistence.PersistentDataContainer
 import java.util.UUID
 
-/** The value one animal has for a gene. */
-public sealed interface Gene {
-    public data class Number(
-        public val value: Double,
-    ) : Gene
-
-    public data class Alleles(
-        public val first: String,
-        public val second: String,
-    ) : Gene
-}
-
 /** Everything saved about one animal. */
 public data class Individual(
     public override val id: UUID,
     public override val species: NamespacedId,
-    public val breed: String?,
+    public override val breed: String?,
     /** The root of the random streams of this animal. */
     public val seed: Long,
-    public val genes: Map<String, Gene>,
+    public override val genes: Map<String, Gene>,
     /** The strength of each axis of character, rolled at birth; an axis that is not saved is 0.5. */
-    public val personality: Map<String, Double> = emptyMap(),
+    public override val personality: Map<String, Double> = emptyMap(),
     /** The strength of each emotion, counted from [emotionsAt]. */
     public val emotions: Map<String, Double> = emptyMap(),
     /** The game tick when [emotions] were last changed; the decay of an emotion counts from it. */
@@ -59,10 +48,9 @@ public data class Individual(
     public val bonusDay: Long? = null,
     /** The game ticks feeding added to the growth of the animal on [bonusDay] (R-LIFE-03). */
     public val bonusGiven: Long = 0,
+    /** The traits of the animal by id (R-GEN-04); empty until one is inherited at birth. */
+    public override val traits: Set<String> = emptySet(),
 ) : Animal {
-    override val geneNumbers: Map<String, Double>
-        get() = genes.mapNotNull { (name, gene) -> (gene as? Gene.Number)?.let { name to it.value } }.toMap()
-
     /**
      * This animal with its numbers inside the bounds [spec] has now, which a config change may have narrowed. A gene
      * the species does not have is kept as it is.

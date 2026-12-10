@@ -5,6 +5,7 @@ package dev.roxandi.manimals.core.command
 import dev.roxandi.manimals.api.BodySpec
 import dev.roxandi.manimals.api.CompiledBreed
 import dev.roxandi.manimals.api.CompiledSpecies
+import dev.roxandi.manimals.api.Gene
 import dev.roxandi.manimals.api.GeneSpec
 import dev.roxandi.manimals.api.Lod
 import dev.roxandi.manimals.api.MovementClass
@@ -352,9 +353,7 @@ class MaCommandTest {
                 seenAt = 900,
                 genes =
                     mapOf(
-                        "speed" to
-                            dev.roxandi.manimals.core.animal.Gene
-                                .Number(0.3),
+                        "speed" to Gene.Number(0.3),
                     ),
                 personality = mapOf("bravery" to 0.4),
                 emotions = mapOf("fear" to 0.25),
@@ -381,6 +380,7 @@ class MaCommandTest {
                 choose = mapOf("activity/approach" to 0.8),
                 needs = mapOf(NamespacedId.of("hunger") to 87.5),
                 weight = 0.9,
+                traits = setOf("fast"),
             )
         GoldenFile.assertMatches("inspect.txt", InspectFormat.lines(view).joinToString("\n", postfix = "\n"))
     }
