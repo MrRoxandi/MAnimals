@@ -13,9 +13,11 @@ dependencies {
     implementation(project(":manimals-adapter-bettermodel"))
     implementation(project(":manimals-adapter-zmenu"))
     implementation(project(":manimals-bridge-craftengine"))
+    implementation(project(":manimals-bridge-customcrops"))
     implementation(project(":manimals-bridge-roseloot"))
     implementation(project(":manimals-bridge-placeholderapi"))
     implementation(project(":manimals-bridge-miniplaceholders"))
+    implementation(project(":manimals-bridge-realisticseasons"))
 
     testImplementation(project(":manimals-engine"))
     testImplementation(project(":manimals-testkit"))

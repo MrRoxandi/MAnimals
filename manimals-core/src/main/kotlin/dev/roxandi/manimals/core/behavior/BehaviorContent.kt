@@ -29,6 +29,17 @@ public class SpeciesBehavior(
     public val species: CompiledSpecies,
     public val section: MapNode,
     public val params: Map<String, RawNode>,
+    /** The behavior templates each stage of the species adds, by stage name (P3-01). */
+    public val stages: Map<String, List<String>> = emptyMap(),
+)
+
+/**
+ * Everything one load compiles for the behaviors: the graph of a species and, for every stage that changes it with
+ * `add_templates`, a graph of its own (P3-01).
+ */
+public class CompiledBehaviors(
+    public val species: Map<NamespacedId, CompiledBehavior>,
+    public val stages: Map<NamespacedId, Map<String, CompiledBehavior>> = emptyMap(),
 )
 
 /**
@@ -36,8 +47,8 @@ public class SpeciesBehavior(
  * known; the `animations:` names of the species count as present.
  */
 public class BehaviorContent(
-    /** The words; they add to the given set those used that do nothing yet. */
-    private val registries: (MutableSet<String>) -> BehaviorRegistries,
+    /** The words; they add to the given set those used that do nothing yet, and know which plugins are there. */
+    private val registries: (MutableSet<String>, (String) -> Boolean) -> BehaviorRegistries,
     private val clock: GameClock,
     private val hasPlugin: (String) -> Boolean,
     private val animations: (CompiledSpecies) -> Set<String>?,
@@ -52,7 +63,7 @@ public class BehaviorContent(
         sources: BehaviorSources,
         species: List<SpeciesBehavior>,
         diagnostics: MutableList<Diagnostic>,
-    ): Map<NamespacedId, CompiledBehavior> {
+    ): CompiledBehaviors {
         warned.clear()
         val functions =
             FunctionRegistry(hasPlugin).also { registry ->
@@ -65,17 +76,32 @@ public class BehaviorContent(
             }
         val inert = sortedSetOf<String>()
         val compiler =
-            BehaviorCompiler(sources.files, registries(inert), expressions, sources.patches, sources.constants)
+            BehaviorCompiler(
+                sources.files,
+                registries(inert, hasPlugin),
+                expressions,
+                sources.patches,
+                sources.constants,
+            )
         val result = LinkedHashMap<NamespacedId, CompiledBehavior>()
+        val stages = LinkedHashMap<NamespacedId, Map<String, CompiledBehavior>>()
         species.forEach { entry ->
             val own = ArrayList<Diagnostic>()
             val id = entry.species.id
-            compiler.compile(id.path, entry.section, entry.params, known(entry.species), own)?.let { result[id] = it }
-            // A mistake of a shared template is told once.
+            val known = known(entry.species)
+            compiler.compile(id.path, entry.section, entry.params, known, own)?.let { result[id] = it }
+            // A stage compiles the same section with its own templates; a mistake of a shared template is told once.
+            val variants = LinkedHashMap<String, CompiledBehavior>()
+            entry.stages.filterValues { it.isNotEmpty() }.forEach { (stage, templates) ->
+                compiler.compile(id.path, entry.section, entry.params, known, own, templates)?.let {
+                    variants[stage] = it
+                }
+            }
+            if (variants.isNotEmpty()) stages[id] = variants
             diagnostics += own.filter { it !in diagnostics }
         }
         if (inert.isNotEmpty()) log("MAnimals: behaviors use words that do nothing yet: ${inert.joinToString()}")
-        return result
+        return CompiledBehaviors(result, stages)
     }
 
     private fun known(species: CompiledSpecies): Set<String>? =

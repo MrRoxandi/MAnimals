@@ -4,6 +4,7 @@ import org.bukkit.Location
 import org.bukkit.entity.EntityType
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -46,5 +47,35 @@ class PaperSchedulerTest {
         mock.scheduler.performTicks(2)
         assertTrue(ran.await(5, TimeUnit.SECONDS))
         assertEquals(setOf("entity", "region", "global", "async"), calls.toSet())
+    }
+
+    @Test
+    fun `entity work from the server thread runs without a task of its own`() {
+        val scheduler = PaperScheduler(MockBukkit.createMockPlugin())
+        val world = mock.addSimpleWorld("world")
+        val entity = world.spawnEntity(Location(world, 0.0, 0.0, 0.0), EntityType.PIG)
+        var ran = false
+
+        scheduler.runOnEntity(entity) { ran = true }
+
+        // No server tick passed: a queued task would not have run yet.
+        assertTrue(ran)
+    }
+
+    @Test
+    fun `entity work from another thread waits for the server thread`() {
+        val scheduler = PaperScheduler(MockBukkit.createMockPlugin())
+        val world = mock.addSimpleWorld("world")
+        val entity = world.spawnEntity(Location(world, 0.0, 0.0, 0.0), EntityType.PIG)
+        var ran = false
+
+        Thread { scheduler.runOnEntity(entity) { ran = true } }.apply {
+            start()
+            join()
+        }
+        assertFalse(ran)
+
+        mock.scheduler.performTicks(1)
+        assertTrue(ran)
     }
 }

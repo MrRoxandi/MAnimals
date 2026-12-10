@@ -106,7 +106,9 @@ class BehaviorCompiler(
         speciesParams: Map<String, RawNode> = emptyMap(),
         animations: Set<String>? = null,
         diagnostics: MutableList<Diagnostic>,
-    ): CompiledBehavior? = Run(diagnostics, animations).compile(id, behavior, speciesParams)
+        /** Templates a stage of the species adds on top of the `extends` of the section (P3-01). */
+        templates: List<String> = emptyList(),
+    ): CompiledBehavior? = Run(diagnostics, animations).compile(id, behavior, speciesParams, templates)
 
     private class Ref(
         val path: String,
@@ -135,11 +137,13 @@ class BehaviorCompiler(
             id: String,
             behavior: MapNode,
             speciesParams: Map<String, RawNode>,
+            templates: List<String>,
         ): CompiledBehavior? {
             val before = diagnostics.size
             val resolver = TemplateResolver(files, "behaviors", patches, constants)
             val resolved =
-                resolver.resolve("behaviors", id, addTemplates(behavior), diagnostics, speciesParams) ?: return null
+                resolver.resolve("behaviors", id, addTemplates(behavior, templates), diagnostics, speciesParams)
+                    ?: return null
             // Behavior templates compose: every one may add transitions to the same state.
             val layers = resolved.layers.map { Layer(it.kind, appendTransitions(it.tree)) }
             val merged = LayerStack.merge(layers, diagnostics)
@@ -219,36 +223,26 @@ class BehaviorCompiler(
         private fun items(node: RawNode?): List<RawNode> =
             if (node == null) emptyList() else (node as? ListNode)?.items ?: listOf(node)
 
-        private fun addTemplates(root: MapNode): MapNode {
-            val extra = root["add_templates"] ?: return root
-            val names =
-                when (extra) {
-                    is ScalarNode -> {
-                        listOfNotNull(extra.takeIf { it.type != ScalarType.NULL })
-                    }
-
-                    is ListNode -> {
-                        extra.items.mapNotNull { (it as? ScalarNode)?.takeIf { item -> item.type != ScalarType.NULL } }
-                    }
-
-                    else -> {
-                        wrong(extra.pos, "add_templates is a list of behavior templates")
-                        return root
-                    }
-                }
+        private fun addTemplates(
+            root: MapNode,
+            fromStage: List<String>,
+        ): MapNode {
+            val names = templatesOf(root["add_templates"]) + fromStage
+            if (names.isEmpty()) return root
+            val extra = ListNode(names.map { ScalarNode(it, ScalarType.STRING, root.pos) }, root.pos)
             val extends = root["extends"]
             val items =
                 when (extends) {
                     null -> {
-                        names
+                        extra.items
                     }
 
                     is ListNode -> {
-                        extends.items + names
+                        extends.items + extra.items
                     }
 
                     is ScalarNode -> {
-                        listOf(extends) + names
+                        listOf(extends) + extra.items
                     }
 
                     else -> {
@@ -262,6 +256,31 @@ class BehaviorCompiler(
                 MapEntry(ScalarNode("extends", ScalarType.STRING, root.pos), ListNode(items, extra.pos))
             return MapNode(entries, root.pos)
         }
+
+        private fun templatesOf(node: RawNode?): List<String> =
+            when (node) {
+                null -> {
+                    emptyList()
+                }
+
+                is ScalarNode -> {
+                    node.takeIf { it.type != ScalarType.NULL }?.let { listOf(it.value) }.orEmpty()
+                }
+
+                is ListNode -> {
+                    node.items.mapNotNull {
+                        (it as? ScalarNode)
+                            ?.takeIf { item ->
+                                item.type != ScalarType.NULL
+                            }?.value
+                    }
+                }
+
+                else -> {
+                    wrong(node.pos, "add_templates is a list of behavior templates")
+                    emptyList()
+                }
+            }
 
         /** `override`, `add` and `remove` of a species behavior section (DSL §5.2). */
         private fun changes(

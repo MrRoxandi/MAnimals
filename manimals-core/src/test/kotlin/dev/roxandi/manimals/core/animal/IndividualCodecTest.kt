@@ -102,6 +102,10 @@ class IndividualCodecTest {
                 loadedTicks = random.nextInt(1_000_000).toLong(),
                 seenAt = if (random.nextInt(2) == 0) null else random.nextInt(1_000_000).toLong(),
                 behavior = if (random.nextInt(2) == 0) null else behavior(random),
+                stage = if (random.nextInt(2) == 0) null else "stage${random.nextInt(4)}",
+                stageTicks = if (random.nextInt(2) == 0) 0 else random.nextInt(1_000_000).toLong(),
+                bonusDay = if (random.nextInt(2) == 0) null else random.nextInt(1_000_000).toLong(),
+                bonusGiven = if (random.nextInt(2) == 0) 0 else random.nextInt(100_000).toLong(),
             )
         if (random.nextInt(2) == 0) return individual
         return individual.with(CounterCodec(2), random.nextInt(100), holder().adapterContext)
@@ -170,10 +174,15 @@ class IndividualCodecTest {
         assertEquals(1.0, read.weight)
         // Version 6 added the cause of a death, which an older animal does not have.
         assertNull(read.deathCause)
+        // Version 7 added the stage of an animal: an older one starts in the stage of its species.
+        assertNull(read.stage)
+        assertEquals(0L, read.stageTicks)
+        assertNull(read.bonusDay)
+        assertEquals(0L, read.bonusGiven)
         val saved = holder()
         codec.write(saved, read)
         val written = checkNotNull(saved.get(key("individual"), PersistentDataType.TAG_CONTAINER))
-        assertEquals(6, written.get(key("version"), PersistentDataType.INTEGER))
+        assertEquals(7, written.get(key("version"), PersistentDataType.INTEGER))
     }
 
     @Test
@@ -243,7 +252,7 @@ class IndividualCodecTest {
                         data.set(key("seed"), PersistentDataType.LONG, seed + 1)
                     },
             )
-        assertEquals(7, third.version)
+        assertEquals(8, third.version)
         val holder = versionOne()
         val read = checkNotNull(third.read(holder))
         assertEquals(43L, read.seed)

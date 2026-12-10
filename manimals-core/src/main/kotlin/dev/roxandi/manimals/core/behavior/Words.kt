@@ -17,13 +17,19 @@ private val TEXT = ValueType.TEXT
 private val NUMBER = ValueType.NUMBER
 private val DURATION = ValueType.DURATION
 
+/** The plugin that owns crop words (R-BRG-05), as it is named in `paper-plugin.yml`. */
+internal const val CUSTOM_CROPS = "CustomCrops"
+
 internal fun word(
     id: String,
+    plugin: String? = null,
     args: SectionBuilder.() -> Unit = {},
-) = BehaviorWord(id, schema(args))
+) = BehaviorWord(id, schema(args), plugin)
 
-private fun registry(words: List<BehaviorWord>): BehaviorWords =
-    BehaviorWordRegistry { false }.apply { words.forEach(::register) }
+private fun registry(
+    words: List<BehaviorWord>,
+    hasPlugin: (String) -> Boolean = { false },
+): BehaviorWords = BehaviorWordRegistry(hasPlugin).apply { words.forEach(::register) }
 
 /** Remembers which of the words that do nothing yet were asked for. */
 private class Noted(
@@ -127,6 +133,11 @@ private val WORKING_TARGETERS =
             optional("type", TEXT)
             optional("r", NUMBER)
         },
+        // R-BRG-05: the plantings of the crop plugin; `ripe` without an argument asks for a ripe one.
+        word("crop", plugin = CUSTOM_CROPS) {
+            optional("r", NUMBER)
+            optional("ripe", ValueType.BOOL)
+        },
     )
 
 // These point at nothing until their module is written.
@@ -138,7 +149,6 @@ private val FUTURE_TARGETERS =
         word("mate"),
         word("young"),
         word("parent"),
-        word("crop") { optional("r", NUMBER) },
     )
 
 internal val TARGETERS = WORKING_TARGETERS + FUTURE_TARGETERS
@@ -180,6 +190,15 @@ private val WORKING_EVENTS =
             optional("quality", ValueType.INT)
             optional("station", TEXT)
         },
+        // R-BRG-02: raised by the core for every animal when the season of its world changes.
+        BehaviorWord(
+            "season_change",
+            schema {
+                optional("from", TEXT)
+                optional("to", TEXT)
+            },
+            plugin = "RealisticSeasons",
+        ),
     )
 
 // Nothing raises these until their module is written.
@@ -205,7 +224,6 @@ private val FUTURE_EVENTS =
         },
         word("herd_leader_changed"),
         word("mate_found"),
-        BehaviorWord("season_change", plugin = "RealisticSeasons"),
     )
 
 /** `class:` names a state of the registry of the API; without `:` it belongs to `manimals`. */
@@ -223,21 +241,28 @@ private class StateWords(
     override fun missing(plugin: String?): Boolean = false
 }
 
-/** Every word of Behavior DSL the plugin knows. */
+/** Every word of Behavior DSL the plugin knows. [hasPlugin] switches off the words of an absent plugin (R-CFG-11). */
 internal fun coreBehaviorRegistries(
     states: Registry<BehaviorStateType>,
     inert: MutableSet<String> = mutableSetOf(),
+    hasPlugin: (String) -> Boolean = { false },
 ): BehaviorRegistries =
     BehaviorRegistries(
         mechanics =
             Noted(
-                registry(CORE_MECHANICS.map { BehaviorWord(it.id, it.args) } + ENGINE_MECHANICS + FUTURE_MECHANICS),
+                registry(
+                    CORE_MECHANICS.map { BehaviorWord(it.id, it.args, it.plugin) } +
+                        BRIDGE_MECHANICS.map { BehaviorWord(it.id, it.args, it.plugin) } +
+                        ENGINE_MECHANICS +
+                        FUTURE_MECHANICS,
+                    hasPlugin,
+                ),
                 INERT_MECHANICS,
                 "",
                 inert,
             ),
-        targeters = Noted(registry(TARGETERS), FUTURE_TARGETERS, "@", inert),
-        events = Noted(registry(WORKING_EVENTS + FUTURE_EVENTS), FUTURE_EVENTS, "on: ", inert),
+        targeters = Noted(registry(TARGETERS, hasPlugin), FUTURE_TARGETERS, "@", inert),
+        events = Noted(registry(WORKING_EVENTS + FUTURE_EVENTS, hasPlugin), FUTURE_EVENTS, "on: ", inert),
         states = StateWords(states),
-        goals = registry(GOAL_NAMES.map { word(it) { goalArgs() } }),
+        goals = registry(GOAL_NAMES.map { word(it) { goalArgs() } }, hasPlugin),
     )

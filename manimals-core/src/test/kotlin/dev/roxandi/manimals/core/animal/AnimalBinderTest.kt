@@ -5,11 +5,14 @@ import com.destroystokyo.paper.event.entity.EntityRemoveFromWorldEvent
 import dev.roxandi.manimals.api.BodySpec
 import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.GeneSpec
+import dev.roxandi.manimals.api.GrowthSpec
 import dev.roxandi.manimals.api.MovementClass
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.Species
 import dev.roxandi.manimals.api.StageSpec
 import dev.roxandi.manimals.core.scheduler.AnimalScheduler
+import dev.roxandi.manimals.core.simulation.LodSettings
+import dev.roxandi.manimals.core.simulation.SimulationSettings
 import dev.roxandi.manimals.testkit.FakeModelBackend
 import dev.roxandi.manimals.testkit.SeededRandom
 import dev.roxandi.manimals.testkit.VirtualClock
@@ -140,12 +143,34 @@ class AnimalBinderTest {
             { 600 },
             { logs += it },
             Appearance({ models }) { logs += it },
+            // The tests run the animals at full detail; the levels of detail have their own tests (LodTest).
+            simulation = { SimulationSettings(lod = LodSettings(fullRadius = Double.POSITIVE_INFINITY)) },
         )
 
     private fun stage(
         name: String,
         model: String?,
-    ) = StageSpec(name, model, null, 1.0, null, null)
+        duration: Long? = null,
+        scale: Double = 1.0,
+    ) = StageSpec(name, model, null, scale, duration, null)
+
+    /** Puts the animal of [body] into the stage [name] with [ticks] lived in it, as an older save would. */
+    private fun putStage(
+        body: Mob,
+        name: String,
+        ticks: Long = 0,
+    ) {
+        // The first turn of an animal stands for one tick on its own; give it before a test counts the ticks.
+        binder.think(clock.tick)
+        binder.update(checkNotNull(binder.get(body))) { it.copy(stage = name, stageTicks = ticks) }
+        binder.refresh()
+    }
+
+    /** Lets [ticks] game ticks pass and serves the animals once, as the server does. */
+    private fun tick(ticks: Long) {
+        clock.advanceTicks(ticks)
+        binder.think(clock.tick)
+    }
 
     private fun draw(
         id: NamespacedId,
@@ -163,6 +188,7 @@ class AnimalBinderTest {
         assertEquals(
             listOf(
                 "spawn test_quadruped",
+                "scale test_quadruped 1.000",
                 "visible test_quadruped part#saddle/leather false",
                 "visible test_quadruped part#saddle/war false",
             ),
@@ -175,6 +201,112 @@ class AnimalBinderTest {
         draw(HORSE, stage("baby", "test_quadruped"), stage("old", "test_bird"), stage("egg", null))
 
         assertEquals("test_bird", models.modelOn(spawn()))
+    }
+
+    @Test
+    @Tag("R-LIFE-01")
+    fun `an animal grows into the next stage and its model follows`() {
+        draw(HORSE, stage("baby", "test_quadruped", duration = 100, scale = 0.5), stage("adult", "test_bird"))
+        val body = spawn()
+        putStage(body, "baby")
+        assertEquals("test_quadruped", models.modelOn(body))
+
+        tick(99)
+        assertEquals("test_quadruped", models.modelOn(body))
+        assertEquals(99, live(body).stageTicks)
+        val before = models.journal.size
+
+        tick(1)
+        assertEquals("adult", live(body).stage)
+        assertEquals("test_bird", models.modelOn(body))
+        assertEquals(
+            listOf("stop test_quadruped", "remove test_quadruped", "spawn test_bird", "scale test_bird 1.000"),
+            models.journal.drop(before).filterNot { it.startsWith("visible") },
+        )
+    }
+
+    @Test
+    @Tag("R-LIFE-01")
+    fun `an adult becomes old when its stage is over`() {
+        draw(HORSE, stage("adult", "test_bird", duration = 50), stage("old", "test_quadruped"))
+        val body = spawn()
+        assertEquals("test_bird", models.modelOn(body))
+
+        putStage(body, "adult")
+        tick(50)
+
+        assertEquals("old", live(body).stage)
+        assertEquals("test_quadruped", models.modelOn(body))
+    }
+
+    @Test
+    @Tag("R-LIFE-02")
+    fun `the model grows smoothly through a stage`() {
+        draw(HORSE, stage("baby", "test_quadruped", duration = 1_000, scale = 0.5), stage("adult", "test_bird"))
+        val body = spawn()
+        putStage(body, "baby")
+
+        tick(500)
+        // A turn that barely grows the animal does not touch the model again.
+        tick(1)
+
+        assertEquals(
+            listOf("scale test_quadruped 0.500", "scale test_quadruped 0.750"),
+            models.journal.filter { it.startsWith("scale test_quadruped") },
+        )
+    }
+
+    @Test
+    @Tag("R-TIME-01")
+    fun `only the game ticks the animal is served age it`() {
+        draw(HORSE, stage("baby", "test_quadruped", duration = 1_000), stage("adult", "test_bird"))
+        val body = spawn()
+        putStage(body, "baby")
+
+        // Time passes on the server, but the animal is not ticked: nothing changes.
+        clock.advanceTicks(100)
+        assertEquals(0, live(body).stageTicks)
+
+        // The tick that serves the animal stands for the whole gap (R-SIM-06).
+        binder.think(clock.tick)
+        assertEquals(100, live(body).stageTicks)
+    }
+
+    @Test
+    @Tag("R-LIFE-03")
+    fun `a delicacy shortens the growth of a young animal, up to a day`() {
+        draw(HORSE, stage("baby", "test_quadruped", duration = 10_000), stage("adult", "test_bird"))
+        content[HORSE] = checkNotNull(content[HORSE]).copy(growth = GrowthSpec(feedBonus = 600, maxBonusPerDay = 1_000))
+        val body = spawn()
+        putStage(body, "baby")
+
+        binder.growOnFeed(live(body), favorite = true)
+        assertEquals(600, live(body).stageTicks)
+        assertEquals(600, live(body).bonusGiven)
+
+        // The second mouthful only has the rest of the day.
+        binder.growOnFeed(live(body), favorite = true)
+        assertEquals(1_000, live(body).stageTicks)
+        assertEquals(1_000, live(body).bonusGiven)
+
+        // A day of delicacies is over, and food that is not a delicacy does nothing.
+        binder.growOnFeed(live(body), favorite = true)
+        assertEquals(1_000, live(body).stageTicks)
+        binder.growOnFeed(live(body), favorite = false)
+        assertEquals(1_000, live(body).stageTicks)
+    }
+
+    @Test
+    @Tag("R-LIFE-03")
+    fun `a delicacy does not shorten the life of an adult`() {
+        draw(HORSE, stage("baby", "test_quadruped", duration = 10_000), stage("adult", "test_bird", duration = 10_000))
+        content[HORSE] = checkNotNull(content[HORSE]).copy(growth = GrowthSpec(feedBonus = 600, maxBonusPerDay = 1_000))
+        val body = spawn()
+
+        binder.growOnFeed(live(body), favorite = true)
+
+        assertEquals(0, live(body).stageTicks)
+        assertEquals(0, live(body).bonusGiven)
     }
 
     @Test

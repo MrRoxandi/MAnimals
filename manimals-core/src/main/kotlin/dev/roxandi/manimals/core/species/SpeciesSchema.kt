@@ -64,6 +64,23 @@ private val breed: SectionType =
     schema {
         optional("name", ValueType.TEXT)
         optional("genes", map(schema { required("mean", geneValue) }))
+        // Q-250: the look of the breed over the one of its species.
+        optional(
+            "model",
+            schema {
+                optional(
+                    "stages",
+                    map(
+                        schema {
+                            optional("model", ValueType.TEXT)
+                            optional("item", ValueType.TEXT)
+                            optional("scale", ValueType.NUMBER)
+                        },
+                    ),
+                )
+                optional("animations", map(anyOf(ValueType.TEXT, map(ValueType.TEXT))))
+            },
+        )
     }
 
 private val stage =
@@ -78,7 +95,8 @@ private val stage =
     }
 
 // A need of a species: addons may add needs, so the names are not a choice (R-NEED-01, R-NEED-08).
-// `diet` and `favorite` feed the animal (R-PRD-01, R-PRD-02); `crowding` and `light` are factors of comfort (P3-01).
+// `diet` and `favorite` feed the animal (R-PRD-01, R-PRD-02); `crowding` and `light` are factors of comfort (P3-01);
+// `seasons` are the multipliers of the season of RealisticSeasons (R-BRG-02).
 private val needSection: SectionType =
     schema {
         optional("decay", ValueType.RATE)
@@ -88,6 +106,7 @@ private val needSection: SectionType =
         optional("favorite", ValueType.ID)
         optional("crowding", ValueType.DENSITY)
         optional("light", ValueType.BOOL)
+        optional("seasons", map(ValueType.NUMBER))
     }
 
 /** Registers the sections of a species file that the core reads. */
@@ -132,6 +151,7 @@ internal fun SchemaRegistry.registerSpecies() {
         ),
     )
     section("breeds", anyOf(list(ValueType.TEXT), map(breed)))
+    registerLifeSections()
     // The mean of a character axis; addons may add axes, so the names are not a choice.
     section("personality", map(ValueType.NUMBER))
     section("needs", map(needSection))
@@ -150,6 +170,41 @@ internal fun SchemaRegistry.registerSpecies() {
     registerDeathSections()
     section("products", map(product))
     UNCHECKED.forEach { section(it, AnyType) }
+}
+
+// The stages, the growth and the aging of a species (R-LIFE-01…04).
+private fun SchemaRegistry.registerLifeSections() {
+    // The behavior templates of a stage, added after the ones of the species (R-BHV, P3-01).
+    section(
+        "stages",
+        map(
+            schema {
+                optional(
+                    "behavior",
+                    schema {
+                        optional("add_templates", list(ValueType.TEXT))
+                    },
+                )
+            },
+        ),
+    )
+    // R-LIFE-03: how feeding shortens the growth of a young animal.
+    section(
+        "growth",
+        schema {
+            optional("feed_bonus", ValueType.DURATION)
+            optional("max_bonus_per_day", ValueType.DURATION)
+        },
+    )
+    // R-LIFE-04: what the `old` stage takes away.
+    section(
+        "aging",
+        schema {
+            optional("productivity", ValueType.NUMBER)
+            optional("speed", ValueType.NUMBER)
+            optional("fertility", ValueType.NUMBER)
+        },
+    )
 }
 
 // The own loot of a species and the table of RoseLoot it may name instead (R-HLTH-05, R-BRG-06).

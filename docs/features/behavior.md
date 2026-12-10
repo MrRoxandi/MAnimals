@@ -56,6 +56,7 @@ movement mechanics and `leap` the targeter says where to.
 | `var` | `name`, `set` or `add` |
 | `message`, `actionbar` | `text` (MiniMessage), sent to a targeted player |
 | `command` | `cmd`, run **by the console** once per target. Check what content packs run. |
+| `eat_crop`, `fertilize`, `till` | no arguments; the planting or the ground at the target. They need the [CustomCrops bridge](crops.md). |
 
 `need`, `trust`, `give_item`, `drop`, `loot`, `place_block`, `break_block`, `damage`, `heal`, `effect`,
 `chat_emote`, `throw_rider` and `notify_owner` are accepted and do nothing yet. A load names the words of this kind
@@ -83,6 +84,31 @@ animals, send a `signal`.
 
 Write the actions as block lists (`- ...`): the braces of a mechanic break the `[...]` form of YAML.
 
+## Templates
+
+A behavior file in `behaviors/` may be `abstract: true`; a species (or another template) takes it with `extends` and
+changes it in its own section:
+
+```yaml
+behavior:
+  extends: [base/animal, herd]
+  add_templates: [grazer]          # more templates after `extends`, at the end of the merge
+  override: { activity.idle.animation: stand_idle }
+  add: { activity.states.rear: { after: 2s -> ^idle } }
+  remove: [activity.play]
+```
+
+Transitions and interrupts of every template of a region or a state are added together instead of replacing one
+another. A stage of a species may bring templates of its own, so a young animal behaves like a young animal:
+
+```yaml
+stages:
+  baby: { behavior: { add_templates: [young] } }
+```
+
+That compiles a behavior of its own for the `baby` stage; the other stages run the behavior of the species. See
+[Stages and growth](../configuration/species.md#stages-and-growth).
+
 ## Targeters
 
 `@self`, `@threat`, `@attacker`, `@herd{r}`, `@nearest{species, tag, r}`, `@players{r, owner_only}`,
@@ -90,13 +116,17 @@ Write the actions as block lists (`- ...`): the braces of a mechanic break the `
 
 `@home` is the nearest stall ([station](stations.md)) within the search radius of a station.
 
-`@owner`, `@rider`, `@target`, `@leader`, `@mate`, `@young`, `@parent` and `@crop` find nobody yet.
+`@crop{r, ripe}` is the nearest planting of the [CustomCrops bridge](crops.md), ripe by default.
+
+`@owner`, `@rider`, `@target`, `@leader`, `@mate`, `@young` and `@parent` find nobody yet.
 
 ## Events
 
 `spawn`, `load`, `damaged{by}`, `low_health`, `sense{tag, r}`, `sound{type=thunder}`, `player_near{r}`,
 `interact{item, bone}`, `fed{item, quality, favorite}`, `drank{quality}`, `product{product, quality, station}`, `day`, `night`, `weather_change`,
-`thunder`, `goal_done`, `goal_failed`, `signal:<name>`, `timeout`.
+`thunder`, `season_change{from, to}`, `goal_done`, `goal_failed`, `signal:<name>`, `timeout`. With
+RealisticSeasons installed, `season_change` is raised when the season of the world turns; `from` and `to` are
+`spring`, `summer`, `autumn` and `winter`. See [Seasons](seasons.md).
 
 `tag` is one of the `tags` of a species. The other events of the examples (`petted`, `mount`, ...) load but are
 not raised yet.
@@ -112,7 +142,9 @@ item still goes to feeding and to the animal first.
 `minecraft:apple`, the id of another provider, or a tag of [`tags/items.yml`](../configuration/tags.md). Needs,
 stage, trust and owners are not there yet; the console says so when a condition first asks for one. With
 PlaceholderAPI installed, `papi('%…%')` is the value of a placeholder for the rider of the animal; see
-[Localization and placeholders](../configuration/localization.md).
+[Localization and placeholders](../configuration/localization.md). With RealisticSeasons installed, `season` is the
+season of the world (`spring`, `summer`, `autumn`, `winter`) and `temperature` its temperature where the animal stands,
+in degrees Celsius; see [Seasons](seasons.md).
 
 An animal at full detail looks at these conditions once in five game ticks, while its events and timers are taken
 every tick: a hit or a signal is never held back. A simplified animal looks at them at every decision

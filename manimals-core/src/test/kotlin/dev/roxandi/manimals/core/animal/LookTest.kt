@@ -1,0 +1,80 @@
+package dev.roxandi.manimals.core.animal
+
+import dev.roxandi.manimals.api.BodySpec
+import dev.roxandi.manimals.api.CompiledBreed
+import dev.roxandi.manimals.api.CompiledSpecies
+import dev.roxandi.manimals.api.MovementClass
+import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.api.StageAppearance
+import dev.roxandi.manimals.api.StageSpec
+import dev.roxandi.manimals.engine.life.StageAge
+import org.bukkit.entity.EntityType
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Tag
+import org.junit.jupiter.api.Test
+
+private val SILKIE =
+    CompiledBreed(
+        id = "silkie",
+        name = "Silkie",
+        geneMeans = emptyMap(),
+        stages = mapOf("adult" to StageAppearance("silkie", null, 0.9)),
+        animations = mapOf("peck" to "peck_feathers"),
+        animationFallback = mapOf("run" to "trot"),
+    )
+
+private fun chicken(stages: List<StageSpec>) =
+    CompiledSpecies(
+        id = NamespacedId.of("chicken"),
+        name = null,
+        body = BodySpec.Vanilla(EntityType.CHICKEN),
+        movement = MovementClass.GROUND,
+        stages = stages,
+        modules = emptyList(),
+        animations = mapOf("peck" to "eat"),
+        animationFallback = mapOf("run" to "walk"),
+        tags = emptySet(),
+        genes = emptyMap(),
+        personality = emptyMap(),
+        breeds = mapOf(SILKIE.id to SILKIE),
+        cosmeticSlots = emptyMap(),
+        maxAttached = null,
+        removedGoals = emptySet(),
+    )
+
+class LookTest {
+    private val chick = StageSpec("baby", "chick", null, 0.6, 1_000, null)
+    private val hen = StageSpec("adult", "chicken", null, 1.0, null, null)
+    private val species = chicken(listOf(chick, hen))
+
+    @Test
+    @Tag("R-LIFE-02")
+    fun `a breed draws its own model, scale and animations over the stage of the species`() {
+        assertEquals(
+            Look("chicken", mapOf("peck" to "eat"), mapOf("run" to "walk"), 1.0),
+            species.look(null, StageAge("adult"), 1.0),
+        )
+
+        val silkie = species.look(SILKIE, StageAge("adult"), 1.0)
+
+        assertEquals(Look("silkie", mapOf("peck" to "peck_feathers"), mapOf("run" to "trot"), 0.9), silkie)
+    }
+
+    @Test
+    @Tag("R-LIFE-02")
+    fun `a breed without a look for the stage keeps the one of the species`() {
+        assertEquals(
+            Look("chick", mapOf("peck" to "peck_feathers"), mapOf("run" to "trot"), 0.8),
+            species.look(SILKIE, StageAge("baby", 500), 0.8),
+        )
+    }
+
+    @Test
+    @Tag("R-LIFE-01")
+    fun `a species without stages has no model`() {
+        assertNull(chicken(emptyList()).look(null, null, 1.0).model)
+        // The stage an animal is not in any more, or was never in, has no model of its species.
+        assertNull(species.look(null, StageAge("juvenile"), 1.0).model)
+    }
+}

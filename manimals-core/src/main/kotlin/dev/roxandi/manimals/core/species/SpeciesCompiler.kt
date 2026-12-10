@@ -1,5 +1,6 @@
 package dev.roxandi.manimals.core.species
 
+import dev.roxandi.manimals.api.AgingSpec
 import dev.roxandi.manimals.api.BodySpec
 import dev.roxandi.manimals.api.CompiledBreed
 import dev.roxandi.manimals.api.CompiledSpecies
@@ -7,12 +8,15 @@ import dev.roxandi.manimals.api.CosmeticSlotSpec
 import dev.roxandi.manimals.api.DropSpec
 import dev.roxandi.manimals.api.DropTable
 import dev.roxandi.manimals.api.GeneSpec
+import dev.roxandi.manimals.api.GrowthSpec
 import dev.roxandi.manimals.api.MovementClass
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.NeedSpec
 import dev.roxandi.manimals.api.ProductSpec
+import dev.roxandi.manimals.api.StageAppearance
 import dev.roxandi.manimals.api.StageSpec
 import dev.roxandi.manimals.api.providers.ItemRef
+import dev.roxandi.manimals.api.providers.Seasons
 import dev.roxandi.manimals.core.content.ContentCompiler
 import dev.roxandi.manimals.engine.config.Diagnostic
 import dev.roxandi.manimals.engine.config.DiagnosticCode
@@ -28,6 +32,7 @@ import dev.roxandi.manimals.engine.config.SchemaValidator
 import dev.roxandi.manimals.engine.config.Severity
 import dev.roxandi.manimals.engine.config.SourcePos
 import dev.roxandi.manimals.engine.config.ValueParser
+import dev.roxandi.manimals.engine.expr.REALISTIC_SEASONS
 import org.bukkit.entity.EntityType
 import org.bukkit.entity.Mob
 import kotlin.math.roundToInt
@@ -45,7 +50,10 @@ private const val MAX_SATISFACTION = 100.0
  * passed the species schema, so only what a schema cannot say is checked here. A species with an error is left out;
  * the error keeps the whole content from being published anyway.
  */
-public class SpeciesCompiler : ContentCompiler {
+public class SpeciesCompiler(
+    /** Whether a plugin is installed; without RealisticSeasons the season multipliers are ignored (R-BRG-02). */
+    private val hasPlugin: (String) -> Boolean = { true },
+) : ContentCompiler {
     private val breedSchema = breedFileSchema()
 
     public override fun compile(
@@ -70,7 +78,7 @@ public class SpeciesCompiler : ContentCompiler {
         files.filterKeys { it.startsWith("species/") }.forEach { (key, tree) ->
             val path = key.removePrefix("species/")
             val before = diagnostics.size
-            val species = SpeciesBuilder(path, tree, diagnostics).build(breedFiles[path].orEmpty())
+            val species = SpeciesBuilder(path, tree, diagnostics, hasPlugin).build(breedFiles[path].orEmpty())
             val failed = diagnostics.drop(before).any { it.severity == Severity.ERROR }
             if (species != null && !failed) result[species.id] = species
         }
@@ -83,6 +91,7 @@ private class SpeciesBuilder(
     private val path: String,
     private val tree: MapNode,
     private val diagnostics: MutableList<Diagnostic>,
+    private val hasPlugin: (String) -> Boolean = { true },
 ) {
     private val values = ValueParser(diagnostics)
 
@@ -112,6 +121,8 @@ private class SpeciesBuilder(
             drops = drops(),
             deathLoot = deathLoot(),
             products = products(),
+            growth = growth(),
+            aging = aging(),
         )
     }
 
@@ -127,18 +138,67 @@ private class SpeciesBuilder(
         return spec
     }
 
-    private fun stages(stages: MapNode?): List<StageSpec> =
-        stages?.entries.orEmpty().map { (name, entry) ->
+    private fun stages(stages: MapNode?): List<StageSpec> {
+        // R-BHV: a stage adds behavior templates on top of the ones of the species.
+        val stageSections = tree["stages"] as? MapNode
+        val names = stages?.entries.orEmpty().keys
+        stageSections?.entries.orEmpty().forEach { (name, entry) ->
+            if (name !in names) {
+                diagnostics.wrong(entry.key, "stages.$name is not a stage of model.stages, so its behavior is unused")
+            }
+        }
+        return stages?.entries.orEmpty().map { (name, entry) ->
             val stage = entry.value as MapNode
+            val behavior = (stageSections?.get(name) as? MapNode)?.get("behavior") as? MapNode
             StageSpec(
                 name = name,
                 model = stage.text("model"),
                 item = stage.text("item"),
-                scale = stage.text("scale")?.toDouble() ?: 1.0,
+                scale = scale(stage["scale"] as? ScalarNode, 1.0),
                 duration = stage["duration"]?.let { values.duration(it) }?.value,
                 rideable = stage.text("rideable")?.toBoolean(),
+                behaviorTemplates = strings(behavior?.get("add_templates")),
             )
         }
+    }
+
+    // A scale of zero or less would draw nothing.
+    private fun scale(
+        node: ScalarNode?,
+        fallback: Double,
+    ): Double {
+        val value = node?.value?.toDouble() ?: return fallback
+        if (value <= 0) diagnostics.wrong(node, "a scale is a number greater than zero")
+        return if (value > 0) value else fallback
+    }
+
+    private fun growth(): GrowthSpec {
+        val section = tree["growth"] as? MapNode ?: return GrowthSpec()
+        return GrowthSpec(
+            feedBonus = section["feed_bonus"]?.let { values.duration(it) }?.value,
+            maxBonusPerDay = section["max_bonus_per_day"]?.let { values.duration(it) }?.value ?: 0,
+        )
+    }
+
+    private fun aging(): AgingSpec {
+        val section = tree["aging"] as? MapNode ?: return AgingSpec()
+        return AgingSpec(
+            productivity = share(section, "productivity"),
+            speed = share(section, "speed"),
+            fertility = share(section, "fertility"),
+        )
+    }
+
+    // A share of a value at the `old` stage: 1 keeps it, 0 takes it away.
+    private fun share(
+        section: MapNode,
+        key: String,
+    ): Double {
+        val node = section[key] as? ScalarNode
+        val value = node?.value?.toDoubleOrNull()?.takeIf { it >= 0 }
+        if (node != null && value == null) diagnostics.wrong(node, "aging.$key is a share that is not negative")
+        return value ?: 1.0
+    }
 
     private fun modules(): List<NamespacedId> =
         (tree["modules"] as ListNode?)?.items.orEmpty().mapNotNull { node ->
@@ -203,7 +263,55 @@ private class SpeciesBuilder(
                         critical,
                         diet = ration(section),
                         favorite = (section["favorite"] as? ScalarNode)?.value,
+                        seasons = seasons(section, name),
                     )
+            }
+        }
+        return result
+    }
+
+    /**
+     * R-BRG-02: the `seasons` multipliers of a need. Without RealisticSeasons the field is ignored with `MA-CFG-031`
+     * and the species still loads; there is no calendar of MAnimals itself.
+     */
+    private fun seasons(
+        section: MapNode,
+        need: String,
+    ): Map<String, Double> {
+        val node = section["seasons"] as? MapNode ?: return emptyMap()
+        return if (!hasPlugin(REALISTIC_SEASONS)) {
+            diagnostics +=
+                Diagnostic(
+                    DiagnosticCode.NO_SEASONS,
+                    "needs.$need.seasons is ignored: the plugin $REALISTIC_SEASONS is not installed",
+                    node.pos,
+                )
+            emptyMap()
+        } else {
+            readSeasons(node, need)
+        }
+    }
+
+    // Every name is one of `Seasons` and every multiplier is a number from 0.
+    private fun readSeasons(
+        node: MapNode,
+        need: String,
+    ): Map<String, Double> {
+        val result = LinkedHashMap<String, Double>()
+        node.entries.forEach { (name, entry) ->
+            val value = (entry.value as? ScalarNode)?.value?.toDoubleOrNull()
+            when {
+                name !in Seasons.ALL -> {
+                    diagnostics.wrong(entry.key, "a season is one of ${Seasons.ALL.joinToString()}")
+                }
+
+                value == null || value < 0 || !value.isFinite() -> {
+                    diagnostics.wrong(entry.value, "needs.$need.seasons.$name is a multiplier from 0")
+                }
+
+                else -> {
+                    result[name] = value
+                }
             }
         }
         return result
@@ -278,9 +386,32 @@ private class SpeciesBuilder(
             val layers = listOfNotNull(inline[name], files[name]).map { Layer(LayerKind.BREED, it) }
             val breed = LayerStack.merge(layers, diagnostics)
             if (!NAME.matches(name)) diagnostics.wrong(breed, "a breed name uses only a-z, 0-9, _, - and .")
-            CompiledBreed(name, breed.text("name"), means(genes, breed["genes"] as? MapNode))
+            CompiledBreed(
+                id = name,
+                name = breed.text("name"),
+                geneMeans = means(genes, breed["genes"] as? MapNode),
+                stages = looks(breed["model"] as? MapNode),
+                animations = texts(animations(breed, "animations"), skip = "fallback"),
+                animationFallback = texts(animations(breed, "animations")?.get("fallback") as? MapNode),
+            )
         }
     }
+
+    // Q-250: a breed may change the model, the item and the scale of a stage of its species.
+    private fun looks(model: MapNode?): Map<String, StageAppearance> =
+        (model?.get("stages") as? MapNode)?.entries.orEmpty().mapValues { (_, entry) ->
+            val look = entry.value as MapNode
+            StageAppearance(
+                model = look.text("model"),
+                item = look.text("item"),
+                scale = look["scale"]?.let { scale(it as? ScalarNode, 1.0) },
+            )
+        }
+
+    private fun animations(
+        breed: MapNode,
+        key: String,
+    ): MapNode? = (breed["model"] as? MapNode)?.get(key) as? MapNode
 
     private fun means(
         genes: Map<String, GeneSpec>,

@@ -48,6 +48,17 @@ public data class Individual(
     public val behavior: BehaviorSnapshot? = null,
     /** The reason of a lethal damage before the body dies, or null while the animal is alive (R-HLTH-04). */
     public val deathCause: String? = null,
+    /**
+     * The life stage of the animal (R-LIFE-01), such as `adult`; null before the core has aged it once, which means
+     * the stage the species starts in.
+     */
+    public override val stage: String? = null,
+    /** The game ticks the animal has lived in [stage]. */
+    public val stageTicks: Long = 0,
+    /** The game day [bonusGiven] belongs to; null before the animal ate a delicacy (R-LIFE-03). */
+    public val bonusDay: Long? = null,
+    /** The game ticks feeding added to the growth of the animal on [bonusDay] (R-LIFE-03). */
+    public val bonusGiven: Long = 0,
 ) : Animal {
     override val geneNumbers: Map<String, Double>
         get() = genes.mapNotNull { (name, gene) -> (gene as? Gene.Number)?.let { name to it.value } }.toMap()

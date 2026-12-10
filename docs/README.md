@@ -13,10 +13,12 @@
 
 - [Behavior](features/behavior.md)
 - [Feeding](features/feeding.md)
+- [Crops and CustomCrops](features/crops.md)
 - [Stations](features/stations.md)
 - [Products](features/products.md)
 - [The farm](features/farm.md)
 - [Death and drops](features/death.md)
+- [Seasons](features/seasons.md)
 - [Animal card and nameplate](features/card.md)
 - [Models](features/models.md)
 

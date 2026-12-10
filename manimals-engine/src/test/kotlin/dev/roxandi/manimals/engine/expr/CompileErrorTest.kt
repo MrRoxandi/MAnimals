@@ -115,8 +115,18 @@ class CompileErrorTest {
     fun `a word of an absent plugin switches the rule off with a warning`() {
         val message = fails("season = winter", DiagnosticCode.MISSING_PLUGIN)
         assertTrue("RealisticSeasons" in message, message)
+        fails("temperature > 5", DiagnosticCode.MISSING_PLUGIN)
         // Real mistakes in the same expression come first.
         fails("season = winter & oops", DiagnosticCode.UNKNOWN_NAME)
+    }
+
+    @Test
+    @Tag("R-BRG-02")
+    fun `the season and the temperature compile with RealisticSeasons`() {
+        val compiler = ExpressionCompiler(FunctionRegistry { it == REALISTIC_SEASONS }, VirtualClock()) {}
+        val diagnostics = mutableListOf<Diagnostic>()
+        assertTrue(compiler.condition("season = winter & temperature < 0", AT, diagnostics) != null)
+        assertEquals(emptyList<Any>(), diagnostics)
     }
 
     @Test

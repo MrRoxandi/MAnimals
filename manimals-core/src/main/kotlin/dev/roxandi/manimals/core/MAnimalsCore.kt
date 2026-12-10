@@ -14,6 +14,7 @@ import dev.roxandi.manimals.api.Spawner
 import dev.roxandi.manimals.api.Species
 import dev.roxandi.manimals.api.Texts
 import dev.roxandi.manimals.api.providers.ModelBackend
+import dev.roxandi.manimals.api.providers.SeasonProvider
 import dev.roxandi.manimals.core.animal.AnimalBinder
 import dev.roxandi.manimals.core.animal.Appearance
 import dev.roxandi.manimals.core.animal.BodyListener
@@ -24,7 +25,6 @@ import dev.roxandi.manimals.core.animal.GoalController
 import dev.roxandi.manimals.core.animal.Individual
 import dev.roxandi.manimals.core.animal.IndividualCodec
 import dev.roxandi.manimals.core.animal.PaperGoalController
-import dev.roxandi.manimals.core.animal.drawnModel
 import dev.roxandi.manimals.core.animal.modelId
 import dev.roxandi.manimals.core.behavior.BehaviorContent
 import dev.roxandi.manimals.core.behavior.BehaviorEffects
@@ -128,25 +128,30 @@ public class MAnimalsCore(
     private val schemas: SchemaRegistry =
         SchemaRegistry { name -> plugin.server.pluginManager.getPlugin(name) != null }.apply { registerSpecies() }
 
+    // The season of a world, or null when no bridge brought one (R-BRG-02); asked on the thread of the world.
+    private val seasons: () -> SeasonProvider? = { registries.seasonProviders.all().lastOrNull() }
+
     /** The text of `config.yml`, or null when there is none; its constants go into templates. */
     private val configText: () -> String? = {
         val file = contentRoot.resolve("config.yml")
         if (Files.isRegularFile(file)) file.readText() else null
     }
 
+    private val hasPlugin: (String) -> Boolean = { name -> plugin.server.pluginManager.getPlugin(name) != null }
+
     private val loader: ContentLoader =
         ContentLoader(
             sources = listOf(BuiltinContentSource(), DirectoryContentSource(contentRoot)),
             schemas = schemas,
-            compiler = SpeciesCompiler(),
+            compiler = SpeciesCompiler { name -> plugin.server.pluginManager.getPlugin(name) != null },
             config = configText,
             items = registries.itemProviders,
             log = log,
             behaviors =
                 BehaviorContent(
-                    { inert -> coreBehaviorRegistries(registries.behaviorStates, inert) },
+                    { inert, hasPlugin -> coreBehaviorRegistries(registries.behaviorStates, inert, hasPlugin) },
                     gameClock,
-                    { name -> plugin.server.pluginManager.getPlugin(name) != null },
+                    hasPlugin,
                     ::modelAnimations,
                     needs = { registries.needs.all().map { it.id.path } },
                     log = log,
@@ -180,6 +185,7 @@ public class MAnimalsCore(
     private val behaviors =
         Behaviors(
             content = { snapshot()?.behaviors.orEmpty() },
+            stageContent = { snapshot()?.stageBehaviors.orEmpty() },
             settings = { snapshot()?.behavior ?: BehaviorSettings() },
             states = registries.behaviorStates,
             clock = gameClock,
@@ -194,6 +200,8 @@ public class MAnimalsCore(
             placeholders = { registries.placeholderProviders.get(CORE_ID) ?: UnknownPlaceholders },
             feeding = { feeding },
             stations = { stations },
+            seasons = seasons,
+            crops = { registries.cropProviders.all().firstOrNull() },
             log = log,
         )
 
@@ -221,6 +229,7 @@ public class MAnimalsCore(
             axes = axes,
             onTurn = { body, elapsed -> stations.simulate(body, elapsed) },
             onDeath = { body -> stations.forget(body.uniqueId) },
+            seasonOf = { body -> seasons()?.season(body.world)?.lowercase() },
         )
 
     private val spawnerService =
@@ -261,6 +270,7 @@ public class MAnimalsCore(
             tags = { snapshot()?.tags ?: Tags() },
             settings = { snapshot()?.feeding ?: FeedingSettings() },
             control = { control },
+            grown = { animal, food -> binder.growOnFeed(animal, food.favorite) },
         )
 
     private val deaths =
@@ -493,13 +503,20 @@ public class MAnimalsCore(
             choose = brain?.chooseScores().orEmpty(),
             needs = data.needs,
             weight = data.weight,
+            stage = data.stage,
+            stageTicks = data.stageTicks,
         )
     }
 
-    // Null while there is no model plugin or no such model: then the animations of a behavior are not checked.
+    // Null while there is no model plugin or no such model: then the animations of a behavior are not checked. Every
+    // stage and every breed may bring a model of its own (Q-250), so all of them count as known.
     private fun modelAnimations(species: CompiledSpecies): Set<String>? {
-        val id = species.drawnModel?.let(::modelId) ?: return null
-        return models?.listAnimations(id)?.keys?.takeIf { it.isNotEmpty() }
+        val names =
+            species.stages.mapNotNull { it.model }.toSet() +
+                species.breeds.values.flatMap { breed -> breed.stages.values.mapNotNull { it.model } }
+        val animations =
+            names.flatMap { name -> modelId(name)?.let { models?.listAnimations(it)?.keys.orEmpty() }.orEmpty() }
+        return animations.toSet().takeIf { it.isNotEmpty() }
     }
 
     private fun logSummary(

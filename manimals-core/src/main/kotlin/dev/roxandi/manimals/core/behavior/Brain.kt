@@ -299,6 +299,10 @@ internal class Brain(
 
             "weather" -> seen.weather
 
+            "season" -> seen.season
+
+            "temperature" -> seen.temperature
+
             "biome" -> seen.biome
 
             "block_below" -> seen.blockBelow
@@ -312,6 +316,9 @@ internal class Brain(
             "ridden" -> seen.ridden
 
             "age" -> animal.loadedTicks.toDouble()
+
+            // The life stage of the animal (R-LIFE-01); P3-01 ties the behavior templates to it.
+            "stage" -> animal.stage
 
             "gene" -> (animal.genes[args.first()] as? Gene.Number)?.value
 
@@ -333,7 +340,7 @@ internal class Brain(
             // track counts as satisfied, so choices that use it keep working.
             "need" -> need(args.first() as String)
 
-            // Stage and trust come with their modules.
+            // The owner and the trust of an animal come with their modules.
             else -> null.also { warn("\"$name\" has no value yet: conditions that use it do not work") }
         }
 

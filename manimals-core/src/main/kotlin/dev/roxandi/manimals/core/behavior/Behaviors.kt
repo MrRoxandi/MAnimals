@@ -4,8 +4,10 @@ import dev.roxandi.manimals.api.BehaviorStateType
 import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.Registry
+import dev.roxandi.manimals.api.providers.CropProvider
 import dev.roxandi.manimals.api.providers.ItemProviders
 import dev.roxandi.manimals.api.providers.PlaceholderProvider
+import dev.roxandi.manimals.api.providers.SeasonProvider
 import dev.roxandi.manimals.core.animal.Individual
 import dev.roxandi.manimals.core.content.Tags
 import dev.roxandi.manimals.core.feeding.Feeding
@@ -28,6 +30,8 @@ import java.util.concurrent.ConcurrentHashMap
 @Suppress("LongParameterList", "TooManyFunctions")
 public class Behaviors(
     private val content: () -> Map<NamespacedId, CompiledBehavior>,
+    /** The graph of a stage of a species, when the stage adds behavior templates (P3-01). */
+    private val stageContent: () -> Map<NamespacedId, Map<String, CompiledBehavior>> = { emptyMap() },
     private val settings: () -> BehaviorSettings,
     states: Registry<BehaviorStateType>,
     private val clock: GameClock,
@@ -41,6 +45,10 @@ public class Behaviors(
     private val feeding: () -> Feeding? = { null },
     /** The index of the stations the targeters and goals look in (R-STN-01); null when there is none. */
     private val stations: () -> Stations? = { null },
+    /** The season and the temperature of a world; null without a `SeasonProvider` (R-BRG-02). */
+    private val seasons: () -> SeasonProvider? = { null },
+    /** The plantings of the crop bridge (R-BRG-05); null without the bridge. */
+    private val crops: () -> CropProvider? = { null },
     private val log: (String) -> Unit,
 ) {
     private val brains = ConcurrentHashMap<UUID, Brain>()
@@ -55,17 +63,19 @@ public class Behaviors(
             { type -> settings().vanillaTags[type].orEmpty() + tags().ofEntity(type) },
             { speciesOf(it) },
             { items().refOf(it)?.toString() },
+            seasons,
         )
 
     private val applier =
         IntentApplier(
-            Targeters({ speciesOf(it) }, settings, stations),
+            Targeters({ speciesOf(it) }, settings, stations, crops),
             effects,
             states,
             ::brain,
             scheduler,
             clock,
             ::warn,
+            crops,
         )
 
     internal fun brain(entity: Entity): Brain? = brains[entity.uniqueId]?.takeIf { it.body == entity }
@@ -90,7 +100,7 @@ public class Behaviors(
         /** Keeps the data a behavior changed on the loaded animal. */
         update: (Individual) -> Unit = {},
     ): Brain? {
-        val behavior = content()[species.id]
+        val behavior = behaviorOf(species, animal.stage)
         val old = brain(body)
         if (behavior == null || body !is Mob) {
             old?.let(::detach)
@@ -111,6 +121,12 @@ public class Behaviors(
         }
         return brain
     }
+
+    /** P3-01: the graph of the stage of [species] the animal is in, or the one of the species itself. */
+    private fun behaviorOf(
+        species: CompiledSpecies,
+        stage: String?,
+    ): CompiledBehavior? = stage?.let { stageContent()[species.id]?.get(it) } ?: content()[species.id]
 
     /** Forgets the behavior of an animal; call it on its thread. */
     internal fun detach(brain: Brain) {

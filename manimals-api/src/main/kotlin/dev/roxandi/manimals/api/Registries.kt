@@ -1,8 +1,10 @@
 package dev.roxandi.manimals.api
 
+import dev.roxandi.manimals.api.providers.CropProvider
 import dev.roxandi.manimals.api.providers.ItemProviders
 import dev.roxandi.manimals.api.providers.LootProvider
 import dev.roxandi.manimals.api.providers.PlaceholderProvider
+import dev.roxandi.manimals.api.providers.SeasonProvider
 
 /** A type that a registry holds: a need, a gene, a mechanic, a movement controller and so on. */
 public interface RegistryEntry {
@@ -78,6 +80,12 @@ public interface Registries {
     public val placeholderProviders: Registry<PlaceholderProvider>
 
     /**
+     * The plugins that tell the season of a world (R-BRG-02). A bridge registers its provider in `onLoad`; without
+     * one the core reports no season, and the season words of the content are off.
+     */
+    public val seasonProviders: Registry<SeasonProvider>
+
+    /**
      * The loot plugins whose tables a species may name in `death_loot:` (R-BRG-06). A table of a provider that is
      * not registered is not reached; the own `drops:` of the species stay the drop of a server without one.
      */
@@ -88,4 +96,10 @@ public interface Registries {
 
     /** The kinds of station an animal looks for (R-STN-01); `stations.blocks` maps blocks to them. */
     public val stations: Registry<StationType>
+
+    /**
+     * The plantings of the crop plugin, which `@crop`, `eat_crop`, `fertilize` and `till` reach (R-BRG-05). Empty
+     * without the bridge; crops as food still work through the item tags.
+     */
+    public val cropProviders: Registry<CropProvider>
 }

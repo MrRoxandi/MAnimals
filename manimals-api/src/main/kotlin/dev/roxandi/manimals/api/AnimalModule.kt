@@ -20,6 +20,9 @@ public interface Animal {
 
     /** The number genes of this animal by name, such as `yield`; empty for a gene that is a pair of alleles. */
     public val geneNumbers: Map<String, Double> get() = emptyMap()
+
+    /** The life stage of this animal (R-LIFE-01), such as `adult`; null before the core has aged it once. */
+    public val stage: String? get() = null
 }
 
 /** How much of the simulation runs for one animal. */
@@ -98,4 +101,6 @@ public data class SimulationTurn(
     public val catchUp: Boolean = false,
     /** The horizontal speed of the body in blocks per tick, which scales the decay of the needs (R-NEED-01). */
     public val speed: Double = 0.0,
+    /** The season of the world now, one of [dev.roxandi.manimals.api.providers.Seasons]; null without a provider. */
+    public val season: String? = null,
 )

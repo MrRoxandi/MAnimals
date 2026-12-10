@@ -6,6 +6,38 @@ All notable changes to MAnimals are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Stages and growth: an animal lives through the `model.stages` of its species, in the order of the file, for the
+  `duration` of each stage, and moves on as game time passes. Its model grows smoothly from the `scale` of a stage to
+  the scale of the next one, a delicacy makes a young animal grow faster (`growth.feed_bonus`, at most
+  `growth.max_bonus_per_day` a day), `rideable` says which stages may carry a rider, and an `old` animal gives its
+  timed products by `aging.productivity`. An animal that changes a stage gets the `stage_change` event, and
+  `/ma inspect` shows the stage. See `docs/configuration/species.md`.
+- Behavior templates of a stage: `stages.<stage>.behavior.add_templates` compiles a behavior of its own for a stage of
+  a species, with those templates after the `extends` of the species.
+- The look of a breed (Q-250): a breed file overrides `model.stages.<stage>` (`model`, `item`, `scale`) and
+  `model.animations`/`fallback` on top of its species, so one breed can be drawn with its own model. A breed has no
+  cosmetic slots.
+- API: `StageSpec.behaviorTemplates`, `StageAppearance`, `CompiledBreed.stages`/`animations`/`animationFallback`,
+  `GrowthSpec`, `AgingSpec`, `CompiledSpecies.growth`/`aging`, `Animal.stage` and `ModelBackend.setScale`. An animal
+  keeps its stage in the data of the entity, format 7.
+- RealisticSeasons bridge: the `season` and `temperature` conditions, the `season_change` event and the `seasons:`
+  multipliers of a need come from the season of the world. Without the plugin the words are off and `seasons:` is
+  ignored with the warning `MA-CFG-031`; the species still loads. See `docs/features/seasons.md`.
+- CustomCrops bridge: the targeter `@crop{r, ripe}` and the mechanics `eat_crop`, `fertilize` and `till` reach the
+  plantings of CustomCrops — an animal eats a ripe planting, feeds it its manure and tills the ground for it. The
+  bridge is its own Gradle module, is loaded only when CustomCrops is installed (`bridges.customcrops: false` turns it
+  off) and its API never reaches the jar. Crops stay food through the item tags without it. See
+  `docs/features/crops.md`.
+- The API of a module can register a crop provider (`CropProvider` in `Registries.cropProviders`), and the crop words
+  are off with `MA-CFG-030` when CustomCrops is not installed.
+
+### Fixed
+
+- A behavior word that belongs to a plugin (`season_change`, the crop words) now sees the installed plugins: it was
+  built with a check that said no plugin is installed.
+
 ## [0.2.0] - 2026-12-10
 
 ### Added

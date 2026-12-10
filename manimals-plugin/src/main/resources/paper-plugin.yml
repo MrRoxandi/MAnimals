@@ -17,6 +17,9 @@ dependencies:
     CraftEngine:
       load: BEFORE
       required: false
+    CustomCrops:
+      load: BEFORE
+      required: false
     RoseLoot:
       load: BEFORE
       required: false
@@ -24,6 +27,9 @@ dependencies:
       load: BEFORE
       required: false
     MiniPlaceholders:
+      load: BEFORE
+      required: false
+    RealisticSeasons:
       load: BEFORE
       required: false
 permissions:

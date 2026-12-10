@@ -30,8 +30,11 @@ internal data class NeedsSettings(
         }
 
     /** The whole multiplier of one need at [speed]; the preset is applied here and nowhere else (R-PRE-01). */
-    fun factors(speed: Double): NeedFactors =
-        NeedFactors(activity = activity(speed), season = seasonFactor, preset = preset.decay)
+    fun factors(
+        speed: Double,
+        /** How much faster the need falls in the season of the world now (R-BRG-02); 1 without a season. */
+        season: Double = 1.0,
+    ): NeedFactors = NeedFactors(activity = activity(speed), season = seasonFactor * season, preset = preset.decay)
 
     companion object {
         // 0.02 blocks per tick is the walk speed of `config.yml animation.walk_speed` (Q-100).
