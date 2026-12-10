@@ -41,7 +41,7 @@ class SpeciesCompilerTest {
                 }
             }
         val schemas = SchemaRegistry { it in plugins }.apply { registerSpecies() }
-        return ContentLoader(listOf(source), schemas, SpeciesCompiler()).reload()
+        return ContentLoader(listOf(source), schemas, SpeciesCompiler { it in plugins }).reload()
     }
 
     private fun examples() = Fixtures.all().filterKeys { it.startsWith("species/") || it.startsWith("templates/") }
@@ -376,6 +376,44 @@ class SpeciesCompilerTest {
         assertNull(needs.getValue(NamespacedId.of("comfort")).decay)
         assertEquals(30.0, needs.getValue(NamespacedId.of("comfort")).low)
         assertEquals(1.0 / 1_200.0, checkNotNull(needs.getValue(NamespacedId.of("dragons", "magic")).decay), 1e-12)
+    }
+
+    @Test
+    @Tag("R-BRG-02")
+    fun `the seasons of a need are read and ignored without RealisticSeasons`() {
+        val text =
+            GROUND +
+                "needs:\n  hunger: { decay: 4/h, seasons: { winter: 1.5, summer: 0.8 } }\n"
+        val with = load(mapOf("species/cow.yml" to text), plugins = setOf("RealisticSeasons"))
+        assertEquals(
+            mapOf("winter" to 1.5, "summer" to 0.8),
+            species(with, "cow").needs.getValue(NamespacedId.of("hunger")).seasons,
+        )
+        // Without the plugin the species still loads; the field is off with MA-CFG-031.
+        val without = load(mapOf("species/cow.yml" to text), plugins = emptySet())
+        assertEquals(
+            emptyMap<String, Double>(),
+            species(without, "cow").needs.getValue(NamespacedId.of("hunger")).seasons,
+        )
+        assertEquals(listOf(DiagnosticCode.NO_SEASONS), without.diagnostics.map { it.code })
+    }
+
+    @Test
+    @Tag("R-BRG-02")
+    fun `a season is one of the four and its multiplier is not negative`() {
+        val plugins = setOf("RealisticSeasons")
+        val unknown =
+            load(
+                mapOf("species/cow.yml" to GROUND + "needs:\n  hunger: { seasons: { Wintr: 1.5 } }\n"),
+                plugins = plugins,
+            )
+        assertTrue(unknown.failed, unknown.diagnostics.toString())
+        val negative =
+            load(
+                mapOf("species/cow.yml" to GROUND + "needs:\n  hunger: { seasons: { winter: -1 } }\n"),
+                plugins = plugins,
+            )
+        assertTrue(negative.failed, negative.diagnostics.toString())
     }
 
     @Test

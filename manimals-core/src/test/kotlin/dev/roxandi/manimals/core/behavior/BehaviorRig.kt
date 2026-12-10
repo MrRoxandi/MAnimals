@@ -7,6 +7,7 @@ import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.Species
 import dev.roxandi.manimals.api.providers.PlaceholderProvider
+import dev.roxandi.manimals.api.providers.SeasonProvider
 import dev.roxandi.manimals.core.animal.AnimalBinder
 import dev.roxandi.manimals.core.animal.Appearance
 import dev.roxandi.manimals.core.animal.BodyListener
@@ -181,6 +182,8 @@ internal class BehaviorRig(
     private val config: String? = null,
     private val plugins: (String) -> Boolean = { false },
     private val placeholders: () -> PlaceholderProvider = { UnknownPlaceholders },
+    /** The season and the temperature of the world; a test gives one as the bridge of RealisticSeasons does. */
+    private val seasons: () -> SeasonProvider? = { null },
 ) : AutoCloseable {
     val mock: ServerMock = MockBukkit.mock()
     val world = BodyWorld(mock).also(mock::addWorld)
@@ -208,7 +211,7 @@ internal class BehaviorRig(
             config = { config },
             behaviors =
                 BehaviorContent(
-                    { coreBehaviorRegistries(registries.behaviorStates, it) },
+                    { inert, hasPlugin -> coreBehaviorRegistries(registries.behaviorStates, inert, hasPlugin) },
                     clock,
                     plugins,
                     { null },
@@ -242,6 +245,7 @@ internal class BehaviorRig(
             placeholders = placeholders,
             feeding = { feeding },
             stations = { stations },
+            seasons = seasons,
         ) { logs += it }
 
     /** R-STN-01: the stations of the test world; a test registers its types and places the blocks. */

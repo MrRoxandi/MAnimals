@@ -36,4 +36,12 @@ class BuiltinModulesTest {
         assertEquals(listOf(roseLoot), builtinModules({ it == "RoseLoot" }, { true }).map { it.id })
         assertTrue(builtinModules({ it == "RoseLoot" }, { false }).isEmpty())
     }
+
+    @Test
+    @Tag("R-BRG-02")
+    fun `the RealisticSeasons bridge is added only when its plugin is installed and the bridge is on`() {
+        val seasons = NamespacedId.of("bridge/realisticseasons")
+        assertEquals(listOf(seasons), builtinModules({ it == "RealisticSeasons" }, { true }).map { it.id })
+        assertTrue(builtinModules({ it == "RealisticSeasons" }, { false }).isEmpty())
+    }
 }

@@ -6,6 +6,7 @@ import dev.roxandi.manimals.api.MAnimals
 import dev.roxandi.manimals.bridge.craftengine.CraftEngineBridge
 import dev.roxandi.manimals.bridge.miniplaceholders.MiniPlaceholdersBridge
 import dev.roxandi.manimals.bridge.placeholderapi.PlaceholderApiBridge
+import dev.roxandi.manimals.bridge.realisticseasons.RealisticSeasonsBridge
 import dev.roxandi.manimals.bridge.roseloot.RoseLootBridge
 import org.bukkit.plugin.Plugin
 
@@ -21,6 +22,7 @@ internal fun builtinModules(
     buildList {
         if (hasPlugin(CRAFT_ENGINE) && enabled(CRAFT_ENGINE_CONFIG)) add(CraftEngineBridge())
         if (hasPlugin(ROSE_LOOT) && enabled(ROSE_LOOT_CONFIG)) add(RoseLootBridge())
+        if (hasPlugin(REALISTIC_SEASONS) && enabled(REALISTIC_SEASONS_CONFIG)) add(RealisticSeasonsBridge())
         if (hasPlugin(PLACEHOLDER_API)) add(PlaceholderApiBridge(version))
         if (hasPlugin(MINI_PLACEHOLDERS)) add(MiniPlaceholdersBridge(version))
     }
@@ -37,5 +39,7 @@ private const val CRAFT_ENGINE = "CraftEngine"
 private const val CRAFT_ENGINE_CONFIG = "craftengine"
 private const val ROSE_LOOT = "RoseLoot"
 private const val ROSE_LOOT_CONFIG = "roseloot"
+private const val REALISTIC_SEASONS = "RealisticSeasons"
+private const val REALISTIC_SEASONS_CONFIG = "realisticseasons"
 private const val PLACEHOLDER_API = "PlaceholderAPI"
 private const val MINI_PLACEHOLDERS = "MiniPlaceholders"

@@ -50,6 +50,11 @@ public data class NeedSpec(
     public val diet: List<String> = emptyList(),
     /** The favourite food of R-PRD-02 as an item reference or a ration name; null for none. */
     public val favorite: String? = null,
+    /**
+     * How much faster this need falls in a season, by the names of [dev.roxandi.manimals.api.providers.Seasons]; a
+     * season without an entry is 1 (R-NEED-01). Ignored without a `SeasonProvider` (R-BRG-02).
+     */
+    public val seasons: Map<String, Double> = emptyMap(),
 ) {
     public companion object {
         /** The low threshold of R-NEED-08. */

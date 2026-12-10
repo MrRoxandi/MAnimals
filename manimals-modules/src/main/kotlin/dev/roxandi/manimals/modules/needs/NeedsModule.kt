@@ -85,7 +85,9 @@ public class NeedsModule(
         species.needs.forEach { (need, spec) ->
             val old = stored[need] ?: FULL_SATISFACTION
             val decay = spec.decay ?: DefaultDecay.perTick(need.path) ?: 0.0
-            val value = NeedDecay.step(old, decay, turn.elapsed, rules.factors(turn.speed))
+            // R-BRG-02: the multiplier of the season of the world now; 1 when there is no provider or no entry.
+            val season = turn.season?.let { spec.seasons[it] } ?: 1.0
+            val value = NeedDecay.step(old, decay, turn.elapsed, rules.factors(turn.speed, season))
             next[need] = value
             // The events go down only, and repeat after the need rose above the threshold plus the hysteresis.
             val thresholds = NeedThresholds(spec.low, spec.critical)

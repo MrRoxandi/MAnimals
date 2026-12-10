@@ -126,6 +126,7 @@ class ModuleRegistryTest {
                 override val placeholders get() = error("not used")
                 override val placeholderProviders get() = error("not used")
                 override val lootProviders get() = error("not used")
+                override val seasonProviders get() = error("not used")
                 override val guiTabs get() = error("not used")
                 override val stations get() = error("not used")
             }

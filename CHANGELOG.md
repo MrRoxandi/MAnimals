@@ -22,6 +22,9 @@ All notable changes to MAnimals are documented here. The format follows
 - API: `StageSpec.behaviorTemplates`, `StageAppearance`, `CompiledBreed.stages`/`animations`/`animationFallback`,
   `GrowthSpec`, `AgingSpec`, `CompiledSpecies.growth`/`aging`, `Animal.stage` and `ModelBackend.setScale`. An animal
   keeps its stage in the data of the entity, format 7.
+- RealisticSeasons bridge: the `season` and `temperature` conditions, the `season_change` event and the `seasons:`
+  multipliers of a need come from the season of the world. Without the plugin the words are off and `seasons:` is
+  ignored with the warning `MA-CFG-031`; the species still loads. See `docs/features/seasons.md`.
 
 ## [0.2.0] - 2026-12-10
 

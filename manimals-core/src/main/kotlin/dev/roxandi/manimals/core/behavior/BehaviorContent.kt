@@ -47,8 +47,8 @@ public class CompiledBehaviors(
  * known; the `animations:` names of the species count as present.
  */
 public class BehaviorContent(
-    /** The words; they add to the given set those used that do nothing yet. */
-    private val registries: (MutableSet<String>) -> BehaviorRegistries,
+    /** The words; they add to the given set those used that do nothing yet, and know which plugins are there. */
+    private val registries: (MutableSet<String>, (String) -> Boolean) -> BehaviorRegistries,
     private val clock: GameClock,
     private val hasPlugin: (String) -> Boolean,
     private val animations: (CompiledSpecies) -> Set<String>?,
@@ -76,7 +76,13 @@ public class BehaviorContent(
             }
         val inert = sortedSetOf<String>()
         val compiler =
-            BehaviorCompiler(sources.files, registries(inert), expressions, sources.patches, sources.constants)
+            BehaviorCompiler(
+                sources.files,
+                registries(inert, hasPlugin),
+                expressions,
+                sources.patches,
+                sources.constants,
+            )
         val result = LinkedHashMap<NamespacedId, CompiledBehavior>()
         val stages = LinkedHashMap<NamespacedId, Map<String, CompiledBehavior>>()
         species.forEach { entry ->

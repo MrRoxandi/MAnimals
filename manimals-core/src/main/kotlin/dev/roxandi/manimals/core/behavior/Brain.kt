@@ -299,6 +299,10 @@ internal class Brain(
 
             "weather" -> seen.weather
 
+            "season" -> seen.season
+
+            "temperature" -> seen.temperature
+
             "biome" -> seen.biome
 
             "block_below" -> seen.blockBelow

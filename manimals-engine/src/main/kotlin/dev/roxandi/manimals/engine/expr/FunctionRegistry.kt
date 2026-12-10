@@ -102,8 +102,14 @@ private fun builtIns(): List<FunctionSignature> {
             function("curve", ExprType.NUMBER, ArgType.Name("curve"), number),
             // R-EXP-02: the bridge of PlaceholderAPI answers it; without that plugin it is off (R-CFG-11).
             FunctionSignature("papi", listOf(ArgType.Text), ExprType.ANY, plugin = PLACEHOLDER_API),
+            // R-BRG-02: the season of a world and its temperature come from RealisticSeasons and are off without it.
+            FunctionSignature("season", emptyList(), ExprType.TEXT, plugin = REALISTIC_SEASONS),
+            FunctionSignature("temperature", emptyList(), ExprType.NUMBER, plugin = REALISTIC_SEASONS),
         )
 }
 
 /** The plugin whose placeholders `papi()` reads. */
 const val PLACEHOLDER_API: String = "PlaceholderAPI"
+
+/** The plugin whose calendar `season`, `temperature` and `season_change` read (R-BRG-02). */
+const val REALISTIC_SEASONS: String = "RealisticSeasons"

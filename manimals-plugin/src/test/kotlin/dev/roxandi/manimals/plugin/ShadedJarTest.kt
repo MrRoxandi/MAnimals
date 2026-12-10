@@ -111,6 +111,27 @@ class ShadedJarTest {
     }
 
     @Test
+    fun `nothing of RealisticSeasons is packed into the jar`() {
+        // The plugin publishes no artifact, so the bridge reaches it reflectively by the name of its API class.
+        URLClassLoader(arrayOf(jar.toURI().toURL()), null).use { loader ->
+            assertThrows(ClassNotFoundException::class.java) {
+                loader.loadClass("me.ajneb97.api.RealisticSeasonsAPI")
+            }
+            loader.loadClass("dev.roxandi.manimals.bridge.realisticseasons.RealisticSeasonsBridge")
+        }
+        ZipFile(jar).use { zip ->
+            val foreign =
+                zip
+                    .entries()
+                    .asSequence()
+                    .map { it.name }
+                    .filter { it.startsWith("me/ajneb97/") }
+                    .toList()
+            assertEquals(emptyList<String>(), foreign)
+        }
+    }
+
+    @Test
     fun `cloud is in the jar under our name`() {
         URLClassLoader(arrayOf(jar.toURI().toURL()), null).use { loader ->
             assertThrows(ClassNotFoundException::class.java) { loader.loadClass("org.incendo.cloud.CommandManager") }

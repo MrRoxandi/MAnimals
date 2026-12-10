@@ -14,6 +14,7 @@ import dev.roxandi.manimals.api.Spawner
 import dev.roxandi.manimals.api.Species
 import dev.roxandi.manimals.api.Texts
 import dev.roxandi.manimals.api.providers.ModelBackend
+import dev.roxandi.manimals.api.providers.SeasonProvider
 import dev.roxandi.manimals.core.animal.AnimalBinder
 import dev.roxandi.manimals.core.animal.Appearance
 import dev.roxandi.manimals.core.animal.BodyListener
@@ -127,6 +128,9 @@ public class MAnimalsCore(
     private val schemas: SchemaRegistry =
         SchemaRegistry { name -> plugin.server.pluginManager.getPlugin(name) != null }.apply { registerSpecies() }
 
+    // The season of a world, or null when no bridge brought one (R-BRG-02); asked on the thread of the world.
+    private val seasons: () -> SeasonProvider? = { registries.seasonProviders.all().lastOrNull() }
+
     /** The text of `config.yml`, or null when there is none; its constants go into templates. */
     private val configText: () -> String? = {
         val file = contentRoot.resolve("config.yml")
@@ -137,13 +141,13 @@ public class MAnimalsCore(
         ContentLoader(
             sources = listOf(BuiltinContentSource(), DirectoryContentSource(contentRoot)),
             schemas = schemas,
-            compiler = SpeciesCompiler(),
+            compiler = SpeciesCompiler { name -> plugin.server.pluginManager.getPlugin(name) != null },
             config = configText,
             items = registries.itemProviders,
             log = log,
             behaviors =
                 BehaviorContent(
-                    { inert -> coreBehaviorRegistries(registries.behaviorStates, inert) },
+                    { inert, hasPlugin -> coreBehaviorRegistries(registries.behaviorStates, inert, hasPlugin) },
                     gameClock,
                     { name -> plugin.server.pluginManager.getPlugin(name) != null },
                     ::modelAnimations,
@@ -194,6 +198,7 @@ public class MAnimalsCore(
             placeholders = { registries.placeholderProviders.get(CORE_ID) ?: UnknownPlaceholders },
             feeding = { feeding },
             stations = { stations },
+            seasons = seasons,
             log = log,
         )
 
@@ -221,6 +226,7 @@ public class MAnimalsCore(
             axes = axes,
             onTurn = { body, elapsed -> stations.simulate(body, elapsed) },
             onDeath = { body -> stations.forget(body.uniqueId) },
+            seasonOf = { body -> seasons()?.season(body.world)?.lowercase() },
         )
 
     private val spawnerService =

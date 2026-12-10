@@ -16,6 +16,7 @@ import dev.roxandi.manimals.api.ProductSpec
 import dev.roxandi.manimals.api.StageAppearance
 import dev.roxandi.manimals.api.StageSpec
 import dev.roxandi.manimals.api.providers.ItemRef
+import dev.roxandi.manimals.api.providers.Seasons
 import dev.roxandi.manimals.core.content.ContentCompiler
 import dev.roxandi.manimals.engine.config.Diagnostic
 import dev.roxandi.manimals.engine.config.DiagnosticCode
@@ -31,6 +32,7 @@ import dev.roxandi.manimals.engine.config.SchemaValidator
 import dev.roxandi.manimals.engine.config.Severity
 import dev.roxandi.manimals.engine.config.SourcePos
 import dev.roxandi.manimals.engine.config.ValueParser
+import dev.roxandi.manimals.engine.expr.REALISTIC_SEASONS
 import org.bukkit.entity.EntityType
 import org.bukkit.entity.Mob
 import kotlin.math.roundToInt
@@ -48,7 +50,10 @@ private const val MAX_SATISFACTION = 100.0
  * passed the species schema, so only what a schema cannot say is checked here. A species with an error is left out;
  * the error keeps the whole content from being published anyway.
  */
-public class SpeciesCompiler : ContentCompiler {
+public class SpeciesCompiler(
+    /** Whether a plugin is installed; without RealisticSeasons the season multipliers are ignored (R-BRG-02). */
+    private val hasPlugin: (String) -> Boolean = { true },
+) : ContentCompiler {
     private val breedSchema = breedFileSchema()
 
     public override fun compile(
@@ -73,7 +78,7 @@ public class SpeciesCompiler : ContentCompiler {
         files.filterKeys { it.startsWith("species/") }.forEach { (key, tree) ->
             val path = key.removePrefix("species/")
             val before = diagnostics.size
-            val species = SpeciesBuilder(path, tree, diagnostics).build(breedFiles[path].orEmpty())
+            val species = SpeciesBuilder(path, tree, diagnostics, hasPlugin).build(breedFiles[path].orEmpty())
             val failed = diagnostics.drop(before).any { it.severity == Severity.ERROR }
             if (species != null && !failed) result[species.id] = species
         }
@@ -86,6 +91,7 @@ private class SpeciesBuilder(
     private val path: String,
     private val tree: MapNode,
     private val diagnostics: MutableList<Diagnostic>,
+    private val hasPlugin: (String) -> Boolean = { true },
 ) {
     private val values = ValueParser(diagnostics)
 
@@ -257,7 +263,55 @@ private class SpeciesBuilder(
                         critical,
                         diet = ration(section),
                         favorite = (section["favorite"] as? ScalarNode)?.value,
+                        seasons = seasons(section, name),
                     )
+            }
+        }
+        return result
+    }
+
+    /**
+     * R-BRG-02: the `seasons` multipliers of a need. Without RealisticSeasons the field is ignored with `MA-CFG-031`
+     * and the species still loads; there is no calendar of MAnimals itself.
+     */
+    private fun seasons(
+        section: MapNode,
+        need: String,
+    ): Map<String, Double> {
+        val node = section["seasons"] as? MapNode ?: return emptyMap()
+        return if (!hasPlugin(REALISTIC_SEASONS)) {
+            diagnostics +=
+                Diagnostic(
+                    DiagnosticCode.NO_SEASONS,
+                    "needs.$need.seasons is ignored: the plugin $REALISTIC_SEASONS is not installed",
+                    node.pos,
+                )
+            emptyMap()
+        } else {
+            readSeasons(node, need)
+        }
+    }
+
+    // Every name is one of `Seasons` and every multiplier is a number from 0.
+    private fun readSeasons(
+        node: MapNode,
+        need: String,
+    ): Map<String, Double> {
+        val result = LinkedHashMap<String, Double>()
+        node.entries.forEach { (name, entry) ->
+            val value = (entry.value as? ScalarNode)?.value?.toDoubleOrNull()
+            when {
+                name !in Seasons.ALL -> {
+                    diagnostics.wrong(entry.key, "a season is one of ${Seasons.ALL.joinToString()}")
+                }
+
+                value == null || value < 0 || !value.isFinite() -> {
+                    diagnostics.wrong(entry.value, "needs.$need.seasons.$name is a multiplier from 0")
+                }
+
+                else -> {
+                    result[name] = value
+                }
             }
         }
         return result

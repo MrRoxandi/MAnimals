@@ -95,7 +95,8 @@ private val stage =
     }
 
 // A need of a species: addons may add needs, so the names are not a choice (R-NEED-01, R-NEED-08).
-// `diet` and `favorite` feed the animal (R-PRD-01, R-PRD-02); `crowding` and `light` are factors of comfort (P3-01).
+// `diet` and `favorite` feed the animal (R-PRD-01, R-PRD-02); `crowding` and `light` are factors of comfort (P3-01);
+// `seasons` are the multipliers of the season of RealisticSeasons (R-BRG-02).
 private val needSection: SectionType =
     schema {
         optional("decay", ValueType.RATE)
@@ -105,6 +106,7 @@ private val needSection: SectionType =
         optional("favorite", ValueType.ID)
         optional("crowding", ValueType.DENSITY)
         optional("light", ValueType.BOOL)
+        optional("seasons", map(ValueType.NUMBER))
     }
 
 /** Registers the sections of a species file that the core reads. */

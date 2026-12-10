@@ -17,6 +17,7 @@
 - [Products](features/products.md)
 - [The farm](features/farm.md)
 - [Death and drops](features/death.md)
+- [Seasons](features/seasons.md)
 - [Animal card and nameplate](features/card.md)
 - [Models](features/models.md)
 

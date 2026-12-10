@@ -88,7 +88,8 @@ class NamespacedIdTest {
                 override val itemProviders: ItemProviders get() = error("not used")
                 override val placeholders: Registry<PlaceholderService> get() = error("not used")
                 override val placeholderProviders: Registry<PlaceholderProvider> get() = error("not used")
-                override val lootProviders: Registry<LootProvider> get() = error("not used")
+                override val lootProviders get() = error("not used")
+                override val seasonProviders get() = error("not used")
                 override val guiTabs: Registry<GuiTab> get() = error("not used")
                 override val stations: Registry<StationType> get() = error("not used")
             }
