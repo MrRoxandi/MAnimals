@@ -941,8 +941,8 @@ class BehaviorRuntime(
         now: Long,
     ): List<ActiveNode>? = statesFor(region, path)?.map { node(it, now) }
 
-    // The states that entering [path] activates, from the top of [region] down to a leaf; no timer is rolled, so a probe
-    // of a transition that does not fire costs nothing and does not move the random stream.
+    // The states that entering [path] activates, from the top of [region] down to a leaf. No timer is rolled, so
+    // probing a transition that does not fire costs nothing and does not move the random stream.
     private fun statesFor(
         region: Region,
         path: String,
