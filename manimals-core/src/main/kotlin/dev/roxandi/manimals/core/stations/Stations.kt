@@ -135,12 +135,10 @@ public class Stations(
         elapsed: Long,
     ) {
         val rate = settings().dirtPerAnimalHour
-        if (rate <= 0 || elapsed <= 0) return
-        val owed = unspent.merge(body.uniqueId, elapsed, Long::plus) ?: return
+        val owed = if (rate > 0 && elapsed > 0) unspent.merge(body.uniqueId, elapsed, Long::plus) ?: 0L else 0L
         if (owed < DIRT_EVERY) return
         unspent.remove(body.uniqueId)
-        val home = nearest(body.location, searchRadius, use = StationUse.HOME) ?: return
-        addDirt(home, rate * owed / TICKS_PER_HOUR)
+        nearest(body.location, searchRadius, use = StationUse.HOME)?.let { addDirt(it, rate * owed / TICKS_PER_HOUR) }
     }
 
     /** The animal of [id] died: the time it still owed to a stall is of no use. */
