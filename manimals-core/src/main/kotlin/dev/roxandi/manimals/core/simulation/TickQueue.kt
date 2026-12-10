@@ -12,8 +12,9 @@ private const val KEEP = 0.8
  * since it was served. A due animal that the budget has no room for is passed over and keeps its place in line. An
  * animal passed over [BudgetSettings.maxSkip] times is served whatever the budget says, so no due animal is passed
  * over more than that many times, whatever the number of animals. Served animals go to the back of the queue.
- * [nanos] is the clock of the budget. A serve that the scheduler runs later (`runOnEntity` runs in the next tick)
- * reports its own cost with [record]; the average cost of a serve then limits how many animals one tick may start.
+ * [nanos] is the clock of the budget. A serve runs in the context of its entity, which may be later than its
+ * selection; it reports its own cost with [record], and the average cost of a serve then limits how many animals one
+ * tick may start.
  */
 public class TickQueue<K : Any>(
     private val nanos: () -> Long,
