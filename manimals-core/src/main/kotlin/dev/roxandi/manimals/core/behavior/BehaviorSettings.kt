@@ -9,6 +9,7 @@ import dev.roxandi.manimals.engine.config.ScalarNode
 import dev.roxandi.manimals.engine.config.Ticks
 import dev.roxandi.manimals.engine.config.ValueParser
 import dev.roxandi.manimals.engine.emotion.MoodSettings
+import dev.roxandi.manimals.engine.emotion.moodSettings
 
 private const val PERIOD = 5L
 private const val FORCE_PRIORITY = 100

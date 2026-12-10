@@ -5,13 +5,11 @@ import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.Gene
 import dev.roxandi.manimals.api.GeneSpec
 import dev.roxandi.manimals.api.Offspring
+import dev.roxandi.manimals.engine.emotion.Personality
 import dev.roxandi.manimals.engine.random.RandomSource
 import dev.roxandi.manimals.engine.random.SeededRandom
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.ln
+import dev.roxandi.manimals.engine.random.wildRoll
 import kotlin.math.roundToLong
-import kotlin.math.sqrt
 
 // The streams of the seed of the parents a newborn rolls its traits and character from.
 private const val TRAITS_STREAM = 10L
@@ -26,7 +24,7 @@ public data class GeneticsRules(
     /** The share of the parents in an axis of a newborn (R-PERS-02). */
     public val personalityInheritance: Double = DEFAULT_INHERITANCE,
     /** The spread of a wild roll of an axis around the mean of the species (R-PERS-02). */
-    public val personalitySpread: Double = DEFAULT_SPREAD,
+    public val personalitySpread: Double = Personality.DEFAULT_SPREAD,
 ) {
     public companion object {
         /** The default of `traits.inherit_mult` in DOMAIN R-GEN-04. */
@@ -36,9 +34,6 @@ public data class GeneticsRules(
 
         // TODO(Q-260): DOMAIN names `personality.inheritance` but gives no default; half from each side keeps it fair.
         public const val DEFAULT_INHERITANCE: Double = 0.5
-
-        /** The default spread of `personality.spread` (R-PERS-02). */
-        public const val DEFAULT_SPREAD: Double = 0.15
     }
 }
 
@@ -117,15 +112,7 @@ public fun wildNumber(
     spec: GeneSpec.Range,
     mean: Double?,
     random: RandomSource,
-): Double {
-    val value =
-        if (mean != null && spec.sd > 0) {
-            mean + gaussian(random) * spec.sd
-        } else {
-            spec.min + random.nextDouble() * (spec.max - spec.min)
-        }
-    return finish(spec, value)
-}
+): Double = finish(spec, wildRoll(spec.min, spec.max, mean, spec.sd, random))
 
 /** R-GEN-02: one random allele from each parent. */
 public fun inheritedAlleles(
@@ -168,16 +155,3 @@ private fun finish(
     val kept = value.coerceIn(spec.min, spec.max)
     return if (spec.isDuration) kept.roundToLong().toDouble() else kept
 }
-
-// Box-Muller: one normal number from two uniforms of the stream.
-private fun gaussian(random: RandomSource): Double {
-    val first = random.nextDouble().coerceAtLeast(LEAST_UNIFORM)
-    val second = random.nextDouble()
-    return sqrt(-NORMAL_FACTOR * ln(first)) * cos(NORMAL_FACTOR * PI * second)
-}
-
-// A zero would take the logarithm to infinity; the smallest uniform keeps the result finite.
-private const val LEAST_UNIFORM = 1e-12
-
-// The factor of the Box-Muller transform.
-private const val NORMAL_FACTOR = 2.0

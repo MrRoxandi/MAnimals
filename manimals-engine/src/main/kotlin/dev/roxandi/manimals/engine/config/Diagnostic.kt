@@ -16,6 +16,7 @@ enum class DiagnosticCode(
     SKIPPED_PATCH("MA-CFG-041", Severity.WARNING),
     UNKNOWN_KEY("MA-CFG-020", Severity.WARNING),
     MISSING_KEY("MA-CFG-022", Severity.ERROR),
+    IGNORED_MEAN("MA-CFG-023", Severity.WARNING),
     MISSING_PLUGIN("MA-CFG-030", Severity.WARNING),
     NO_SEASONS("MA-CFG-031", Severity.WARNING),
     PACK_REQUIRES("MA-CFG-040", Severity.ERROR),

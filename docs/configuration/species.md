@@ -150,7 +150,8 @@ model:
   animations: { peck: feather_peck }     # added to the animations of the species
 ```
 
-The mean is checked and stored but does not change newly spawned animals yet. The look of a breed is the look of its
+The mean moves newly spawned animals of the breed only when the gene of the species sets `sd`; without it the roll
+stays even between the bounds and the mean gives the warning `MA-CFG-023`. The look of a breed is the look of its
 species, then the look of the breed's stage (its `model`, `item` and `scale`), then the look of the breed itself (its
 animations and their fallbacks). A breed has no cosmetic slots of its own. A `.bbmodel` of a breed passes the same
 checks as one of the species: its animations are what a behavior may play, and the bones tagged `part#` are hidden

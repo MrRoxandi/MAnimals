@@ -201,6 +201,24 @@ class SpeciesCompilerTest {
     }
 
     @Test
+    @Tag("R-GEN-06")
+    fun `a breed mean of a gene without sd is kept but warned about`() {
+        val report =
+            load(
+                mapOf(
+                    "species/horse.yml" to
+                        GROUND +
+                        "genes: { speed: { min: 0.1, max: 0.3, sd: 0.05 }, size: { min: 0.9, max: 1.1 } }\n" +
+                        "breeds: { arab: { genes: { speed: { mean: 0.25 }, size: { mean: 1.0 } } } }",
+                ),
+            )
+        val ignored = report.diagnostics.filter { it.code == DiagnosticCode.IGNORED_MEAN }
+        assertEquals(1, ignored.size, ignored.toString())
+        assertTrue("size" in ignored.single().message)
+        assertEquals(mapOf("speed" to 0.25, "size" to 1.0), species(report, "horse").breeds["arab"]?.geneMeans)
+    }
+
+    @Test
     @Tag("R-LIFE-01")
     fun `a stage carries its duration, scale, rider and behavior templates`() {
         val text =
@@ -488,6 +506,10 @@ class SpeciesCompilerTest {
                 GROUND + "genes: { color: { alleles: [W], dominance: W, min: 1 } }",
                 GROUND + "genes: { speed: { min: 1, max: 2 } }\nbreeds: { a: { genes: { speed: { mean: 3 } } } }",
                 GROUND + "breeds: { a: { genes: { speed: { mean: 1 } } } }",
+                GROUND + "genes: { life: { min: 1d, max: 3d } }\nbreeds: { a: { genes: { life: { mean: 2 } } } }",
+                GROUND +
+                    "genes: { color: { alleles: [W, B], dominance: W > B } }\n" +
+                    "breeds: { a: { genes: { color: { mean: 1 } } } }",
                 GROUND + "breeds: [Bad Name]",
                 GROUND + "modules: [Bad Module]",
                 GROUND + "personality: { bravery: 2 }",

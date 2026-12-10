@@ -1,4 +1,4 @@
-package dev.roxandi.manimals.core.behavior
+package dev.roxandi.manimals.engine.emotion
 
 import dev.roxandi.manimals.engine.config.Diagnostic
 import dev.roxandi.manimals.engine.config.DiagnosticCode
@@ -6,13 +6,12 @@ import dev.roxandi.manimals.engine.config.MapNode
 import dev.roxandi.manimals.engine.config.RawNode
 import dev.roxandi.manimals.engine.config.ScalarNode
 import dev.roxandi.manimals.engine.config.ValueParser
-import dev.roxandi.manimals.engine.emotion.MoodSettings
 
 // The keys of `emotions` that are settings, not emotions of their own.
 private val SETTINGS = setOf("threshold", "panic")
 
 /** The `personality` and `emotions` sections of `config.yml`; a key that is absent or wrong keeps its default. */
-internal fun moodSettings(
+public fun moodSettings(
     root: MapNode?,
     diagnostics: MutableList<Diagnostic>,
 ): MoodSettings {
