@@ -7,6 +7,7 @@ import dev.roxandi.manimals.api.Animals
 import dev.roxandi.manimals.api.BodySpec
 import dev.roxandi.manimals.api.CardSettings
 import dev.roxandi.manimals.api.CompiledSpecies
+import dev.roxandi.manimals.api.GeneSpec
 import dev.roxandi.manimals.api.Lod
 import dev.roxandi.manimals.api.MAnimals
 import dev.roxandi.manimals.api.Modules
@@ -41,9 +42,11 @@ private object NoSpecies : Species {
     override fun all(): Collection<CompiledSpecies> = emptyList()
 }
 
-/** A species of the test content with the aging of R-LIFE-04. */
-private class AgingSpecies(
-    private val aging: AgingSpec,
+/** A species of the test content: its products, its genes and the aging of R-LIFE-04. */
+private class Content(
+    private val aging: AgingSpec = AgingSpec(),
+    private val products: Map<String, ProductSpec> = emptyMap(),
+    private val genes: Map<String, GeneSpec> = mapOf("yield" to GeneSpec.Range(0.5, 1.5, 0.0, false)),
 ) : Species {
     override fun get(id: NamespacedId): CompiledSpecies? =
         if (id != CHICKEN) {
@@ -59,12 +62,13 @@ private class AgingSpecies(
                 animations = emptyMap(),
                 animationFallback = emptyMap(),
                 tags = emptySet(),
-                genes = emptyMap(),
+                genes = genes,
                 personality = emptyMap(),
                 breeds = emptyMap(),
                 cosmeticSlots = emptyMap(),
                 maxAttached = null,
                 removedGoals = emptySet(),
+                products = products,
                 aging = aging,
             )
         }
@@ -74,10 +78,10 @@ private class AgingSpecies(
 
 private class Chicken(
     override val id: UUID = UUID.randomUUID(),
-    override val stage: String? = null,
+    override var stage: String? = null,
+    override val geneNumbers: Map<String, Double> = mapOf("yield" to 1.5),
 ) : Animal {
     override val species: NamespacedId = CHICKEN
-    override val geneNumbers: Map<String, Double> = mapOf("yield" to 1.5)
 }
 
 private class Control : AnimalControl {
@@ -228,7 +232,7 @@ class ProductsModuleTest {
         val control = Control().apply { needs = needs(100.0) }
         val module =
             ProductsModule(
-                Services(control, AgingSpecies(AgingSpec(productivity = 0.5))),
+                Services(control, Content(AgingSpec(productivity = 0.5))),
                 specs = { if (it == CHICKEN) listOf(EGG) else emptyList() },
                 yieldOf = { 0.5 },
             )
@@ -239,9 +243,41 @@ class ProductsModuleTest {
 
         module.onSimulate(turn(old, DAY_TICKS))
         assertEquals(1, control.events.size)
-        // A young hen of the same species keeps the period of the content.
-        module.onSimulate(turn(Chicken(stage = "adult"), DAY_TICKS))
+        // A hen that grows up gets the period of the content back, and the timer starts again.
+        old.stage = "adult"
+        module.onSimulate(turn(old, DAY_TICKS))
         assertEquals(2, control.events.size)
+        module.onSimulate(turn(Chicken(stage = "adult"), DAY_TICKS))
+        assertEquals(3, control.events.size)
+    }
+
+    @Test
+    fun `the defaults read the products and the yield gene of the species`() {
+        val control = Control().apply { needs = needs(100.0) }
+        val module = ProductsModule(Services(control, Content(products = mapOf("egg" to EGG))))
+
+        module.onSimulate(turn(Chicken(), DAY_TICKS))
+        assertEquals(1, control.events.size)
+        // The best yield of the species gives the best share of it.
+        assertEquals(5, control.events.single()["quality"])
+
+        // A hen without the gene, or of a species without the bounds, takes the fallback of the module.
+        val other = Control().apply { needs = needs(100.0) }
+        ProductsModule(Services(other, Content(products = mapOf("egg" to EGG))), specs = {
+            if (it == CHICKEN) listOf(EGG) else emptyList()
+        }).onSimulate(turn(Chicken(geneNumbers = emptyMap()), DAY_TICKS))
+        assertEquals(1, other.events.size)
+
+        val noBounds = Control().apply { needs = needs(100.0) }
+        ProductsModule(Services(noBounds, Content(products = mapOf("egg" to EGG), genes = emptyMap())))
+            .onSimulate(turn(Chicken(), DAY_TICKS))
+        assertEquals(1, noBounds.events.size)
+
+        val flat = Control().apply { needs = needs(100.0) }
+        val bounds = mapOf("yield" to GeneSpec.Range(1.0, 1.0, 0.0, false))
+        ProductsModule(Services(flat, Content(products = mapOf("egg" to EGG), genes = bounds)))
+            .onSimulate(turn(Chicken(), DAY_TICKS))
+        assertEquals(1, flat.events.size)
     }
 
     @Test
