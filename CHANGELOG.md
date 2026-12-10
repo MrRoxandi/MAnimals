@@ -6,6 +6,23 @@ All notable changes to MAnimals are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Stages and growth: an animal lives through the `model.stages` of its species, in the order of the file, for the
+  `duration` of each stage, and moves on as game time passes. Its model grows smoothly from the `scale` of a stage to
+  the scale of the next one, a delicacy makes a young animal grow faster (`growth.feed_bonus`, at most
+  `growth.max_bonus_per_day` a day), `rideable` says which stages may carry a rider, and an `old` animal gives its
+  timed products by `aging.productivity`. An animal that changes a stage gets the `stage_change` event, and
+  `/ma inspect` shows the stage. See `docs/configuration/species.md`.
+- Behavior templates of a stage: `stages.<stage>.behavior.add_templates` compiles a behavior of its own for a stage of
+  a species, with those templates after the `extends` of the species.
+- The look of a breed (Q-250): a breed file overrides `model.stages.<stage>` (`model`, `item`, `scale`) and
+  `model.animations`/`fallback` on top of its species, so one breed can be drawn with its own model. A breed has no
+  cosmetic slots.
+- API: `StageSpec.behaviorTemplates`, `StageAppearance`, `CompiledBreed.stages`/`animations`/`animationFallback`,
+  `GrowthSpec`, `AgingSpec`, `CompiledSpecies.growth`/`aging`, `Animal.stage` and `ModelBackend.setScale`. An animal
+  keeps its stage in the data of the entity, format 7.
+
 ## [0.2.0] - 2026-12-10
 
 ### Added
