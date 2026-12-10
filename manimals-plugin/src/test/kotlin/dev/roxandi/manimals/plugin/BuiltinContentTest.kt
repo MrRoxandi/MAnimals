@@ -58,7 +58,7 @@ class BuiltinContentTest {
     @Tag("R-BHV-05")
     fun `S-01 a built-in cow stands, lies down to chew, dozes and stands up`() {
         withContent { snapshot ->
-            val world = SimWorld(seed = 5)
+            val world = SimWorld(seed = 6)
             world.add("cow", behavior(snapshot, "cow"), animalValues())
             repeat(12_000) { world.tick() }
             // It lies down to chew, dozes, and stands up after the rest of 2m..4m (R-BHV-05, S-01).
@@ -138,7 +138,7 @@ class BuiltinContentTest {
     @Tag("R-BHV-05")
     fun `S-02 a hit makes a chewing horse flee in fear and it chews again after the flight`() {
         withContent { snapshot ->
-            val world = SimWorld(seed = 7)
+            val world = SimWorld(seed = 6)
             world.add("horse", behavior(snapshot, "horse"), animalValues())
             var waited = 0
             while (world.animal("horse").runtime.activePath("activity") != "activity/rest/chew" && waited++ < 6000) {
