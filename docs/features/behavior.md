@@ -96,7 +96,9 @@ Write the actions as block lists (`- ...`): the braces of a mechanic break the `
 
 `spawn`, `load`, `damaged{by}`, `low_health`, `sense{tag, r}`, `sound{type=thunder}`, `player_near{r}`,
 `interact{item, bone}`, `fed{item, quality, favorite}`, `drank{quality}`, `product{product, quality, station}`, `day`, `night`, `weather_change`,
-`thunder`, `goal_done`, `goal_failed`, `signal:<name>`, `timeout`.
+`thunder`, `season_change{from, to}`, `goal_done`, `goal_failed`, `signal:<name>`, `timeout`. With
+[RealisticSeasons](seasons.md) installed, `season_change` is raised when the season of the world turns; `from` and `to`
+are `spring`, `summer`, `autumn` and `winter`.
 
 `tag` is one of the `tags` of a species. The other events of the examples (`petted`, `mount`, ...) load but are
 not raised yet.
@@ -112,7 +114,9 @@ item still goes to feeding and to the animal first.
 `minecraft:apple`, the id of another provider, or a tag of [`tags/items.yml`](../configuration/tags.md). Needs,
 stage, trust and owners are not there yet; the console says so when a condition first asks for one. With
 PlaceholderAPI installed, `papi('%…%')` is the value of a placeholder for the rider of the animal; see
-[Localization and placeholders](../configuration/localization.md).
+[Localization and placeholders](../configuration/localization.md). With [RealisticSeasons](seasons.md) installed,
+`season` is the season of the world (`spring`, `summer`, `autumn`, `winter`) and `temperature` its temperature where
+the animal stands, in degrees Celsius.
 
 An animal at full detail looks at these conditions once in five game ticks, while its events and timers are taken
 every tick: a hit or a signal is never held back. A simplified animal looks at them at every decision

@@ -27,6 +27,14 @@ needs:
 The multiplier of activity, the season and the realism preset applies on top of `decay`, so the content can be
 written for a normal day and a preset changes how harsh the world is.
 
+A need may also fall faster or slower in a season of [RealisticSeasons](seasons.md); a season without an entry is 1,
+and without the plugin the field is ignored with the warning `MA-CFG-031`:
+
+```yaml
+needs:
+  hunger: { decay: 4/h, seasons: { winter: 1.5, summer: 0.8 } }
+```
+
 ## What the behavior sees
 
 - `need(hunger)` is how *sharp* a need is: `0` is fully satisfied and `1` is critical. A need the species does not
