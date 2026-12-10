@@ -225,15 +225,24 @@ private class SpeciesBuilder(
         need: String,
     ): Map<String, Double> {
         val node = section["seasons"] as? MapNode ?: return emptyMap()
-        if (!hasPlugin(REALISTIC_SEASONS)) {
+        return if (!hasPlugin(REALISTIC_SEASONS)) {
             diagnostics +=
                 Diagnostic(
                     DiagnosticCode.NO_SEASONS,
                     "needs.$need.seasons is ignored: the plugin $REALISTIC_SEASONS is not installed",
                     node.pos,
                 )
-            return emptyMap()
+            emptyMap()
+        } else {
+            readSeasons(node, need)
         }
+    }
+
+    // Every name is one of `Seasons` and every multiplier is a number from 0.
+    private fun readSeasons(
+        node: MapNode,
+        need: String,
+    ): Map<String, Double> {
         val result = LinkedHashMap<String, Double>()
         node.entries.forEach { (name, entry) ->
             val value = (entry.value as? ScalarNode)?.value?.toDoubleOrNull()

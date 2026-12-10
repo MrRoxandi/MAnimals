@@ -233,7 +233,7 @@ private class StateWords(
     override fun missing(plugin: String?): Boolean = false
 }
 
-/** Every word of Behavior DSL the plugin knows. [hasPlugin] turns off the words of a plugin that is absent (R-CFG-11). */
+/** Every word of Behavior DSL the plugin knows. [hasPlugin] switches off the words of an absent plugin (R-CFG-11). */
 internal fun coreBehaviorRegistries(
     states: Registry<BehaviorStateType>,
     inert: MutableSet<String> = mutableSetOf(),
