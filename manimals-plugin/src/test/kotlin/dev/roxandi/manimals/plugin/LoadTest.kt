@@ -1,0 +1,221 @@
+package dev.roxandi.manimals.plugin
+
+import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.core.MAnimalsCore
+import dev.roxandi.manimals.core.animal.AnimalBinder
+import dev.roxandi.manimals.core.animal.GoalController
+import dev.roxandi.manimals.core.behavior.BehaviorEffects
+import dev.roxandi.manimals.modules.BuiltinModules
+import org.bukkit.Location
+import org.bukkit.entity.Chicken
+import org.bukkit.entity.Cow
+import org.bukkit.entity.Entity
+import org.bukkit.entity.Goat
+import org.bukkit.entity.LivingEntity
+import org.bukkit.entity.Mob
+import org.bukkit.entity.Player
+import org.bukkit.entity.Sheep
+import org.bukkit.event.entity.CreatureSpawnEvent
+import org.bukkit.util.Vector
+import org.junit.jupiter.api.Tag
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import org.mockbukkit.mockbukkit.MockBukkit
+import org.mockbukkit.mockbukkit.ServerMock
+import org.mockbukkit.mockbukkit.entity.ChickenMock
+import org.mockbukkit.mockbukkit.entity.CowMock
+import org.mockbukkit.mockbukkit.entity.EntityMock
+import org.mockbukkit.mockbukkit.entity.GoatMock
+import org.mockbukkit.mockbukkit.entity.SheepMock
+import org.mockbukkit.mockbukkit.world.WorldMock
+import java.nio.file.Path
+import java.util.UUID
+import java.util.function.Consumer
+
+// A player at this place keeps every animal of the pen at full detail.
+private const val EYE_X = 0.0
+private const val EYE_Y = 100.0
+
+private const val WARMUP_TICKS = 200
+private const val MEASURED_TICKS = 600
+
+// MockBukkit throws on the vanilla despawn flag, so the bodies of the test keep it themselves.
+private class FarmChicken(
+    server: ServerMock,
+) : ChickenMock(server, UUID.randomUUID()) {
+    override fun setRemoveWhenFarAway(remove: Boolean) = Unit
+
+    override fun getRemoveWhenFarAway(): Boolean = false
+}
+
+private class FarmCow(
+    server: ServerMock,
+) : CowMock(server, UUID.randomUUID()) {
+    override fun setRemoveWhenFarAway(remove: Boolean) = Unit
+
+    override fun getRemoveWhenFarAway(): Boolean = false
+}
+
+private class FarmSheep(
+    server: ServerMock,
+) : SheepMock(server, UUID.randomUUID()) {
+    override fun setRemoveWhenFarAway(remove: Boolean) = Unit
+
+    override fun getRemoveWhenFarAway(): Boolean = false
+}
+
+private class FarmGoat(
+    server: ServerMock,
+) : GoatMock(server, UUID.randomUUID()) {
+    override fun setRemoveWhenFarAway(remove: Boolean) = Unit
+
+    override fun getRemoveWhenFarAway(): Boolean = false
+}
+
+/** The effects of the test world: the decisions of the behavior are measured, the movement and the sounds are not. */
+private object NoEffects : BehaviorEffects {
+    override fun sound(
+        at: Location,
+        sound: String,
+        volume: Float,
+        pitch: Float,
+    ) = Unit
+
+    override fun particles(
+        at: Location,
+        particle: String,
+        count: Int,
+    ): Boolean = false
+
+    override fun emote(
+        entity: Entity,
+        text: String,
+        ticks: Long,
+    ) = Unit
+
+    override fun message(
+        player: Player,
+        text: String,
+    ) = Unit
+
+    override fun actionbar(
+        player: Player,
+        text: String,
+    ) = Unit
+
+    override fun command(line: String) = Unit
+
+    override fun walk(
+        mob: Mob,
+        to: Location,
+        speed: Double,
+    ) = Unit
+
+    override fun halt(mob: Mob) = Unit
+
+    override fun look(
+        mob: Mob,
+        at: Location,
+    ) = Unit
+
+    override fun push(
+        entity: Entity,
+        velocity: Vector,
+    ) = Unit
+
+    override fun drive(
+        mob: Mob,
+        active: () -> Boolean,
+        tick: () -> Unit,
+    ): () -> Unit = {}
+}
+
+/** A world that spawns the bodies of the farm without the despawn flag that MockBukkit does not implement. */
+private class FarmWorld(
+    private val server: ServerMock,
+) : WorldMock() {
+    override fun <T : Entity> spawn(
+        location: Location,
+        clazz: Class<T>,
+        function: Consumer<in T>?,
+        reason: CreatureSpawnEvent.SpawnReason,
+    ): T {
+        val body: EntityMock =
+            when (clazz) {
+                Chicken::class.java -> FarmChicken(server)
+                Cow::class.java -> FarmCow(server)
+                Sheep::class.java -> FarmSheep(server)
+                Goat::class.java -> FarmGoat(server)
+                else -> return super.spawn(location, clazz, function, reason)
+            }
+        body.location = location
+        val entity = clazz.cast(body)
+        function?.accept(entity)
+        server.registerEntity(body)
+        val event = CreatureSpawnEvent(body as LivingEntity, reason)
+        server.pluginManager.callEvent(event)
+        if (event.isCancelled) body.remove()
+        return entity
+    }
+}
+
+/**
+ * The load of the farm of P2-10: one hundred animals of the built-in farm species stand next to a player, and every
+ * server tick is measured by the counter that `/ma debug lod` reports.
+ */
+class LoadTest {
+    @TempDir
+    lateinit var root: Path
+
+    @Test
+    @Tag("loadTest")
+    fun `one hundred farm animals stay under the tick target`() {
+        val server = MockBukkit.mock()
+        try {
+            val core =
+                MAnimalsCore(
+                    MockBukkit.createMockPlugin("MAnimals"),
+                    root,
+                    goals = GoalController { _, _ -> },
+                    effects = NoEffects,
+                )
+            core.onLoad(BuiltinModules.modules(core, root))
+            core.onEnable()
+
+            val world = FarmWorld(server).also(server::addWorld)
+            server.addPlayer("tester").teleport(Location(world, EYE_X, EYE_Y, 0.0))
+
+            val species = listOf("chicken", "cow", "sheep", "goat", "duck")
+            var spawned = 0
+            species.forEachIndexed { row, id ->
+                repeat(20) { index ->
+                    val x = (index % 5) * 2.0 - 4.0 + row
+                    val z = (index / 5) * 2.0 - 4.0 - row
+                    if (core.spawner().spawn(NamespacedId.of(id), Location(world, x, EYE_Y, z)) != null) {
+                        spawned++
+                    }
+                }
+            }
+            check(spawned == 100) { "spawned $spawned of 100 animals" }
+
+            val binder = core.animals() as AnimalBinder
+            // The test drives the mock scheduler itself; the plugin schedules only through PaperScheduler.
+            val scheduler = checkNotNull(MockBukkit.getMock()).scheduler
+            repeat(WARMUP_TICKS) { scheduler.performTicks(1) }
+            val samples =
+                MutableList(MEASURED_TICKS) {
+                    scheduler.performTicks(1)
+                    binder.lastMillis()
+                }
+            val average = samples.average()
+            val maximum = samples.max()
+            println(
+                "MAnimals load test: %d animals, %d ticks, average %.3f ms, max %.3f ms, served last tick %d, levels %s"
+                    .format(spawned, MEASURED_TICKS, average, maximum, binder.lastServed, binder.lodCounts()),
+            )
+            check(average <= 20.0) { "average $average ms per tick is above the 20 ms target" }
+        } finally {
+            MockBukkit.unmock()
+        }
+    }
+}
