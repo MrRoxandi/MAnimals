@@ -43,6 +43,9 @@ private class FakeCrops(
 ) : CropProvider {
     override val id: NamespacedId = NamespacedId.of("customcrops")
 
+    /** A planting the animal cannot take, though it is ripe. */
+    var eats: Boolean = true
+
     val eaten = mutableListOf<Crop>()
     val fertilized = mutableListOf<Crop>()
     val tilled = mutableListOf<Block>()
@@ -56,6 +59,7 @@ private class FakeCrops(
         cropList.firstOrNull { it.block.x == block.x && it.block.y == block.y && it.block.z == block.z }
 
     override fun eat(crop: Crop): Boolean {
+        if (!eats) return false
         eaten += crop
         cropList -= crop
         return true
@@ -92,6 +96,7 @@ class CropTest {
         trigger: String,
         crops: FakeCrops? = null,
         plugins: (String) -> Boolean = { it == PLUGIN },
+        needs: String = "hunger: { diet: [herbivore] }",
         prepare: (BehaviorRig) -> Unit = {},
     ): BehaviorRig {
         val rig =
@@ -100,7 +105,7 @@ class CropTest {
                     "species/cow.yml" to
                         horse(
                             behavior(trigger),
-                            "needs:\n  hunger: { diet: [herbivore] }\n",
+                            "needs:\n  $needs\n",
                         ),
                     "tags/items.yml" to "crops: [ $TOMATO ]\n",
                     "tags/diet.yml" to "herbivore: [crops]\n",
@@ -228,5 +233,71 @@ class CropTest {
             "no bridge is registered",
         )
         assertTrue(hungerOf(rig, body) > 10.0, "the item of the other plugin is food by its tag")
+    }
+
+    @Test
+    fun `the target block that is no planting is eaten by nobody`() {
+        val planned = FakeCrops()
+        val rig = open("eat_crop @block{type=dirt, r=4}", planned)
+        val ground = rig.world.getBlockAt(0, 4, 0).apply { type = Material.DIRT }
+
+        petted(rig)
+
+        assertTrue(planned.eaten.isEmpty(), "a block that is no planting is no mouthful")
+        assertEquals(Material.DIRT, ground.type)
+    }
+
+    @Test
+    fun `a planting the animal cannot take is not a mouthful`() {
+        val planned = FakeCrops().apply { eats = false }
+        val rig = open("eat_crop @crop{r=4}", planned)
+        planned.cropList += crop(rig, 0, 5, 2)
+
+        petted(rig)
+
+        assertTrue(planned.eaten.isEmpty())
+    }
+
+    @Test
+    fun `an unripe planting is not eaten even when it is the target`() {
+        val planned = FakeCrops()
+        val rig = open("eat_crop @crop{r=4, ripe=false}", planned)
+        planned.cropList += crop(rig, 0, 5, 2, ripe = false)
+
+        petted(rig)
+
+        assertTrue(planned.eaten.isEmpty())
+    }
+
+    @Test
+    fun `a planting beyond the radius is not the target`() {
+        val planned = FakeCrops()
+        val rig = open("eat_crop @crop{r=2}", planned)
+        planned.cropList += crop(rig, 4, 5, 4)
+
+        petted(rig)
+
+        assertTrue(planned.eaten.isEmpty())
+    }
+
+    @Test
+    fun `the crop words of a bridge that is off do nothing and say so once`() {
+        val rig = open("eat_crop @crop{r=4}")
+
+        petted(rig)
+
+        assertTrue(
+            rig.logs.any { "does nothing without the bridge of $PLUGIN" in it },
+            rig.logs.toString(),
+        )
+    }
+
+    @Test
+    fun `a crop targeter without a bridge finds nobody`() {
+        val rig = open("sound{s=a} @crop{r=4}")
+
+        petted(rig)
+
+        assertTrue(rig.effects.done.none { it.startsWith("sound a") }, rig.effects.done.toString())
     }
 }

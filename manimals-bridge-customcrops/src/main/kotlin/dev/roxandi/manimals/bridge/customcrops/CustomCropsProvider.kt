@@ -30,7 +30,8 @@ private val TILLABLE =
         Material.ROOTED_DIRT,
     )
 
-// The game grows a crop by points; one mouthful of manure is one point (R-BRG-05).
+// The game grows a crop by points; one mouthful of manure is one point.
+// TODO(Q-104): a number of balance, which belongs to the numbers of the bridge in config.
 private const val POINTS = 1
 
 private const val CHUNK = 16.0

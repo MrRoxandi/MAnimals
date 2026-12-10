@@ -12,6 +12,8 @@ kotlin {
 dependencies {
     // The events extend the event system of the server.
     testImplementation(libs.paper.api)
+    // A block of a value class is not made without a server; a mock is enough for the data.
+    testImplementation(libs.mockk)
 }
 
 java {

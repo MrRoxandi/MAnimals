@@ -19,7 +19,9 @@ public interface CropProvider : RegistryEntry {
         radius: Double,
     ): List<Crop>
 
-    /** The planting at [block], or null when nothing of this provider grows there. Call it on the thread of the block. */
+    /**
+     * The planting at [block], or null when nothing of this provider grows there. Call it on the thread of the block.
+     */
     public fun cropAt(block: Block): Crop?
 
     /**
