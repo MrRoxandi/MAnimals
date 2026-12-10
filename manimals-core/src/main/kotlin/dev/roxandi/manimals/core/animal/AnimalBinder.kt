@@ -469,11 +469,11 @@ public class AnimalBinder(
             val day = clock.day
             val bonus = FeedBonus(perMouthful, spec.growth.maxBonusPerDay)
             val given = bonus.grant(day, live.data.bonusDay, live.data.bonusGiven)
-            if (growth.young(age) && given > 0) grown(live, growth, age, day, given)
+            if (growth.young(age) && given > 0) grant(live, growth, age, day, given)
         }
     }
 
-    private fun grown(
+    private fun grant(
         live: LiveAnimal,
         growth: Growth,
         age: StageAge,
