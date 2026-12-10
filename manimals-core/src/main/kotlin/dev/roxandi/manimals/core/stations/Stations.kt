@@ -18,6 +18,9 @@ private const val TICKS_PER_HOUR = 72_000.0
 // A station holds at most a full load of dirt (R-STN-03).
 private const val FULL_DIRT = 1.0
 
+// The game time an animal gathers before it looks for its home station: a minute, not every turn (R-STN-03).
+private const val DIRT_EVERY = 1_200L
+
 private const val CHUNK = 16
 
 /** A column of the index, so that a search walks the chunks of its radius, never the blocks (R-STN-01). */
@@ -66,6 +69,9 @@ public class Stations(
     // TODO(Q-220): the index and the dirt live in memory only; a station placed before the plugin or in an unloaded
     // chunk is missing until it is placed again, and a restart forgets the dirt.
     private val dirt = ConcurrentHashMap<StationKey, Double>()
+
+    // The game time of each animal that was not yet spent on the dirt of a stall.
+    private val unspent = ConcurrentHashMap<UUID, Long>()
 
     private val warned = ConcurrentHashMap.newKeySet<String>()
 
@@ -130,8 +136,16 @@ public class Stations(
     ) {
         val rate = settings().dirtPerAnimalHour
         if (rate <= 0 || elapsed <= 0) return
+        val owed = unspent.merge(body.uniqueId, elapsed, Long::plus) ?: return
+        if (owed < DIRT_EVERY) return
+        unspent.remove(body.uniqueId)
         val home = nearest(body.location, searchRadius, use = StationUse.HOME) ?: return
-        addDirt(home, rate * elapsed / TICKS_PER_HOUR)
+        addDirt(home, rate * owed / TICKS_PER_HOUR)
+    }
+
+    /** The animal of [id] died: the time it still owed to a stall is of no use. */
+    fun forget(id: UUID) {
+        unspent.remove(id)
     }
 
     /** The dirt of [station], 0…1. */

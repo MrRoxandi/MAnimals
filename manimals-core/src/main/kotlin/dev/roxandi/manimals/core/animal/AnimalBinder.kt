@@ -133,6 +133,8 @@ public class AnimalBinder(
     private val axes: () -> Collection<String> = { Personality.AXES },
     /** R-STN-03: the dirt that a turn of an animal adds to the home station near it. */
     private val onTurn: (Entity, Long) -> Unit = { _, _ -> },
+    /** An animal died: whatever the core keeps for its body is dropped. */
+    private val onDeath: (Entity) -> Unit = {},
     private val nanos: NanoClock = SystemNanoClock(),
 ) : Animals {
     private val live = ConcurrentHashMap<UUID, LiveAnimal>()
@@ -177,6 +179,7 @@ public class AnimalBinder(
         val animal = find(entity) ?: return
         val data = animal.at(clock.tick)
         modules().forEach { it.onForget(data) }
+        onDeath(entity)
     }
 
     /** Saves the animal of [entity] and forgets it. Call it on the thread of the entity. */

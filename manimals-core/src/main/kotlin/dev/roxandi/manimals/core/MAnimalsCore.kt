@@ -220,6 +220,7 @@ public class MAnimalsCore(
             modules = { modules.all() },
             axes = axes,
             onTurn = { body, elapsed -> stations.simulate(body, elapsed) },
+            onDeath = { body -> stations.forget(body.uniqueId) },
         )
 
     private val spawnerService =
