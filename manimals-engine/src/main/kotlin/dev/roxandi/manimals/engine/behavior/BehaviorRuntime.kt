@@ -434,7 +434,7 @@ class BehaviorRuntime(
             if (blocked(state, transition.target, interrupt && transition.priority >= forcePriority())) continue
             if (!due(state, transition, events, checkConditions)) continue
             val target = if (transition.history) history[transition.target] ?: transition.target else transition.target
-            if (chainFor(state.region, target, clock.tick) == null) continue
+            if (statesFor(state.region, target) == null) continue
             val event =
                 (transition.trigger as? Trigger.On)?.let { trigger ->
                     events.firstOrNull { it !in state.used && matches(trigger.event, it) }
@@ -525,11 +525,11 @@ class BehaviorRuntime(
                 if (now - node.enteredAt < min.value && !inside(node.state.path, target)) return true
             }
         }
-        val chain = chainFor(state.region, target, now) ?: return false
-        return chain.any { node ->
-            if (now < (closed[node.state.path] ?: now)) return@any true
-            val cooldown = node.state.cooldown ?: return@any false
-            val exit = lastExit[node.state.path] ?: return@any false
+        val states = statesFor(state.region, target) ?: return false
+        return states.any { node ->
+            if (now < (closed[node.path] ?: now)) return@any true
+            val cooldown = node.cooldown ?: return@any false
+            val exit = lastExit[node.path] ?: return@any false
             now - exit < cooldown.value
         }
     }
@@ -939,7 +939,14 @@ class BehaviorRuntime(
         region: Region,
         path: String,
         now: Long,
-    ): List<ActiveNode>? {
+    ): List<ActiveNode>? = statesFor(region, path)?.map { node(it, now) }
+
+    // The states that entering [path] activates, from the top of [region] down to a leaf; no timer is rolled, so a probe
+    // of a transition that does not fire costs nothing and does not move the random stream.
+    private fun statesFor(
+        region: Region,
+        path: String,
+    ): List<State>? {
         val state = behavior.states[path] ?: return null
         val up = ArrayList<State>()
         var cursor: State? = state
@@ -956,7 +963,7 @@ class BehaviorRuntime(
             leaf = leaf.initial ?: break
             down += leaf
         }
-        return (up + down).map { node(it, now) }
+        return up + down
     }
 
     private fun node(
