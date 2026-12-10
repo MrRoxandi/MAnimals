@@ -26,6 +26,9 @@ dependencies:
     MiniPlaceholders:
       load: BEFORE
       required: false
+    RealisticSeasons:
+      load: BEFORE
+      required: false
 permissions:
   manimals.admin:
     description: Use every MAnimals command

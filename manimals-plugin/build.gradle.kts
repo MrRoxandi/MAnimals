@@ -16,6 +16,7 @@ dependencies {
     implementation(project(":manimals-bridge-roseloot"))
     implementation(project(":manimals-bridge-placeholderapi"))
     implementation(project(":manimals-bridge-miniplaceholders"))
+    implementation(project(":manimals-bridge-realisticseasons"))
 
     testImplementation(project(":manimals-engine"))
     testImplementation(project(":manimals-testkit"))

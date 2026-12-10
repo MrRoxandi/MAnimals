@@ -17,6 +17,7 @@ include(
     "manimals-plugin",
     "manimals-bridge-placeholderapi",
     "manimals-bridge-miniplaceholders",
+    "manimals-bridge-realisticseasons",
     "manimals-testkit",
     "manimals-architecture-tests",
     "manimals-benchmarks",
