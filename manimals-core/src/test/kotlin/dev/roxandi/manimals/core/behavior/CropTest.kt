@@ -96,16 +96,17 @@ class CropTest {
         trigger: String,
         crops: FakeCrops? = null,
         plugins: (String) -> Boolean = { it == PLUGIN },
-        needs: String = "hunger: { diet: [herbivore] }",
+        needs: String? = "hunger: { diet: [herbivore] }",
         prepare: (BehaviorRig) -> Unit = {},
     ): BehaviorRig {
+        val extra = needs?.let { "needs:\n  $it\n" }.orEmpty()
         val rig =
             BehaviorRig(
                 mutableMapOf(
                     "species/cow.yml" to
                         horse(
                             behavior(trigger),
-                            "needs:\n  $needs\n",
+                            extra,
                         ),
                     "tags/items.yml" to "crops: [ $TOMATO ]\n",
                     "tags/diet.yml" to "herbivore: [crops]\n",
@@ -278,6 +279,28 @@ class CropTest {
         petted(rig)
 
         assertTrue(planned.eaten.isEmpty())
+    }
+
+    @Test
+    fun `a block that is no planting takes no manure`() {
+        val planned = FakeCrops()
+        val rig = open("fertilize @block{type=dirt, r=4}", planned)
+
+        petted(rig)
+
+        assertTrue(planned.fertilized.isEmpty())
+    }
+
+    @Test
+    fun `an animal without a diet eats its crop without a mouthful`() {
+        val planned = FakeCrops()
+        val rig = open("eat_crop @crop{r=4}", planned, needs = null)
+        planned.cropList += crop(rig, 0, 5, 2)
+
+        val body = petted(rig)
+
+        assertEquals(listOf(TOMATO), planned.eaten.map { it.id })
+        assertEquals(10.0, hungerOf(rig, body), 1e-9)
     }
 
     @Test
