@@ -14,6 +14,7 @@ import kr.toxicity.model.api.bukkit.BetterModelBukkit
 import kr.toxicity.model.api.bukkit.platform.BukkitAdapter
 import kr.toxicity.model.api.event.PluginEndReloadEvent
 import kr.toxicity.model.api.tracker.EntityTracker
+import kr.toxicity.model.api.tracker.ModelScaler
 import kr.toxicity.model.api.tracker.TrackerUpdateAction
 import kr.toxicity.model.api.util.TransformedItemStack
 import kr.toxicity.model.api.util.function.BonePredicate
@@ -52,6 +53,7 @@ private class Handle(
  * Draws models with BetterModel. A model id names the BetterModel model of its path: both `manimals:horse` and
  * `pack:horse` are the model `horse`. BetterModel lowercases bone names, so bones are matched ignoring case.
  */
+@Suppress("TooManyFunctions")
 public class BetterModelBackend internal constructor(
     private val warn: (String) -> Unit,
     // A test cannot make BetterModel answer this: MockK fails to mock the JOML vectors on Java 25.
@@ -105,6 +107,16 @@ public class BetterModelBackend internal constructor(
         val name = handle.animation ?: return
         find(handle)?.stopAnimation(name)
         handle.animation = null
+    }
+
+    public override fun setScale(
+        tracker: ModelTracker,
+        scale: Double,
+    ) {
+        // R-LIFE-02: the model grows with the animal; the scaler of BetterModel keeps the proportions of the bones.
+        val target = find(tracker as Handle) ?: return
+        target.scaler(ModelScaler.value(scale.toFloat()))
+        target.forceUpdate(true)
     }
 
     public override fun setTint(

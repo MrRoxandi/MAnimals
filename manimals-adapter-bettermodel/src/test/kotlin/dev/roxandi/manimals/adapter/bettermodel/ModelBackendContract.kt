@@ -62,6 +62,7 @@ abstract class ModelBackendContract {
         val tracker = checkNotNull(backend.spawnTracker(entity, QUADRUPED))
         backend.playAnimation(tracker, "swim", AnimationMode.ONCE)
         backend.stopAnimation(tracker)
+        backend.setScale(tracker, 0.5)
         backend.setTint(tracker, "wing", Color.RED)
         backend.setPartVisible(tracker, "wing", false)
         backend.attach(tracker, "cos#head@large", NOTHING, ModelTransform())
