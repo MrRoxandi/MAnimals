@@ -44,7 +44,8 @@ The plugin reads these keys now; it draws [models](../features/models.md), ages 
 | `aging` | `productivity`, `speed` and `fertility`: the shares an `old` animal keeps of them, 1 being no change. |
 | `modules` | Module ids; a name without `:` belongs to `manimals`. |
 | `tags` | Tags of the species. |
-| `genes.<name>` | Either `min` and `max` (numbers, or durations) with an optional `mutation`, or `alleles` with a `dominance` order that lists each allele. Names use `a-z`, `0-9`, `_`, `-`, `.`. |
+| `genes.<name>` | Either `min` and `max` (numbers, or durations) with an optional `mutation`, or `alleles` with a `dominance` order that lists each allele. Names use `a-z`, `0-9`, `_`, `-`, `.`. A numeric gene may set `sd`, the spread of a wild roll around the mean of a breed. |
+| `traits.<name>` | `chance` from 0 to 1 (or a percentage) of the trait at birth; `active`, `cost` and `cooldown` are accepted and reserved for later versions. See [Genetics](../features/genetics.md). |
 | `personality.<axis>` | The mean of a character axis from 0 to 1; see [Character](#character). |
 | `breeds` | Breed names, or a map of breeds. |
 | `cosmetic_slots.<name>` | `order` (default 0), `bone` or `bones`, `max` (default 1). |
@@ -53,9 +54,14 @@ The plugin reads these keys now; it draws [models](../features/models.md), ages 
 | `death_loot` | The table of RoseLoot, `roseloot:<table>`, used instead of `drops` when the plugin is installed. |
 | `products` | What the animal gives, by a timer or by a tool: `item`, `amount`, `every`, `tool`, `cooldown`, `station`, `consume_tool`; see [Products](../features/products.md). |
 
-A new animal gets every gene at random, evenly between the bounds of its species. If you narrow the bounds later,
-animals outside them are treated as being at the nearest bound; what is saved on them is not rewritten. A gene you add
-later is rolled for the existing animals the next time they are loaded or the content is reloaded.
+A new animal gets every gene at random, evenly between the bounds of its species, unless its breed sets a mean and
+the gene sets `sd`: then the roll follows `normal(mean, sd)` and stays inside the bounds. If you narrow the bounds
+later, animals outside them are treated as being at the nearest bound; what is saved on them is not rewritten. A gene
+you add later is rolled for the existing animals the next time they are loaded or the content is reloaded.
+
+The gene `size` scales the model of the animal on top of the scale of its stage, by 0.85 to 1.15 times. The other
+genes are read by the modules and by conditions: `yield` changes the quality of the products, `speed`, `jump` and
+`stamina` are read where their systems need them. See [Genetics](../features/genetics.md).
 
 ## Stages and growth
 

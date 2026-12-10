@@ -8,6 +8,18 @@ All notable changes to MAnimals are documented here. The format follows
 
 ### Added
 
+- Genetics and traits: the `genetics` module rolls the genes, traits and character of a newborn from its two parents
+  — a numeric gene is the mean of the parents plus a `mutation` inside the bounds of the species, an allele gene takes
+  one allele from each parent and shows the one first in its `dominance` order, a trait falls with its `chance` and
+  is `traits.inherit_mult` times as likely when a parent has it (never above `traits.max_chance`), and each character
+  axis follows R-PERS-02 with `personality.inheritance`. A wild animal rolls a numeric gene evenly, or as
+  `normal(mean, sd)` around the mean of its breed when the gene sets `sd` (R-GEN-06). The `size` gene scales the model
+  by 0.85 to 1.15 times on top of the scale of its stage, and `/ma inspect` shows the genes, alleles and traits. See
+  `docs/features/genetics.md`.
+- API: `Gene` and `Offspring` values, the `Genetics` service with `MAnimals.genetics()`, `Registries.genetics`,
+  `Animal.breed`/`genes`/`personality`/`traits`, `GeneSpec.Range.sd`, `TraitSpec` and `CompiledSpecies.traits`. An
+  animal keeps its traits in the data of the entity, format 8.
+- The condition `trait('fast')` of a behavior is 1 when the animal has the trait and 0 otherwise.
 - Stages and growth: an animal lives through the `model.stages` of its species, in the order of the file, for the
   `duration` of each stage, and moves on as game time passes. Its model grows smoothly from the `scale` of a stage to
   the scale of the next one, a delicacy makes a young animal grow faster (`growth.feed_bonus`, at most
