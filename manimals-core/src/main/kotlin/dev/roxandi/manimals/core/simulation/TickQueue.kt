@@ -39,8 +39,6 @@ public class TickQueue<K : Any>(
     public var lastNanos: Long = 0
         private set
 
-    public val size: Int get() = entries.size
-
     /** A serve reports how long its work took, measured inside the task that ran it. */
     public fun record(nanos: Long) {
         workNanos.addAndGet(nanos)

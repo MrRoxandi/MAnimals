@@ -107,14 +107,18 @@ class TickQueueTest {
     @Test
     fun `add keeps one entry per animal and remove and clear forget them`() {
         val queue = TickQueue<Int>(fixed)
+        val budget = BudgetSettings(maxAnimals = 10, maxMillis = 1e9, maxSkip = 100)
+
+        // The animals a tick serves are the animals of the queue.
+        fun kept(now: Long) = queue.tick(now, budget, { 1L }) {}
         queue.add(1)
         queue.add(1)
-        assertEquals(1, queue.size)
+        assertEquals(1, kept(10))
         queue.add(2)
         queue.remove(1)
-        assertEquals(1, queue.size)
+        assertEquals(1, kept(20))
         queue.clear()
-        assertEquals(0, queue.size)
+        assertEquals(0, kept(30))
     }
 
     private companion object {
