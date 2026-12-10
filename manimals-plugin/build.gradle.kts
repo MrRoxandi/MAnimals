@@ -38,6 +38,16 @@ tasks.register<Test>("validateContent") {
     useJUnitPlatform { includeTags("validateContent") }
 }
 
+// The load of the farm of the release: one hundred animals next to a player, measured by the counter of `/ma debug lod`.
+tasks.register<Test>("loadTest") {
+    group = "verification"
+    description = "Measures the tick of one hundred built-in farm animals against the 20 ms target."
+    val test = sourceSets["test"]
+    testClassesDirs = test.output.classesDirs
+    classpath = test.runtimeClasspath
+    useJUnitPlatform { includeTags("loadTest") }
+}
+
 tasks.processResources {
     val props =
         mapOf(
