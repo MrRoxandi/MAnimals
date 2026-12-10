@@ -25,6 +25,18 @@ All notable changes to MAnimals are documented here. The format follows
 - RealisticSeasons bridge: the `season` and `temperature` conditions, the `season_change` event and the `seasons:`
   multipliers of a need come from the season of the world. Without the plugin the words are off and `seasons:` is
   ignored with the warning `MA-CFG-031`; the species still loads. See `docs/features/seasons.md`.
+- CustomCrops bridge: the targeter `@crop{r, ripe}` and the mechanics `eat_crop`, `fertilize` and `till` reach the
+  plantings of CustomCrops — an animal eats a ripe planting, feeds it its manure and tills the ground for it. The
+  bridge is its own Gradle module, is loaded only when CustomCrops is installed (`bridges.customcrops: false` turns it
+  off) and its API never reaches the jar. Crops stay food through the item tags without it. See
+  `docs/features/crops.md`.
+- The API of a module can register a crop provider (`CropProvider` in `Registries.cropProviders`), and the crop words
+  are off with `MA-CFG-030` when CustomCrops is not installed.
+
+### Fixed
+
+- A behavior word that belongs to a plugin (`season_change`, the crop words) now sees the installed plugins: it was
+  built with a check that said no plugin is installed.
 
 ## [0.2.0] - 2026-12-10
 

@@ -1,5 +1,6 @@
 package dev.roxandi.manimals.api
 
+import dev.roxandi.manimals.api.providers.CropProvider
 import dev.roxandi.manimals.api.providers.ItemProviders
 import dev.roxandi.manimals.api.providers.LootProvider
 import dev.roxandi.manimals.api.providers.PlaceholderProvider
@@ -95,4 +96,10 @@ public interface Registries {
 
     /** The kinds of station an animal looks for (R-STN-01); `stations.blocks` maps blocks to them. */
     public val stations: Registry<StationType>
+
+    /**
+     * The plantings of the crop plugin, which `@crop`, `eat_crop`, `fertilize` and `till` reach (R-BRG-05). Empty
+     * without the bridge; crops as food still work through the item tags.
+     */
+    public val cropProviders: Registry<CropProvider>
 }

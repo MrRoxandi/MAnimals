@@ -12,6 +12,7 @@ import dev.roxandi.manimals.api.Registries
 import dev.roxandi.manimals.api.Registry
 import dev.roxandi.manimals.api.RegistryEntry
 import dev.roxandi.manimals.api.StationType
+import dev.roxandi.manimals.api.providers.CropProvider
 import dev.roxandi.manimals.api.providers.LootProvider
 import dev.roxandi.manimals.api.providers.PlaceholderProvider
 import dev.roxandi.manimals.api.providers.SeasonProvider
@@ -119,6 +120,7 @@ public class CoreRegistries(
 
     public override val guiTabs: SimpleRegistry<GuiTab> = SimpleRegistry("GUI tab", log)
     public override val stations: SimpleRegistry<StationType> = SimpleRegistry("station type", log)
+    public override val cropProviders: SimpleRegistry<CropProvider> = SimpleRegistry("crop provider", log)
 
     /** Freezes every registry after the modules have registered their types. */
     public fun freeze() {
@@ -135,5 +137,6 @@ public class CoreRegistries(
         seasonProviders.freeze()
         guiTabs.freeze()
         stations.freeze()
+        cropProviders.freeze()
     }
 }

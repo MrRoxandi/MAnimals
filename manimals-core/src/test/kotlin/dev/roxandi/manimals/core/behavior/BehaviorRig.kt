@@ -246,6 +246,7 @@ internal class BehaviorRig(
             feeding = { feeding },
             stations = { stations },
             seasons = seasons,
+            crops = { registries.cropProviders.all().firstOrNull() },
         ) { logs += it }
 
     /** R-STN-01: the stations of the test world; a test registers its types and places the blocks. */

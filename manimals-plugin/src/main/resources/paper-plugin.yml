@@ -17,6 +17,9 @@ dependencies:
     CraftEngine:
       load: BEFORE
       required: false
+    CustomCrops:
+      load: BEFORE
+      required: false
     RoseLoot:
       load: BEFORE
       required: false

@@ -12,6 +12,7 @@ import dev.roxandi.manimals.api.Registries
 import dev.roxandi.manimals.api.Registry
 import dev.roxandi.manimals.api.RegistryEntry
 import dev.roxandi.manimals.api.StationType
+import dev.roxandi.manimals.api.providers.CropProvider
 import dev.roxandi.manimals.api.providers.ItemProviders
 import dev.roxandi.manimals.api.providers.LootProvider
 import dev.roxandi.manimals.api.providers.PlaceholderProvider
@@ -53,4 +54,5 @@ internal class FakeRegistries : Registries {
     override val seasonProviders: Registry<SeasonProvider> = ListRegistry()
     override val guiTabs: Registry<GuiTab> = ListRegistry()
     override val stations: Registry<StationType> = ListRegistry()
+    override val cropProviders: Registry<CropProvider> = ListRegistry()
 }

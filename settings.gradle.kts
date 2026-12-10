@@ -12,6 +12,7 @@ include(
     "manimals-adapter-bettermodel",
     "manimals-adapter-zmenu",
     "manimals-bridge-craftengine",
+    "manimals-bridge-customcrops",
     "manimals-bridge-template",
     "manimals-bridge-roseloot",
     "manimals-plugin",

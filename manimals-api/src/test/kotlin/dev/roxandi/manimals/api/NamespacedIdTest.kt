@@ -1,6 +1,7 @@
 package dev.roxandi.manimals.api
 
 import dev.roxandi.manimals.api.providers.AnimationMode
+import dev.roxandi.manimals.api.providers.CropProvider
 import dev.roxandi.manimals.api.providers.ItemProviders
 import dev.roxandi.manimals.api.providers.LootProvider
 import dev.roxandi.manimals.api.providers.ModelTransform
@@ -92,6 +93,7 @@ class NamespacedIdTest {
                 override val seasonProviders get() = error("not used")
                 override val guiTabs: Registry<GuiTab> get() = error("not used")
                 override val stations: Registry<StationType> get() = error("not used")
+                override val cropProviders: Registry<CropProvider> get() = error("not used")
             }
         module.onLoad(registries)
         val snapshot =

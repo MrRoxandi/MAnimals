@@ -44,6 +44,8 @@ config.yml](../configuration/config.md).
   one item out of its inventory.
 - **Grass.** The `grazer` template turns the `grass_block` it grazes into `dirt` (`graze_to`) once per visit and feeds
   by the quality of the grass.
+- **Crops.** With the [CustomCrops bridge](crops.md) the `eat_crop` mechanic eats a ripe planting at its target; the
+  items of CustomCrops are food through the item tags with or without the bridge.
 
 ```yaml
 # behaviors/grazer.yml

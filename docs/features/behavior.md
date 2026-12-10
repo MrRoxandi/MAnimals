@@ -56,6 +56,7 @@ movement mechanics and `leap` the targeter says where to.
 | `var` | `name`, `set` or `add` |
 | `message`, `actionbar` | `text` (MiniMessage), sent to a targeted player |
 | `command` | `cmd`, run **by the console** once per target. Check what content packs run. |
+| `eat_crop`, `fertilize`, `till` | no arguments; the planting or the ground at the target. They need the [CustomCrops bridge](crops.md). |
 
 `need`, `trust`, `give_item`, `drop`, `loot`, `place_block`, `break_block`, `damage`, `heal`, `effect`,
 `chat_emote`, `throw_rider` and `notify_owner` are accepted and do nothing yet. A load names the words of this kind
@@ -115,7 +116,9 @@ That compiles a behavior of its own for the `baby` stage; the other stages run t
 
 `@home` is the nearest stall ([station](stations.md)) within the search radius of a station.
 
-`@owner`, `@rider`, `@target`, `@leader`, `@mate`, `@young`, `@parent` and `@crop` find nobody yet.
+`@crop{r, ripe}` is the nearest planting of the [CustomCrops bridge](crops.md), ripe by default.
+
+`@owner`, `@rider`, `@target`, `@leader`, `@mate`, `@young` and `@parent` find nobody yet.
 
 ## Events
 

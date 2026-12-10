@@ -32,6 +32,10 @@ branch = 65
 line = 75
 branch = 65
 
+[modules."manimals-bridge-customcrops"]
+line = 75
+branch = 65
+
 [modules."manimals-bridge-template"]
 line = 75
 branch = 65
@@ -56,4 +60,4 @@ branch = 50
 modules = ["manimals-testkit", "manimals-benchmarks", "manimals-architecture-tests"]
 # `BukkitCraftEngineGlue` is the static API of CraftEngine's Bukkit module: its published jar refers to the shaded
 # libraries that it does not ship, so no unit test can load it. Everything else of the bridge is covered.
-classes = ["*.Generated*", "*BuildConfig*", "*BukkitCraftEngineGlue*", "*BukkitRoseLootGlue*", "*ReflectiveSeasons*"]
+classes = ["*.Generated*", "*BuildConfig*", "*BukkitCraftEngineGlue*", "*BukkitRoseLootGlue*", "*ReflectiveSeasons*", "*BukkitCustomCropsGlue*"]

@@ -85,6 +85,7 @@ class TemplateBridgeTest {
                 override val seasonProviders get() = error("not used")
                 override val guiTabs get() = error("not used")
                 override val stations get() = error("not used")
+                override val cropProviders get() = error("not used")
                 override val itemProviders: ItemProviders get() = providers
             },
         )

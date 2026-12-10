@@ -17,10 +17,14 @@ private val TEXT = ValueType.TEXT
 private val NUMBER = ValueType.NUMBER
 private val DURATION = ValueType.DURATION
 
+/** The plugin that owns crop words (R-BRG-05), as it is named in `paper-plugin.yml`. */
+internal const val CUSTOM_CROPS = "CustomCrops"
+
 internal fun word(
     id: String,
+    plugin: String? = null,
     args: SectionBuilder.() -> Unit = {},
-) = BehaviorWord(id, schema(args))
+) = BehaviorWord(id, schema(args), plugin)
 
 private fun registry(
     words: List<BehaviorWord>,
@@ -129,6 +133,11 @@ private val WORKING_TARGETERS =
             optional("type", TEXT)
             optional("r", NUMBER)
         },
+        // R-BRG-05: the plantings of the crop plugin; `ripe` without an argument asks for a ripe one.
+        word("crop", plugin = CUSTOM_CROPS) {
+            optional("r", NUMBER)
+            optional("ripe", ValueType.BOOL)
+        },
     )
 
 // These point at nothing until their module is written.
@@ -140,7 +149,6 @@ private val FUTURE_TARGETERS =
         word("mate"),
         word("young"),
         word("parent"),
-        word("crop") { optional("r", NUMBER) },
     )
 
 internal val TARGETERS = WORKING_TARGETERS + FUTURE_TARGETERS
@@ -243,7 +251,10 @@ internal fun coreBehaviorRegistries(
         mechanics =
             Noted(
                 registry(
-                    CORE_MECHANICS.map { BehaviorWord(it.id, it.args) } + ENGINE_MECHANICS + FUTURE_MECHANICS,
+                    CORE_MECHANICS.map { BehaviorWord(it.id, it.args, it.plugin) } +
+                        BRIDGE_MECHANICS.map { BehaviorWord(it.id, it.args, it.plugin) } +
+                        ENGINE_MECHANICS +
+                        FUTURE_MECHANICS,
                     hasPlugin,
                 ),
                 INERT_MECHANICS,
