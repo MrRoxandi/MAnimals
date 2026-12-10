@@ -106,7 +106,8 @@ internal class Nameplates(
             .toList()
             .filter { it !in wanted }
             .forEach { id -> plates.remove(id)?.remove() }
-        wanted.forEach { (id, body) ->
+        wanted.forEach { (id, seen) ->
+            val (body, text) = seen
             val plate = plates[id]
             scheduler.runOnEntity(body) {
                 if (plates[id] !== plate && plate != null) return@runOnEntity
@@ -115,10 +116,9 @@ internal class Nameplates(
                     plates.remove(id)
                     return@runOnEntity
                 }
-                val text = rows(body)
                 val display = plate ?: create(body).also { plates[id] = it }
                 display.move(body.location.add(0.0, body.height + TAG_RISE, 0.0))
-                display.text(text.orEmpty())
+                display.text(text)
             }
         }
     }
@@ -129,17 +129,19 @@ internal class Nameplates(
         plates.clear()
     }
 
-    // The animals a sneaking player stands near, with a line of sight and without the debug tag.
-    private fun wanted(): Map<UUID, Entity> {
+    // The animals a sneaking player stands near, with a line of sight and without the debug tag, and their rows, which
+    // are built once for the check and the plate alike.
+    private fun wanted(): Map<UUID, Pair<Entity, List<String>>> {
         val reach = radius()
-        val result = HashMap<UUID, Entity>()
+        val result = HashMap<UUID, Pair<Entity, List<String>>>()
         server.onlinePlayers.forEach { player ->
             if (!player.isSneaking) return@forEach
             val bodies = player.getNearbyEntities(reach, reach, reach)
             bodies.forEach body@{ entity ->
-                if (isDebug(entity) || rows(entity) == null) return@body
+                if (isDebug(entity)) return@body
+                val text = rows(entity) ?: return@body
                 if (!player.hasLineOfSight(entity)) return@body
-                result[entity.uniqueId] = entity
+                result[entity.uniqueId] = entity to text
             }
         }
         return result
