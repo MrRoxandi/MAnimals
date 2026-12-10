@@ -54,12 +54,6 @@ class ClocksTest {
     }
 
     @Test
-    fun `the system clock is real time`() {
-        val clock = SystemClock()
-        assertTrue(clock.tick > 0)
-    }
-
-    @Test
     fun `the clock file keeps the time and never overwrites what it cannot read`(
         @TempDir root: Path,
     ) {

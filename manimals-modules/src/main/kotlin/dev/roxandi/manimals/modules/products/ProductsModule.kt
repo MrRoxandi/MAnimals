@@ -30,10 +30,13 @@ public data class ProductsSettings(
     public val yield: Double = DEFAULT_YIELD,
     // TODO(Q-241): the age of an animal is not in the Animal API; a prime-age animal is assumed.
     public val age: Double = DEFAULT_AGE,
+    /** The most products one turn gives; a catch-up after a long unload drops the rest instead of a flood of items. */
+    public val perTurnMax: Int = DEFAULT_PER_TURN,
 ) {
     private companion object {
         const val DEFAULT_YIELD = 0.5
         const val DEFAULT_AGE = 1.0
+        const val DEFAULT_PER_TURN = 8
     }
 }
 
@@ -68,6 +71,10 @@ public class ProductsModule(
 
     private val states = ConcurrentHashMap<UUID, MutableMap<String, ProductState>>()
 
+    override fun onForget(animal: Animal) {
+        states.remove(animal.id)
+    }
+
     override fun onSimulate(turn: SimulationTurn) {
         val list = specs(turn.animal.species)
         if (list.isEmpty()) return
@@ -79,7 +86,9 @@ public class ProductsModule(
             state.average.add(satisfaction(needs), turn.elapsed)
             state.cooldown.tick(turn.elapsed)
             val due = state.timer?.step(turn.elapsed) ?: 0
-            repeat(due) { give(turn.animal, spec, quality(turn.animal, state, needs), null) }
+            repeat(
+                minOf(due, settings.perTurnMax),
+            ) { give(turn.animal, spec, quality(turn.animal, state, needs), null) }
             if (due > 0) state.average.reset()
         }
     }

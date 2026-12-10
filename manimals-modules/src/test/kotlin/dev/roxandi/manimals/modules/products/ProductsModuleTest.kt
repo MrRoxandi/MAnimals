@@ -163,6 +163,39 @@ class ProductsModuleTest {
     }
 
     @Test
+    fun `a catch-up gives at most the products of one turn and drops the rest`() {
+        val control = Control().apply { needs = needs(100.0) }
+        val module =
+            ProductsModule(
+                Services(control),
+                settings = ProductsSettings(perTurnMax = 3),
+                specs = { if (it == CHICKEN) listOf(EGG) else emptyList() },
+                yieldOf = { 0.5 },
+            )
+
+        module.onSimulate(turn(Chicken(), 10 * DAY_TICKS))
+
+        assertEquals(3, control.events.size)
+    }
+
+    @Test
+    fun `a hen that died is forgotten, and a hen that only unloaded keeps the half day it had`() {
+        val control = Control().apply { needs = needs(100.0) }
+        val kept = Chicken()
+        val dead = Chicken()
+        val module = module(control, EGG)
+
+        module.onSimulate(turn(kept, DAY_TICKS / 2))
+        module.onSimulate(turn(dead, DAY_TICKS / 2))
+        module.onForget(dead)
+        module.onSimulate(turn(kept, DAY_TICKS / 2))
+        module.onSimulate(turn(dead, DAY_TICKS / 2))
+
+        // The timer of the dead hen started again from nothing, the other one finished its day.
+        assertEquals(1, control.events.size)
+    }
+
+    @Test
     fun `a species without products gives no events`() {
         val control = Control().apply { needs = needs(100.0) }
         val module = ProductsModule(Services(control), specs = { emptyList() })

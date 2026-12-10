@@ -27,6 +27,31 @@ class BehaviorRuntimeTimingTest {
     }
 
     @Test
+    @Tag("R-BHV-05")
+    fun `a state entered again has a new entry tick, so a host can restart its goal`() {
+        val harness =
+            RuntimeHarness(
+                """
+                regions:
+                  activity:
+                    initial: patrol
+                    states:
+                      patrol:
+                        goal: wander
+                        transitions:
+                          - on: goal_done -> patrol
+                """.trimIndent(),
+            )
+        harness.ticks(5)
+        val first = harness.runtime.entryTicks("activity").getValue("activity/patrol")
+        harness.tick(BehaviorEvent("goal_done"))
+        val second = harness.runtime.entryTicks("activity").getValue("activity/patrol")
+        assertEquals(true, second > first, "entered at $first, then at $second")
+        harness.ticks(5)
+        assertEquals(second, harness.runtime.entryTicks("activity").getValue("activity/patrol"))
+    }
+
+    @Test
     @Tag("R-BHV-07")
     fun `chance of an after transition is rolled once, not every tick`() {
         assertEquals(

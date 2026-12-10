@@ -65,6 +65,8 @@ internal class Movement(
     val run: GoalRun,
     /** The path of the state for a `goal:`, the active leaf of `activity` for a mechanic. */
     val path: String,
+    /** The tick the state was entered at: a state that is entered again starts its goal again. */
+    val entered: Long = 0L,
 )
 
 /**
@@ -130,6 +132,10 @@ internal class Brain(
     var attacker: Memory? = null
     var threat: Memory? = null
 
+    /** The tick each active state was entered at by path, as of the last decision. */
+    @Volatile
+    var entered: Map<String, Long> = emptyMap()
+
     /** The movement of the active state, and the one a mechanic put over it. */
     var goal: Movement? = null
     var order: Movement? = null
@@ -190,6 +196,7 @@ internal class Brain(
                 }
             }
             val intents = runtime.tick(events, checkConditions)
+            entered = buildMap { runtime.behavior.regions.forEach { putAll(runtime.entryTicks(it.name)) } }
             intents to runtime.behavior.regions.associate { it.name to runtime.activeStates(it.name) }
         }
 

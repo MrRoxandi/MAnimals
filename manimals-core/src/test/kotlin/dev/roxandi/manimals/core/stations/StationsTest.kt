@@ -160,6 +160,33 @@ class StationsTest {
 
     @Test
     @Tag("R-STN-03")
+    fun `the dirt of a stall comes in minutes, not in every turn, and a dead animal owes nothing`() {
+        val rig =
+            open(
+                """
+                stations:
+                  blocks: { minecraft:hay_block: stall }
+                """,
+            )
+        rig.registries.stations.register(type("stall", StationUse.HOME))
+        val block = rig.world.getBlockAt(4, 5, 0).apply { type = Material.HAY_BLOCK }
+        rig.stations.placed(block)
+        val station = checkNotNull(rig.stations.stationAt(block))
+        val body = rig.spawn("cow")
+
+        repeat(19) { rig.stations.simulate(body, 60) }
+        assertEquals(0.0, rig.stations.dirt(station), 1e-9)
+        rig.stations.simulate(body, 60)
+        assertEquals(0.25 * 1_200 / 72_000, rig.stations.dirt(station), 1e-9)
+
+        rig.stations.simulate(body, 600)
+        rig.stations.forget(body.uniqueId)
+        rig.stations.simulate(body, 600)
+        assertEquals(0.25 * 1_200 / 72_000, rig.stations.dirt(station), 1e-9)
+    }
+
+    @Test
+    @Tag("R-STN-03")
     @Suppress("DEPRECATION")
     fun `the animals near a stall add dirt that a tool cleans`() {
         val rig =

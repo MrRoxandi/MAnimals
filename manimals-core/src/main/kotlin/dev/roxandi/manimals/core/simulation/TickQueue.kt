@@ -39,8 +39,6 @@ public class TickQueue<K : Any>(
     public var lastNanos: Long = 0
         private set
 
-    public val size: Int get() = entries.size
-
     /** A serve reports how long its work took, measured inside the task that ran it. */
     public fun record(nanos: Long) {
         workNanos.addAndGet(nanos)
@@ -79,10 +77,17 @@ public class TickQueue<K : Any>(
             lastWork = work
         }
         val maxNanos = (budget.maxMillis * NANOS_PER_MILLI).toLong()
-        val due = entries.keys.filter { key -> isDue(entries.getValue(key), now, every(key)) }
+        // The overdue animals first, then the rest, each in the order of the queue: one pass, no sort. The animals
+        // are listed before any is served, because a serve changes the queue.
+        val due = ArrayList<K>()
+        val rest = ArrayList<K>()
+        for ((key, entry) in entries) {
+            if (!isDue(entry, now, every(key))) continue
+            if (entry.passed >= budget.maxSkip) due += key else rest += key
+        }
+        due += rest
         var served = 0
-        // A stable sort puts the overdue animals first and keeps the queue order within each group.
-        for (key in due.sortedByDescending { entries.getValue(it).passed >= budget.maxSkip }) {
+        for (key in due) {
             val entry = entries[key] ?: continue
             val overdue = entry.passed >= budget.maxSkip
             if (!overdue && (served >= budget.maxAnimals || nanos() - start + served * perServe >= maxNanos)) {

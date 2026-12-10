@@ -227,6 +227,8 @@ class BehaviorSensesTest {
                 "species/wolf.yml" to WOLF,
             )
         val body = rig.spawn("horse")
+        // The search reads only loaded chunks; the stone is in the chunk west of the horse.
+        rig.world.loadChunk(-1, 0)
         rig.world.getBlockAt(-3, 5, 2).type = Material.STONE
         rig.spawn("wolf", z = 7.0)
         rig.run()
@@ -249,6 +251,11 @@ class BehaviorSensesTest {
         player.teleport(body.location.add(0.0, 0.0, -5.0))
         (body as LivingEntityMock).simulateDamage(1.0, player)
         assertEquals(listOf("walk 0 -5 1.0"), walk(4))
+
+        // A block in a chunk that is not loaded is not looked at, so the search does not load the chunk.
+        rig.world.unloadChunk(-1, 0)
+        assertEquals(emptyList<String>(), walk(0))
+        assertEquals(false, rig.world.isChunkLoaded(-1, 0))
     }
 
     @Test

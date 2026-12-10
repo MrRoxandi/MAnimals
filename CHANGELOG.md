@@ -48,8 +48,17 @@ All notable changes to MAnimals are documented here. The format follows
   a sneaking player nearby sees a nameplate with the name, the mood and the hunger. `card.gui`, `card.tags` and
   `card.tag_radius` of `config.yml` turn them off. See `docs/features/card.md`.
 
+### Fixed
+
+- A state that is entered again (`on: goal_done -> patrol`) starts its `goal` again; before, the finished goal was kept and the animal stood still.
+- The search for a block (`graze`, `@block`) skips chunks that are not loaded instead of loading them on the tick.
+- `%manimals_mount_mood%` and `%manimals_mount_speed%` answer only on the main thread, so a scoreboard plugin cannot bind an animal from another thread.
+- A catch-up after a long unload gives at most eight products of one kind at once, and the dirt of a stall is added once a minute of game time.
+- The server tick starts after the content is loaded.
+
 ### Changed
 
+- API: `AnimalModule.onForget(animal)` tells a module that an animal died, so it drops what it keeps for it.
 - API: `AnimalModule.onTick`/`onCatchUp` are replaced by `onSimulate(SimulationTurn)`; `MAnimals.control()` gives a
   module the needs, the weight, a behavior event and damage of an animal. `Registries` has `needs`, `personalityAxes`
   and `emotions`, and `CompiledSpecies` has `needs`.

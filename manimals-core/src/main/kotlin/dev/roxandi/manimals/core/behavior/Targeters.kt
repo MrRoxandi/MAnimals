@@ -14,6 +14,9 @@ import java.util.UUID
 // The species tag `@threat` looks for.
 private const val PREDATOR = "#predator"
 
+// A block coordinate to the coordinate of its chunk.
+private const val CHUNK_SHIFT = 4
+
 /** What a targeter found: a place, and the entity that is there if there is one. */
 internal class Target(
     val entity: Entity?,
@@ -165,8 +168,12 @@ internal class Targeters(
             val highest = (here.blockY - below + reach).coerceAtMost(world.maxHeight - 1)
             for (y in lowest..highest) {
                 for (z in -reach..reach) {
-                    val block = world.getBlockAt(here.blockX + x, y, here.blockZ + z)
-                    if (block.type.key.key !in wanted) continue
+                    // Reading a block of an unloaded chunk would load it on the tick; an animal cannot eat there.
+                    val bx = here.blockX + x
+                    val bz = here.blockZ + z
+                    val loaded = world.isChunkLoaded(bx shr CHUNK_SHIFT, bz shr CHUNK_SHIFT)
+                    val block = if (loaded) world.getBlockAt(bx, y, bz) else null
+                    if (block == null || block.type.key.key !in wanted) continue
                     // The center of the block, lifted by [below] to the place an animal stands on it.
                     val at = Location(world, block.x + HALF, block.y + below.toDouble(), block.z + HALF)
                     val found = at.distanceSquared(here)

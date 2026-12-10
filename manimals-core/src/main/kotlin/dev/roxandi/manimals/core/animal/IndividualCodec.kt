@@ -30,7 +30,7 @@ private val DEATH_CAUSE = key("death_cause")
 
 /** Whether something is saved as an individual on this entity, readable or not. */
 internal val Entity.hasIndividual: Boolean
-    get() = INDIVIDUAL in persistentDataContainer.keys
+    get() = persistentDataContainer.has(INDIVIDUAL)
 
 /** Rewrites the data of one format version into the next, in place. */
 public typealias IndividualMigration = (PersistentDataContainer) -> Unit

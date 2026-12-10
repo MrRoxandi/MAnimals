@@ -90,9 +90,14 @@ class LodTest {
     private val levels = mutableListOf<Lod>()
     private val steps = mutableListOf<Long>()
     private val catchUps = mutableListOf<Long>()
+    private val forgotten = mutableListOf<java.util.UUID>()
     private val recorder =
         object : AnimalModule {
             override val id = NamespacedId.of("test", "recorder")
+
+            override fun onForget(animal: dev.roxandi.manimals.api.Animal) {
+                forgotten += animal.id
+            }
 
             override fun onSimulate(turn: SimulationTurn) {
                 if (turn.catchUp) {
@@ -199,6 +204,20 @@ class LodTest {
         for (tick in 1L..1_300L) binder.think(tick)
         // The first turn is a tick, the second covers the minute the sleeping animal is left alone.
         assertEquals(listOf(1L, 1_200L), steps)
+    }
+
+    @Test
+    fun `a dead animal is forgotten by the modules and an unloaded one is not`() {
+        val body = spawn()
+        binder.release(body)
+        assertEquals(emptyList<java.util.UUID>(), forgotten)
+        binder.bind(body)
+        binder.forget(body)
+        assertEquals(1, forgotten.size)
+        binder.release(body)
+        // Nothing is bound any more: there is nobody to forget.
+        binder.forget(body)
+        assertEquals(1, forgotten.size)
     }
 
     @Test

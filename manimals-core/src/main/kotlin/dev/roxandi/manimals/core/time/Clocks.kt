@@ -11,21 +11,6 @@ import kotlin.io.path.createParentDirectories
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
 
-/**
- * The clock of real time, in ticks of 20 per second. It is used where the game time does not matter, such as a
- * benchmark; animal ages and needs run on [ServerGameClock].
- */
-public class SystemClock : GameClock {
-    private val ticksPerSecond: Long = TimeUnit.SECOND.ticks
-
-    public override val tick: Long
-        get() = System.currentTimeMillis() * ticksPerSecond / MILLIS_PER_SECOND
-
-    private companion object {
-        private const val MILLIS_PER_SECOND: Long = 1_000
-    }
-}
-
 /** The clock of the tick budget: nanoseconds, which only measure how long something took. */
 public fun interface NanoClock {
     public fun nanos(): Long

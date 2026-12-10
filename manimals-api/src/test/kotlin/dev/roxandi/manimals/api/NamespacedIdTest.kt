@@ -106,6 +106,7 @@ class NamespacedIdTest {
                 override val species = NamespacedId.of("test")
             }
         module.onSimulate(SimulationTurn(animal, Lod.FULL, 1))
+        module.onForget(animal)
         val state = object : BehaviorState {}
         val body =
             java.lang.reflect.Proxy.newProxyInstance(

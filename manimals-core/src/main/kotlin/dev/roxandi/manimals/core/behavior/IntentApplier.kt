@@ -62,8 +62,12 @@ internal class IntentApplier(
         val ordered = active.entries.sortedBy { it.key != "activity" }
         val state = ordered.firstNotNullOfOrNull { (_, chain) -> chain.lastOrNull { it.goal != null } }
         val had = brain.movement
-        if (state?.path != brain.goal?.path || state?.goal !== brain.goal?.run?.call) {
-            brain.goal = state?.let { Movement(run(brain, checkNotNull(it.goal), null), it.path) }
+        val entered = state?.let { brain.entered[it.path] } ?: 0L
+        // A state that is entered again (`on: goal_done -> patrol`) starts its goal again, so the finished run goes.
+        val now = brain.goal
+        val same = now != null && state?.path == now.path && state.goal === now.run.call && entered == now.entered
+        if (!same) {
+            brain.goal = state?.let { Movement(run(brain, checkNotNull(it.goal), null), it.path, entered) }
         }
         if (had != null && brain.movement == null) effects.halt(brain.body)
     }
