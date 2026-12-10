@@ -115,7 +115,7 @@ class ShadedJarTest {
         // The plugin publishes no artifact, so the bridge reaches it reflectively by the name of its API class.
         URLClassLoader(arrayOf(jar.toURI().toURL()), null).use { loader ->
             assertThrows(ClassNotFoundException::class.java) {
-                loader.loadClass("me.ajneb97.api.RealisticSeasonsAPI")
+                loader.loadClass("me.casperge.realisticseasons.api.SeasonsAPI")
             }
             loader.loadClass("dev.roxandi.manimals.bridge.realisticseasons.RealisticSeasonsBridge")
         }
@@ -125,7 +125,7 @@ class ShadedJarTest {
                     .entries()
                     .asSequence()
                     .map { it.name }
-                    .filter { it.startsWith("me/ajneb97/") }
+                    .filter { it.startsWith("me/casperge/") }
                     .toList()
             assertEquals(emptyList<String>(), foreign)
         }

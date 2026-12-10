@@ -53,5 +53,6 @@ new season with an animation and an item by hand. A coat that the engine grows a
 ## Cowardly details
 
 The bridge calls the API of the plugin, which is closed source and does not publish a Maven artifact: the calls
-`getSeason(World)` and `getTemperature(World[, Location])` are made by name. A version of the plugin without them
-reports no season instead of failing a tick.
+`SeasonsAPI.getSeason(World)` and `SeasonsAPI.getAirTemperature(Location)` are made by name (checked against
+RealisticSeasons 12.0.1). The plugin's `FALL` is `autumn` in the content, and a world where the plugin is disabled has
+no season. A version of the plugin without these calls reports no season instead of failing a tick.

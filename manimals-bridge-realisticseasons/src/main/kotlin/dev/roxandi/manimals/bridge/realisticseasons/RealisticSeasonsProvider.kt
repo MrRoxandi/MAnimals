@@ -11,7 +11,7 @@ import org.bukkit.World
  * without the plugin never builds this bridge, so its API is never reached on one (R-BRG-01).
  */
 internal interface RealisticSeasonsGlue {
-    /** The season of [world] as the plugin names it, or null when it has no calendar for the world. */
+    /** The season of [world] as the plugin names it (`FALL`, `DISABLED`…), or null when it has none. */
     fun season(world: World): String?
 
     /** The temperature at [location], or null when the plugin has no value for the place. */
@@ -30,7 +30,13 @@ internal class RealisticSeasonsProvider(
 ) : SeasonProvider {
     override val id: NamespacedId = ID
 
-    override fun season(world: World): String? = glue.season(world)?.lowercase()?.takeIf { it in Seasons.ALL }
+    // The plugin calls autumn FALL and has DISABLED and RESTORE for a world without a calendar.
+    override fun season(world: World): String? =
+        glue
+            .season(world)
+            ?.lowercase()
+            ?.let { if (it == "fall") Seasons.AUTUMN else it }
+            ?.takeIf { it in Seasons.ALL }
 
     override fun temperature(
         world: World,
@@ -44,29 +50,27 @@ internal class RealisticSeasonsProvider(
 }
 
 /**
- * The real API of the plugin. RealisticSeasons is closed source and ships no artifact, so its static calls are looked
- * up in the class that the plugin loaded; an absent class or a changed method gives no season instead of an error. It
- * is excluded from coverage in `gradle/coverage-thresholds.toml`, as no unit test can load the plugin.
+ * The real API of the plugin (checked against RealisticSeasons 12.0.1): `SeasonsAPI.getInstance()`, then
+ * `getSeason(World)`, an enum, and `getAirTemperature(Location)`, an int. The plugin publishes no artifact, so the
+ * calls are looked up by name in the class the plugin loaded; an absent class or a changed method gives no season
+ * instead of an error. It is excluded from coverage in `gradle/coverage-thresholds.toml`, as no unit test can load
+ * the plugin.
  */
 internal class ReflectiveSeasons : RealisticSeasonsGlue {
     private val api: Class<*>? by lazy { pluginClass() }
 
-    private val seasonOf: java.lang.reflect.Method? by lazy { method("getSeason", 1) }
+    private val seasonOf: java.lang.reflect.Method? by lazy { method("getSeason", World::class.java) }
 
-    private val temperatureAt: java.lang.reflect.Method? by lazy { method("getTemperature", 2) }
+    private val temperatureAt: java.lang.reflect.Method? by lazy {
+        method("getAirTemperature", Location::class.java)
+    }
 
-    private val temperatureOf: java.lang.reflect.Method? by lazy { method("getTemperature", 1) }
-
-    override fun season(world: World): String? = call(seasonOf, world) as? String
+    override fun season(world: World): String? = (call(seasonOf, world) as? Enum<*>)?.name
 
     override fun temperature(
         world: World,
         location: Location,
-    ): Double? {
-        // The temperature of a place counts the biome and the height; a plugin without it gives the one of the world.
-        val value = temperatureAt?.let { call(it, world, location) } ?: temperatureOf?.let { call(it, world) }
-        return (value as? Number)?.toDouble()
-    }
+    ): Double? = (call(temperatureAt, location) as? Number)?.toDouble()
 
     // The API lives in the jar of its plugin, which the class loader of MAnimals cannot see.
     private fun pluginClass(): Class<*>? =
@@ -81,23 +85,21 @@ internal class ReflectiveSeasons : RealisticSeasonsGlue {
 
     private fun method(
         name: String,
-        parameters: Int,
-    ): java.lang.reflect.Method? =
-        api
-            ?.methods
-            ?.firstOrNull { it.name == name && it.parameterCount == parameters }
+        parameter: Class<*>,
+    ): java.lang.reflect.Method? = runCatching { api?.getMethod(name, parameter) }.getOrNull()
 
+    // The instance is asked for on every call: the plugin builds it on enable, and a reload builds a new one.
     // A plugin that changed its API has no value for this world, not a broken tick.
     private fun call(
         method: java.lang.reflect.Method?,
-        vararg args: Any,
+        argument: Any,
     ): Any? =
         method?.let {
-            runCatching { it.invoke(null, *args) }.getOrNull()
+            runCatching { it.invoke(api?.getMethod("getInstance")?.invoke(null), argument) }.getOrNull()
         }
 
     private companion object {
         const val PLUGIN = "RealisticSeasons"
-        const val API = "me.ajneb97.api.RealisticSeasonsAPI"
+        const val API = "me.casperge.realisticseasons.api.SeasonsAPI"
     }
 }
