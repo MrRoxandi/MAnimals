@@ -13,8 +13,9 @@ private const val KEEP = 0.8
  * animal passed over [BudgetSettings.maxSkip] times is served whatever the budget says, so no due animal is passed
  * over more than that many times, whatever the number of animals. Served animals go to the back of the queue.
  * [nanos] is the clock of the budget. A serve runs in the context of its entity, which may be later than its
- * selection; it reports its own cost with [record], and the average cost of a serve then limits how many animals one
- * tick may start.
+ * selection; it reports its own cost with [record], and the average cost of a serve limits how many animals one tick
+ * may start. A turn that runs inside the tick is already in its time, so it teaches that average without being counted
+ * in [lastNanos] twice.
  */
 public class TickQueue<K : Any>(
     private val nanos: () -> Long,
@@ -28,15 +29,15 @@ public class TickQueue<K : Any>(
 
     private val entries = LinkedHashMap<K, Entry>()
 
-    // The work of the serves that ran inside their tasks since the last tick; tasks may run on any thread.
+    // The work of the serves that ran inside their tasks; tasks may run on any thread.
     private val workNanos = AtomicLong()
     private val workCount = AtomicLong()
 
     // The running average of what one serve costs, in nanoseconds; 0 until a serve has reported.
     private var perServe = 0.0
-    private var lastWork = 0L
 
-    /** Nanoseconds the last [tick] spent deciding what to serve, plus the work its earlier serves reported. */
+    /** Nanoseconds the last [tick] spent on its animals: the choice, the turns it ran, and the work of the earlier
+     * turns that a scheduler ran outside it. */
     public var lastNanos: Long = 0
         private set
 
@@ -70,13 +71,8 @@ public class TickQueue<K : Any>(
         serve: (K) -> Unit,
     ): Int {
         val start = nanos()
-        val count = workCount.getAndSet(0)
-        val work = workNanos.getAndSet(0)
-        if (count > 0) {
-            val average = work.toDouble() / count
-            perServe = if (perServe == 0.0) average else perServe * KEEP + average * (1 - KEEP)
-            lastWork = work
-        }
+        // The turns that a scheduler ran outside a tick since the previous one belong to this report.
+        val earlier = collect()
         val maxNanos = (budget.maxMillis * NANOS_PER_MILLI).toLong()
         // The overdue animals first, then the rest, each in the order of the queue: one pass, no sort. The animals
         // are listed before any is served, because a serve changes the queue.
@@ -91,7 +87,7 @@ public class TickQueue<K : Any>(
         for (key in due) {
             val entry = entries[key] ?: continue
             val overdue = entry.passed >= budget.maxSkip
-            if (!overdue && (served >= budget.maxAnimals || nanos() - start + served * perServe >= maxNanos)) {
+            if (!overdue && (served >= budget.maxAnimals || spent(start, served) >= maxNanos)) {
                 entry.passed++
             } else {
                 serve(key)
@@ -99,8 +95,28 @@ public class TickQueue<K : Any>(
                 if (entries.remove(key) != null) entries[key] = Entry(now)
             }
         }
-        lastNanos = nanos() - start + lastWork
+        lastNanos = nanos() - start + earlier
+        // What the turns ran inside this tick teaches the average for the next one, without counting in the report.
+        collect()
         return served
+    }
+
+    // The elapsed time is the truth when the turns run inside the tick; the average price is the truth when a
+    // scheduler runs them later. The tick has spent the larger of the two.
+    private fun spent(
+        start: Long,
+        served: Int,
+    ): Double = maxOf((nanos() - start).toDouble(), served * perServe)
+
+    // Folds the cost of the serves reported since the last call into the average and returns their work. The turns
+    // that ran inside [tick] are already in its own time, so they teach the average and are not reported again.
+    private fun collect(): Long {
+        val work = workNanos.getAndSet(0)
+        val count = workCount.getAndSet(0)
+        if (count == 0L) return 0L
+        val average = work.toDouble() / count
+        perServe = if (perServe == 0.0) average else perServe * KEEP + average * (1 - KEEP)
+        return work
     }
 
     private fun isDue(
