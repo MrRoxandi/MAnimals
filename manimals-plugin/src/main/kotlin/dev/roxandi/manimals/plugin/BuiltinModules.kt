@@ -4,6 +4,7 @@ import dev.roxandi.manimals.adapter.zmenu.ZMenuCard
 import dev.roxandi.manimals.api.AnimalModule
 import dev.roxandi.manimals.api.MAnimals
 import dev.roxandi.manimals.bridge.craftengine.CraftEngineBridge
+import dev.roxandi.manimals.bridge.customcrops.CustomCropsBridge
 import dev.roxandi.manimals.bridge.miniplaceholders.MiniPlaceholdersBridge
 import dev.roxandi.manimals.bridge.placeholderapi.PlaceholderApiBridge
 import dev.roxandi.manimals.bridge.roseloot.RoseLootBridge
@@ -20,6 +21,7 @@ internal fun builtinModules(
 ): List<AnimalModule> =
     buildList {
         if (hasPlugin(CRAFT_ENGINE) && enabled(CRAFT_ENGINE_CONFIG)) add(CraftEngineBridge())
+        if (hasPlugin(CUSTOM_CROPS) && enabled(CUSTOM_CROPS_CONFIG)) add(CustomCropsBridge())
         if (hasPlugin(ROSE_LOOT) && enabled(ROSE_LOOT_CONFIG)) add(RoseLootBridge())
         if (hasPlugin(PLACEHOLDER_API)) add(PlaceholderApiBridge(version))
         if (hasPlugin(MINI_PLACEHOLDERS)) add(MiniPlaceholdersBridge(version))
@@ -35,6 +37,8 @@ internal fun cardModule(
 // The name of the plugin in `paper-plugin.yml` and the key of `bridges` in `config.yml`.
 private const val CRAFT_ENGINE = "CraftEngine"
 private const val CRAFT_ENGINE_CONFIG = "craftengine"
+private const val CUSTOM_CROPS = "CustomCrops"
+private const val CUSTOM_CROPS_CONFIG = "customcrops"
 private const val ROSE_LOOT = "RoseLoot"
 private const val ROSE_LOOT_CONFIG = "roseloot"
 private const val PLACEHOLDER_API = "PlaceholderAPI"

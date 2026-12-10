@@ -33,6 +33,8 @@ mockk = "1.14.13"
 bettermodel = "3.8.0"
 # Compiled against the same version the server needs; the bridge is compile-only.
 craftengine = "26.11"
+# CustomCrops publishes the whole plugin with its API in `net.momirealms.customcrops.api`; compile-only too.
+customcrops = "3.6.52"
 # The same version as the zMenu jar the server runs; the adapter is compile-only.
 zmenu = "1.1.1.4"
 roseloot = "1.4.3"
@@ -72,6 +74,7 @@ bettermodel-api = { module = "io.github.toxicity188:bettermodel-bukkit-api", ver
 zmenu-api = { module = "fr.maxlego08.menu:zmenu-api", version.ref = "zmenu" }
 craftengine-core = { module = "net.momirealms:craft-engine-core", version.ref = "craftengine" }
 craftengine-bukkit = { module = "net.momirealms:craft-engine-bukkit", version.ref = "craftengine" }
+customcrops = { module = "net.momirealms:custom-crops", version.ref = "customcrops" }
 roseloot = { module = "dev.rosewood:roseloot", version.ref = "roseloot" }
 mockk = { module = "io.mockk:mockk", version.ref = "mockk" }
 junit-jupiter = { module = "org.junit.jupiter:junit-jupiter", version.ref = "junit" }
