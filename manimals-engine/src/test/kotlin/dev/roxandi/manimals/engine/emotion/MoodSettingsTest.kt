@@ -1,9 +1,8 @@
-package dev.roxandi.manimals.core.behavior
+package dev.roxandi.manimals.engine.emotion
 
 import dev.roxandi.manimals.engine.config.Diagnostic
 import dev.roxandi.manimals.engine.config.MapNode
 import dev.roxandi.manimals.engine.config.YamlLoader
-import dev.roxandi.manimals.engine.emotion.MoodSettings
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Tag

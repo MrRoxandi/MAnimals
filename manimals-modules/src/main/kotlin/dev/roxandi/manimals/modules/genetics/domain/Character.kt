@@ -1,11 +1,12 @@
 package dev.roxandi.manimals.modules.genetics.domain
 
+import dev.roxandi.manimals.engine.emotion.Personality
 import dev.roxandi.manimals.engine.random.RandomSource
 
-// The middle of a character axis that a species does not set.
-private const val MIDDLE = 0.5
-
-/** R-PERS-02: each axis is the mean of the parents times the inheritance plus a wild roll for the rest. */
+/**
+ * R-PERS-02: each axis is the mean of the parents times the inheritance plus a wild roll for the rest. The wild roll is
+ * the one of an animal without parents, so both share one distribution.
+ */
 public fun inheritedPersonality(
     axes: Collection<String>,
     means: Map<String, Double>,
@@ -13,16 +14,16 @@ public fun inheritedPersonality(
     father: Map<String, Double>,
     random: RandomSource,
     rules: GeneticsRules = GeneticsRules(),
-): Map<String, Double> =
-    axes.associateWith { axis ->
-        val mean = means[axis] ?: MIDDLE
-        val wild = mean + (random.nextDouble() * 2 - 1) * rules.personalitySpread
+): Map<String, Double> {
+    val wild = Personality.roll(means, rules.personalitySpread, random, axes)
+    return wild.mapValues { (axis, roll) ->
         val parents = listOfNotNull(mother[axis], father[axis])
         val value =
             if (parents.isEmpty()) {
-                wild
+                roll
             } else {
-                parents.average() * rules.personalityInheritance + wild * (1 - rules.personalityInheritance)
+                parents.average() * rules.personalityInheritance + roll * (1 - rules.personalityInheritance)
             }
         value.coerceIn(0.0, 1.0)
     }
+}

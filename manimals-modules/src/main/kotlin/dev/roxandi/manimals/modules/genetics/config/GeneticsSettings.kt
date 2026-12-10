@@ -2,11 +2,13 @@ package dev.roxandi.manimals.modules.genetics.config
 
 import dev.roxandi.manimals.engine.config.MapNode
 import dev.roxandi.manimals.engine.config.ScalarNode
+import dev.roxandi.manimals.engine.emotion.moodSettings
 import dev.roxandi.manimals.modules.genetics.domain.GeneticsRules
 
 /**
  * The `traits` and `personality` sections of `config.yml` as the rules of R-GEN-04 and R-PERS-02; a key that is
- * absent or wrong keeps its default and is named in [warn].
+ * absent or wrong keeps its default and is named in [warn]. `personality.spread` is read as the core reads it, and the
+ * core reports it, so a wild roll and a newborn share one spread.
  */
 internal fun geneticsRules(
     root: MapNode?,
@@ -19,7 +21,7 @@ internal fun geneticsRules(
         inheritMult = traits.number("inherit_mult", defaults.inheritMult, warn, "traits"),
         maxChance = traits.chance("max_chance", defaults.maxChance, warn),
         personalityInheritance = personality.chance("inheritance", defaults.personalityInheritance, warn),
-        personalitySpread = personality.chance("spread", defaults.personalitySpread, warn),
+        personalitySpread = moodSettings(root, mutableListOf()).personalitySpread,
     )
 }
 
