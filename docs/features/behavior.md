@@ -83,6 +83,31 @@ animals, send a `signal`.
 
 Write the actions as block lists (`- ...`): the braces of a mechanic break the `[...]` form of YAML.
 
+## Templates
+
+A behavior file in `behaviors/` may be `abstract: true`; a species (or another template) takes it with `extends` and
+changes it in its own section:
+
+```yaml
+behavior:
+  extends: [base/animal, herd]
+  add_templates: [grazer]          # more templates after `extends`, at the end of the merge
+  override: { activity.idle.animation: stand_idle }
+  add: { activity.states.rear: { after: 2s -> ^idle } }
+  remove: [activity.play]
+```
+
+Transitions and interrupts of every template of a region or a state are added together instead of replacing one
+another. A stage of a species may bring templates of its own, so a young animal behaves like a young animal:
+
+```yaml
+stages:
+  baby: { behavior: { add_templates: [young] } }
+```
+
+That compiles a behavior of its own for the `baby` stage; the other stages run the behavior of the species. See
+[Stages and growth](../configuration/species.md#stages-and-growth).
+
 ## Targeters
 
 `@self`, `@threat`, `@attacker`, `@herd{r}`, `@nearest{species, tag, r}`, `@players{r, owner_only}`,

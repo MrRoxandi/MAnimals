@@ -1,5 +1,6 @@
 package dev.roxandi.manimals.core.species
 
+import dev.roxandi.manimals.api.AgingSpec
 import dev.roxandi.manimals.api.BodySpec
 import dev.roxandi.manimals.api.CompiledBreed
 import dev.roxandi.manimals.api.CompiledSpecies
@@ -7,10 +8,12 @@ import dev.roxandi.manimals.api.CosmeticSlotSpec
 import dev.roxandi.manimals.api.DropSpec
 import dev.roxandi.manimals.api.DropTable
 import dev.roxandi.manimals.api.GeneSpec
+import dev.roxandi.manimals.api.GrowthSpec
 import dev.roxandi.manimals.api.MovementClass
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.NeedSpec
 import dev.roxandi.manimals.api.ProductSpec
+import dev.roxandi.manimals.api.StageAppearance
 import dev.roxandi.manimals.api.StageSpec
 import dev.roxandi.manimals.api.providers.ItemRef
 import dev.roxandi.manimals.core.content.ContentCompiler
@@ -112,6 +115,8 @@ private class SpeciesBuilder(
             drops = drops(),
             deathLoot = deathLoot(),
             products = products(),
+            growth = growth(),
+            aging = aging(),
         )
     }
 
@@ -127,18 +132,67 @@ private class SpeciesBuilder(
         return spec
     }
 
-    private fun stages(stages: MapNode?): List<StageSpec> =
-        stages?.entries.orEmpty().map { (name, entry) ->
+    private fun stages(stages: MapNode?): List<StageSpec> {
+        // R-BHV: a stage adds behavior templates on top of the ones of the species.
+        val stageSections = tree["stages"] as? MapNode
+        val names = stages?.entries.orEmpty().keys
+        stageSections?.entries.orEmpty().forEach { (name, entry) ->
+            if (name !in names) {
+                diagnostics.wrong(entry.key, "stages.$name is not a stage of model.stages, so its behavior is unused")
+            }
+        }
+        return stages?.entries.orEmpty().map { (name, entry) ->
             val stage = entry.value as MapNode
+            val behavior = (stageSections?.get(name) as? MapNode)?.get("behavior") as? MapNode
             StageSpec(
                 name = name,
                 model = stage.text("model"),
                 item = stage.text("item"),
-                scale = stage.text("scale")?.toDouble() ?: 1.0,
+                scale = scale(stage["scale"] as? ScalarNode, 1.0),
                 duration = stage["duration"]?.let { values.duration(it) }?.value,
                 rideable = stage.text("rideable")?.toBoolean(),
+                behaviorTemplates = strings(behavior?.get("add_templates")),
             )
         }
+    }
+
+    // A scale of zero or less would draw nothing.
+    private fun scale(
+        node: ScalarNode?,
+        fallback: Double,
+    ): Double {
+        val value = node?.value?.toDouble() ?: return fallback
+        if (value <= 0) diagnostics.wrong(node, "a scale is a number greater than zero")
+        return if (value > 0) value else fallback
+    }
+
+    private fun growth(): GrowthSpec {
+        val section = tree["growth"] as? MapNode ?: return GrowthSpec()
+        return GrowthSpec(
+            feedBonus = section["feed_bonus"]?.let { values.duration(it) }?.value,
+            maxBonusPerDay = section["max_bonus_per_day"]?.let { values.duration(it) }?.value ?: 0,
+        )
+    }
+
+    private fun aging(): AgingSpec {
+        val section = tree["aging"] as? MapNode ?: return AgingSpec()
+        return AgingSpec(
+            productivity = share(section, "productivity"),
+            speed = share(section, "speed"),
+            fertility = share(section, "fertility"),
+        )
+    }
+
+    // A share of a value at the `old` stage: 1 keeps it, 0 takes it away.
+    private fun share(
+        section: MapNode,
+        key: String,
+    ): Double {
+        val node = section[key] as? ScalarNode
+        val value = node?.value?.toDoubleOrNull()?.takeIf { it >= 0 }
+        if (node != null && value == null) diagnostics.wrong(node, "aging.$key is a share that is not negative")
+        return value ?: 1.0
+    }
 
     private fun modules(): List<NamespacedId> =
         (tree["modules"] as ListNode?)?.items.orEmpty().mapNotNull { node ->
@@ -278,9 +332,32 @@ private class SpeciesBuilder(
             val layers = listOfNotNull(inline[name], files[name]).map { Layer(LayerKind.BREED, it) }
             val breed = LayerStack.merge(layers, diagnostics)
             if (!NAME.matches(name)) diagnostics.wrong(breed, "a breed name uses only a-z, 0-9, _, - and .")
-            CompiledBreed(name, breed.text("name"), means(genes, breed["genes"] as? MapNode))
+            CompiledBreed(
+                id = name,
+                name = breed.text("name"),
+                geneMeans = means(genes, breed["genes"] as? MapNode),
+                stages = looks(breed["model"] as? MapNode),
+                animations = texts(animations(breed, "animations"), skip = "fallback"),
+                animationFallback = texts(animations(breed, "animations")?.get("fallback") as? MapNode),
+            )
         }
     }
+
+    // Q-250: a breed may change the model, the item and the scale of a stage of its species.
+    private fun looks(model: MapNode?): Map<String, StageAppearance> =
+        (model?.get("stages") as? MapNode)?.entries.orEmpty().mapValues { (_, entry) ->
+            val look = entry.value as MapNode
+            StageAppearance(
+                model = look.text("model"),
+                item = look.text("item"),
+                scale = look["scale"]?.let { scale(it as? ScalarNode, 1.0) },
+            )
+        }
+
+    private fun animations(
+        breed: MapNode,
+        key: String,
+    ): MapNode? = (breed["model"] as? MapNode)?.get(key) as? MapNode
 
     private fun means(
         genes: Map<String, GeneSpec>,

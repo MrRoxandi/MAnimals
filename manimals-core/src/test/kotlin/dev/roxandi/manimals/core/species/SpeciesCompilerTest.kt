@@ -1,11 +1,14 @@
 package dev.roxandi.manimals.core.species
 
+import dev.roxandi.manimals.api.AgingSpec
 import dev.roxandi.manimals.api.BodySpec
 import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.DropSpec
 import dev.roxandi.manimals.api.GeneSpec
+import dev.roxandi.manimals.api.GrowthSpec
 import dev.roxandi.manimals.api.MovementClass
 import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.api.StageAppearance
 import dev.roxandi.manimals.api.providers.ItemRef
 import dev.roxandi.manimals.core.content.ContentFile
 import dev.roxandi.manimals.core.content.ContentLoader
@@ -66,6 +69,8 @@ class SpeciesCompilerTest {
             species.genes.forEach { (name, gene) -> appendLine("gene $name: $gene") }
             species.breeds.values.forEach { appendLine("breed: $it") }
             species.cosmeticSlots.forEach { (name, slot) -> appendLine("slot $name: $slot") }
+            appendLine("growth: ${species.growth}")
+            appendLine("aging: ${species.aging}")
             appendLine("max attached: ${species.maxAttached}")
             appendLine("removed goals: ${species.removedGoals.map { it.value }}")
         }
@@ -193,6 +198,142 @@ class SpeciesCompilerTest {
         assertEquals("Arab", horse.breeds["arab"]?.name)
         assertEquals("Shire", horse.breeds["shire"]?.name)
         assertEquals(GeneSpec.Range(0.1, 0.3, 0.0, false), horse.genes["speed"])
+    }
+
+    @Test
+    @Tag("R-LIFE-01")
+    fun `a stage carries its duration, scale, rider and behavior templates`() {
+        val text =
+            """
+            body: { type: CHICKEN, movement: ground }
+            model:
+              stages:
+                egg: { item: minecraft:chicken_spawn_egg }
+                baby: { model: chick, scale: 0.6, duration: 2d }
+                adult: { model: chicken, duration: 40d, rideable: true }
+                old: { model: chicken_old }
+            stages:
+              baby: { behavior: { add_templates: [young] } }
+            """.trimIndent()
+        val chicken = species(load(mapOf("species/chicken.yml" to text)), "chicken")
+        assertEquals(listOf("egg", "baby", "adult", "old"), chicken.stages.map { it.name })
+        assertEquals(listOf<Long?>(null, 2 * 1_728_000L, 40 * 1_728_000L, null), chicken.stages.map { it.duration })
+        assertEquals(listOf(1.0, 0.6, 1.0, 1.0), chicken.stages.map { it.scale })
+        assertEquals(listOf(false, false, true, false), chicken.stages.map { it.rideable == true })
+        assertEquals(listOf("minecraft:chicken_spawn_egg", null, null, null), chicken.stages.map { it.item })
+        assertEquals(listOf("young"), chicken.stages[1].behaviorTemplates)
+        assertEquals(emptyList<String>(), chicken.stages[2].behaviorTemplates)
+    }
+
+    @Test
+    @Tag("R-LIFE-01")
+    fun `a stage section for a stage the species does not have is reported`() {
+        val report =
+            load(
+                mapOf(
+                    "species/chicken.yml" to
+                        GROUND + "model: { stages: { adult: { model: chicken } } }\n" +
+                        "stages: { baby: { behavior: { add_templates: [young] } } }",
+                ),
+            )
+        assertTrue(report.failed, report.diagnostics.toString())
+        assertTrue(report.diagnostics.any { "stages.baby is not a stage" in it.message }, report.diagnostics.toString())
+    }
+
+    @Test
+    @Tag("R-LIFE-03")
+    @Tag("R-LIFE-04")
+    fun `growth and aging of a species compile`() {
+        val report =
+            load(
+                mapOf(
+                    "species/cow.yml" to GROUND + "growth: { feed_bonus: 10m, max_bonus_per_day: 1h }\n",
+                    "species/sheep.yml" to GROUND + "aging: { productivity: 0.5, speed: 0.7, fertility: 0 }\n",
+                    "species/goat.yml" to GROUND,
+                ),
+            )
+        val cow = species(report, "cow")
+        assertEquals(12_000L, cow.growth.feedBonus)
+        assertEquals(72_000L, cow.growth.maxBonusPerDay)
+        // Nothing set: feeding does not speed growth up and an old animal is not slower.
+        assertEquals(GrowthSpec(), species(report, "goat").growth)
+        assertEquals(AgingSpec(), species(report, "goat").aging)
+        val sheep = species(report, "sheep")
+        assertEquals(AgingSpec(productivity = 0.5, speed = 0.7, fertility = 0.0), sheep.aging)
+        // A share below zero is not a multiplier.
+        assertTrue(
+            load(mapOf("species/cow.yml" to GROUND + "aging: { speed: -1 }")).diagnostics.any {
+                "aging.speed" in it.message
+            },
+        )
+    }
+
+    @Test
+    @Tag("R-LIFE-02")
+    fun `a breed changes the look of a stage over the one of the species`() {
+        val text =
+            """
+            body: { type: CHICKEN, movement: ground }
+            genes: { yield: { min: 0.5, max: 1.5 } }
+            model:
+              stages:
+                baby: { model: chick, item: minecraft:egg, scale: 0.6, duration: 2d }
+                adult: { model: chicken, scale: 1.0 }
+              animations: { peck: eat, fallback: { run: walk } }
+            breeds:
+              leghorn: { name: Leghorn }
+              silkie:
+                name: Silkie
+                model:
+                  stages:
+                    adult: { model: silkie, scale: 0.9 }
+                    baby: { model: silkie_chick }
+                  animations: { peck: feather_peck }
+            """.trimIndent()
+        val chicken = species(load(mapOf("species/chicken.yml" to text)), "chicken")
+        val silkie = chicken.breeds.getValue("silkie")
+        assertEquals(
+            mapOf(
+                "adult" to StageAppearance("silkie", null, 0.9),
+                "baby" to StageAppearance("silkie_chick", null, null),
+            ),
+            silkie.stages,
+        )
+        assertEquals(mapOf("peck" to "feather_peck"), silkie.animations)
+        assertEquals(emptyMap<String, String>(), silkie.animationFallback)
+        // A breed without a look keeps everything of the species.
+        val leghorn = chicken.breeds.getValue("leghorn")
+        assertEquals(emptyMap<String, StageAppearance>(), leghorn.stages)
+        assertEquals(emptyMap<String, String>(), leghorn.animations)
+    }
+
+    @Test
+    @Tag("R-LIFE-02")
+    fun `a breed file may carry the look of the breed`() {
+        val report =
+            load(
+                mapOf(
+                    "species/chicken.yml" to GROUND + "model: { stages: { adult: { model: chicken } } }",
+                    "breeds/chicken/silkie.yml" to "model: { stages: { adult: { model: silkie } } }",
+                ),
+            )
+        val silkie = species(report, "chicken").breeds.getValue("silkie")
+        assertEquals(StageAppearance("silkie"), silkie.stages.getValue("adult"))
+    }
+
+    @Test
+    @Tag("R-LIFE-01")
+    fun `a stage with a scale of zero fails the load`() {
+        val report = load(mapOf("species/x.yml" to GROUND + "model: { stages: { adult: { model: m, scale: 0 } } }"))
+        assertTrue(report.diagnostics.any { "a scale is a number greater than zero" in it.message })
+        val breed =
+            load(
+                mapOf(
+                    "species/x.yml" to GROUND + "model: { stages: { adult: { model: m } } }",
+                    "breeds/x/a.yml" to "model: { stages: { adult: { scale: -1 } } }",
+                ),
+            )
+        assertTrue(breed.diagnostics.any { "a scale is a number greater than zero" in it.message })
     }
 
     @Test

@@ -22,6 +22,9 @@ internal data class InspectView(
     val choose: Map<String, Double>,
     val needs: Map<NamespacedId, Double> = emptyMap(),
     val weight: Double = 1.0,
+    /** The life stage of the animal and the ticks it has lived in it (R-LIFE-01); null for a species without stages. */
+    val stage: String? = null,
+    val stageTicks: Long = 0,
 )
 
 /** The text of `/ma inspect`; the order of the lines is part of the golden files. */
@@ -46,6 +49,7 @@ internal object InspectFormat {
             }
             view.needs.forEach { (need, value) -> add("  need $need: $value") }
             add("  weight: ${view.weight}")
+            view.stage?.let { add("  stage: $it, ${view.stageTicks} ticks") }
             val behavior = view.behavior
             if (behavior == null) {
                 add("  behavior: none")

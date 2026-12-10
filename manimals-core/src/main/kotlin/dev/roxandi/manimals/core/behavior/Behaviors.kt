@@ -28,6 +28,8 @@ import java.util.concurrent.ConcurrentHashMap
 @Suppress("LongParameterList", "TooManyFunctions")
 public class Behaviors(
     private val content: () -> Map<NamespacedId, CompiledBehavior>,
+    /** The graph of a stage of a species, when the stage adds behavior templates (P3-01). */
+    private val stageContent: () -> Map<NamespacedId, Map<String, CompiledBehavior>> = { emptyMap() },
     private val settings: () -> BehaviorSettings,
     states: Registry<BehaviorStateType>,
     private val clock: GameClock,
@@ -90,7 +92,7 @@ public class Behaviors(
         /** Keeps the data a behavior changed on the loaded animal. */
         update: (Individual) -> Unit = {},
     ): Brain? {
-        val behavior = content()[species.id]
+        val behavior = behaviorOf(species, animal.stage)
         val old = brain(body)
         if (behavior == null || body !is Mob) {
             old?.let(::detach)
@@ -111,6 +113,12 @@ public class Behaviors(
         }
         return brain
     }
+
+    /** P3-01: the graph of the stage of [species] the animal is in, or the one of the species itself. */
+    private fun behaviorOf(
+        species: CompiledSpecies,
+        stage: String?,
+    ): CompiledBehavior? = stage?.let { stageContent()[species.id]?.get(it) } ?: content()[species.id]
 
     /** Forgets the behavior of an animal; call it on its thread. */
     internal fun detach(brain: Brain) {

@@ -8,6 +8,7 @@ import dev.roxandi.manimals.api.providers.ItemProviders
 import dev.roxandi.manimals.core.behavior.BehaviorContent
 import dev.roxandi.manimals.core.behavior.BehaviorSettings
 import dev.roxandi.manimals.core.behavior.BehaviorSources
+import dev.roxandi.manimals.core.behavior.CompiledBehaviors
 import dev.roxandi.manimals.core.behavior.SpeciesBehavior
 import dev.roxandi.manimals.core.behavior.behaviorSettings
 import dev.roxandi.manimals.core.card.cardSettings
@@ -92,6 +93,8 @@ public class CoreSnapshot(
     public val card: CardSettings = CardSettings(),
     /** `stations` of `config.yml`: the radius of a search, the blocks of the stations and the dirt of a stall. */
     public val stations: StationSettings = StationSettings(),
+    /** The behavior of a stage of a species that adds templates with `stages.<stage>.behavior` (P3-01). */
+    public val stageBehaviors: Map<NamespacedId, Map<String, CompiledBehavior>> = emptyMap(),
 ) : ContentSnapshot {
     public companion object {
         /** The snapshot before any content was loaded; a failed first load still gives modules something. */
@@ -186,13 +189,14 @@ public class ContentLoader(
                     species,
                     flushPeriod,
                     animation,
-                    compiled,
+                    compiled.species,
                     behaviorSettings,
                     simulation,
                     feeding,
                     tags,
                     card,
                     stations,
+                    compiled.stages,
                 ).also { published = it }
             } else {
                 null
@@ -206,13 +210,23 @@ public class ContentLoader(
         trees: Map<String, MapNode>,
         params: Map<String, Map<String, RawNode>>,
         diagnostics: MutableList<Diagnostic>,
-    ): Map<NamespacedId, CompiledBehavior> {
+    ): CompiledBehaviors {
         val sections =
             species.mapNotNull { spec ->
                 val key = "species/${spec.id.path}"
-                (trees[key]?.get("behavior") as? MapNode)?.let { SpeciesBehavior(spec, it, params[key].orEmpty()) }
+                (trees[key]?.get("behavior") as? MapNode)?.let {
+                    SpeciesBehavior(
+                        spec,
+                        it,
+                        params[key].orEmpty(),
+                        spec.stages.associate { stage ->
+                            stage.name to
+                                stage.behaviorTemplates
+                        },
+                    )
+                }
             }
-        return behaviors?.compile(content, sections, diagnostics).orEmpty()
+        return behaviors?.compile(content, sections, diagnostics) ?: CompiledBehaviors(emptyMap())
     }
 
     private fun mergeSources(): List<ContentFile> {

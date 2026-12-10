@@ -28,7 +28,8 @@ cosmetic_slots:
 max_attached: 5
 ```
 
-The plugin reads these keys now; it draws [models](../features/models.md), but nothing grows a stage or uses a slot yet.
+The plugin reads these keys now; it draws [models](../features/models.md), ages an animal through its
+[stages](#stages-and-growth) and uses its [breeds](#breeds).
 
 | Key | Meaning |
 | --- | --- |
@@ -36,8 +37,11 @@ The plugin reads these keys now; it draws [models](../features/models.md), but n
 | `body.hitbox` | `{ width, height }` in blocks, required for `carrier`; see [Carrier bodies](#carrier-bodies). |
 | `body.remove_goals` | Vanilla AI goals taken from the body, replacing the default list; see [Vanilla AI](#vanilla-ai). |
 | `body.movement` | Required: `ground`, `flying`, `water`, `amphibious` or `hover`. |
-| `model.stages.<name>` | `model`, `item`, `scale` (default 1), `duration`, `rideable`. |
+| `model.stages.<name>` | `model`, `item`, `scale` (default 1), `duration`, `rideable`; see [Stages and growth](#stages-and-growth). |
 | `model.animations` | Names of the model mapped to standard names; `fallback` maps a standard name to another. See [Animations](../features/models.md#animations). |
+| `stages.<name>.behavior` | `add_templates: [templates…]` added to the behavior of the species while the animal is in that stage. |
+| `growth` | `feed_bonus` and `max_bonus_per_day`: how a delicacy shortens the growth of a young animal. |
+| `aging` | `productivity`, `speed` and `fertility`: the shares an `old` animal keeps of them, 1 being no change. |
 | `modules` | Module ids; a name without `:` belongs to `manimals`. |
 | `tags` | Tags of the species. |
 | `genes.<name>` | Either `min` and `max` (numbers, or durations) with an optional `mutation`, or `alleles` with a `dominance` order that lists each allele. Names use `a-z`, `0-9`, `_`, `-`, `.`. |
@@ -52,6 +56,39 @@ The plugin reads these keys now; it draws [models](../features/models.md), but n
 A new animal gets every gene at random, evenly between the bounds of its species. If you narrow the bounds later,
 animals outside them are treated as being at the nearest bound; what is saved on them is not rewritten. A gene you add
 later is rolled for the existing animals the next time they are loaded or the content is reloaded.
+
+## Stages and growth
+
+An animal lives through the stages its species declares under `model.stages`, in the order of the file: usually
+`egg` → `baby` → `juvenile` → `adult` → `old`. A species may skip a stage. `duration` is how long the animal stays in
+it; the last stage and a stage without a duration do not end, so an animal that is `old` stays there. Durations are
+game time: `d` is a real day, `gd` a Minecraft day.
+
+```yaml
+model:
+  stages:
+    baby:  { model: chick, scale: 0.5, duration: 2d }
+    adult: { model: chicken, duration: 40d }
+    old:   { model: chicken_old }
+stages:
+  baby: { behavior: { add_templates: [young] } }
+growth: { feed_bonus: 10m, max_bonus_per_day: 1h }
+aging: { productivity: 0.5, speed: 0.8, fertility: 0.4 }
+```
+
+- A spawned animal starts in `adult`; a species without that stage starts in its last stage that has a model.
+- While a stage lasts, the model grows smoothly from the `scale` of the stage to the scale of the next one. A scale
+  of zero or less is a configuration error.
+- `rideable` says that the stage may carry a rider. Without it only `adult` may, for every species.
+- `growth.feed_bonus` is how much game time one favourite mouthful adds to the age of an animal that has not grown up
+  yet; `growth.max_bonus_per_day` is the most a day of delicacies adds. Both are off without `growth`.
+- `aging` scales what an `old` animal gives: its timed products (`productivity`, 0 turns them off) and, for the
+  systems that read it, its speed and fertility. A share over 1 is allowed.
+- An animal that changes a stage gets the event `stage_change` with `from` and `stage`. `/ma inspect` shows the stage
+  and the ticks lived in it.
+- `stages.<name>.behavior.add_templates` compiles a behavior of its own for that stage, with those templates after
+  the `extends` of the species; the other stages run the behavior of the species. See
+  [Behavior](../features/behavior.md#templates).
 
 ## Character
 
@@ -101,9 +138,17 @@ the file wins. A breed may set a display name and the mean of numeric genes, ins
 name: Arabian
 genes:
   speed: { mean: 0.3 }
+model:
+  stages:
+    adult: { model: arab, scale: 0.9 }   # the model, the item and the scale of one stage
+  animations: { peck: feather_peck }     # added to the animations of the species
 ```
 
-The mean is checked and stored but does not change newly spawned animals yet.
+The mean is checked and stored but does not change newly spawned animals yet. The look of a breed is the look of its
+species, then the look of the breed's stage (its `model`, `item` and `scale`), then the look of the breed itself (its
+animations and their fallbacks). A breed has no cosmetic slots of its own. A `.bbmodel` of a breed passes the same
+checks as one of the species: its animations are what a behavior may play, and the bones tagged `part#` are hidden
+parts.
 
 ## Death and drops
 

@@ -1,0 +1,53 @@
+package dev.roxandi.manimals.core.animal
+
+import dev.roxandi.manimals.api.CompiledBreed
+import dev.roxandi.manimals.api.CompiledSpecies
+import dev.roxandi.manimals.api.StageSpec
+import dev.roxandi.manimals.engine.life.ADULT
+import dev.roxandi.manimals.engine.life.Growth
+import dev.roxandi.manimals.engine.life.Stage
+import dev.roxandi.manimals.engine.life.StageAge
+
+/** What the body of one animal looks like now: the model, what animates it and how big it is (Q-250). */
+internal data class Look(
+    val model: String?,
+    val animations: Map<String, String>,
+    val fallback: Map<String, String>,
+    val scale: Double,
+)
+
+/** The stages of [this] species, as the engine ages an animal through them (R-LIFE-01); null without stages. */
+internal fun CompiledSpecies.growth(): Growth? =
+    stages.takeIf { it.isNotEmpty() }?.let { list ->
+        Growth(list.map { Stage(it.name, it.duration, it.scale) }, startStage())
+    }
+
+/**
+ * Q-91: a spawned animal starts in the `adult` stage, otherwise in the last stage that has a model, otherwise in
+ * the first one.
+ */
+internal fun CompiledSpecies.startStage(): String? =
+    (stages.firstOrNull { it.name == ADULT } ?: stages.lastOrNull { it.model != null } ?: stages.firstOrNull())?.name
+
+/** The stage of [this] species an animal of [age] is in, or null when the species has no stages. */
+internal fun CompiledSpecies.stageOf(age: StageAge): StageSpec? = stages.firstOrNull { it.name == age.stage }
+
+/**
+ * Q-250: the look of a stage is the one of the breed, then the one of the stage of the species. The animations of a
+ * breed add to those of the species and replace the ones of the same name. [scale] is the interpolated one of the
+ * species (R-LIFE-02), which a breed may pin for a stage. A species without stages has no model.
+ */
+internal fun CompiledSpecies.look(
+    breed: CompiledBreed?,
+    age: StageAge?,
+    scale: Double,
+): Look {
+    val stage = age?.let(::stageOf)
+    val own = stage?.let { breed?.stages?.get(it.name) }
+    return Look(
+        model = own?.model ?: stage?.model,
+        animations = animations + breed?.animations.orEmpty(),
+        fallback = animationFallback + breed?.animationFallback.orEmpty(),
+        scale = own?.scale ?: scale,
+    )
+}
