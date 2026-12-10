@@ -6,6 +6,8 @@ All notable changes to MAnimals are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-10
+
 ### Added
 
 - Farm content: species `sheep`, `goat` and `duck` next to `chicken` and `cow`, each with its products (eggs into a
