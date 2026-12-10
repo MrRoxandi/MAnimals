@@ -364,7 +364,6 @@ public class MAnimalsCore(
     public fun onEnable() {
         gameClock.advance(clockFile.load())
         clockLoaded = true
-        scheduler.runGlobalRepeating(1) { runServerTick() }
         val report = loader.reload()
         logSummary("load", report)
         val snapshot = report.snapshot ?: loader.snapshot() ?: CoreSnapshot.empty()
@@ -388,6 +387,8 @@ public class MAnimalsCore(
         )
         // The animals of chunks that were loaded before the plugin listened.
         plugin.server.worlds.forEach { world -> world.entities.forEach(binder::bind) }
+        // The tick starts last: no turn runs on settings that the content has not given yet.
+        scheduler.runGlobalRepeating(1) { runServerTick() }
     }
 
     /**
