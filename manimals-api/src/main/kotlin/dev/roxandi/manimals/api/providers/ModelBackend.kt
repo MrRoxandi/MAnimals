@@ -39,6 +39,7 @@ public data class ModelTransform(
  * Draws the bodies of animals: the model of a species, its animations, tint, hidden parts and cosmetic attachments.
  * The adapter for the model plugin implements it; the engine never sees a model.
  */
+@Suppress("TooManyFunctions")
 public interface ModelBackend {
     /**
      * Draws [model] on [entity] in place of any model drawn on it by this backend before; a model that is drawn
@@ -62,6 +63,16 @@ public interface ModelBackend {
 
     /** Stops the animation started by [playAnimation]. */
     public fun stopAnimation(tracker: ModelTracker)
+
+    /**
+     * Draws the model of [tracker] at [scale], 1 being its own size; the growth of an animal makes it grow and shrink
+     * (R-LIFE-02). A backend that cannot scale a model ignores it.
+     */
+    public fun setScale(
+        tracker: ModelTracker,
+        scale: Double,
+    ) {
+    }
 
     /** Tints [bone] and the bones inside it; null removes the tint. */
     public fun setTint(

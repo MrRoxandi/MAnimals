@@ -34,6 +34,15 @@ public data class StageSpec(
     public val scale: Double,
     public val duration: Long?,
     public val rideable: Boolean?,
+    /** The behavior templates this stage adds after `extends`, from `stages.<stage>.behavior` (R-BHV, P3-01). */
+    public val behaviorTemplates: List<String> = emptyList(),
+)
+
+/** What a breed changes in one stage of its species; a null keeps the value of the species (Q-250). */
+public data class StageAppearance(
+    public val model: String? = null,
+    public val item: String? = null,
+    public val scale: Double? = null,
 )
 
 /** The bounds a species sets for one gene; an animal keeps its own value inside them. */
@@ -59,11 +68,37 @@ public data class CosmeticSlotSpec(
     public val max: Int,
 )
 
-/** What a breed changes in its species: the display name and the mean of some genes. */
+/** What a breed changes in its species: the display name, the mean of some genes and its own look. */
 public data class CompiledBreed(
     public val id: String,
     public val name: String?,
     public val geneMeans: Map<String, Double>,
+    /** The stages the breed changes: the `model.stages.<stage>` of its file over the stages of the species (Q-250). */
+    public val stages: Map<String, StageAppearance> = emptyMap(),
+    /** The animations the breed adds to those of the species, replacing the ones of the same name. */
+    public val animations: Map<String, String> = emptyMap(),
+    /** The fallbacks the breed adds to those of the species, replacing the ones of the same name. */
+    public val animationFallback: Map<String, String> = emptyMap(),
+)
+
+/**
+ * The `growth:` section of a species: how feeding shortens the growth of a young animal (R-LIFE-03).
+ */
+public data class GrowthSpec(
+    /** The game ticks one favourite mouthful adds to the age; null when feeding does not speed growth up. */
+    public val feedBonus: Long? = null,
+    /** The most game ticks a day of feeding adds; zero turns the bonus off. */
+    public val maxBonusPerDay: Long = 0,
+)
+
+/** The `aging:` section of a species: what the `old` stage takes away (R-LIFE-04). */
+public data class AgingSpec(
+    /** The share of the products of an old animal; 1 keeps all of them. */
+    public val productivity: Double = 1.0,
+    /** The share of the speed of an old animal. */
+    public val speed: Double = 1.0,
+    /** The share of the fertility of an old animal. */
+    public val fertility: Double = 1.0,
 )
 
 /** One species as compiled from the content; immutable, a reload builds a new one. */
@@ -97,4 +132,8 @@ public data class CompiledSpecies(
     public val deathLoot: ItemRef? = null,
     /** The `products:` of the species by key (R-PRD-03): what it gives by a timer or by an action. */
     public val products: Map<String, ProductSpec> = emptyMap(),
+    /** The `growth:` of the species (R-LIFE-03): how feeding shortens the growth of a young animal. */
+    public val growth: GrowthSpec = GrowthSpec(),
+    /** The `aging:` of the species (R-LIFE-04): what the `old` stage takes away. */
+    public val aging: AgingSpec = AgingSpec(),
 )

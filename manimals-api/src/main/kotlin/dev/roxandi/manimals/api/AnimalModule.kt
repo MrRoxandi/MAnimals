@@ -20,6 +20,9 @@ public interface Animal {
 
     /** The number genes of this animal by name, such as `yield`; empty for a gene that is a pair of alleles. */
     public val geneNumbers: Map<String, Double> get() = emptyMap()
+
+    /** The life stage of this animal (R-LIFE-01), such as `adult`; null before the core has aged it once. */
+    public val stage: String? get() = null
 }
 
 /** How much of the simulation runs for one animal. */
