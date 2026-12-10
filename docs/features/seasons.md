@@ -1,9 +1,8 @@
 # Seasons
 
-The season and the temperature of a world come from [RealisticSeasons](https://modrinth.com/plugin/realisticseasons);
-MAnimals has no calendar of its own. With the plugin installed, a species can react to the season in three ways: the
-condition `season`, the condition `temperature`, the behavior event `season_change` and the `seasons:` multipliers of a
-need.
+The season and the temperature of a world come from RealisticSeasons; MAnimals has no calendar of its own. With the
+plugin installed, the content may use the condition `season`, the condition `temperature`, the behavior event
+`season_change` and the `seasons:` multipliers of a need.
 
 ## What the content sees
 
@@ -45,6 +44,11 @@ To switch the bridge off on a server that has the plugin, add to `config.yml`:
 bridges:
   realisticseasons: false
 ```
+
+## Shedding the coat
+
+There is no `molt` mechanic yet: the content has the `season_change` event as its hook, so a behavior can react to the
+new season with an animation and an item by hand. A coat that the engine grows and sheds on its own is not there.
 
 ## Cowardly details
 
