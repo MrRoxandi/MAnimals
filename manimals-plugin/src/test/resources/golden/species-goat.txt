@@ -1,0 +1,54 @@
+species/goat:
+  body:
+    movement: ground
+    type: GOAT
+  tags:
+    -: herd
+  personality:
+    bravery: 0.4
+    sociability: 0.8
+    docility: 0.6
+  needs:
+    hunger:
+      decay: 3/h
+      diet:
+        -: herbivore
+      favorite: minecraft:hay_block
+    thirst:
+      decay: 3/h
+    energy:
+      decay: 3/h
+  behavior:
+    extends:
+      -: base/animal
+      -: herd
+      -: prey
+      -: grazer
+  name: <white>Коза
+  model:
+    stages:
+      adult:
+        model: goat
+  genes:
+    size:
+      min: 0.9
+      max: 1.1
+      mutation: 0.03
+    yield:
+      min: 0.5
+      max: 1.5
+      mutation: 0.05
+  breeds:
+    alpine:
+      name: Alpine
+      genes:
+        yield:
+          mean: 1.2
+    nubian:
+      name: Nubian
+  products:
+    milk:
+      item: minecraft:milk_bucket
+      tool: minecraft:bucket
+      cooldown: 1gd
+      consume_tool: true

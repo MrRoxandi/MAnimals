@@ -17,7 +17,7 @@ import org.mockbukkit.mockbukkit.MockBukkit
 
 /** The content that ships in the jar: it loads without a diagnostic, and its species behave as the scenarios say. */
 class BuiltinContentTest {
-    private val species = listOf("chicken", "cow", "horse")
+    private val species = listOf("chicken", "cow", "duck", "goat", "horse", "sheep")
 
     private fun withContent(body: (CoreSnapshot) -> Unit) {
         MockBukkit.mock()
@@ -153,6 +153,98 @@ class BuiltinContentTest {
             world.ticks(200)
             assertEquals("activity/rest/chew", world.animal("horse").runtime.activePath("activity"), world.text())
             GoldenFile.assertMatches("scenario-s02.txt", world.text())
+        }
+    }
+
+    @Test
+    @Tag("R-PRD-03")
+    fun `the farm species give their products from the species file`() {
+        withContent { snapshot ->
+            fun products(id: String) = snapshot.species.getValue(NamespacedId.of(id)).products
+
+            // A game day is 20 real minutes (R-TIME-01): a hen lays one egg in a nest a day.
+            val egg = products("chicken").getValue("egg")
+            assertEquals("nest", egg.station)
+            assertEquals(24_000L, egg.every)
+            assertEquals(products("chicken").getValue("egg").item, products("duck").getValue("egg").item)
+            listOf("cow", "goat").forEach { id ->
+                val milk = products(id).getValue("milk")
+                assertEquals("minecraft:bucket", milk.tool)
+                assertTrue(milk.consumeTool)
+                assertTrue(milk.cooldown > 0)
+            }
+            val wool = products("sheep").getValue("wool")
+            assertEquals("minecraft:shears", wool.tool)
+            assertEquals(1..3, wool.amount)
+            assertEquals(emptyMap<String, Any>(), products("horse"))
+        }
+    }
+
+    @Test
+    @Tag("R-BHV-12")
+    fun `a farm bird sits in a nest once it got there and gives the nest up when there is none`() {
+        withContent { snapshot ->
+            fun hen(): Pair<SimWorld, SimWorld.SimAnimal> {
+                val world = SimWorld(seed = 3)
+                world.add("hen", behavior(snapshot, "chicken"), animalValues())
+                val hen = world.animal("hen")
+                hen.runtime.goto("activity", "brood")
+                world.tick()
+                assertEquals("activity/brood/to_nest", hen.runtime.activePath("activity"))
+                return world to hen
+            }
+            val (arrived, sitting) = hen()
+            arrived.tick(mapOf("hen" to listOf(BehaviorEvent("goal_done"))))
+            assertEquals("activity/brood/sit", sitting.runtime.activePath("activity"))
+
+            val (refused, given) = hen()
+            refused.tick(mapOf("hen" to listOf(BehaviorEvent("goal_failed"))))
+            // It left the nest for whatever it chose next: the idle choice runs in the same tick.
+            assertTrue(given.runtime.activePath("activity")?.startsWith("activity/brood") == false)
+        }
+    }
+
+    @Test
+    @Tag("R-BHV-12")
+    fun `a farm bird roosts at night, and sleeps on the ground without a coop`() {
+        withContent { snapshot ->
+            val world = SimWorld(seed = 3)
+            world.add(
+                "hen",
+                behavior(snapshot, "chicken"),
+                animalValues() + mapOf("night" to true, "need(energy)" to 0.8),
+            )
+            val hen = world.animal("hen")
+            var waited = 0
+            while (hen.runtime.activePath("activity")?.startsWith("activity/roost") != true && waited++ < 6000) {
+                world.tick()
+            }
+            assertEquals("activity/roost/to_roost", hen.runtime.activePath("activity"), world.text())
+            world.tick(mapOf("hen" to listOf(BehaviorEvent("goal_done"))))
+            assertEquals("activity/roost/perch", hen.runtime.activePath("activity"))
+
+            val lone = SimWorld(seed = 3)
+            lone.add("hen", behavior(snapshot, "chicken"), animalValues())
+            val ground = lone.animal("hen")
+            ground.runtime.goto("activity", "roost")
+            lone.tick()
+            lone.tick(mapOf("hen" to listOf(BehaviorEvent("goal_failed"))))
+            assertEquals("activity/sleep", ground.runtime.activePath("activity"))
+        }
+    }
+
+    @Test
+    @Tag("R-BHV-12")
+    fun `a farm bird takes a dust bath on bare ground and not on grass`() {
+        withContent { snapshot ->
+            fun bathes(ground: String): Boolean {
+                val world = SimWorld(seed = 9)
+                world.add("hen", behavior(snapshot, "chicken"), animalValues() + ("block_below" to ground))
+                repeat(36_000) { world.tick() }
+                return world.journal.any { it.endsWith("-> activity/dust_bath") }
+            }
+            assertTrue(bathes("dirt"))
+            assertTrue(!bathes("stone"))
         }
     }
 

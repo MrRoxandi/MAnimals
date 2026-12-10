@@ -8,6 +8,10 @@ All notable changes to MAnimals are documented here. The format follows
 
 ### Added
 
+- Farm content: species `sheep`, `goat` and `duck` next to `chicken` and `cow`, each with its products (eggs into a
+  nest, milk with a bucket, wool with shears) and breeds that move the `yield` gene. Farm birds sit in a nest, take a
+  dust bath on bare ground and roost in a coop at night. The `product` event of a behavior is now a known word. See
+  `docs/features/farm.md`.
 - Products: the `products:` section of a species (`item`, `amount`, `every`, `tool`, `cooldown`, `station`,
   `consume_tool`). A timer product lands at its station or at the animal, an action product (a bucket or shears on a
   right click) goes to the player; the item carries the quality, species and farm. The quality, 1…5, comes from the
