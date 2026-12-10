@@ -11,17 +11,14 @@ import dev.roxandi.manimals.engine.emotion.MoodSettings
 import dev.roxandi.manimals.engine.emotion.Personality
 import dev.roxandi.manimals.engine.random.RandomSource
 import dev.roxandi.manimals.engine.random.SeededRandom
+import dev.roxandi.manimals.engine.random.wildRoll
 import org.bukkit.Location
 import org.bukkit.entity.Entity
 import org.bukkit.entity.LivingEntity
 import org.bukkit.entity.Mob
 import org.bukkit.event.entity.CreatureSpawnEvent
 import java.util.UUID
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.ln
 import kotlin.math.roundToLong
-import kotlin.math.sqrt
 
 // The stream of the seed of an animal that its genes are rolled from.
 private const val GENE_STREAM = 0L
@@ -156,13 +153,7 @@ private fun roll(
 ): Gene =
     when (spec) {
         is GeneSpec.Range -> {
-            val value =
-                if (mean != null && spec.sd > 0) {
-                    mean + gaussian(random) * spec.sd
-                } else {
-                    spec.min + random.nextDouble() * (spec.max - spec.min)
-                }
-            val kept = value.coerceIn(spec.min, spec.max)
+            val kept = wildRoll(spec.min, spec.max, mean, spec.sd, random)
             Gene.Number(if (spec.isDuration) kept.roundToLong().toDouble() else kept)
         }
 
@@ -173,16 +164,3 @@ private fun roll(
             )
         }
     }
-
-// Box-Muller: one normal number from two uniforms of the stream.
-private fun gaussian(random: RandomSource): Double {
-    val first = random.nextDouble().coerceAtLeast(LEAST_UNIFORM)
-    val second = random.nextDouble()
-    return sqrt(-NORMAL_FACTOR * ln(first)) * cos(NORMAL_FACTOR * PI * second)
-}
-
-// A zero would take the logarithm to infinity; the smallest uniform keeps the result finite.
-private const val LEAST_UNIFORM = 1e-12
-
-// The factor of the Box-Muller transform.
-private const val NORMAL_FACTOR = 2.0
