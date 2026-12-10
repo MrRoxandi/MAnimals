@@ -17,8 +17,10 @@ model:
 `horse` is the file `horse.bbmodel`. BetterModel knows a model by its file name only, so write the name without
 folders, using `a-z`, `0-9`, `_` and `.`.
 
-Animals do not grow yet: every animal wears the model of the `adult` stage, or, without one, the model of the last
-stage that names one. The `scale` of a stage is not applied yet.
+An animal wears the model of the stage it is in, and its model grows smoothly from the `scale` of that stage to the
+scale of the next one as the stage passes (see [Stages and growth](../configuration/species.md#stages-and-growth)).
+A [breed](../configuration/species.md#breeds) may bring a model of its own for a stage, with its own animations and
+hidden `part#` bones.
 
 When BetterModel has no model of that name, the animal looks like its vanilla body and the server log has one warning
 per model. A [carrier](../configuration/species.md#carrier-bodies) without a model cannot be seen. Models added later
