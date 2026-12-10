@@ -19,14 +19,42 @@ species/chicken:
       decay: 3/h
     energy:
       decay: 3/h
+  genes:
+    size:
+      min: 0.85
+      max: 1.15
+      mutation: 0.03
+    yield:
+      min: 0.5
+      max: 1.5
+      mutation: 0.05
+  products:
+    egg:
+      item: minecraft:egg
+      every: 1gd
+      station: nest
   behavior:
     extends:
       -: base/animal
       -: herd
       -: prey
       -: grazer
+      -: farm_bird
   name: <white>Курица
   model:
     stages:
       adult:
         model: chicken
+  breeds:
+    leghorn:
+      name: Leghorn
+      genes:
+        yield:
+          mean: 1.2
+    orpington:
+      name: Orpington
+    silkie:
+      name: Silkie
+      genes:
+        yield:
+          mean: 0.7

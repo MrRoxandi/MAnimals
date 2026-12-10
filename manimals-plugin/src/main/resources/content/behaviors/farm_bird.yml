@@ -1,0 +1,66 @@
+# What a farm bird does beyond grazing: it takes a dust bath on bare ground, sits in a nest and roosts in a coop at
+# night; without a nest or a coop the step is given up and the bird goes on (the cooldown keeps it from trying again
+# at once). A bird that lays an egg flaps and clucks. Brooding is only the sitting here: the incubation of eggs comes
+# with the reproduction of v0.3.
+id: farm_bird
+abstract: true
+params:
+  dust_base: 0.28
+  dust_on: [dirt, coarse_dirt, sand, podzol]
+  dust_time: 10s..20s
+  dust_cooldown: 5m
+  brood_base: 0.26
+  brood_time: 40s..80s
+  brood_cooldown: 5m
+  roost_base: 1.1
+  roost_time: 2m..4m
+regions:
+  activity:
+    states:
+      idle:
+        choose:
+          options+:
+            - dust_bath: ${dust_base} ?!night & block_below in ${dust_on}
+            - brood: ${brood_base} ?!night
+            - roost: ${roost_base} ?night & need(energy) > 0.6
+      dust_bath:
+        animation: lie_idle
+        cooldown: ${dust_cooldown}
+        on_enter:
+          - particles{p=cloud, count=6}
+        after: ${dust_time} -> ^idle
+      brood:
+        cooldown: ${brood_cooldown}
+        initial: to_nest
+        states:
+          to_nest:
+            animation: walk
+            goal: use_station{type=nest, r=16}
+            transitions:
+              - on: goal_done -> sit
+              - on: goal_failed -> ^idle
+            after: 20s -> ^idle
+          sit:
+            animation: sit
+            after: ${brood_time} -> ^idle
+      roost:
+        initial: to_roost
+        states:
+          to_roost:
+            animation: walk
+            goal: use_station{type=coop, r=16}
+            transitions:
+              - on: goal_done -> perch
+              - on: goal_failed -> ^sleep
+            after: 30s -> ^sleep
+          perch:
+            animation: sleep
+            after: ${roost_time} -> ^idle
+    interrupts:
+      - on: signal:panic -> ^flee
+        priority: 100
+triggers:
+  - on: product{product=egg}
+    do:
+      - animation{name=lay_egg}
+      - sound{s=entity.chicken.egg}

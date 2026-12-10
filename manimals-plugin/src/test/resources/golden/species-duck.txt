@@ -1,0 +1,55 @@
+species/duck:
+  body:
+    type: CHICKEN
+    movement: ground
+  tags:
+    -: herd
+  personality:
+    bravery: 0.2
+    sociability: 0.9
+    docility: 0.7
+  needs:
+    hunger:
+      decay: 4/h
+      diet:
+        -: grain
+        -: seeds
+      favorite: minecraft:melon_seeds
+    thirst:
+      decay: 3/h
+    energy:
+      decay: 3/h
+  genes:
+    size:
+      min: 0.85
+      max: 1.15
+      mutation: 0.03
+    yield:
+      min: 0.5
+      max: 1.5
+      mutation: 0.05
+  products:
+    egg:
+      item: minecraft:egg
+      every: 1gd
+      station: nest
+  behavior:
+    extends:
+      -: base/animal
+      -: herd
+      -: prey
+      -: grazer
+      -: farm_bird
+  name: <white>Утка
+  model:
+    stages:
+      adult:
+        model: duck
+  breeds:
+    pekin:
+      name: Pekin
+      genes:
+        yield:
+          mean: 1.1
+    mallard:
+      name: Mallard

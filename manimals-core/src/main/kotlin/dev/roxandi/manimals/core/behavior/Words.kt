@@ -175,6 +175,11 @@ private val WORKING_EVENTS =
             optional("favorite", ValueType.BOOL)
         },
         word("drank") { optional("quality", ValueType.INT) },
+        word("product") {
+            optional("product", TEXT)
+            optional("quality", ValueType.INT)
+            optional("station", TEXT)
+        },
     )
 
 // Nothing raises these until their module is written.
@@ -200,7 +205,6 @@ private val FUTURE_EVENTS =
         },
         word("herd_leader_changed"),
         word("mate_found"),
-        word("produce"),
         BehaviorWord("season_change", plugin = "RealisticSeasons"),
     )
 
