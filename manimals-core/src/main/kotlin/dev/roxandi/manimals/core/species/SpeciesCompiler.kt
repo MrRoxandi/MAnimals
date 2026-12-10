@@ -443,6 +443,11 @@ private class SpeciesBuilder(
             val value = gene?.takeIf { it.isDuration == mean.isDuration() }?.let { geneValue(mean) }
             if (value != null && value >= gene.min && value <= gene.max) {
                 result[name] = value
+                // R-GEN-06: without a spread the wild roll stays uniform, so the mean would do nothing unseen.
+                if (gene.sd <= 0) {
+                    val message = "the breed mean of $name does nothing: the gene of the species sets no sd"
+                    diagnostics += Diagnostic(DiagnosticCode.IGNORED_MEAN, message, mean.pos)
+                }
             } else {
                 diagnostics.wrong(
                     mean,
