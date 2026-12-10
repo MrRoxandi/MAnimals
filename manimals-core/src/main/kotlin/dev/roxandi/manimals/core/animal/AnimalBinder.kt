@@ -301,7 +301,10 @@ public class AnimalBinder(
         modules().forEach { it.onSimulate(turn) }
         onTurn(animal.body, elapsed)
         if (stage == null) {
-            animal.growth?.let { animal.animator?.scale(it.scale(it.age(data.stage, data.stageTicks))) }
+            animal.growth?.let {
+                val age = it.age(data.stage, data.stageTicks)
+                animal.animator?.scale(it.scale(age) * sizeScale(data.genes))
+            }
         } else {
             apply(animal)
             behaviors?.raise(

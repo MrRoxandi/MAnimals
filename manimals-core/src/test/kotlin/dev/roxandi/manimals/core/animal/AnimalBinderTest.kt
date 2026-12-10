@@ -201,14 +201,16 @@ class AnimalBinderTest {
     @Test
     @Tag("R-GEN-05")
     fun `the size gene scales the model of the stage`() {
-        draw(HORSE, stage("adult", "test_quadruped", scale = 0.8))
+        draw(HORSE, stage("baby", "test_quadruped", duration = 100, scale = 0.5), stage("adult", "test_bird"))
         content[HORSE] =
             content.getValue(HORSE).copy(genes = horse.genes + ("size" to GeneSpec.Range(0.85, 1.15, 0.0, false)))
         val body = spawn()
+        putStage(body, "baby")
+        tick(50)
         val size = (saved(body).genes.getValue("size") as Gene.Number).value
 
         assertEquals("test_quadruped", models.modelOn(body))
-        assertEquals("scale test_quadruped %.3f".format(Locale.ROOT, 0.8 * size), models.journal[1])
+        assertEquals("scale test_quadruped %.3f".format(Locale.ROOT, 0.75 * size), models.journal.last())
     }
 
     @Test
