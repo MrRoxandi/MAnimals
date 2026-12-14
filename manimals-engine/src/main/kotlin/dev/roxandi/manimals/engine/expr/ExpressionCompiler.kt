@@ -2,172 +2,191 @@ package dev.roxandi.manimals.engine.expr
 
 import dev.roxandi.manimals.engine.config.Diagnostic
 import dev.roxandi.manimals.engine.config.DiagnosticCode
-import dev.roxandi.manimals.engine.config.SourcePos
 import dev.roxandi.manimals.engine.config.shorten
 import dev.roxandi.manimals.engine.time.GameClock
-import org.apache.commons.jexl3.JexlBuilder
-import org.apache.commons.jexl3.JexlContext
-import org.apache.commons.jexl3.JexlEngine
-import org.apache.commons.jexl3.JexlException
-import org.apache.commons.jexl3.JexlExpression
-import org.apache.commons.jexl3.JexlFeatures
-import org.apache.commons.jexl3.introspection.JexlPermissions
-import java.lang.reflect.Constructor
-import java.lang.reflect.Field
-import java.lang.reflect.Method
-import java.util.concurrent.atomic.AtomicLong
+import dev.roxandi.quill.core.Clock
+import dev.roxandi.quill.core.DiagnosticSink
+import dev.roxandi.quill.core.SourcePos
+import dev.roxandi.quill.expr.CompiledExpr
+import dev.roxandi.quill.expr.DurationUnit
+import dev.roxandi.quill.expr.ExprContext
+import dev.roxandi.quill.expr.ExprScope
+import dev.roxandi.quill.expr.curves
+import java.time.ZoneOffset
+import dev.roxandi.quill.expr.ExpressionCompiler as QuillCompiler
 
-// One minute of 20 ticks per second.
-private const val WARNING_PERIOD = 1_200L
-
-/**
- * Compiles conditions and formulas once, at load (R-EXP-05). A wrong one gives a diagnostic and null.
- * [curves] are the ones `curve(name, x)` may use; a compiled expression keeps them.
- * [warn] gets the failures of evaluation, at most once a minute of [clock] for each expression (R-EXP-06).
- */
+/** Compiles the expressions of the game through Quill; the registry is its whole vocabulary. */
 class ExpressionCompiler(
     registry: FunctionRegistry,
-    private val clock: GameClock,
-    private val curves: Map<String, Curve> = emptyMap(),
+    clock: GameClock,
+    curves: Map<String, Curve> = emptyMap(),
     private val warn: (String) -> Unit,
 ) {
-    private val translator = ShortSyntaxTranslator(registry, curves.keys)
-    private val jexl = newSandbox()
+    private val registry = registry
+    private val scope =
+        registry.scope().also { scope -> if (curves.isNotEmpty()) scope.curves(curves) }
+    private val compiler =
+        QuillCompiler(scope, TickClock(clock), DurationUnit.TICKS) { warn("${it.pos}: ${it.message}") }
 
     fun condition(
         source: String,
         at: SourcePos,
         diagnostics: MutableList<Diagnostic>,
-    ): CompiledExpr<Boolean>? = compile(source, ExprType.BOOL, at, diagnostics) { it as? Boolean }
+    ): CompiledExpr<Boolean>? = compile(source, at, diagnostics) { sink -> compiler.condition(source, at, sink) }
 
-    /** [source] of a `=…` field is without the `=`. */
     fun formula(
         source: String,
         at: SourcePos,
         diagnostics: MutableList<Diagnostic>,
-    ): CompiledExpr<Double>? =
-        compile(source, ExprType.NUMBER, at, diagnostics) { (it as? Double)?.takeIf(Double::isFinite) }
+    ): CompiledExpr<Double>? = compile(source, at, diagnostics) { sink -> compiler.formula(source, at, sink) }
 
+    @Suppress("ReturnCount")
     private fun <T : Any> compile(
         source: String,
-        type: ExprType,
         at: SourcePos,
         diagnostics: MutableList<Diagnostic>,
-        read: (Any?) -> T?,
+        build: (DiagnosticSink) -> CompiledExpr<T>?,
     ): CompiledExpr<T>? {
-        fun report(
-            code: DiagnosticCode,
-            message: String?,
-            hint: String? = null,
-        ): Nothing? {
-            diagnostics += Diagnostic(code, "$message in \"${shorten(source)}\"", at, hint)
+        val sink = DiagnosticSink()
+        val compiled = build(sink)
+        diagnostics += sink.diagnostics
+        if (compiled == null && sink.diagnostics.isEmpty()) {
+            diagnostics +=
+                Diagnostic(
+                    dev.roxandi.quill.core.DiagnosticCode.EXPR_SYNTAX,
+                    "the expression is not valid in " + shorten(source),
+                    at,
+                )
             return null
         }
-        return try {
-            val translation = translator.translate(source, type)
-            val plugin = translation.missingPlugin
-            if (plugin == null) {
-                val script = jexl.createExpression(translation.code)
-                val view = { context: ConditionContext -> AnimalView(translation.calls, curves, context) }
-                CompiledExpr(translation.text, script, view, read, clock) { reason ->
-                    // A line break from a config or the host must not start a line of the log.
-                    val message = "$at: \"${shorten(source)}\" failed: $reason"
-                    warn(message.map { if (it.isISOControl()) ' ' else it }.joinToString(""))
-                }
-            } else {
-                report(DiagnosticCode.MISSING_PLUGIN, "needs the plugin $plugin")
-            }
-        } catch (e: ExprException) {
-            report(e.code, e.message, e.hint)
-        } catch (e: JexlException) {
-            // The translator should leave nothing that JEXL refuses.
-            report(DiagnosticCode.FORBIDDEN_EXPRESSION, e.message)
+        val missing = compiled?.let { registry.missingPluginUsed(it.jexl) }
+        if (missing != null) {
+            diagnostics +=
+                Diagnostic(DiagnosticCode.MISSING_PLUGIN, "the expression needs the plugin $missing", at)
+            return null
         }
+        return compiled
     }
 }
 
-/** A compiled condition or formula. Safe to share between threads: each evaluation gets its own context. */
-class CompiledExpr<T : Any> internal constructor(
-    /** The JEXL of R-EXP-01. */
-    val jexl: String,
-    private val script: JexlExpression,
-    private val view: (ConditionContext) -> AnimalView,
-    private val read: (Any?) -> T?,
+// Quill quotes all literal arguments in the normalized expression, including bare names.
+private val WORD_OR_LITERAL = Regex("""'(?:\\.|[^'\\]++)*+'|[A-Za-z_][A-Za-z_0-9]*""")
+
+private fun FunctionRegistry.missingPluginUsed(expression: String): String? =
+    WORD_OR_LITERAL.findAll(expression).firstNotNullOfOrNull { find(it.value)?.plugin?.takeIf(::missing) }
+
+private class TickClock(
     private val clock: GameClock,
-    private val failed: (String) -> Unit,
-) {
-    private val nextWarning = AtomicLong(Long.MIN_VALUE)
+) : Clock {
+    override val ticks get() = clock.tick
+    override val nowMillis get() = ticks * dev.roxandi.quill.core.MILLIS_PER_TICK
+    override val zone = ZoneOffset.UTC
+}
 
-    /** The value, or [fallback] if the evaluation fails (R-EXP-06): nothing here may stop the tick. */
-    @Suppress("TooGenericExceptionCaught")
-    fun evaluate(
-        context: ConditionContext,
-        fallback: T,
-    ): T =
-        try {
-            read(script.evaluate(SingleValue(view(context)))) ?: fail("no usable result", fallback)
-        } catch (e: Exception) {
-            val cause = generateSequence<Throwable>(e) { it.cause }.last()
-            fail(cause.message ?: cause.javaClass.simpleName, fallback)
+/** The words that Quill registers itself; a consumer scope cannot declare them again. */
+private val BUILT_IN = setOf("tag", "random")
+
+private fun FunctionRegistry.scope(): ExprScope =
+    ExprScope().also { scope ->
+        for (name in words - BUILT_IN) {
+            val signature = checkNotNull(find(name))
+            val result = signature.result.kotlinType()
+            val args = signature.args.map { it.kotlinType() }
+            if (args.isEmpty()) {
+                scope.variable(name, result)
+            } else {
+                scope.function(name, args, result)
+            }
+            signature.args.forEachIndexed { index, arg ->
+                when (arg) {
+                    is ArgType.Name -> {
+                        val names = vocabularyOf(arg.kind)
+                        if (!names.isNullOrEmpty()) {
+                            scope.allow(name, index, *names.toTypedArray())
+                        } else {
+                            scope.nameArgument(name, index)
+                        }
+                    }
+
+                    ArgType.Target -> {
+                        scope.nameArgument(name, index, keepTag = true)
+                    }
+
+                    ArgType.Itemed -> {
+                        scope.nameArgument(name, index, keepTag = true)
+                    }
+
+                    ArgType.Number, ArgType.Text -> {
+                    }
+                }
+            }
         }
+    }
 
-    private fun fail(
-        reason: String,
-        fallback: T,
-    ): T {
-        val now = clock.tick
-        val next = nextWarning.get()
-        if (now >= next && nextWarning.compareAndSet(next, now + WARNING_PERIOD)) failed(reason)
-        return fallback
+private fun ExprType.kotlinType() =
+    when (this) {
+        ExprType.NUMBER -> Double::class
+        ExprType.BOOL -> Boolean::class
+        ExprType.TEXT, ExprType.TAG -> String::class
+        ExprType.ANY -> Any::class
+    }
+
+private fun ArgType.kotlinType() =
+    when (this) {
+        ArgType.Number -> Double::class
+        ArgType.Text, is ArgType.Name -> String::class
+        ArgType.Target, ArgType.Itemed -> Any::class
+    }
+
+/** Gives the game words that Quill computes itself, and bounds a text a context hands back. */
+internal class GameExprContext(
+    private val context: ConditionContext,
+) : ExprContext {
+    override val random get() = context.random
+
+    override fun value(
+        name: String,
+        args: List<Any>,
+    ): Any? {
+        fun number(i: Int) = args[i] as Double
+        return when (name) {
+            "clamp" -> {
+                number(0).coerceIn(number(1), number(2))
+            }
+
+            "lerp" -> {
+                number(0) + (number(1) - number(0)) * number(2)
+            }
+
+            "min" -> {
+                minOf(number(0), number(1))
+            }
+
+            "max" -> {
+                maxOf(number(0), number(1))
+            }
+
+            else -> {
+                when (val value = context.value(name, args)) {
+                    is Number -> value.toDouble().takeIf(Double::isFinite)
+                    is Boolean -> value
+                    is String -> value.takeIf { it.length <= MAX_TEXT }
+                    else -> null
+                }
+            }
+        }
+    }
+
+    private companion object {
+        const val MAX_TEXT = 1_024
     }
 }
+
+/** Evaluates a compiled expression with the data of one animal. */
+fun <T : Any> CompiledExpr<T>.evaluateGame(
+    context: ConditionContext,
+    fallback: T,
+): T = evaluate(GameExprContext(context), fallback)
 
 /** A condition that fails is false. */
-fun CompiledExpr<Boolean>.test(context: ConditionContext): Boolean = evaluate(context, false)
-
-private class SingleValue(
-    private val view: AnimalView,
-) : JexlContext {
-    override fun get(name: String): Any? = view.takeIf { has(name) }
-
-    override fun has(name: String): Boolean = name == "_"
-
-    override fun set(
-        name: String,
-        value: Any?,
-    ): Unit = throw UnsupportedOperationException("expressions only read")
-}
-
-/** The second line of the sandbox (R-EXP-03): no statements of any kind, and no class but [AnimalView]. */
-internal fun newSandbox(): JexlEngine =
-    JexlBuilder()
-        .features(JexlFeatures.createNone().methodCall(true).structuredLiteral(true))
-        .permissions(OnlyAnimalView)
-        .strict(true)
-        .silent(false)
-        .safe(false)
-        .antish(false)
-        .cache(0)
-        .create()
-
-// Not JexlPermissions.ClassPermissions: that also allows what an allowed class inherits, `getClass()` among it.
-private object OnlyAnimalView : JexlPermissions {
-    private val view = AnimalView::class.java
-
-    override fun allow(pack: Package): Boolean = pack == view.`package`
-
-    override fun allow(clazz: Class<*>): Boolean = clazz == view
-
-    override fun allow(ctor: Constructor<*>): Boolean = false
-
-    override fun allow(field: Field): Boolean = false
-
-    override fun allow(method: Method): Boolean = method.declaringClass == view
-
-    override fun allow(
-        clazz: Class<*>,
-        method: Method,
-    ): Boolean = allow(clazz) && allow(method)
-
-    override fun compose(vararg src: String): JexlPermissions = this
-}
+fun CompiledExpr<Boolean>.test(context: ConditionContext): Boolean = evaluateGame(context, false)

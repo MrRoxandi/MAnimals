@@ -1,10 +1,10 @@
 package dev.roxandi.manimals.engine.behavior
 
 import dev.roxandi.manimals.engine.config.Rate
-import dev.roxandi.manimals.engine.config.SourcePos
 import dev.roxandi.manimals.engine.config.Ticks
 import dev.roxandi.manimals.engine.config.ValueRange
 import dev.roxandi.manimals.engine.expr.CompiledExpr
+import dev.roxandi.quill.core.SourcePos
 
 /**
  * The compiled behavior of one species: an immutable statechart with parallel regions (R-BHV-01 … R-BHV-04).
@@ -155,7 +155,7 @@ class Action(
     /** The same action [extra] ticks later. */
     fun later(extra: Long): Action {
         if (extra == 0L) return this
-        return Action(mechanic, targeter, condition, Ticks((delay?.value ?: 0) + extra), source, branches, otherwise)
+        return Action(mechanic, targeter, condition, Ticks((delay?.ticks ?: 0) + extra), source, branches, otherwise)
     }
 }
 

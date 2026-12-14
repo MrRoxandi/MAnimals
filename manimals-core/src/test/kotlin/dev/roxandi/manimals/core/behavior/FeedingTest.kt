@@ -61,7 +61,7 @@ class FeedingTest {
 
     private fun open(
         behavior: String = IDLE,
-        needs: String = "hunger: { diet: [grain, seeds], favorite: minecraft:melon_seeds }",
+        needs: String = "hunger: { diet: ['#grain', '#seeds'], favorite: minecraft:melon_seeds }",
     ): BehaviorRig {
         val rig =
             BehaviorRig(

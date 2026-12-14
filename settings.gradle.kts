@@ -27,6 +27,10 @@ include(
 dependencyResolutionManagement {
     repositories {
         mavenCentral()
+        exclusiveContent {
+            forRepository { maven("https://jitpack.io") }
+            filter { includeGroup("com.github.MrRoxandi.Quill") }
+        }
         maven("https://repo.papermc.io/repository/maven-public/")
         maven("https://repo.extendedclip.com/releases/") {
             content { includeGroup("me.clip") }

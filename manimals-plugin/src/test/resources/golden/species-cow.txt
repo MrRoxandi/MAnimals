@@ -3,7 +3,7 @@ species/cow:
     movement: ground
     type: COW
   tags:
-    -: herd
+    -: #herd
   personality:
     bravery: 0.4
     sociability: 0.8
@@ -12,7 +12,7 @@ species/cow:
     hunger:
       decay: 3/h
       diet:
-        -: herbivore
+        -: #herbivore
       favorite: minecraft:hay_block
     thirst:
       decay: 3/h

@@ -5,14 +5,16 @@ import dev.roxandi.manimals.engine.behavior.BehaviorRegistries
 import dev.roxandi.manimals.engine.behavior.BehaviorWord
 import dev.roxandi.manimals.engine.behavior.BehaviorWordRegistry
 import dev.roxandi.manimals.engine.behavior.CompiledBehavior
-import dev.roxandi.manimals.engine.config.MapNode
-import dev.roxandi.manimals.engine.config.PatchApplier
+import dev.roxandi.manimals.engine.behavior.WordArgsBuilder
+import dev.roxandi.manimals.engine.behavior.wordSchema
 import dev.roxandi.manimals.engine.config.ValueType
-import dev.roxandi.manimals.engine.config.YamlLoader
-import dev.roxandi.manimals.engine.config.schema
 import dev.roxandi.manimals.engine.expr.ExpressionCompiler
 import dev.roxandi.manimals.engine.expr.FunctionRegistry
 import dev.roxandi.manimals.engine.time.GameClock
+import dev.roxandi.quill.core.DiagnosticSink
+import dev.roxandi.quill.core.MapNode
+import dev.roxandi.quill.core.PatchApplier
+import dev.roxandi.quill.core.YamlLoader
 
 /** Compiles a behavior for a benchmark; the registries hold only the words the benchmark texts use. */
 internal fun benchmarkBehavior(text: String): CompiledBehavior {
@@ -23,7 +25,7 @@ internal fun benchmarkBehavior(text: String): CompiledBehavior {
     val mechanics =
         BehaviorWordRegistry {
             false
-        }.apply { register(BehaviorWord("sound", schema { optional("s", ValueType.TEXT) })) }
+        }.apply { register(BehaviorWord("sound", wordSchema { optional("s", ValueType.TEXT) })) }
     val events =
         BehaviorWordRegistry { false }.apply {
             register(BehaviorWord("petted"))
@@ -39,7 +41,7 @@ internal fun benchmarkBehavior(text: String): CompiledBehavior {
             emptyMap(),
             BehaviorRegistries(mechanics, none, events, none),
             ExpressionCompiler(FunctionRegistry { false }, clock) {},
-            PatchApplier(emptyList(), diagnostics) { _, _ -> null },
+            PatchApplier(emptyList(), DiagnosticSink()),
         )
     return checkNotNull(
         compiler.compile("bench", loaded.root as MapNode, emptyMap(), null, diagnostics),

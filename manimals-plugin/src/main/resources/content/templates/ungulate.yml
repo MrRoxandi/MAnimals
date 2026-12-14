@@ -1,10 +1,10 @@
 # A hoofed grazer on the ground: it grazes in a herd and runs from a threat.
 abstract: true
 body: { movement: ground }
-tags: [herd]
+tags: ['#herd']
 personality: { bravery: 0.4, sociability: 0.8, docility: 0.6 }
 needs:
-  hunger: { decay: 3/h, diet: [herbivore], favorite: minecraft:hay_block }
+  hunger: { decay: 3/h, diet: ['#herbivore'], favorite: minecraft:hay_block }
   thirst: { decay: 3/h }
   energy: { decay: 3/h }
 behavior: { extends: [base/animal, herd, prey, grazer] }

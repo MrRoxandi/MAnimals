@@ -52,7 +52,7 @@ class BehaviorDiagnosticsTest {
                 "MA-BHV-010",
             )
         assertTrue("activity/iddle" in found.message, found.message)
-        assertEquals(6, found.source.line)
+        assertEquals(6, found.pos.line)
         assertTrue("did you mean" in found.hint.orEmpty(), found.hint)
     }
 
@@ -305,10 +305,10 @@ class BehaviorDiagnosticsTest {
                     ),
             )
         assertNull(test.compileText("lost", "extends: base\noverride: { activity.idle.animation: idle }"))
-        assertEquals(listOf("MA-CFG-021"), test.codes())
+        assertEquals(listOf("QL-CFG-021"), test.codes())
         test.diagnostics.clear()
         assertNull(test.compileText("lost", "extends: base\nremove: [activity.nope]"))
-        assertEquals(listOf("MA-CFG-021"), test.codes())
+        assertEquals(listOf("QL-CFG-021"), test.codes())
     }
 
     @Test
@@ -333,6 +333,6 @@ class BehaviorDiagnosticsTest {
                 """,
             ),
         )
-        assertEquals(2, test.codes().count { it == "MA-CFG-020" })
+        assertEquals(2, test.codes().count { it == "QL-CFG-020" })
     }
 }

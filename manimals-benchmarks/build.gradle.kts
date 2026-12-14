@@ -7,6 +7,7 @@ plugins {
 dependencies {
     implementation(project(":manimals-engine"))
     implementation(project(":manimals-testkit"))
+    implementation(libs.quill.expr)
 }
 
 jmh {

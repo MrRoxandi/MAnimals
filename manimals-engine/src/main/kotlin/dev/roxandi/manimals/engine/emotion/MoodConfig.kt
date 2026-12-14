@@ -2,10 +2,10 @@ package dev.roxandi.manimals.engine.emotion
 
 import dev.roxandi.manimals.engine.config.Diagnostic
 import dev.roxandi.manimals.engine.config.DiagnosticCode
-import dev.roxandi.manimals.engine.config.MapNode
-import dev.roxandi.manimals.engine.config.RawNode
-import dev.roxandi.manimals.engine.config.ScalarNode
 import dev.roxandi.manimals.engine.config.ValueParser
+import dev.roxandi.quill.core.MapNode
+import dev.roxandi.quill.core.RawNode
+import dev.roxandi.quill.core.ScalarNode
 
 // The keys of `emotions` that are settings, not emotions of their own.
 private val SETTINGS = setOf("threshold", "panic")
@@ -48,10 +48,10 @@ private fun halfLives(
         }
         val ticks = reader.duration(node)
         if (ticks == null) return@forEach
-        if (ticks.value <= 0) {
+        if (ticks.ticks <= 0) {
             wrong(node, "emotions.$name.half_life must be longer than 0", diagnostics)
         } else {
-            result[name] = ticks.value
+            result[name] = ticks.ticks
         }
     }
     return result

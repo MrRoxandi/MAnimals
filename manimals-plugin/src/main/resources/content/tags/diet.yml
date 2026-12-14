@@ -1,4 +1,4 @@
-# Rations: a species writes `diet: [grain, seeds]`, and an item belongs to the ration through the item tags of
+# Rations: a species writes `diet: [#grain, #seeds]`, and an item belongs to the ration through the item tags of
 # `tags/items.yml` (a bare name) or directly (`provider:id`). `#name` is another ration of this file.
 
 grain:

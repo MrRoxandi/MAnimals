@@ -4,7 +4,7 @@ import dev.roxandi.manimals.core.MAnimalsCore
 import org.bukkit.Server
 import org.bukkit.command.CommandSender
 
-/** The public door of the `/ma` commands for the plugin: Cloud only passes text, the core does the rest. */
+/** The command handlers shared by the Cloud routes and programmatic callers. */
 public class MaCommands(
     core: MAnimalsCore,
     server: Server,
@@ -15,6 +15,11 @@ public class MaCommands(
         sender: CommandSender,
         line: String,
     ): List<String> = command.handle(sender, split(line))
+
+    internal fun handle(
+        sender: CommandSender,
+        args: List<String>,
+    ): List<String> = command.handle(sender, args, checkPermissions = args.first() == "help")
 
     public fun suggest(
         sender: CommandSender,
@@ -54,18 +59,4 @@ internal fun split(line: String): List<String> {
     val trailing = line.isNotEmpty() && line.last().isWhitespace() && !quoted
     if (trailing && result.isNotEmpty()) result += ""
     return result
-}
-
-/**
- * A greedy Cloud argument is the whole text after `ma`, and Cloud replaces that whole text with a suggestion. The
- * player already typed a part of it, so every suggestion repeats that part; Cloud's filter also checks the typed tokens
- * against the suggestion.
- */
-internal fun greedySuggestions(
-    input: String,
-    next: (List<String>) -> List<String>,
-): List<String> {
-    if (input.isEmpty()) return next(emptyList())
-    val prefix = if (input.last().isWhitespace()) input else input.substringBeforeLast(' ', "")
-    return next(split(input)).map { prefix + it }
 }

@@ -892,7 +892,7 @@ class BehaviorRuntimeTest {
                     initial: rest
                     states:
                       rest:
-                        tags: [resting]
+                        tags: ['#resting']
                         initial: chew
                         states:
                           chew:

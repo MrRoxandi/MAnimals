@@ -63,6 +63,10 @@ class MoodSettingsTest {
                 "emotions: { fear: 5 }",
                 "emotions: { panic: { threshold: high } }",
                 "emotions: { panic: { bravery_max: 2 } }",
+                "personality: { spread: [1] }",
+                "personality: { spread: high }",
+                "personality: { spread: 1e999 }",
+                "emotions: { fear: { half_life: [1] } }",
             )
         cases.forEach { text ->
             val (settings, diagnostics) = read(text)

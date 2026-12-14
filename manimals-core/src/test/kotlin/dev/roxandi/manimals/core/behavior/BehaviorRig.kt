@@ -18,6 +18,7 @@ import dev.roxandi.manimals.core.animal.IndividualCodec
 import dev.roxandi.manimals.core.content.ContentFile
 import dev.roxandi.manimals.core.content.ContentLoader
 import dev.roxandi.manimals.core.content.ContentSource
+import dev.roxandi.manimals.core.content.FileOrigin
 import dev.roxandi.manimals.core.content.LoadReport
 import dev.roxandi.manimals.core.content.Tags
 import dev.roxandi.manimals.core.feeding.Feeding
@@ -34,11 +35,11 @@ import dev.roxandi.manimals.core.species.registerSpecies
 import dev.roxandi.manimals.core.stations.StationListener
 import dev.roxandi.manimals.core.stations.StationSettings
 import dev.roxandi.manimals.core.stations.Stations
-import dev.roxandi.manimals.engine.config.FileOrigin
-import dev.roxandi.manimals.engine.config.SchemaRegistry
+import dev.roxandi.manimals.engine.config.GAME_VALUES
 import dev.roxandi.manimals.testkit.FakeModelBackend
 import dev.roxandi.manimals.testkit.SeededRandom
 import dev.roxandi.manimals.testkit.VirtualClock
+import dev.roxandi.quill.core.SchemaRegistry
 import org.bukkit.Location
 import org.bukkit.entity.Entity
 import org.bukkit.entity.Mob
@@ -206,8 +207,8 @@ internal class BehaviorRig(
                         }
                     },
                 ),
-            schemas = SchemaRegistry { false }.apply { registerSpecies() },
-            compiler = SpeciesCompiler(),
+            schemas = SchemaRegistry(GAME_VALUES, hasFeature = { false }).apply { registerSpecies() },
+            compiler = SpeciesCompiler(plugins),
             config = { config },
             behaviors =
                 BehaviorContent(

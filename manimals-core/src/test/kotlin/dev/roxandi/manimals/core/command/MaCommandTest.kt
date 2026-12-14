@@ -183,7 +183,7 @@ class MaCommandTest {
                 server,
             ).handle(server.consoleSender, listOf("reload"))
         assertTrue("content revision 7 published" in lines.first(), lines.first())
-        assertTrue(lines.any { "warning MA-CFG-020" in it }, lines.toString())
+        assertTrue(lines.any { "warning QL-CFG-020" in it }, lines.toString())
     }
 
     @Test
@@ -197,7 +197,7 @@ class MaCommandTest {
                 server,
             ).handle(server.consoleSender, listOf("reload"))
         assertTrue("not reloaded; revision 7 stays" in lines.first(), lines.first())
-        assertTrue(lines.any { "error MA-CFG-021" in it }, lines.toString())
+        assertTrue(lines.any { "error QL-CFG-021" in it }, lines.toString())
     }
 
     @Test
@@ -316,6 +316,14 @@ class MaCommandTest {
     }
 
     @Test
+    fun `a subcommand grant only suggests arguments for that command`() {
+        val player = server.addPlayer()
+        player.addAttachment(MockBukkit.createMockPlugin(), "manimals.admin.debug", true)
+        assertEquals(listOf("lod", "tag"), command.suggest(player, listOf("debug", "")))
+        assertTrue(command.suggest(player, listOf("behavior", "")).isEmpty())
+    }
+
+    @Test
     fun `suggestions follow the typed subcommand`() {
         val player = server.consoleSender
         assertEquals(listOf("reload"), command.suggest(player, listOf("re")))
@@ -329,15 +337,7 @@ class MaCommandTest {
         assertEquals(listOf("spawn", ""), split("spawn "))
         assertEquals(listOf("behavior", "set", ""), split("behavior set "))
         assertEquals(listOf("debug", ""), split("debug "))
-        assertEquals(
-            listOf("spawn manimals:horse"),
-            greedySuggestions("spawn ") { command.suggest(server.consoleSender, it) },
-        )
-        assertEquals(
-            listOf("debug lod", "debug tag"),
-            greedySuggestions("debug ") { command.suggest(server.consoleSender, it) },
-        )
-        assertTrue(greedySuggestions("behavior set ") { command.suggest(server.consoleSender, it) }.isEmpty())
+        assertTrue(command.suggest(server.consoleSender, split("behavior set ")).isEmpty())
     }
 
     @Test

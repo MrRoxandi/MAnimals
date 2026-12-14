@@ -1,8 +1,8 @@
 package dev.roxandi.manimals.core.content
 
 import dev.roxandi.manimals.core.command.reportLines
-import dev.roxandi.manimals.engine.config.SchemaRegistry
-import dev.roxandi.manimals.engine.config.ValueType
+import dev.roxandi.manimals.engine.config.GAME_VALUES
+import dev.roxandi.quill.core.SchemaRegistry
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -25,12 +25,15 @@ class ContentFilesTest {
         target.writeText(text.trimIndent())
     }
 
-    private fun loader(schemas: SchemaRegistry = SchemaRegistry { false }) =
+    private fun loader(schemas: SchemaRegistry = SchemaRegistry(GAME_VALUES, hasFeature = { false })) =
         ContentLoader(listOf(DirectoryContentSource(root)), schemas)
 
-    private fun nameSchema() = SchemaRegistry { false }.apply { section("name", ValueType.TEXT, required = true) }
+    private fun nameSchema() =
+        SchemaRegistry(GAME_VALUES, hasFeature = { false }).apply {
+            schema("species") { key("name", text(), required = true) }
+        }
 
-    private fun LoadReport.found() = diagnostics.map { "${it.code.id} ${it.source.file}" }
+    private fun LoadReport.found() = diagnostics.map { "${it.code.id} ${it.pos.file}" }
 
     @Test
     fun `species schemas do not apply to templates, behaviors and abstract species`() {
@@ -47,7 +50,7 @@ class ContentFilesTest {
     fun `a species still has to match its schema`() {
         file("species/horse.yml", "title: horse")
         val report = loader(nameSchema()).reload()
-        assertTrue("MA-CFG-022 species/horse.yml" in report.found(), report.found().toString())
+        assertTrue("QL-CFG-022 species/horse.yml" in report.found(), report.found().toString())
     }
 
     @Test
@@ -57,7 +60,7 @@ class ContentFilesTest {
         val report = loader().reload()
         assertTrue(report.failed)
         assertEquals(
-            setOf("MA-CFG-021 species/list.yml", "MA-CFG-021 behaviors/word.yml"),
+            setOf("QL-CFG-021 species/list.yml", "QL-CFG-021 behaviors/word.yml"),
             report.found().toSet(),
         )
     }

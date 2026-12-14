@@ -3,10 +3,10 @@
 abstract: true
 params: { egg_item: minecraft:egg, egg_every: 1gd }
 body: { type: CHICKEN, movement: ground }
-tags: [herd]
+tags: ['#herd']
 personality: { bravery: 0.2, sociability: 0.9, docility: 0.7 }
 needs:
-  hunger: { decay: 4/h, diet: [grain, seeds], favorite: minecraft:melon_seeds }
+  hunger: { decay: 4/h, diet: ['#grain', '#seeds'], favorite: minecraft:melon_seeds }
   thirst: { decay: 3/h }
   energy: { decay: 3/h }
 genes:

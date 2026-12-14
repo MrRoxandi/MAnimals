@@ -46,7 +46,7 @@ region activity initial activity/idle
       max_time 3m
 region mood initial mood/calm
   transition on damaged -> mood/fear  # behaviors/base/animal.yml:35:13
-  transition on sense(tag=#predator, r=10.0) -> mood/alert  # behaviors/base/animal.yml:36:13
+  transition on sense(tag=predator, r=10.0) -> mood/alert  # behaviors/base/animal.yml:36:13
   transition on sound(type=thunder) -> mood/panic  # behaviors/base/animal.yml:37:13
   transition on petted -> mood/excitement  # behaviors/base/animal.yml:38:13
   transition after 1m -> mood/calm  # behaviors/base/animal.yml:39:16

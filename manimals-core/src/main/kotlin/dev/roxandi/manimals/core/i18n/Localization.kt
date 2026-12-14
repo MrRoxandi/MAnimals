@@ -1,10 +1,10 @@
 package dev.roxandi.manimals.core.i18n
 
 import dev.roxandi.manimals.core.content.BuiltinContentSource
-import dev.roxandi.manimals.engine.config.MapNode
-import dev.roxandi.manimals.engine.config.ScalarNode
-import dev.roxandi.manimals.engine.config.ScalarType
-import dev.roxandi.manimals.engine.config.YamlLoader
+import dev.roxandi.quill.core.MapNode
+import dev.roxandi.quill.core.ScalarNode
+import dev.roxandi.quill.core.ScalarType
+import dev.roxandi.quill.core.YamlLoader
 import org.bukkit.command.CommandSender
 import org.bukkit.entity.Player
 import java.util.Locale

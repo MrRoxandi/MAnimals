@@ -128,7 +128,7 @@ class ActionParserTest {
         broken.forEach {
             diagnostics.clear()
             assertTrue(actions(it).isEmpty(), it)
-            assertEquals(listOf("MA-CFG-021"), codes(), it)
+            assertEquals(listOf("QL-CFG-021"), codes(), it)
         }
     }
 
@@ -138,17 +138,17 @@ class ActionParserTest {
         assertEquals("sound", parsed.mechanic.name)
         assertEquals(mapOf("s" to "entity.horse.angry"), parsed.mechanic.args)
         val found = diagnostics.single()
-        assertEquals("MA-CFG-021", found.code.id)
+        assertEquals("QL-CFG-021", found.code.id)
         // Line 2 is `  - sound{...}`; the column is that of `loud`.
-        assertEquals(2, found.source.line)
-        assertEquals(40, found.source.column)
+        assertEquals(2, found.pos.line)
+        assertEquals(40, found.pos.column)
     }
 
     @Test
     fun `an unknown argument is a warning and a missing one is an error`() {
         val parsed = actions("sound{s=entity.horse.angry, volum=0.8}").single()
         assertEquals(mapOf("s" to "entity.horse.angry"), parsed.mechanic.args)
-        assertEquals(listOf("MA-CFG-020"), codes())
+        assertEquals(listOf("QL-CFG-020"), codes())
 
         diagnostics.clear()
         assertEquals(mapOf("volume" to 0.8), actions("sound{volume=0.8}").single().mechanic.args)
@@ -172,7 +172,7 @@ class ActionParserTest {
     @Test
     fun `a list where a line is expected is an error`() {
         assertNull(parser.action(behaviorYaml("a: [b]")["a"]!!))
-        assertEquals(listOf("MA-CFG-021"), codes())
+        assertEquals(listOf("QL-CFG-021"), codes())
     }
 
     @Test

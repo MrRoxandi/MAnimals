@@ -33,7 +33,7 @@ class BuiltinContentTest {
     @Tag("validateContent")
     fun `the built-in species load without a diagnostic`() {
         withContent { snapshot ->
-            val found = snapshot.diagnostics.map { "${it.code.id} ${it.source.file}: ${it.message}" }
+            val found = snapshot.diagnostics.map { "${it.code.id} ${it.pos.file}: ${it.message}" }
             assertEquals(emptyList<String>(), found)
             assertEquals(species.map { NamespacedId.of(it) }.toSet(), snapshot.species.keys)
             assertEquals(species.map { NamespacedId.of(it) }.toSet(), snapshot.behaviors.keys)

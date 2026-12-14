@@ -29,9 +29,9 @@ class YamlLoaderTest {
         val result = YamlLoader.load(FILE, text)
         assertNull(result.root)
         val diagnostic = result.diagnostics.single()
-        assertEquals("MA-CFG-001", diagnostic.code.id)
+        assertEquals("QL-CFG-001", diagnostic.code.id)
         assertEquals(Severity.ERROR, diagnostic.severity)
-        assertEquals(FILE, diagnostic.source.file)
+        assertEquals(FILE, diagnostic.pos.file)
         return diagnostic
     }
 
@@ -39,7 +39,7 @@ class YamlLoaderTest {
         line: Int,
         column: Int,
         diagnostic: Diagnostic,
-    ) = assertEquals(SourcePos(FILE, line, column), diagnostic.source, diagnostic.message)
+    ) = assertEquals(SourcePos(FILE, line, column), diagnostic.pos, diagnostic.message)
 
     @Test
     fun `every example config loads without diagnostics`() {

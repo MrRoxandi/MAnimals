@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
+import dev.roxandi.quill.core.value.Distribution as QDistribution
 
 private val POS = SourcePos("values.yml", 3, 7)
 
@@ -22,7 +23,7 @@ class ValueParserTest {
     private val diagnostics = mutableListOf<Diagnostic>()
     private val parser = ValueParser(diagnostics)
 
-    /** [valid] texts give their values, [invalid] ones and non-scalars give MA-CFG-021 at the node. */
+    /** [valid] texts give their values, [invalid] ones and non-scalars give QL-CFG-021 at the node. */
     private fun <T> table(
         parse: ValueParser.(RawNode) -> T?,
         valid: Map<String, T>,
@@ -41,8 +42,8 @@ class ValueParserTest {
             diagnostics.clear()
             assertNull(parser.parse(node), node.toString())
             val diagnostic = diagnostics.single()
-            assertEquals("MA-CFG-021", diagnostic.code.id, node.toString())
-            assertEquals(POS, diagnostic.source)
+            assertEquals("QL-CFG-021", diagnostic.code.id, node.toString())
+            assertEquals(POS, diagnostic.pos)
         }
     }
 
@@ -74,7 +75,6 @@ class ValueParserTest {
                 "1S",
                 "1e3s",
                 ".5s",
-                "1m30s",
                 "9999999999999999999d",
                 "1".repeat(100_000) + "s",
             ),
@@ -114,7 +114,7 @@ class ValueParserTest {
                 "-2..-1" to ValueRange(-2.0, -1.0),
                 "3..3" to ValueRange(3.0, 3.0),
             ),
-            listOf("1", "2..1", "..1", "1..", "1..2..3", "1...2", "a..b", "1 .. 2", "20s..40s"),
+            listOf("1", "..1", "1..", "1..2..3", "1...2", "a..b", "1 .. 2", "20s..40s"),
         )
 
     @Test
@@ -134,10 +134,11 @@ class ValueParserTest {
         table(
             ValueParser::distribution,
             mapOf(
-                "normal(1.0, 0.1)" to Distribution.Normal(1.0, 0.1),
-                "normal(-1,0)" to Distribution.Normal(-1.0, 0.0),
-                "weighted{a: 3, b: 1}" to Distribution.Weighted(mapOf("a" to 3.0, "b" to 1.0)),
-                "weighted{W:0.5,s:0}" to Distribution.Weighted(mapOf("W" to 0.5, "s" to 0.0)),
+                "normal(1.0, 0.1)" to QDistribution.Normal(1.0, 0.1),
+                "normal(-1,0)" to QDistribution.Normal(-1.0, 0.0),
+                "weighted{a: 3, b: 1}" to QDistribution.Weighted(mapOf("a" to 3.0, "b" to 1.0)),
+                "weighted{W:0.5,s:0}" to QDistribution.Weighted(mapOf("W" to 0.5, "s" to 0.0)),
+                "uniform(1, 2)" to QDistribution.Uniform(1.0, 2.0),
             ),
             listOf(
                 "normal(1)",
@@ -145,7 +146,6 @@ class ValueParserTest {
                 "normal(1, 2, 3)",
                 "normal(a, 1)",
                 "normal 1, 2",
-                "uniform(1, 2)",
                 "weighted{}",
                 "weighted{a}",
                 "weighted{a: -1}",
@@ -193,8 +193,8 @@ class ValueParserTest {
     fun `tags in tag fields are bare names`() =
         table(
             ValueParser::tag,
-            mapOf("grain" to "grain", "predator" to "predator", "farm:grain" to "farm:grain"),
-            listOf("#predator", "", "a b", "Grain"),
+            mapOf("#grain" to "grain", "#predator" to "predator", "#farm:grain" to "farm:grain"),
+            listOf("predator", "", "a b", "Grain"),
         )
 
     @Test
@@ -218,16 +218,31 @@ class ValueParserTest {
         assertEquals(ticks(1_728_000), withConstants.duration(scalar("\${egg_every}")))
         assertEquals(emptyList<Diagnostic>(), diagnostics)
 
-        mapOf("broken" to "MA-CFG-021", "nested" to "MA-CFG-021", "list" to "MA-CFG-021", "nope" to "MA-CFG-011")
+        mapOf("broken" to "QL-CFG-021", "nested" to "QL-CFG-021", "list" to "QL-CFG-021", "nope" to "QL-CFG-011")
             .forEach { (name, code) ->
                 diagnostics.clear()
                 assertNull(withConstants.duration(scalar("\${$name}")), name)
                 val diagnostic = diagnostics.single()
                 assertEquals(code, diagnostic.code.id, name)
-                assertEquals(POS, diagnostic.source)
-                assertTrue(diagnostic.message.contains(name), diagnostic.message)
+                assertEquals(POS, diagnostic.pos)
+                assertEquals(name in diagnostic.message, name in setOf("nope", "broken", "list"), diagnostic.message)
             }
     }
+
+    @Test
+    fun `a constant that names itself ends instead of recursing`() {
+        val withConstants = ValueParser(diagnostics, mapOf("loop" to scalar("\${loop}")))
+        assertNull(withConstants.duration(scalar("\${loop}")))
+        assertEquals("QL-CFG-021", diagnostics.single().code.id)
+    }
+
+    @Test
+    fun `tags of a behavior argument keep their namespace without a hash`() =
+        table(
+            ValueParser::tag,
+            mapOf("#grain" to "grain", "#manna:open" to "manna:open"),
+            listOf("a b", "Grain", "predator"),
+        )
 
     @Test
     fun `long values are shortened in messages`() {

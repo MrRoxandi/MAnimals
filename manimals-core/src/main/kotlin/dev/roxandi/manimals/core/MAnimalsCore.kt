@@ -68,8 +68,7 @@ import dev.roxandi.manimals.core.stations.Stations
 import dev.roxandi.manimals.core.time.ClockFile
 import dev.roxandi.manimals.core.time.ServerGameClock
 import dev.roxandi.manimals.engine.behavior.CompiledBehavior
-import dev.roxandi.manimals.engine.config.SchemaRegistry
-import dev.roxandi.manimals.engine.config.Severity
+import dev.roxandi.manimals.engine.config.GAME_VALUES
 import dev.roxandi.manimals.engine.emotion.EmotionState
 import dev.roxandi.manimals.engine.emotion.Emotions
 import dev.roxandi.manimals.engine.emotion.MoodSettings
@@ -78,6 +77,9 @@ import dev.roxandi.manimals.engine.model.AnimationSettings
 import dev.roxandi.manimals.engine.random.RandomSource
 import dev.roxandi.manimals.engine.random.SeededRandom
 import dev.roxandi.manimals.engine.time.GameClock
+import dev.roxandi.quill.core.SchemaRegistry
+import dev.roxandi.quill.core.Severity
+import kotlinx.coroutines.SupervisorJob
 import org.bukkit.Location
 import org.bukkit.entity.Entity
 import org.bukkit.entity.Player
@@ -118,7 +120,8 @@ public class MAnimalsCore(
     }
 
     /** The only way the runtime reaches the world's threads. */
-    public val scheduler: AnimalScheduler = PaperScheduler(plugin)
+    private val jobs = SupervisorJob()
+    public val scheduler: AnimalScheduler = PaperScheduler(plugin, jobs)
 
     /** The registries the modules fill in [onLoad]. */
     public val registries: CoreRegistries = CoreRegistries(log)
@@ -127,7 +130,8 @@ public class MAnimalsCore(
     public val modules: ModuleRegistry = ModuleRegistry(log)
 
     private val schemas: SchemaRegistry =
-        SchemaRegistry { name -> plugin.server.pluginManager.getPlugin(name) != null }.apply { registerSpecies() }
+        SchemaRegistry(GAME_VALUES) { name -> plugin.server.pluginManager.getPlugin(name) != null }
+            .apply { registerSpecies() }
 
     // The season of a world, or null when no bridge brought one (R-BRG-02); asked on the thread of the world.
     private val seasons: () -> SeasonProvider? = { registries.seasonProviders.all().lastOrNull() }
@@ -425,6 +429,8 @@ public class MAnimalsCore(
 
     /** Stops the modules; the snapshot stays for whoever reads it while the plugin goes down. */
     public fun onDisable() {
+        // A running calculation may finish, but the scheduler must discard its result.
+        jobs.cancel()
         debugTags.removeAll()
         nameplates.removeAll()
         modules.all().forEach { it.onDisable() }

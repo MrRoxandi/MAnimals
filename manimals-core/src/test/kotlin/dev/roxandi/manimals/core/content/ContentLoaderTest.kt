@@ -2,11 +2,11 @@ package dev.roxandi.manimals.core.content
 
 import dev.roxandi.manimals.engine.config.Diagnostic
 import dev.roxandi.manimals.engine.config.DiagnosticCode
-import dev.roxandi.manimals.engine.config.FileOrigin
+import dev.roxandi.manimals.engine.config.GAME_VALUES
 import dev.roxandi.manimals.engine.config.ScalarNode
-import dev.roxandi.manimals.engine.config.SchemaRegistry
 import dev.roxandi.manimals.engine.config.SourcePos
 import dev.roxandi.manimals.engine.config.ValueType
+import dev.roxandi.quill.core.SchemaRegistry
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
@@ -37,7 +37,7 @@ class ContentLoaderTest {
 
     private fun loader(
         sources: List<ContentSource> = listOf(DirectoryContentSource(root)),
-        schemas: SchemaRegistry = SchemaRegistry { false },
+        schemas: SchemaRegistry = SchemaRegistry(GAME_VALUES, hasFeature = { false }),
         compiler: ContentCompiler = ContentCompiler { _, _ -> emptyMap() },
         config: () -> String? = { null },
     ) = ContentLoader(sources, schemas, compiler, config) { log += it }
@@ -119,7 +119,7 @@ class ContentLoaderTest {
             "curves.yml:1:16",
             report.diagnostics
                 .single()
-                .source
+                .pos
                 .toString(),
         )
         assertEquals(setOf("bite"), loader.snapshot()?.curves?.keys)
@@ -135,7 +135,7 @@ class ContentLoaderTest {
             "curves.yaml:1:1",
             report.diagnostics
                 .single()
-                .source
+                .pos
                 .toString(),
         )
         assertTrue(report.snapshot!!.curves.isEmpty())
@@ -150,20 +150,20 @@ class ContentLoaderTest {
         file("species/broken.yml", "a: [b")
         val failed = loader.reload()
         assertTrue(failed.failed)
-        assertEquals(listOf("MA-CFG-001"), failed.diagnostics.map { it.code.id }.distinct())
+        assertEquals(listOf("QL-CFG-001"), failed.diagnostics.map { it.code.id }.distinct())
         assertEquals(1, loader.snapshot()?.revision)
-        assertTrue(log.any { "MA-CFG-001" in it }, log.toString())
+        assertTrue(log.any { "QL-CFG-001" in it }, log.toString())
     }
 
     @Test
     fun `a warning is published and written to the log`() {
-        val schemas = SchemaRegistry { false }
-        schemas.section("name", ValueType.TEXT)
+        val schemas = SchemaRegistry(GAME_VALUES, hasFeature = { false })
+        schemas.schema("species") { key("name", text()) }
         file("species/horse.yml", "name: horse\nnmae: typo")
         val report = loader(schemas = schemas).reload()
         assertFalse(report.failed)
         assertTrue(report.diagnostics.any { it.code == DiagnosticCode.UNKNOWN_KEY })
-        assertTrue(log.any { "warning MA-CFG-020" in it }, log.toString())
+        assertTrue(log.any { "warning QL-CFG-020" in it }, log.toString())
     }
 
     @Test
@@ -171,9 +171,9 @@ class ContentLoaderTest {
         file("species/horse.yml", "extends: lost\nname: horse")
         val report = loader().reload()
         assertTrue(report.failed)
-        val found = report.diagnostics.first { it.code == DiagnosticCode.WRONG_VALUE }
-        assertEquals("species/horse.yml", found.source.file)
-        assertEquals(1, found.source.line)
+        val found = report.diagnostics.first { it.code == dev.roxandi.quill.core.DiagnosticCode.TEMPLATE_NOT_FOUND }
+        assertEquals("species/horse.yml", found.pos.file)
+        assertEquals(1, found.pos.line)
     }
 
     @Test
@@ -223,11 +223,17 @@ class ContentLoaderTest {
 
     @Test
     fun `every category is a part of the snapshot`() {
-        file("cosmetics/saddle.yml", "items: [minecraft:saddle]")
+        file("cosmetics/saddle.yml", "items: [minecraft:saddle]\nrender: { horse: ~ }")
         file("behaviors/base.yml", "id: base")
         val report = loader().reload()
         assertNotNull(report.snapshot)
         assertEquals(setOf("cosmetics/saddle", "behaviors/base"), report.snapshot?.files?.keys)
+        val render =
+            report.snapshot
+                ?.files
+                ?.get("cosmetics/saddle")
+                ?.get("render") as dev.roxandi.quill.core.MapNode
+        assertEquals(dev.roxandi.quill.core.ScalarType.NULL, (render["horse"] as ScalarNode).type)
     }
 
     @Test
@@ -245,7 +251,7 @@ class ContentLoaderTest {
     fun `a broken or unreadable config is a diagnostic`() {
         val broken = loader(config = { "constants: [a" }).reload()
         assertTrue(broken.failed)
-        assertEquals(listOf("MA-CFG-001"), broken.diagnostics.map { it.code.id })
+        assertEquals(listOf("QL-CFG-001"), broken.diagnostics.map { it.code.id })
 
         val unreadable = loader(config = { throw IOException("denied") }).reload()
         assertTrue(unreadable.failed)

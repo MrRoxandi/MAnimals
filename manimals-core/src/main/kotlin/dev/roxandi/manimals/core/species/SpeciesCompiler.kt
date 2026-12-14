@@ -21,24 +21,29 @@ import dev.roxandi.manimals.api.providers.Seasons
 import dev.roxandi.manimals.core.content.ContentCompiler
 import dev.roxandi.manimals.engine.config.Diagnostic
 import dev.roxandi.manimals.engine.config.DiagnosticCode
-import dev.roxandi.manimals.engine.config.Layer
-import dev.roxandi.manimals.engine.config.LayerKind
-import dev.roxandi.manimals.engine.config.LayerStack
-import dev.roxandi.manimals.engine.config.ListNode
-import dev.roxandi.manimals.engine.config.MapNode
-import dev.roxandi.manimals.engine.config.RawNode
-import dev.roxandi.manimals.engine.config.ScalarNode
-import dev.roxandi.manimals.engine.config.ScalarType
-import dev.roxandi.manimals.engine.config.SchemaValidator
-import dev.roxandi.manimals.engine.config.Severity
-import dev.roxandi.manimals.engine.config.SourcePos
+import dev.roxandi.manimals.engine.config.GAME_VALUES
+import dev.roxandi.manimals.engine.config.ProvidedId
 import dev.roxandi.manimals.engine.config.ValueParser
+import dev.roxandi.manimals.engine.config.perTick
 import dev.roxandi.manimals.engine.expr.REALISTIC_SEASONS
+import dev.roxandi.quill.core.DiagnosticSink
+import dev.roxandi.quill.core.LayerStack
+import dev.roxandi.quill.core.ListNode
+import dev.roxandi.quill.core.MapNode
+import dev.roxandi.quill.core.RawNode
+import dev.roxandi.quill.core.ScalarNode
+import dev.roxandi.quill.core.ScalarType
+import dev.roxandi.quill.core.SchemaValidator
+import dev.roxandi.quill.core.Severity
+import dev.roxandi.quill.core.SourcePos
 import org.bukkit.entity.EntityType
 import org.bukkit.entity.Mob
 import kotlin.math.roundToInt
 
 private const val CARRIER = "carrier"
+
+// The item providers whose plugin must be installed for the entries that name them (R-BRG-06).
+private val PROVIDERS = mapOf("craftengine" to "CraftEngine", "roseloot" to "RoseLoot")
 
 // Gene and breed names become keys of the saved data.
 private val NAME = Regex("[a-z0-9_.-]+")
@@ -66,7 +71,9 @@ public class SpeciesCompiler(
             val path = key.removePrefix("breeds/")
             val species = path.substringBeforeLast('/', "")
             if (species.isNotEmpty() && "species/$species" in files) {
-                val checked = SchemaValidator(breedSchema, diagnostics).validate(tree)
+                val sink = DiagnosticSink()
+                val checked = SchemaValidator(breedSchema, sink).validate("breed", tree)
+                diagnostics += sink.diagnostics
                 breedFiles.getOrPut(species) { LinkedHashMap() }[path.substringAfterLast('/')] =
                     MapNode(checked.entries - "id", checked.pos)
             } else if (diagnostics.none { it.severity == Severity.ERROR }) {
@@ -111,7 +118,7 @@ private class SpeciesBuilder(
             modules = modules(),
             animations = texts(animations, skip = "fallback"),
             animationFallback = texts(animations?.get("fallback") as? MapNode),
-            tags = strings(tree["tags"]).toSet(),
+            tags = strings(tree["tags"]).map { it.removePrefix("#") }.toSet(),
             genes = genes,
             personality = personality(),
             needs = needs(),
@@ -157,7 +164,7 @@ private class SpeciesBuilder(
                 model = stage.text("model"),
                 item = stage.text("item"),
                 scale = scale(stage["scale"] as? ScalarNode, 1.0),
-                duration = stage["duration"]?.let { values.duration(it) }?.value,
+                duration = stage["duration"]?.let { values.duration(it) }?.ticks,
                 rideable = stage.text("rideable")?.toBoolean(),
                 behaviorTemplates = strings(behavior?.get("add_templates")),
             )
@@ -177,8 +184,8 @@ private class SpeciesBuilder(
     private fun growth(): GrowthSpec {
         val section = tree["growth"] as? MapNode ?: return GrowthSpec()
         return GrowthSpec(
-            feedBonus = section["feed_bonus"]?.let { values.duration(it) }?.value,
-            maxBonusPerDay = section["max_bonus_per_day"]?.let { values.duration(it) }?.value ?: 0,
+            feedBonus = section["feed_bonus"]?.let { values.duration(it) }?.ticks,
+            maxBonusPerDay = section["max_bonus_per_day"]?.let { values.duration(it) }?.ticks ?: 0,
         )
     }
 
@@ -253,6 +260,7 @@ private class SpeciesBuilder(
         return result
     }
 
+    @Suppress("CyclomaticComplexMethod")
     private fun needs(): Map<NamespacedId, NeedSpec> {
         val result = LinkedHashMap<NamespacedId, NeedSpec>()
         (tree["needs"] as MapNode?)?.entries.orEmpty().forEach { (name, entry) ->
@@ -268,6 +276,10 @@ private class SpeciesBuilder(
             }
             val decay = section["decay"]?.let { values.rate(it) }
             if (section["decay"] != null && decay == null) return@forEach
+            val favorite =
+                section["favorite"]?.let { node ->
+                    values.providedId(node)?.let { "${it.provider}:${it.id}" } ?: return@forEach
+                }
             val low = threshold(section, "low", NeedSpec.DEFAULT_LOW)
             val critical = threshold(section, "critical", NeedSpec.DEFAULT_CRITICAL)
             if (low != null && critical != null && critical >= low) {
@@ -279,7 +291,7 @@ private class SpeciesBuilder(
                         low,
                         critical,
                         diet = ration(section),
-                        favorite = (section["favorite"] as? ScalarNode)?.value,
+                        favorite = favorite,
                         seasons = seasons(section, name),
                     )
             }
@@ -389,7 +401,7 @@ private class SpeciesBuilder(
     }
 
     private fun geneValue(node: ScalarNode): Double? =
-        if (node.isDuration()) values.duration(node)?.value?.toDouble() else node.value.toDouble()
+        if (node.isDuration()) values.duration(node)?.ticks?.toDouble() else node.value.toDoubleOrNull()
 
     private fun breeds(
         genes: Map<String, GeneSpec>,
@@ -402,8 +414,10 @@ private class SpeciesBuilder(
             else -> Unit
         }
         return (inline.keys + files.keys).associateWith { name ->
-            val layers = listOfNotNull(inline[name], files[name]).map { Layer(LayerKind.BREED, it) }
-            val breed = LayerStack.merge(layers, diagnostics)
+            val layers = listOfNotNull(inline[name], files[name])
+            val sink = DiagnosticSink()
+            val breed = LayerStack.merge(layers, sink, GAME_VALUES)
+            diagnostics += sink.diagnostics
             if (!NAME.matches(name)) diagnostics.wrong(breed, "a breed name uses only a-z, 0-9, _, - and .")
             CompiledBreed(
                 id = name,
@@ -473,7 +487,7 @@ private class SpeciesBuilder(
         val entries =
             (section["entries"] as? ListNode)?.items.orEmpty().mapNotNull { raw ->
                 val entry = raw as? MapNode ?: return@mapNotNull null
-                val item = entry["item"]?.let { values.providedId(it) } ?: return@mapNotNull null
+                val item = entry["item"]?.let { providedId(it) } ?: return@mapNotNull null
                 val amount = amount(entry, "drops.amount") ?: return@mapNotNull null
                 val chance = entry["chance"]?.let { values.chance(it) } ?: 1.0
                 DropSpec(
@@ -509,10 +523,10 @@ private class SpeciesBuilder(
             .orEmpty()
             .mapNotNull { (key, entry) ->
                 val section = entry.value as? MapNode ?: return@mapNotNull null
-                val item = section["item"]?.let { values.providedId(it) } ?: return@mapNotNull null
+                val item = section["item"]?.let { providedId(it) } ?: return@mapNotNull null
                 val amount = amount(section, "products.amount") ?: return@mapNotNull null
-                val every = section["every"]?.let { values.duration(it) }?.value
-                val tool = section["tool"]?.let { values.providedId(it) }
+                val every = section["every"]?.let { values.duration(it) }?.ticks
+                val tool = section["tool"]?.let { providedId(it) }
                 key to
                     ProductSpec(
                         id = key,
@@ -520,14 +534,28 @@ private class SpeciesBuilder(
                         amount = amount,
                         every = every,
                         tool = tool?.let { "${it.provider}:${it.id}" },
-                        cooldown = section["cooldown"]?.let { values.duration(it) }?.value ?: 0L,
+                        cooldown = section["cooldown"]?.let { values.duration(it) }?.ticks ?: 0L,
                         station = section.text("station"),
                         consumeTool = section.text("consume_tool")?.toBoolean() ?: false,
                     )
             }.toMap()
 
-    private fun deathLoot(): ItemRef? =
-        tree["death_loot"]?.let { values.providedId(it) }?.let { ItemRef(it.provider, it.id) }
+    private fun deathLoot(): ItemRef? = tree["death_loot"]?.let { providedId(it) }?.let { ItemRef(it.provider, it.id) }
+
+    // An item of an absent plugin is off with a warning; the rest of the species still loads (R-BRG-06).
+    @Suppress("ReturnCount")
+    private fun providedId(node: RawNode): ProvidedId? {
+        val id = values.providedId(node) ?: return null
+        val plugin = PROVIDERS[id.provider] ?: return id
+        if (hasPlugin(plugin)) return id
+        diagnostics +=
+            Diagnostic(
+                DiagnosticCode.MISSING_PLUGIN,
+                "the item provider ${id.provider} is not installed: the entry is skipped",
+                node.pos,
+            )
+        return null
+    }
 }
 
 private fun carrier(hitbox: MapNode?): BodySpec.Carrier? {

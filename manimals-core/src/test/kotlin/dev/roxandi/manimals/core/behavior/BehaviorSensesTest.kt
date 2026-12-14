@@ -25,7 +25,7 @@ import org.mockbukkit.mockbukkit.entity.LightningStrikeMock
 import org.mockbukkit.mockbukkit.entity.LivingEntityMock
 import java.util.UUID
 
-private const val WOLF = "body: { type: HORSE, movement: ground }\ntags: [predator]"
+private const val WOLF = "body: { type: HORSE, movement: ground }\ntags: ['#predator']"
 
 /** Every event of the world answers with a sound of its own name. */
 private fun listener(vararg events: String) =
@@ -460,7 +460,11 @@ class BehaviorSensesTest {
 
     @Test
     fun `every example compiles with its behavior`() {
-        val rig = BehaviorRig(Fixtures.all().filterKeys { it.endsWith(".yml") && '/' in it }.toMutableMap())
+        val rig =
+            BehaviorRig(
+                Fixtures.all().filterKeys { it.endsWith(".yml") && '/' in it }.toMutableMap(),
+                plugins = { it == "RoseLoot" },
+            )
         this.rig = rig
 
         val report = rig.load()

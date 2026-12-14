@@ -2,9 +2,9 @@ package dev.roxandi.manimals.core.stations
 
 import dev.roxandi.manimals.engine.config.Diagnostic
 import dev.roxandi.manimals.engine.config.DiagnosticCode
-import dev.roxandi.manimals.engine.config.ListNode
-import dev.roxandi.manimals.engine.config.MapNode
-import dev.roxandi.manimals.engine.config.ScalarNode
+import dev.roxandi.quill.core.ListNode
+import dev.roxandi.quill.core.MapNode
+import dev.roxandi.quill.core.ScalarNode
 
 // R-TIME-02: a real hour of game time.
 private const val TICKS_PER_HOUR = 72_000.0

@@ -146,4 +146,15 @@ class EmotionsTest {
         val angry = EmotionState(mapOf("fear" to 0.5, "anger" to 0.7), at = 0)
         assertEquals("anger", emotions.leading(angry, bravery = 0.1, now = 0))
     }
+
+    @Test
+    @Tag("R-EMO-01")
+    fun `a zero half-life keeps a strength, a negative one fades and a tiny one ends at zero`() {
+        val keep = Emotions(MoodSettings(halfLives = mapOf("fear" to 0, "anger" to 0)))
+        val state = EmotionState(mapOf("fear" to 0.5, "anger" to -1.0), at = 0)
+        assertEquals(0.5, keep.strength(state, "fear", 600))
+        assertEquals(0.0, keep.strength(state, "anger", 600))
+        val tiny = EmotionState(mapOf("fear" to 1e-7), at = 0)
+        assertEquals(0.0, emotions.strength(tiny, "fear", MoodSettings.DEFAULT_HALF_LIFE))
+    }
 }

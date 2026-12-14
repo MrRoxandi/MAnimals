@@ -5,11 +5,11 @@ plugins {
 }
 
 dependencies {
-    implementation(libs.snakeyaml.engine)
-    implementation(libs.commons.jexl3)
+    api(libs.quill.core)
+    implementation(libs.quill.expr)
+    implementation(libs.quill.actions)
+    testImplementation(libs.quill.testkit)
     testImplementation(project(":manimals-testkit"))
-    // The sandbox tests also attack JEXL directly.
-    testImplementation(libs.commons.jexl3)
 }
 
 // A test compares the diagnostic codes with this file, so a change to it must run the tests again.

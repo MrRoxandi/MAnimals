@@ -31,14 +31,19 @@ internal class MaCommand(
     fun handle(
         sender: CommandSender,
         args: List<String>,
+        checkPermissions: Boolean = true,
     ): List<String> {
         val sub = args.firstOrNull()?.lowercase()
         return when {
             sub == null || sub == "help" -> {
-                if (sender.hasPermission(ROOT)) replies.usage(sender) else replies.denied(ROOT, sender)
+                if (checkPermissions && !sender.hasPermission(ROOT)) {
+                    replies.denied(ROOT, sender)
+                } else {
+                    replies.usage(sender)
+                }
             }
 
-            !sender.hasPermission(ROOT) && !sender.hasPermission("$ROOT.$sub") -> {
+            checkPermissions && !sender.hasPermission(ROOT) && !sender.hasPermission("$ROOT.$sub") -> {
                 replies.denied("$ROOT.$sub or $ROOT", sender)
             }
 
@@ -48,12 +53,16 @@ internal class MaCommand(
         }
     }
 
-    /** Suggestions for the greedy `/ma` argument Cloud registers. */
+    /** Suggestions for the argument currently being typed. */
     fun suggest(
         sender: CommandSender,
         args: List<String>,
     ): List<String> {
-        if (!sender.hasPermission(ROOT)) return emptyList()
+        if (!sender.hasPermission(ROOT) &&
+            (args.size < 2 || !sender.hasPermission("$ROOT.${args[0]}"))
+        ) {
+            return emptyList()
+        }
         return when (args.size) {
             0, 1 -> {
                 (SUBCOMMANDS + "help").filter { it.startsWith(args.firstOrNull().orEmpty()) }
@@ -61,8 +70,7 @@ internal class MaCommand(
 
             2 -> {
                 when (args[0]) {
-                    "validate" -> targets.speciesIds(args[1])
-                    "spawn" -> targets.speciesIds(args[1])
+                    "validate", "spawn" -> targets.speciesIds(args[1])
                     "behavior" -> listOf("graph", "trace", "set", "emit").filter { it.startsWith(args[1]) }
                     "debug" -> listOf("lod", "tag").filter { it.startsWith(args[1]) }
                     "time" -> listOf("0", "1", "2", "10").filter { it.startsWith(args[1]) }
@@ -71,7 +79,11 @@ internal class MaCommand(
             }
 
             else -> {
-                emptyList()
+                if (args.dropLast(1) == listOf("behavior", "graph")) {
+                    targets.speciesIds(args.last())
+                } else {
+                    emptyList()
+                }
             }
         }
     }
@@ -138,8 +150,8 @@ internal class MaCommand(
         }
     }
 
-    private companion object {
-        private const val ROOT = "manimals.admin"
-        private val SUBCOMMANDS = listOf("reload", "validate", "spawn", "inspect", "debug", "behavior", "time")
+    companion object {
+        const val ROOT = "manimals.admin"
+        val SUBCOMMANDS = listOf("reload", "validate", "spawn", "inspect", "debug", "behavior", "time")
     }
 }

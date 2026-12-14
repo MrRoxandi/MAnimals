@@ -65,12 +65,12 @@ region activity initial activity/idle
     transition after 30t -> activity/flee  # species/horse.yml:30:14
 region mood initial mood/calm
   transition on damaged -> mood/fear  # behaviors/base/animal.yml:35:13
-  transition on sense(tag=#predator, r=10.0) -> mood/alert  # behaviors/base/animal.yml:36:13
+  transition on sense(tag=predator, r=10.0) -> mood/alert  # behaviors/base/animal.yml:36:13
   transition on sound(type=thunder) -> mood/panic  # behaviors/base/animal.yml:37:13
   transition on petted -> mood/excitement  # behaviors/base/animal.yml:38:13
   transition after 1m -> mood/calm  # behaviors/base/animal.yml:39:16
   transition on damaged -> mood/fear  # behaviors/prey.yml:11:13
-  transition on sense(tag=#predator, r=10.0) -> mood/alert  # species/horse.yml:32:13
+  transition on sense(tag=predator, r=10.0) -> mood/alert  # species/horse.yml:32:13
   transition on thunder -> mood/panic  # species/horse.yml:33:13
   transition on owner_return -> mood/excitement  # species/horse.yml:37:29
   state mood/calm  # behaviors/base/animal.yml:29:7

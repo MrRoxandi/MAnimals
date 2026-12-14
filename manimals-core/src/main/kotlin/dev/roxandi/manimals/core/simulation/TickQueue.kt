@@ -87,7 +87,8 @@ public class TickQueue<K : Any>(
         for (key in due) {
             val entry = entries[key] ?: continue
             val overdue = entry.passed >= budget.maxSkip
-            if (!overdue && (served >= budget.maxAnimals || spent(start, served) >= maxNanos)) {
+            // A stopped clock or a pause before the first serve must not leave the tick without a turn.
+            if (!overdue && stops(start, served, budget, maxNanos)) {
                 entry.passed++
             } else {
                 serve(key)
@@ -107,6 +108,17 @@ public class TickQueue<K : Any>(
         start: Long,
         served: Int,
     ): Double = maxOf((nanos() - start).toDouble(), served * perServe)
+
+    private fun stops(
+        start: Long,
+        served: Int,
+        budget: BudgetSettings,
+        maxNanos: Long,
+    ): Boolean {
+        if (served >= budget.maxAnimals) return true
+        // Time that passed before the first turn is not the cost of the animals, so it cannot empty the tick.
+        return served > 0 && spent(start, served) >= maxNanos
+    }
 
     // Folds the cost of the serves reported since the last call into the average and returns their work. The turns
     // that ran inside [tick] are already in its own time, so they teach the average and are not reported again.

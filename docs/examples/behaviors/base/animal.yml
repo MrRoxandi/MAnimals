@@ -43,5 +43,5 @@ regions:
       stand: {}
       lie: {}
     transitions:
-      - when: activity in [rest, sleep] -> lie
-      - when: '!(activity in [rest, sleep]) -> stand'
+      - when: activity in ["rest", "sleep"] -> lie
+      - when: '!(activity in ["rest", "sleep"]) -> stand'

@@ -25,7 +25,8 @@ class VanillaTagsTest {
 
     @Test
     fun `the section of config yml replaces the list of tags`() {
-        val (settings, diagnostics) = read("behavior: { vanilla_tags: { pig: [prey], wolf: [predator, hostile] } }")
+        val (settings, diagnostics) =
+            read("behavior: { vanilla_tags: { pig: ['#prey'], wolf: ['#predator', '#hostile'] } }")
         assertEquals(mapOf("pig" to setOf("prey"), "wolf" to setOf("predator", "hostile")), settings.vanillaTags)
         assertEquals(emptyList<Diagnostic>(), diagnostics)
     }
@@ -34,7 +35,7 @@ class VanillaTagsTest {
     fun `a list of tags that is not a map is an error and keeps the defaults`() {
         val (settings, diagnostics) = read("behavior: { vanilla_tags: [wolf] }")
         assertEquals(BehaviorSettings().vanillaTags, settings.vanillaTags)
-        assertEquals(listOf("MA-CFG-021"), diagnostics.map { it.code.id })
+        assertEquals(listOf("QL-CFG-021"), diagnostics.map { it.code.id })
     }
 
     @Test

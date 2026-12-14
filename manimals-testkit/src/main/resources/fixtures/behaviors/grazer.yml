@@ -44,4 +44,4 @@ regions:
     interrupts:
       - on: signal:panic -> ^flee
         priority: 100
-      - when: mood=alert -> ^idle ?activity in [rest, sleep]
+      - when: mood=alert -> ^idle ?activity in ['rest', 'sleep']

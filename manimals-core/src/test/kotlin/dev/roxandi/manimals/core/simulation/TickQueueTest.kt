@@ -87,6 +87,16 @@ class TickQueueTest {
 
     @Test
     @Tag("R-SIM-04")
+    fun `a time budget cannot leave a tick without a turn`() {
+        val queue = TickQueue<Int>(fixed)
+        repeat(TEN) { queue.add(it) }
+        val budget = BudgetSettings(maxAnimals = TEN, maxMillis = 0.0, maxSkip = FORTY)
+        // The measured time before the first turn may already be over the budget, as a pause of the server is.
+        assertEquals(1, queue.tick(1, budget, { 1L }) {})
+    }
+
+    @Test
+    @Tag("R-SIM-04")
     fun `an overdue animal is served even when the budget has no room`() {
         var fake = 0L
         val queue = TickQueue<Int>({ fake })

@@ -3,11 +3,11 @@ package dev.roxandi.manimals.core.behavior
 import dev.roxandi.manimals.api.providers.CropProvider
 import dev.roxandi.manimals.engine.behavior.BehaviorEvent
 import dev.roxandi.manimals.engine.behavior.Call
-import dev.roxandi.manimals.engine.config.SectionBuilder
-import dev.roxandi.manimals.engine.config.SectionType
+import dev.roxandi.manimals.engine.behavior.WordArgs
+import dev.roxandi.manimals.engine.behavior.WordArgsBuilder
+import dev.roxandi.manimals.engine.behavior.wordSchema
 import dev.roxandi.manimals.engine.config.Ticks
 import dev.roxandi.manimals.engine.config.ValueType
-import dev.roxandi.manimals.engine.config.schema
 import org.bukkit.Color
 import org.bukkit.entity.LivingEntity
 import org.bukkit.entity.Player
@@ -51,11 +51,11 @@ internal class MechanicUse(
 /** A mechanic of the actions: its id, its arguments and what it does. */
 internal abstract class Mechanic(
     val id: String,
-    args: SectionBuilder.() -> Unit = {},
+    args: WordArgsBuilder.() -> Unit = {},
     /** The plugin that owns the word; without it the word is off (R-CFG-11), `null` for the words of the core. */
     val plugin: String? = null,
 ) {
-    val args: SectionType = schema(args)
+    val args: WordArgs = wordSchema(args)
 
     /** The animal itself moves or looks, and the targeter says where to. */
     open val moves: Boolean = false
@@ -101,7 +101,7 @@ internal object EmoteMechanic : Mechanic("emote", {
 }) {
     override fun apply(use: MechanicUse) {
         val entity = use.target?.entity ?: return
-        use.effects.emote(entity, use.text("icon") ?: return, (use.call.args["time"] as? Ticks)?.value ?: EMOTE_TICKS)
+        use.effects.emote(entity, use.text("icon") ?: return, (use.call.args["time"] as? Ticks)?.ticks ?: EMOTE_TICKS)
     }
 }
 

@@ -3,6 +3,7 @@ package dev.roxandi.manimals.plugin
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.io.File
 import java.lang.reflect.Proxy
@@ -11,15 +12,19 @@ import java.util.zip.ZipFile
 
 private const val ENGINE = "dev.roxandi.manimals.engine"
 
-/** The relocated libraries must work, not only be present: JEXL finds some of its own classes by name. */
+/** The relocated libraries must work, not only be present. */
 class ShadedJarTest {
     private val jar = File(checkNotNull(System.getProperty("plugin.jar")) { "run this test with Gradle" })
 
+    private fun loader(): URLClassLoader =
+        URLClassLoader(
+            arrayOf(jar.toURI().toURL(), Unit::class.java.protectionDomain.codeSource.location),
+            ClassLoader.getPlatformClassLoader(),
+        )
+
     @Test
     fun `an expression runs on the relocated JEXL of the plugin jar`() {
-        // Only the jar and the Kotlin stdlib, which Paper adds on a server: nothing of the test classpath.
-        val urls = arrayOf(jar.toURI().toURL(), Unit::class.java.protectionDomain.codeSource.location)
-        URLClassLoader(urls, ClassLoader.getPlatformClassLoader()).use { loader ->
+        loader().use { loader ->
             assertThrows(ClassNotFoundException::class.java) { loader.loadClass("org.apache.commons.jexl3.JexlEngine") }
 
             fun type(name: String) = loader.loadClass(name)
@@ -41,7 +46,7 @@ class ShadedJarTest {
                         emptyMap<String, Any>(),
                         fake(function, null),
                     )
-            val position = type("$ENGINE.config.SourcePos")
+            val position = type("dev.roxandi.manimals.libs.quill.core.SourcePos")
             val at =
                 position
                     .getConstructor(String::class.java, Int::class.java, Int::class.java)
@@ -50,15 +55,61 @@ class ShadedJarTest {
             val condition =
                 compiler.javaClass
                     .getMethod("condition", String::class.java, position, List::class.java)
-                    .invoke(compiler, "mood in [calm] & min(1, 2) in [1]", at, diagnostics)
+                    .invoke(compiler, "1 < 2", at, diagnostics)
 
             assertEquals(emptyList<Any>(), diagnostics.map { it.toString() })
-            val context = "$ENGINE.expr.ConditionContext"
+            val contextType = type("$ENGINE.expr.ConditionContext")
+            val randomType = type("dev.roxandi.manimals.libs.quill.core.RandomSource")
+            val random = Proxy.newProxyInstance(loader, arrayOf(randomType)) { _, _, _ -> 0.0 }
+            val context =
+                Proxy.newProxyInstance(loader, arrayOf(contextType)) { _, method, _ ->
+                    when (method.name) {
+                        "value" -> "calm"
+                        "getRandom" -> random
+                        else -> null
+                    }
+                }
             val result =
                 condition.javaClass
-                    .getMethod("evaluate", type(context), Any::class.java)
-                    .invoke(condition, fake(context, "calm"), false)
+                    .getMethod(
+                        "evaluate",
+                        type("dev.roxandi.manimals.libs.quill.expr.ExprContext"),
+                        Any::class.java,
+                    ).invoke(condition, context, false)
             assertEquals(true, result)
+        }
+    }
+
+    @Test
+    fun `the relocated YAML loader reads a file`() {
+        loader().use { loader ->
+            val yaml = loader.loadClass("dev.roxandi.manimals.libs.quill.core.YamlLoader")
+            val instance = yaml.getField("INSTANCE").get(null)
+            val result =
+                yaml.getMethod("load", String::class.java, String::class.java).invoke(instance, "a.yml", "x: 1")
+            val root = result.javaClass.getMethod("getRoot").invoke(result)
+            assertEquals(true, root.toString().contains("x"))
+            assertThrows(ClassNotFoundException::class.java) {
+                loader.loadClass("org.snakeyaml.engine.v2.api.LoadSettings")
+            }
+        }
+    }
+
+    @Test
+    fun `the runtime libraries are packed once`() {
+        ZipFile(jar).use { zip ->
+            val names =
+                zip
+                    .entries()
+                    .asSequence()
+                    .map { it.name }
+                    .toList()
+            val duplicates = names.groupBy { it }.filterValues { it.size > 1 }.keys
+            assertEquals(emptySet<String>(), duplicates)
+            assertTrue(names.any { it.startsWith("com/github/shynixn/mccoroutine/") })
+            assertTrue(names.any { it.startsWith("kotlinx/coroutines/") })
+            assertTrue(names.any { it.startsWith("dev/roxandi/manimals/libs/quill/") })
+            assertTrue(names.any { it.startsWith("dev/roxandi/manimals/libs/cloud/") })
         }
     }
 

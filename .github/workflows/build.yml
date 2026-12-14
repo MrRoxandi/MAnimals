@@ -77,7 +77,10 @@ jobs:
           grep -q '^dev/roxandi/manimals/libs/snakeyaml/' <<< "$classes"
           grep -q '^dev/roxandi/manimals/libs/jexl/' <<< "$classes"
           grep -q '^dev/roxandi/manimals/libs/logging/' <<< "$classes"
-          if grep -v '^dev/roxandi/manimals/' <<< "$classes"; then
+          grep -q '^dev/roxandi/manimals/libs/quill/' <<< "$classes"
+          # MCCoroutine and kotlinx-coroutines stay under their own names on purpose: MCCoroutine reaches the server
+          # scheduler by name, and a relocated coroutine runtime is not proven to keep its internal lookups working.
+          if grep -Ev '^(dev/roxandi/manimals/|com/github/shynixn/mccoroutine/|kotlinx/coroutines/|_COROUTINE/)' <<< "$classes"; then
             echo "::error::classes above are neither ours nor relocated"
             exit 1
           fi

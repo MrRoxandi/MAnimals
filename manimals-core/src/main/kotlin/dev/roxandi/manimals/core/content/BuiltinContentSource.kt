@@ -1,6 +1,5 @@
 package dev.roxandi.manimals.core.content
 
-import dev.roxandi.manimals.engine.config.FileOrigin
 import java.net.URI
 import java.nio.file.FileSystem
 import java.nio.file.FileSystems

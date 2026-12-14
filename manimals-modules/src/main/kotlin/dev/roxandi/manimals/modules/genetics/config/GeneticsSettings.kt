@@ -1,9 +1,9 @@
 package dev.roxandi.manimals.modules.genetics.config
 
-import dev.roxandi.manimals.engine.config.MapNode
-import dev.roxandi.manimals.engine.config.ScalarNode
 import dev.roxandi.manimals.engine.emotion.moodSettings
 import dev.roxandi.manimals.modules.genetics.domain.GeneticsRules
+import dev.roxandi.quill.core.MapNode
+import dev.roxandi.quill.core.ScalarNode
 
 /**
  * The `traits` and `personality` sections of `config.yml` as the rules of R-GEN-04 and R-PERS-02; a key that is

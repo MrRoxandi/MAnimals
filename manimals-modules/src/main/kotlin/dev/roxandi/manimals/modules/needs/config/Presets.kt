@@ -1,9 +1,9 @@
 package dev.roxandi.manimals.modules.needs.config
 
-import dev.roxandi.manimals.engine.config.MapNode
-import dev.roxandi.manimals.engine.config.ScalarNode
-import dev.roxandi.manimals.engine.config.YamlLoader
 import dev.roxandi.manimals.modules.needs.domain.RealityPreset
+import dev.roxandi.quill.core.MapNode
+import dev.roxandi.quill.core.ScalarNode
+import dev.roxandi.quill.core.YamlLoader
 
 /** Reads the multipliers of one preset file (R-PRE-01); a key that is absent or wrong keeps its multiplier 1. */
 internal object Presets {

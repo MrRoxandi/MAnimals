@@ -6,13 +6,13 @@ import dev.roxandi.manimals.engine.behavior.BehaviorCompiler
 import dev.roxandi.manimals.engine.behavior.BehaviorRegistries
 import dev.roxandi.manimals.engine.behavior.CompiledBehavior
 import dev.roxandi.manimals.engine.config.Diagnostic
-import dev.roxandi.manimals.engine.config.MapNode
-import dev.roxandi.manimals.engine.config.PatchApplier
-import dev.roxandi.manimals.engine.config.RawNode
 import dev.roxandi.manimals.engine.expr.Curve
 import dev.roxandi.manimals.engine.expr.ExpressionCompiler
 import dev.roxandi.manimals.engine.expr.FunctionRegistry
 import dev.roxandi.manimals.engine.time.GameClock
+import dev.roxandi.quill.core.MapNode
+import dev.roxandi.quill.core.PatchApplier
+import dev.roxandi.quill.core.RawNode
 import java.util.concurrent.ConcurrentHashMap
 
 /** What one load gives the behavior compiler. */

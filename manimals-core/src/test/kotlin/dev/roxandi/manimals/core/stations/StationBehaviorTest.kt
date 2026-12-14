@@ -98,7 +98,7 @@ class StationBehaviorTest {
 
     private fun open(
         behavior: String,
-        needs: String = "hunger: { diet: [grain] }\n  thirst: { decay: 6/h }",
+        needs: String = "hunger: { diet: ['#grain'] }\n  thirst: { decay: 6/h }",
     ): BehaviorRig {
         val rig =
             BehaviorRig(
@@ -196,7 +196,7 @@ class StationBehaviorTest {
     @Test
     @Tag("R-STN-02")
     fun `an animal without thirst does not drink`() {
-        val rig = open(DRINK, "hunger: { diet: [grain] }")
+        val rig = open(DRINK, "hunger: { diet: ['#grain'] }")
         rig.registries.stations.register(type("water", StationUse.DRINK))
         val body = rig.spawn("cow")
         val block = rig.world.getBlockAt(1, 5, 0).apply { type = Material.WATER_CAULDRON }

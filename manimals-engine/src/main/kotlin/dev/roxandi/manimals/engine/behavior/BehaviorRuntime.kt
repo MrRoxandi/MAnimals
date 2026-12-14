@@ -3,6 +3,7 @@ package dev.roxandi.manimals.engine.behavior
 import dev.roxandi.manimals.engine.config.Ticks
 import dev.roxandi.manimals.engine.config.ValueRange
 import dev.roxandi.manimals.engine.expr.ConditionContext
+import dev.roxandi.manimals.engine.expr.evaluateGame
 import dev.roxandi.manimals.engine.expr.test
 import dev.roxandi.manimals.engine.random.RandomSource
 import dev.roxandi.manimals.engine.time.GameClock
@@ -373,7 +374,7 @@ class BehaviorRuntime(
         val now = clock.tick
         for ((depth, node) in state.chain.withIndex().reversed()) {
             val limit = node.state.maxTime ?: continue
-            if (now - node.enteredAt < limit.value) continue
+            if (now - node.enteredAt < limit.ticks) continue
             val timeout =
                 node.state.transitions.firstOrNull {
                     val trigger = it.trigger
@@ -522,7 +523,7 @@ class BehaviorRuntime(
         if (!bypass) {
             state.chain.forEach { node ->
                 val min = node.state.minTime ?: return@forEach
-                if (now - node.enteredAt < min.value && !inside(node.state.path, target)) return true
+                if (now - node.enteredAt < min.ticks && !inside(node.state.path, target)) return true
             }
         }
         val states = statesFor(state.region, target) ?: return false
@@ -530,7 +531,7 @@ class BehaviorRuntime(
             if (now < (closed[node.path] ?: now)) return@any true
             val cooldown = node.cooldown ?: return@any false
             val exit = lastExit[node.path] ?: return@any false
-            now - exit < cooldown.value
+            now - exit < cooldown.ticks
         }
     }
 
@@ -543,7 +544,7 @@ class BehaviorRuntime(
         for (node in state.chain.asReversed()) {
             val choose = node.state.choose ?: continue
             if (state.chooseDue.getOrDefault(node.state.path, now) > now) continue
-            state.chooseDue[node.state.path] = now + choose.every.value
+            state.chooseDue[node.state.path] = now + choose.every.ticks
             val target = pick(state, choose) ?: continue
             // The option that is active already, itself or through a child of it.
             if (inside(target, leafPath(state))) continue
@@ -564,7 +565,7 @@ class BehaviorRuntime(
         choose.options.forEach { option ->
             if (option.condition?.test(context) == false) return@forEach
             if (blocked(state, option.target, false)) return@forEach
-            var score = option.score.evaluate(context, Double.NEGATIVE_INFINITY)
+            var score = option.score.evaluateGame(context, Double.NEGATIVE_INFINITY)
             if (!score.isFinite() || score < choose.threshold) return@forEach
             if (inside(option.target, current)) score += choose.inertia
             score += (random.nextDouble() * 2 - 1) * choose.noise
@@ -714,7 +715,7 @@ class BehaviorRuntime(
             if (delay == null) {
                 perform(action, intents, local)
             } else {
-                if (action.condition?.test(context) != false) delayed += PendingAction(now + delay.value, action)
+                if (action.condition?.test(context) != false) delayed += PendingAction(now + delay.ticks, action)
             }
         }
     }
@@ -769,7 +770,7 @@ class BehaviorRuntime(
             "cooldown" -> {
                 val path = args["state"] as? String
                 val time = args["time"] as? Ticks
-                if (path != null && time != null) closed[path] = clock.tick + time.value
+                if (path != null && time != null) closed[path] = clock.tick + time.ticks
             }
 
             "var" -> {
@@ -802,7 +803,7 @@ class BehaviorRuntime(
             state.chain.forEach { node ->
                 node.state.onTick.forEachIndexed { index, timer ->
                     if (now < node.ticks[index]) return@forEachIndexed
-                    node.ticks[index] = now + timer.every.value
+                    node.ticks[index] = now + timer.every.ticks
                     perform(timer.actions, intents, pending)
                 }
             }
@@ -930,7 +931,7 @@ class BehaviorRuntime(
         val ticks =
             state.onTick
                 .mapIndexed { index, timer ->
-                    snapshot.ticksIn.getOrNull(index)?.let { now + it } ?: (enteredAt + timer.every.value)
+                    snapshot.ticksIn.getOrNull(index)?.let { now + it } ?: (enteredAt + timer.every.ticks)
                 }.toMutableList()
         return ActiveNode(state, enteredAt, after, ticks)
     }
@@ -971,7 +972,7 @@ class BehaviorRuntime(
         now: Long,
     ): ActiveNode {
         val after = afterTransitions(state).map { now + pick((it.trigger as Trigger.After).ticks) }.toMutableList()
-        val ticks = state.onTick.map { now + it.every.value }.toMutableList()
+        val ticks = state.onTick.map { now + it.every.ticks }.toMutableList()
         return ActiveNode(state, now, after, ticks)
     }
 
@@ -1008,11 +1009,11 @@ class BehaviorRuntime(
     }
 
     private fun pick(range: ValueRange<Ticks>): Long {
-        val span = range.to.value - range.from.value
+        val span = range.to.ticks - range.from.ticks
         return if (span <= 0) {
-            range.from.value
+            range.from.ticks
         } else {
-            range.from.value + (random.nextDouble() * (span + 1)).toLong().coerceAtMost(span)
+            range.from.ticks + (random.nextDouble() * (span + 1)).toLong().coerceAtMost(span)
         }
     }
 
@@ -1083,7 +1084,7 @@ class BehaviorRuntime(
                 }
 
                 "has_tag" -> {
-                    val tag = args.first() as String
+                    val tag = (args.first() as String).removePrefix("#")
                     regions.values.any { state -> state.chain.any { tag in it.state.tags } }
                 }
 

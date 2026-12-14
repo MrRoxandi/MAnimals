@@ -79,4 +79,31 @@ class GraphExportTest {
         assertTrue("on damaged{by=player}" in dot)
         assertTrue("?night" in dot)
     }
+
+    @Test
+    @Tag("R-BHV-09")
+    fun `an option without a guard is labelled without one`() {
+        val test = BehaviorTest()
+        val behavior =
+            checkNotNull(
+                test.compileText(
+                    "plain",
+                    """
+                    regions:
+                      activity:
+                        initial: a
+                        states:
+                          a:
+                            choose:
+                              options:
+                                - b: 2.0
+                                - b: 1.0 ?night
+                          b: {}
+                    """,
+                ),
+            ) { test.diagnostics.joinToString { "${it.code.id} ${it.message}" } }
+        val dot = BehaviorGraph.dot(behavior)
+        assertTrue("choose 2.0" in dot, dot)
+        assertTrue("choose 1.0 ?night" in dot, dot)
+    }
 }

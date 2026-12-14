@@ -4,11 +4,11 @@ import dev.roxandi.manimals.api.providers.ItemProviders
 import dev.roxandi.manimals.core.items.CoreItemProviders
 import dev.roxandi.manimals.engine.config.Diagnostic
 import dev.roxandi.manimals.engine.config.DiagnosticCode
-import dev.roxandi.manimals.engine.config.FileOrigin
+import dev.roxandi.manimals.engine.config.GAME_VALUES
 import dev.roxandi.manimals.engine.config.MapNode
-import dev.roxandi.manimals.engine.config.SchemaRegistry
 import dev.roxandi.manimals.engine.config.YamlLoader
 import dev.roxandi.manimals.testkit.FakeItemProvider
+import dev.roxandi.quill.core.SchemaRegistry
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -110,7 +110,7 @@ class TagsTest {
         assertEquals(setOf("minecraft:wheat"), tags.items["grain"])
         val diagnostic = diagnostics.single()
         assertEquals(DiagnosticCode.MISSING_PLUGIN, diagnostic.code)
-        assertEquals(3, diagnostic.source.line)
+        assertEquals(3, diagnostic.pos.line)
     }
 
     @Test
@@ -121,7 +121,7 @@ class TagsTest {
         assertEquals(emptySet<String>(), tags.items["grain"])
         val diagnostic = diagnostics.single()
         assertEquals(DiagnosticCode.WRONG_VALUE, diagnostic.code)
-        assertEquals(2, diagnostic.source.line)
+        assertEquals(2, diagnostic.pos.line)
     }
 
     @Test
@@ -144,7 +144,7 @@ class TagsTest {
 
         val diagnostic = diagnostics.single()
         assertEquals(DiagnosticCode.WRONG_VALUE, diagnostic.code)
-        assertEquals(2, diagnostic.source.line)
+        assertEquals(2, diagnostic.pos.line)
     }
 
     @Test
@@ -229,7 +229,11 @@ class TagsTest {
                 "grain: [minecraft:wheat]\n",
                 FileOrigin.BUILTIN,
             )
-        val loader = ContentLoader(listOf(ContentSource { listOf(file) }), SchemaRegistry { false })
+        val loader =
+            ContentLoader(
+                listOf(ContentSource { listOf(file) }),
+                SchemaRegistry(GAME_VALUES, hasFeature = { false }),
+            )
         val report = loader.reload()
 
         assertFalse(report.failed, report.diagnostics.toString())

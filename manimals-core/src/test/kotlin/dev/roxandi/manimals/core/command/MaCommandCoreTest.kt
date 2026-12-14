@@ -10,8 +10,12 @@ import dev.roxandi.manimals.core.behavior.RecordedEffects
 import dev.roxandi.manimals.core.behavior.ThreadsOfTest
 import dev.roxandi.manimals.testkit.SeededRandom
 import org.bukkit.Location
+import org.bukkit.command.CommandSender
 import org.bukkit.entity.Horse
 import org.bukkit.entity.TextDisplay
+import org.incendo.cloud.CommandManager
+import org.incendo.cloud.execution.ExecutionCoordinator
+import org.incendo.cloud.internal.CommandRegistrationHandler
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -44,6 +48,45 @@ private val SPECIES =
     """.trimIndent()
 
 class MaCommandCoreTest {
+    @Test
+    fun `Cloud dispatches literals and completes only the remaining arguments`() {
+        val manager =
+            object : CommandManager<CommandSender>(
+                ExecutionCoordinator.simpleCoordinator(),
+                CommandRegistrationHandler.nullCommandRegistrationHandler(),
+            ) {
+                override fun hasPermission(
+                    sender: CommandSender,
+                    permission: String,
+                ) = sender.hasPermission(permission)
+            }
+        val commands = MaCommands(core, server)
+        registerRoutes(manager, { commands }) { it }
+        val sender = server.consoleSender
+        val executor = manager.commandExecutor()
+        executor.executeCommand(sender, "ma time 2").join()
+        executor.executeCommand(sender, "ma time").join()
+        assertEquals(2.0, core.timeScale)
+        val suggestions = manager.suggestionFactory().suggestImmediately(sender, "ma debug ").list()
+        assertEquals(setOf("lod", "tag"), suggestions.map { it.suggestion() }.toSet())
+        val horse = spawn()
+        val inspector = server.addPlayer()
+        inspector.addAttachment(plugin, "manimals.admin.inspect", true)
+        executor.executeCommand(inspector, "ma inspect ${horse.uniqueId} --source genes.speed").join()
+        val lines = generateSequence { inspector.nextMessage() }.toList()
+        assertTrue(lines.any { "source genes.speed" in it && "horse.yml" in it }, lines.toString())
+        val player = server.addPlayer()
+        val factory = manager.suggestionFactory()
+        assertTrue(factory.suggestImmediately(player, "ma spawn ho").list().isEmpty())
+        player.addAttachment(plugin, "manimals.admin.spawn", true)
+        val matches = factory.suggestImmediately(player, "ma spawn ho").list()
+        assertEquals(listOf("manimals:horse"), matches.map { it.suggestion() })
+        val graph = factory.suggestImmediately(sender, "ma behavior graph ho").list()
+        assertEquals(listOf("manimals:horse"), graph.map { it.suggestion() })
+        runCatching { executor.executeCommand(player, "ma time 5").join() }
+        assertEquals(2.0, core.timeScale)
+    }
+
     @TempDir
     lateinit var root: Path
 
@@ -207,7 +250,7 @@ class MaCommandCoreTest {
         )
         assertEquals(null, CoreMaActions(core).speciesOf(vanilla))
         assertEquals(NamespacedId.of("horse"), CoreMaActions(core).speciesOf(body)?.id)
-        send(MaCommands(core, server), server.consoleSender, "time 1")
+        send(MaCommands(core, server), server.consoleSender, listOf("time", "1"))
     }
 
     @Test

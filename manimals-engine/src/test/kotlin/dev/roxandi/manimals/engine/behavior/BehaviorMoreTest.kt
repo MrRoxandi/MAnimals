@@ -55,10 +55,10 @@ class BehaviorMoreTest {
     fun `sugar errors`() {
         val cases =
             listOf(
-                "emotions: 5" to "MA-CFG-021",
-                "emotions: { owner_return: [a] }" to "MA-CFG-021",
+                "emotions: 5" to "QL-CFG-021",
+                "emotions: { owner_return: [a] }" to "QL-CFG-021",
                 "emotions: { nope: calm }" to "MA-BHV-011",
-                "idle_variants: { a: b }" to "MA-CFG-021",
+                "idle_variants: { a: b }" to "QL-CFG-021",
             )
         cases.forEach { (text, code) ->
             val test = tiny()
@@ -79,7 +79,7 @@ class BehaviorMoreTest {
             emotions: { owner_return: calm }
             idle_variants: [a]
             """.trimIndent(),
-            "MA-CFG-021",
+            "QL-CFG-021",
         )
 
         val noMood = BehaviorTest()
@@ -93,7 +93,7 @@ class BehaviorMoreTest {
             emotions: { owner_return: calm }
             idle_variants: [snort]
             """.trimIndent(),
-            "MA-CFG-021",
+            "QL-CFG-021",
         )
     }
 
@@ -115,18 +115,18 @@ class BehaviorMoreTest {
                 states: { other: { after: 1s -> ^other } }
             idle_variants: [snort]
             """.trimIndent(),
-            "MA-CFG-021",
+            "QL-CFG-021",
         )
     }
 
     @Test
     fun `changes of a single path and of nothing`() {
         val test = tiny()
-        test.fails("t", "extends: base\nremove: activity.nope", "MA-CFG-021")
+        test.fails("t", "extends: base\nremove: activity.nope", "QL-CFG-021")
         test.diagnostics.clear()
-        test.fails("t", "extends: base\nremove: []", "MA-CFG-021")
+        test.fails("t", "extends: base\nremove: []", "QL-CFG-021")
         test.diagnostics.clear()
-        test.fails("t", "extends: base\noverride: { activity.states.idle.animation.deeper: 1 }", "MA-CFG-021")
+        test.fails("t", "extends: base\noverride: { activity.states.idle.animation.deeper: 1 }", "QL-CFG-021")
     }
 
     @Test
@@ -178,14 +178,14 @@ class BehaviorMoreTest {
     fun `history, initial and names that are not scalars`() {
         val cases =
             listOf(
-                "add: { activity.states.idle.history: [a] }" to "MA-CFG-021",
-                "add: { activity.initial: [a] }" to "MA-CFG-021",
+                "add: { activity.states.idle.history: [a] }" to "QL-CFG-021",
+                "add: { activity.initial: [a] }" to "QL-CFG-021",
                 "add: { activity.states.idle.tags: resting }" to "",
-                "add: { activity.states.idle.posture: [a] }" to "MA-CFG-021",
-                "add: { activity.states.idle.class: [a] }" to "MA-CFG-021",
-                "add: { activity.states.idle.goal: [a] }" to "MA-CFG-021",
-                "add: { activity.states.idle.final: [a] }" to "MA-CFG-021",
-                "add: { activity.states.idle.after: { a: 1 } }" to "MA-CFG-021",
+                "add: { activity.states.idle.posture: [a] }" to "QL-CFG-021",
+                "add: { activity.states.idle.class: [a] }" to "QL-CFG-021",
+                "add: { activity.states.idle.goal: [a] }" to "QL-CFG-021",
+                "add: { activity.states.idle.final: [a] }" to "QL-CFG-021",
+                "add: { activity.states.idle.after: { a: 1 } }" to "QL-CFG-021",
             )
         cases.forEach { (text, code) ->
             val test = tiny()
@@ -205,13 +205,13 @@ class BehaviorMoreTest {
         test.fails(
             "t",
             "extends: base\noverride: { activity.states.idle.choose: { inertia: [a], options: [ { idle: 1 } ] } }",
-            "MA-CFG-021",
+            "QL-CFG-021",
         )
         test.diagnostics.clear()
         test.fails(
             "t",
             "extends: base\nadd: { activity.transitions: [ { on: petted, to: other, priority: [a] } ] }",
-            "MA-CFG-021",
+            "QL-CFG-021",
         )
     }
 
@@ -221,7 +221,7 @@ class BehaviorMoreTest {
         test.fails(
             "t",
             "extends: base\noverride: { activity.states.idle.choose: { options: [ { idle: ?night } ] } }",
-            "MA-CFG-021",
+            "QL-CFG-021",
         )
     }
 
@@ -282,7 +282,7 @@ class BehaviorMoreTest {
               activity.states.idle.on:
                 damaged: other
             """,
-            "MA-CFG-021",
+            "QL-CFG-021",
         )
     }
 
@@ -327,9 +327,9 @@ class BehaviorMoreTest {
         assertNotNull(empty.state("activity/idle"))
 
         test.diagnostics.clear()
-        test.fails("t", "extends: { a: 1 }\nadd_templates: [a]", "MA-CFG-021")
+        test.fails("t", "extends: { a: 1 }\nadd_templates: [a]", "QL-CFG-021")
         test.diagnostics.clear()
-        test.fails("t", "extends: base\nadd_templates: [5]", "MA-CFG-021")
+        test.fails("t", "extends: base\nadd_templates: [5]", "QL-CFG-021")
     }
 
     @Test
@@ -339,7 +339,7 @@ class BehaviorMoreTest {
             test.fails(
                 "t",
                 "extends: base\noverride: { activity.states.idle.choose: { $key: [a], options: [ { idle: 1 } ] } }",
-                "MA-CFG-021",
+                "QL-CFG-021",
             )
         }
     }
@@ -355,7 +355,7 @@ class BehaviorMoreTest {
             )
         cases.forEach { text ->
             val test = tiny()
-            test.fails("t", "extends: base\n$text", "MA-CFG-021")
+            test.fails("t", "extends: base\n$text", "QL-CFG-021")
         }
     }
 
@@ -393,7 +393,7 @@ class BehaviorMoreTest {
               activity.transitions:
                 - on: petted -> group
             """.trimIndent(),
-            "MA-CFG-021",
+            "QL-CFG-021",
         )
     }
 
@@ -402,7 +402,7 @@ class BehaviorMoreTest {
         val test = tiny()
         val behavior = test.compileText("t", "extends: base\nadd: { activity.new: { after: 1s -> ^idle } }")
         assertNotNull(behavior)
-        assertEquals(listOf("MA-CFG-020"), test.diagnostics.map { it.code.id })
+        assertEquals(listOf("QL-CFG-020"), test.diagnostics.map { it.code.id })
     }
 
     @Test
@@ -474,7 +474,7 @@ class BehaviorMoreTest {
     @Test
     fun `removing an invalid single path`() {
         val test = tiny()
-        test.fails("t", "extends: base\nremove: 5", "MA-CFG-021")
+        test.fails("t", "extends: base\nremove: 5", "QL-CFG-021")
         test.diagnostics.clear()
     }
 
@@ -525,16 +525,16 @@ class BehaviorMoreTest {
     fun `invalid values of a long transition`() {
         val cases =
             listOf(
-                "add: { activity.transitions: [ { after: soon, to: idle } ] }",
-                "add: { activity.transitions: [ { after: 5s..1s, to: idle } ] }",
-                "add: { activity.transitions: [ { when: 'night &', to: idle } ] }",
-                "add: { activity.transitions: [ { on: petted, to: idle, if: 'night &' } ] }",
-                "add: { activity.transitions: [ { on: petted, to: idle, chance: 5 } ] }",
-                "add: { activity.transitions: [ { on: petted, to: idle, priority: 1.5 } ] }",
+                "add: { activity.transitions: [ { after: soon, to: idle } ] }" to "QL-CFG-021",
+                "add: { activity.transitions: [ { after: 5s..1s, to: idle } ] }" to "QL-CFG-021",
+                "add: { activity.transitions: [ { when: 'night &', to: idle } ] }" to "QL-EXP-005",
+                "add: { activity.transitions: [ { on: petted, to: idle, if: 'night &' } ] }" to "QL-EXP-005",
+                "add: { activity.transitions: [ { on: petted, to: idle, chance: 5 } ] }" to "QL-CFG-021",
+                "add: { activity.transitions: [ { on: petted, to: idle, priority: 1.5 } ] }" to "QL-CFG-021",
             )
-        cases.forEach { text ->
+        cases.forEach { (text, code) ->
             val test = tiny()
-            test.fails("t", "extends: base\n$text", "MA-CFG-021")
+            test.fails("t", "extends: base\n$text", code)
         }
     }
 
@@ -559,9 +559,9 @@ class BehaviorMoreTest {
     @Test
     fun `a flag and a name list of the wrong shape`() {
         val test = tiny()
-        test.fails("t", "extends: base\noverride: { activity.states.idle.final: { a: 1 } }", "MA-CFG-021")
+        test.fails("t", "extends: base\noverride: { activity.states.idle.final: { a: 1 } }", "QL-CFG-021")
         test.diagnostics.clear()
-        test.fails("t", "extends: base\noverride: { activity.states.idle.tags: [ { a: 1 } ] }", "MA-CFG-021")
+        test.fails("t", "extends: base\noverride: { activity.states.idle.tags: [ { a: 1 } ] }", "QL-CFG-021")
     }
 
     @Test

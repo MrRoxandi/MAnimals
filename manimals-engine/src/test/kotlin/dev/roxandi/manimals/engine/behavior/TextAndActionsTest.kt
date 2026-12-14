@@ -2,7 +2,6 @@ package dev.roxandi.manimals.engine.behavior
 
 import dev.roxandi.manimals.engine.config.Density
 import dev.roxandi.manimals.engine.config.Diagnostic
-import dev.roxandi.manimals.engine.config.Distribution
 import dev.roxandi.manimals.engine.config.Rate
 import dev.roxandi.manimals.engine.config.ScalarNode
 import dev.roxandi.manimals.engine.config.ScalarType
@@ -10,9 +9,11 @@ import dev.roxandi.manimals.engine.config.SourcePos
 import dev.roxandi.manimals.engine.config.Ticks
 import dev.roxandi.manimals.engine.config.ValueParser
 import dev.roxandi.manimals.engine.config.ValueRange
+import dev.roxandi.manimals.engine.config.ValueType
 import dev.roxandi.manimals.engine.expr.ExpressionCompiler
 import dev.roxandi.manimals.engine.expr.testRegistry
 import dev.roxandi.manimals.testkit.VirtualClock
+import dev.roxandi.quill.core.value.Distribution
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
@@ -21,68 +22,6 @@ import org.junit.jupiter.api.Test
 
 class TextAndActionsTest {
     private val at = SourcePos("f.yml", 1, 1)
-
-    private fun Line.args(text: String = this.text): List<Arg>? = arguments(0, text.length) { _, _ -> }
-
-    @Test
-    fun `arguments are split outside brackets and quotes`() {
-        val line = Line("a=1, b=[x, y], c='p, q'", at)
-        val args = checkNotNull(line.args())
-        assertEquals(listOf("a", "b", "c"), args.map { it.name })
-        assertEquals("1", (args[0].value as ScalarNode).value)
-        assertEquals("[x, y]", (args[1].value as ScalarNode).value)
-        assertEquals("p, q", (args[2].value as ScalarNode).value)
-
-        val quoted = checkNotNull(Line("""a="x y", b=[[1, 2], 3], c=' x '""", at).args())
-        assertEquals("x y", (quoted[0].value as ScalarNode).value)
-        assertEquals("[[1, 2], 3]", (quoted[1].value as ScalarNode).value)
-        assertEquals(" x ", (quoted[2].value as ScalarNode).value)
-
-        val nested = checkNotNull(Line("a={b: 1}, c=(d)", at).args())
-        assertEquals("{b: 1}", (nested[0].value as ScalarNode).value)
-        assertEquals("(d)", (nested[1].value as ScalarNode).value)
-    }
-
-    @Test
-    fun `empty arguments and quoted braces`() {
-        assertTrue(Line("  ", at).args().orEmpty().isEmpty())
-        assertTrue(Line("{}", at).arguments(1, 1) { _, _ -> }.orEmpty().isEmpty())
-        val line = Line("a='{b}'", at)
-        assertEquals("{b}", (checkNotNull(line.args()).single().value as ScalarNode).value)
-    }
-
-    @Test
-    fun `broken arguments point at the broken part`() {
-        val wrong = mutableListOf<Pair<SourcePos, String>>()
-        assertNull(Line("a=[1", at).arguments(0, 4) { pos, message -> wrong += pos to message })
-        assertNull(Line("a=]", at).arguments(0, 3) { pos, message -> wrong += pos to message })
-        assertNull(Line("a='x", at).arguments(0, 4) { pos, message -> wrong += pos to message })
-        assertNull(Line("a", at).arguments(0, 1) { pos, message -> wrong += pos to message })
-        assertNull(Line("a b=1", at).arguments(0, 5) { pos, message -> wrong += pos to message })
-        assertNull(Line("a!=2", at).arguments(0, 4) { pos, message -> wrong += pos to message })
-        assertNull(Line("a= ", at).arguments(0, 3) { pos, message -> wrong += pos to message })
-        assertNull(Line("a=1,", at).args())
-        assertEquals(7, wrong.size, wrong.toString())
-        assertTrue(wrong.all { it.first.file == "f.yml" })
-    }
-
-    @Test
-    fun `closing braces are found through nesting and quotes`() {
-        assertEquals(7, Line("a{b{c}}", at).closing(1))
-        assertEquals(6, Line("a{'}'}", at).closing(1))
-        assertNull(Line("a{b", at).closing(1))
-        assertNull(Line("a{", at).closing(1))
-        assertNull(Line("abc", at).closing(0))
-    }
-
-    @Test
-    fun `the type of a piece follows its text`() {
-        assertEquals(ScalarType.BOOL, typeOf("true"))
-        assertEquals(ScalarType.INT, typeOf("12"))
-        assertEquals(ScalarType.FLOAT, typeOf("1.5"))
-        assertEquals(ScalarType.STRING, typeOf("text"))
-        assertEquals(ScalarType.STRING, typeOf(""))
-    }
 
     private fun parser(
         diagnostics: MutableList<Diagnostic>,
@@ -139,7 +78,7 @@ class TextAndActionsTest {
             )
         assertEquals(4, parsed.size)
         assertEquals(emptyList<Any>(), parsed[3].mechanic.args["list"])
-        assertEquals(listOf("MA-CFG-021"), diagnostics.map { it.code.id })
+        assertEquals(listOf("QL-CFG-021"), diagnostics.map { it.code.id })
     }
 
     @Test
@@ -175,7 +114,7 @@ class TextAndActionsTest {
                         behaviorYaml(
                             """
                         items:
-                          - typed{rate=2/s, density=6/4b, range=0.1..0.2, time=1s..2s, dist=normal(1,0.1), chance=5%, item=minecraft:saddle, tag=predator, formula='=1+2', flag=true, count=3, num=2.5, list=[a, b]}
+                          - typed{rate=2/s, density=6/4b, range=0.1..0.2, time=1s..2s, dist=normal(1,0.1), chance=5%, item=minecraft:saddle, tag=#predator, formula='=1+2', flag=true, count=3, num=2.5, list=[a, b]}
                         """,
                         )["items"],
                     ).single(),
@@ -201,18 +140,18 @@ class TextAndActionsTest {
     fun `wrong values of every argument type are errors`() {
         val cases =
             listOf(
-                "rate=x" to "MA-CFG-021",
-                "density=x" to "MA-CFG-021",
-                "range=x" to "MA-CFG-021",
-                "time=x" to "MA-CFG-021",
-                "dist=x" to "MA-CFG-021",
-                "chance=2" to "MA-CFG-021",
-                "item=egg" to "MA-CFG-021",
-                "tag=#predator" to "MA-CFG-021",
-                "formula=1+2" to "MA-CFG-021",
-                "flag=maybe" to "MA-CFG-021",
-                "count=1.5" to "MA-CFG-021",
-                "num=x" to "MA-CFG-021",
+                "rate=x" to "QL-CFG-021",
+                "density=x" to "QL-CFG-021",
+                "range=x" to "QL-CFG-021",
+                "time=x" to "QL-CFG-021",
+                "dist=x" to "QL-CFG-021",
+                "chance=2" to "QL-CFG-021",
+                "item=egg" to "QL-CFG-021",
+                "tag=#bad tag" to "QL-CFG-021",
+                "formula=1+2" to "QL-CFG-021",
+                "flag=maybe" to "QL-CFG-021",
+                "count=1.5" to "QL-CFG-021",
+                "num=x" to "QL-CFG-021",
             )
         cases.forEach { (arg, code) ->
             val diagnostics = mutableListOf<Diagnostic>()
@@ -230,7 +169,7 @@ class TextAndActionsTest {
 
         diagnostics.clear()
         parser.actions(behaviorYaml("items:\n  - mode{mode=medium}")["items"])
-        assertEquals(listOf("MA-CFG-021"), diagnostics.map { it.code.id })
+        assertEquals(listOf("QL-CFG-021"), diagnostics.map { it.code.id })
         diagnostics.clear()
         parser.actions(behaviorYaml("items:\n  - free{value=x}")["items"])
         assertEquals(emptyList<String>(), diagnostics.map { it.code.id })
@@ -239,11 +178,11 @@ class TextAndActionsTest {
         assertEquals(emptyList<String>(), diagnostics.map { it.code.id })
         diagnostics.clear()
         parser.actions(behaviorYaml("items:\n  - free{other=x}")["items"])
-        assertEquals(listOf("MA-CFG-020"), diagnostics.map { it.code.id })
+        assertEquals(listOf("QL-CFG-020"), diagnostics.map { it.code.id })
 
         diagnostics.clear()
         parser.actions(behaviorYaml("items:\n  - mechanic: mode\n    mode: [a]")["items"])
-        assertEquals(listOf("MA-CFG-021"), diagnostics.map { it.code.id })
+        assertEquals(listOf("QL-CFG-021"), diagnostics.map { it.code.id })
 
         diagnostics.clear()
         val nested =
@@ -257,12 +196,12 @@ class TextAndActionsTest {
         val cases =
             listOf(
                 "items:\n  - { s: x }" to "MA-CFG-022",
-                "items:\n  - { mechanic: [a], s: x }" to "MA-CFG-021",
+                "items:\n  - { mechanic: [a], s: x }" to "QL-CFG-021",
                 "items:\n  - { mechanic: soumd, s: x }" to "MA-BHV-011",
-                "items:\n  - { mechanic: sound, s: x, target: [a] }" to "MA-CFG-021",
-                "items:\n  - { mechanic: sound, s: x, target: 'self extra' }" to "MA-CFG-021",
-                "items:\n  - { mechanic: sound, s: x, if: [a] }" to "MA-CFG-021",
-                "items:\n  - { mechanic: sound, s: x, delay: soon }" to "MA-CFG-021",
+                "items:\n  - { mechanic: sound, s: x, target: [a] }" to "QL-CFG-021",
+                "items:\n  - { mechanic: sound, s: x, target: 'self extra' }" to "QL-CFG-021",
+                "items:\n  - { mechanic: sound, s: x, if: [a] }" to "QL-CFG-021",
+                "items:\n  - { mechanic: sound, s: x, delay: soon }" to "QL-CFG-021",
             )
         cases.forEach { (text, code) ->
             val diagnostics = mutableListOf<Diagnostic>()
@@ -277,10 +216,10 @@ class TextAndActionsTest {
         val diagnostics = mutableListOf<Diagnostic>()
         val parser = parser(diagnostics)
         assertNull(parser.event(behaviorYaml("on: [a]")["on"]!!))
-        assertEquals(listOf("MA-CFG-021"), diagnostics.map { it.code.id })
+        assertEquals(listOf("QL-CFG-021"), diagnostics.map { it.code.id })
         diagnostics.clear()
         assertNull(parser.event(behaviorYaml("on: damaged extra")["on"]!!))
-        assertEquals(listOf("MA-CFG-021"), diagnostics.map { it.code.id })
+        assertEquals(listOf("QL-CFG-021"), diagnostics.map { it.code.id })
         diagnostics.clear()
         assertEquals("damaged", parser.event(behaviorYaml("on: damaged")["on"]!!)!!.name)
     }
@@ -298,7 +237,7 @@ class TextAndActionsTest {
         assertNull(parser.loose(behaviorYaml("goal: [a]")["goal"]!!))
         assertNull(parser.loose(behaviorYaml("goal: graze{a}")["goal"]!!))
         assertNull(parser.loose(behaviorYaml("goal: graze{blocks=[a]} extra")["goal"]!!))
-        assertEquals(3, diagnostics.map { it.code.id }.count { it == "MA-CFG-021" })
+        assertEquals(3, diagnostics.map { it.code.id }.count { it == "QL-CFG-021" })
     }
 
     @Test
@@ -330,7 +269,28 @@ class TextAndActionsTest {
                 """,
             )["items"],
         )
-        assertEquals(listOf("MA-CFG-021"), diagnostics.map { it.code.id })
+        assertEquals(listOf("QL-CFG-021"), diagnostics.map { it.code.id })
+    }
+
+    @Test
+    fun `a choice and a free value refuse a collection`() {
+        val diagnostics = mutableListOf<Diagnostic>()
+        val parser = parser(diagnostics)
+        parser.actions(behaviorYaml("items:\n  - mode{mode=[a]}")["items"])
+        assertEquals(listOf("QL-CFG-021"), diagnostics.map { it.code.id })
+        diagnostics.clear()
+        parser.actions(behaviorYaml("items:\n  - free{value=[a]}")["items"])
+        assertEquals(emptyList<String>(), diagnostics.map { it.code.id })
+    }
+
+    @Test
+    fun `an argument may be registered twice only once`() {
+        org.junit.jupiter.api.assertThrows<IllegalArgumentException> {
+            wordSchema {
+                required("a", ValueType.TEXT)
+                optional("a", ValueType.TEXT)
+            }
+        }
     }
 
     @Test
@@ -343,6 +303,34 @@ class TextAndActionsTest {
                     .single(),
             )
         assertEquals("seasonal", action.mechanic.name)
+        assertEquals(emptyList<Diagnostic>(), diagnostics)
+    }
+
+    @Test
+    fun `a short action refuses an unknown word, a missing plugin and a broken brace`() {
+        val diagnostics = mutableListOf<Diagnostic>()
+        val parser = parser(diagnostics)
+        parser.actions(behaviorYaml("items:\n  - soumd{s=x}")["items"])
+        assertEquals(listOf("MA-BHV-011"), diagnostics.map { it.code.id })
+        diagnostics.clear()
+        parser.actions(behaviorYaml("items:\n  - seasonal{type=winter}")["items"])
+        assertEquals(listOf("MA-CFG-030"), diagnostics.map { it.code.id })
+        diagnostics.clear()
+        parser.actions(behaviorYaml("items:\n  - sound{s=x")["items"])
+        assertEquals(listOf("QL-CFG-021"), diagnostics.map { it.code.id })
+    }
+
+    @Test
+    fun `a goal of a registry and a list argument in a short action`() {
+        val diagnostics = mutableListOf<Diagnostic>()
+        val parser = parser(diagnostics)
+        val goal = checkNotNull(parser.goal(behaviorYaml("goal: graze")["goal"]!!))
+        assertEquals("graze", goal.name)
+        val action =
+            checkNotNull(
+                parser.actions(behaviorYaml("items:\n  - typed{list=[a, b]}")["items"]).single(),
+            )
+        assertEquals(listOf("a", "b"), action.mechanic.args["list"])
         assertEquals(emptyList<Diagnostic>(), diagnostics)
     }
 }

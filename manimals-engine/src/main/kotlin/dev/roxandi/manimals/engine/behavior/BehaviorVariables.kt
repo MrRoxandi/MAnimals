@@ -1,11 +1,12 @@
 package dev.roxandi.manimals.engine.behavior
 
-import dev.roxandi.manimals.engine.config.ScalarNode
-import dev.roxandi.manimals.engine.config.ScalarType
-import dev.roxandi.manimals.engine.config.SourcePos
 import dev.roxandi.manimals.engine.config.Ticks
 import dev.roxandi.manimals.engine.config.ValueParser
+import dev.roxandi.manimals.engine.config.perTick
 import dev.roxandi.manimals.engine.time.GameClock
+import dev.roxandi.quill.core.ScalarNode
+import dev.roxandi.quill.core.ScalarType
+import dev.roxandi.quill.core.SourcePos
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -74,7 +75,7 @@ internal class BehaviorVariables(
         }
         entry.value = value
         entry.carry = 0.0
-        entry.expiresAt = entry.declaration.ttl?.let { clock.tick + it.value }
+        entry.expiresAt = entry.declaration.ttl?.let { clock.tick + it.ticks }
     }
 
     /** `var{name=…, set=…}` or `add=…`: the text is read as the type of the variable. */
@@ -122,7 +123,7 @@ internal class BehaviorVariables(
                 if (previous == null) {
                     entry(declaration, null)
                 } else {
-                    val ttl = declaration.ttl?.value
+                    val ttl = declaration.ttl?.ticks
                     Entry(
                         declaration,
                         previous.value,
@@ -163,7 +164,7 @@ internal class BehaviorVariables(
         return Entry(
             declaration,
             value,
-            declaration.ttl?.let { snapshot?.ttlIn?.coerceAtLeast(0) ?: it.value }?.let { now + it },
+            declaration.ttl?.let { snapshot?.ttlIn?.coerceAtLeast(0) ?: it.ticks }?.let { now + it },
             snapshot?.decayCarry ?: 0.0,
         )
     }

@@ -45,11 +45,11 @@ fun format(
 
     return diagnostics
         .distinct()
-        .sortedWith(compareBy({ it.source.file }, { it.source.line }, { it.source.column }))
+        .sortedWith(compareBy({ it.pos.file }, { it.pos.line }, { it.pos.column }))
         .map { found ->
             val label = "${found.severity.name.lowercase()} ${found.code.id}"
             val hint = found.hint?.let { " (${safe(it)})" }.orEmpty()
-            val place = safe(found.source.toString())
+            val place = safe(found.pos.toString())
             "$place: ${style.colored(found.severity, label)} ${safe(found.message)}$hint"
         }
 }
