@@ -8,7 +8,7 @@ All notable changes to MAnimals are documented here. The format follows
 
 ### Changed
 
-- Configuration, expressions and action strings now use Quill `0.4.0` (JitPack commit `37b2f9c`): the YAML loader, node
+- Configuration, expressions and action strings now use Quill `0.4.0` from JitPack: the YAML loader, node
   types, diagnostics, value types, templates, merging, pack patches, schemas and expression compiler are the library's,
   and the local copies were removed. Generic problems are reported with `QL-…` codes; the game keeps its `MA-…` codes.
 - Durations keep the full `Long` tick range (`gd` is registered as a game unit); the game density, provided ids and

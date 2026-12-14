@@ -23,7 +23,7 @@ miniplaceholders = "3.2.0"
 placeholderapi = "2.11.6"
 packetevents = "2.12.2"
 # PR #4 of Quill (v0.4.0 development) is merged but not tagged; JitPack builds an immutable commit.
-quill = "37b2f9cec31cfecd3527f3a91a78c6287317c791"
+quill = "v0.4.0"
 jexl = "3.7.1"
 
 junit = "6.1.3"
