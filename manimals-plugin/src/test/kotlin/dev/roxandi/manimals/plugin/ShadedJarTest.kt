@@ -41,7 +41,7 @@ class ShadedJarTest {
                         emptyMap<String, Any>(),
                         fake(function, null),
                     )
-            val position = type("$ENGINE.config.SourcePos")
+            val position = type("dev.roxandi.manimals.libs.quill.core.SourcePos")
             val at =
                 position
                     .getConstructor(String::class.java, Int::class.java, Int::class.java)

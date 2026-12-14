@@ -5,7 +5,7 @@ plugins {
 }
 
 dependencies {
-    implementation(libs.snakeyaml.engine)
+    api(libs.quill.core)
     implementation(libs.commons.jexl3)
     testImplementation(project(":manimals-testkit"))
     // The sandbox tests also attack JEXL directly.

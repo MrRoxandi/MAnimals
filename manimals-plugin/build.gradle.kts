@@ -75,6 +75,7 @@ tasks.shadowJar {
     }
 
     val libs = "dev.roxandi.manimals.libs"
+    relocate("dev.roxandi.quill", "$libs.quill")
     relocate("org.snakeyaml.engine", "$libs.snakeyaml")
     relocate("org.apache.commons.jexl3", "$libs.jexl")
     relocate("org.apache.commons.logging", "$libs.logging")

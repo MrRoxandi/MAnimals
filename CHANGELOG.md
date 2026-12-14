@@ -111,6 +111,8 @@ All notable changes to MAnimals are documented here. The format follows
 
 ### Changed
 
+- MAnimals now reads YAML through Quill, preserving source locations and `MA-CFG-001` errors.
+
 - API: `AnimalModule.onForget(animal)` tells a module that an animal died, so it drops what it keeps for it.
 - API: `AnimalModule.onTick`/`onCatchUp` are replaced by `onSimulate(SimulationTurn)`; `MAnimals.control()` gives a
   module the needs, the weight, a behavior event and damage of an animal. `Registries` has `needs`, `personalityAxes`
