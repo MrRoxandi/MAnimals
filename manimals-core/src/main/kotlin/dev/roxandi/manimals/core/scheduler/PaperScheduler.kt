@@ -17,12 +17,18 @@ public class PaperScheduler(
     private val plugin: Plugin,
     private val jobs: Job? = null,
 ) : AnimalScheduler {
+    private val active get() = plugin.isEnabled && jobs?.isActive != false
+
     public override fun runOnEntity(
         entity: Entity,
         task: () -> Unit,
     ) {
         // Already in the thread of every entity: a task of its own would only add a queue entry per animal per tick.
-        if (Bukkit.isPrimaryThread()) task() else runOnMain(task)
+        if (!Bukkit.isPrimaryThread()) {
+            runOnMain(task)
+        } else if (active) {
+            task()
+        }
     }
 
     public override fun runOnEntityLater(
@@ -30,7 +36,7 @@ public class PaperScheduler(
         delay: Long,
         task: () -> Unit,
     ) {
-        Bukkit.getScheduler().runTaskLater(plugin, Runnable(task), delay)
+        if (active) Bukkit.getScheduler().runTaskLater(plugin, guarded(task), delay)
     }
 
     public override fun runAtRegion(
@@ -41,7 +47,7 @@ public class PaperScheduler(
     }
 
     public override fun runAsync(task: () -> Unit) {
-        if (plugin.isEnabled && jobs?.isActive != false) {
+        if (active) {
             plugin.launch(plugin.asyncDispatcher + (jobs ?: EmptyCoroutineContext)) { task() }
         }
     }
@@ -54,11 +60,13 @@ public class PaperScheduler(
         period: Long,
         task: () -> Unit,
     ) {
-        Bukkit.getScheduler().runTaskTimer(plugin, Runnable(task), period, period)
+        if (active) Bukkit.getScheduler().runTaskTimer(plugin, guarded(task), period, period)
     }
 
     private fun runOnMain(task: () -> Unit) {
         // A decision may come back after the plugin was stopped.
-        if (plugin.isEnabled) Bukkit.getScheduler().runTask(plugin, Runnable(task))
+        if (active) Bukkit.getScheduler().runTask(plugin, guarded(task))
     }
+
+    private fun guarded(task: () -> Unit) = Runnable { if (active) task() }
 }

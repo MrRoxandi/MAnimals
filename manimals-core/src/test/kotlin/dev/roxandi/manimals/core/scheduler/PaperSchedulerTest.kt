@@ -82,6 +82,17 @@ class PaperSchedulerTest {
     }
 
     @Test
+    fun `queued results are discarded if shutdown starts before delivery`() {
+        val jobs = kotlinx.coroutines.SupervisorJob()
+        val scheduler = PaperScheduler(MockBukkit.createMockPlugin(), jobs)
+        var delivered = false
+        scheduler.runGlobal { delivered = true }
+        jobs.cancel()
+        mock.scheduler.performTicks(1)
+        assertFalse(delivered)
+    }
+
+    @Test
     @Tag("R-SIM-05")
     fun `cancelling the jobs of the plugin stops its async work`() {
         val plugin = MockBukkit.createMockPlugin()

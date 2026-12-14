@@ -429,7 +429,7 @@ public class MAnimalsCore(
 
     /** Stops the modules; the snapshot stays for whoever reads it while the plugin goes down. */
     public fun onDisable() {
-        // The jobs of the plugin run under MCCoroutine; cancelling their parent stops them before the rest lets go.
+        // A running calculation may finish, but the scheduler must discard its result.
         jobs.cancel()
         debugTags.removeAll()
         nameplates.removeAll()
