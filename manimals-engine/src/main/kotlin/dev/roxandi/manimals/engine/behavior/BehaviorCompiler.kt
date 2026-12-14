@@ -2,19 +2,7 @@ package dev.roxandi.manimals.engine.behavior
 
 import dev.roxandi.manimals.engine.config.Diagnostic
 import dev.roxandi.manimals.engine.config.DiagnosticCode
-import dev.roxandi.manimals.engine.config.Layer
-import dev.roxandi.manimals.engine.config.LayerStack
-import dev.roxandi.manimals.engine.config.ListNode
-import dev.roxandi.manimals.engine.config.MapEntry
-import dev.roxandi.manimals.engine.config.MapNode
-import dev.roxandi.manimals.engine.config.Merger
-import dev.roxandi.manimals.engine.config.PatchApplier
-import dev.roxandi.manimals.engine.config.RawNode
-import dev.roxandi.manimals.engine.config.ScalarNode
-import dev.roxandi.manimals.engine.config.ScalarType
-import dev.roxandi.manimals.engine.config.Severity
-import dev.roxandi.manimals.engine.config.SourcePos
-import dev.roxandi.manimals.engine.config.TemplateResolver
+import dev.roxandi.manimals.engine.config.GAME_VALUES
 import dev.roxandi.manimals.engine.config.Ticks
 import dev.roxandi.manimals.engine.config.ValueParser
 import dev.roxandi.manimals.engine.config.ValueRange
@@ -23,6 +11,22 @@ import dev.roxandi.manimals.engine.config.readNumber
 import dev.roxandi.manimals.engine.config.shorten
 import dev.roxandi.manimals.engine.expr.CompiledExpr
 import dev.roxandi.manimals.engine.expr.ExpressionCompiler
+import dev.roxandi.quill.actions.ActionLine
+import dev.roxandi.quill.core.DiagnosticSink
+import dev.roxandi.quill.core.LayerStack
+import dev.roxandi.quill.core.ListNode
+import dev.roxandi.quill.core.MapEntry
+import dev.roxandi.quill.core.MapNode
+import dev.roxandi.quill.core.MergeRules
+import dev.roxandi.quill.core.Merger
+import dev.roxandi.quill.core.PatchApplier
+import dev.roxandi.quill.core.RawNode
+import dev.roxandi.quill.core.ScalarNode
+import dev.roxandi.quill.core.ScalarType
+import dev.roxandi.quill.core.Severity
+import dev.roxandi.quill.core.SourcePos
+import dev.roxandi.quill.core.TemplateResolver
+import dev.roxandi.quill.core.DiagnosticCode as QuillCode
 
 private val NAME = Regex("[A-Za-z0-9_-]+")
 private val PATH = Regex("[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*")
@@ -140,13 +144,24 @@ class BehaviorCompiler(
             templates: List<String>,
         ): CompiledBehavior? {
             val before = diagnostics.size
-            val resolver = TemplateResolver(files, "behaviors", patches, constants)
-            val resolved =
-                resolver.resolve("behaviors", id, addTemplates(behavior, templates), diagnostics, speciesParams)
-                    ?: return null
+            val resolver = TemplateResolver(mapOf("behaviors" to files), constants, patches, GAME_VALUES)
+            val sink = DiagnosticSink()
+            val root = withParams(addTemplates(behavior, templates), speciesParams)
+            val resolved = resolver.resolve("behaviors", id, root, sink)
+            if (resolved == null) {
+                diagnostics += sink.diagnostics
+                return null
+            }
             // Behavior templates compose: every one may add transitions to the same state.
-            val layers = resolved.layers.map { Layer(it.kind, appendTransitions(it.tree)) }
-            val merged = LayerStack.merge(layers, diagnostics)
+            val merged =
+                LayerStack.merge(
+                    resolved.layers,
+                    sink,
+                    GAME_VALUES,
+                    MergeRules(accumulate = setOf("transitions", "interrupts")),
+                )
+            // A parameter of the species is resolved by this deferred section, not by the template chain.
+            diagnostics += sink.diagnostics.filterNot { it.code == QuillCode.UNUSED_PARAM }
             checkKeys(merged, ROOT_KEYS, "behavior")
             val regionsNode = merged["regions"] as? MapNode
             if (regionsNode == null) {
@@ -182,47 +197,6 @@ class BehaviorCompiler(
 
         // ---- templates and the changes of a species ----
 
-        // Transitions and interrupts of a region or a state are collected from every template instead of replacing
-        // one another, as R-CFG-07 does for other lists. `~` still removes the inherited ones.
-        private fun appendTransitions(tree: MapNode): MapNode =
-            MapNode(
-                tree.entries.mapValues { (name, entry) ->
-                    if (name == "regions") entry.copy(value = appended(entry.value)) else entry
-                },
-                tree.pos,
-            )
-
-        private fun appended(node: RawNode): RawNode =
-            when (node) {
-                is MapNode -> {
-                    val entries = LinkedHashMap<String, MapEntry>()
-                    node.entries.forEach { (name, entry) ->
-                        val removed = (entry.value as? ScalarNode)?.type == ScalarType.NULL
-                        val collected = (name == "transitions" || name == "interrupts") && !removed
-                        val key = if (collected) "$name+" else name
-                        val written = if (key == name) entry.key else ScalarNode(key, ScalarType.STRING, entry.key.pos)
-                        var value = appended(entry.value)
-                        // `transitions` and `transitions+` of one map end up under one key.
-                        if (key == "transitions+" || key == "interrupts+") {
-                            value = ListNode(items(entries[key]?.value) + items(value), value.pos)
-                        }
-                        entries[key] = MapEntry(written, value)
-                    }
-                    MapNode(entries, node.pos)
-                }
-
-                is ListNode -> {
-                    ListNode(node.items.map(::appended), node.pos)
-                }
-
-                is ScalarNode -> {
-                    node
-                }
-            }
-
-        private fun items(node: RawNode?): List<RawNode> =
-            if (node == null) emptyList() else (node as? ListNode)?.items ?: listOf(node)
-
         private fun addTemplates(
             root: MapNode,
             fromStage: List<String>,
@@ -257,6 +231,26 @@ class BehaviorCompiler(
             return MapNode(entries, root.pos)
         }
 
+        private fun withParams(
+            root: MapNode,
+            params: Map<String, RawNode>,
+        ): MapNode {
+            if (params.isEmpty()) return root
+            val own = root["params"] as? MapNode
+            val merged = LinkedHashMap<String, MapEntry>()
+            params.forEach { (name, value) ->
+                merged[name] = MapEntry(ScalarNode(name, ScalarType.STRING, root.pos), value)
+            }
+            own?.entries?.forEach { (name, entry) -> merged[name] = entry }
+            val entries = LinkedHashMap(root.entries)
+            entries["params"] =
+                MapEntry(
+                    ScalarNode("params", ScalarType.STRING, root.pos),
+                    MapNode(merged, own?.pos ?: root.pos),
+                )
+            return MapNode(entries, root.pos)
+        }
+
         private fun templatesOf(node: RawNode?): List<String> =
             when (node) {
                 null -> {
@@ -264,15 +258,39 @@ class BehaviorCompiler(
                 }
 
                 is ScalarNode -> {
-                    node.takeIf { it.type != ScalarType.NULL }?.let { listOf(it.value) }.orEmpty()
+                    when {
+                        node.type == ScalarType.STRING && node.value.isNotBlank() -> {
+                            listOf(node.value)
+                        }
+
+                        node.type == ScalarType.NULL -> {
+                            emptyList()
+                        }
+
+                        else -> {
+                            wrong(node.pos, "a template name is a text")
+                            emptyList()
+                        }
+                    }
                 }
 
                 is ListNode -> {
-                    node.items.mapNotNull {
-                        (it as? ScalarNode)
-                            ?.takeIf { item ->
-                                item.type != ScalarType.NULL
-                            }?.value
+                    node.items.mapNotNull { item ->
+                        val scalar = item as? ScalarNode
+                        when {
+                            scalar == null || (scalar.type != ScalarType.STRING && scalar.type != ScalarType.NULL) -> {
+                                wrong(item.pos, "a template name is a text")
+                                null
+                            }
+
+                            scalar.type == ScalarType.NULL -> {
+                                null
+                            }
+
+                            else -> {
+                                scalar.value
+                            }
+                        }
                     }
                 }
 
@@ -457,7 +475,7 @@ class BehaviorCompiler(
             val added =
                 when {
                     old == null -> value
-                    old is MapNode && value is MapNode -> Merger(diagnostics).merge(old, value)
+                    old is MapNode && value is MapNode -> Merger(DiagnosticSink(), GAME_VALUES).merge(old, value)
                     old is ListNode && value is ListNode -> ListNode(old.items + value.items, value.pos)
                     else -> return null
                 }
@@ -671,7 +689,7 @@ class BehaviorCompiler(
                 minTime = node["min_time"]?.let { values.duration(it) },
                 maxTime = node["max_time"]?.let { values.duration(it) },
                 cooldown = node["cooldown"]?.let { values.duration(it) },
-                tags = names(node["tags"]),
+                tags = tagNames(node["tags"]),
                 blocks = names(node["blocks"]),
                 history = stateHistory,
                 final = flag(node["final"]),
@@ -775,7 +793,7 @@ class BehaviorCompiler(
         ): Transition? {
             val scalar = node as? ScalarNode
             if (scalar == null) return wrong(node.pos, "a transition in a state is one line")
-            val line = Line(scalar.value, scalar.pos)
+            val line = ActionLine(scalar.value, scalar.pos)
             val start = line.skipSpaces(0)
             val arrow = line.text.indexOf("->")
             if (arrow < 0) return wrong(line.at(start), "a transition needs -> and a target")
@@ -800,7 +818,7 @@ class BehaviorCompiler(
         }
 
         private fun tail(
-            line: Line,
+            line: ActionLine,
             from: Int,
             trigger: Trigger,
             siblingParent: String,
@@ -1031,7 +1049,7 @@ class BehaviorCompiler(
                 wrong(entry.value.pos, "an option is one line: state: score ?condition")
                 return null
             }
-            val line = Line(value.value, value.pos)
+            val line = ActionLine(value.value, value.pos)
             val start = line.skipSpaces(0)
             val question = line.text.indexOf('?', start)
             val scoreText =
@@ -1557,7 +1575,7 @@ class BehaviorCompiler(
             node.entries.entries
                 .filter { (key, _) -> key == "on_tick" || key.startsWith("on_tick{") }
                 .mapNotNull { (key, entry) ->
-                    val line = Line(key, entry.key.pos)
+                    val line = ActionLine(key, entry.key.pos)
                     val args =
                         if ("on_tick".length < line.text.length && line.text["on_tick".length] == '{') {
                             val open = "on_tick".length
@@ -1620,6 +1638,8 @@ class BehaviorCompiler(
                 }
             }
         }
+
+        private fun tagNames(node: RawNode?): Set<String> = names(node).map { it.removePrefix("#") }.toSet()
 
         private fun names(node: RawNode?): Set<String> {
             if (node == null) return emptySet()

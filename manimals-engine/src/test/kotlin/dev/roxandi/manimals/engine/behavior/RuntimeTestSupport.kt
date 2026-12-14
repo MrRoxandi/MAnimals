@@ -14,7 +14,7 @@ internal fun runtimeBehavior(
     val behavior = test.compileText(id, text)
     assertEquals(
         emptyList<String>(),
-        test.diagnostics.filter { it.severity == Severity.ERROR }.map { "${it.code.id} ${it.source}: ${it.message}" },
+        test.diagnostics.filter { it.severity == Severity.ERROR }.map { "${it.code.id} ${it.pos}: ${it.message}" },
         "the behavior must compile",
     )
     return checkNotNull(behavior) { "the behavior did not compile" }

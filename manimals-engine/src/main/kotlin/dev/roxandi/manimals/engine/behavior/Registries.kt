@@ -1,14 +1,12 @@
 package dev.roxandi.manimals.engine.behavior
 
-import dev.roxandi.manimals.engine.config.SectionType
-
 /**
  * A word of Behavior DSL: a mechanic, a targeter, an event or a Kotlin state. [args] is the schema of its arguments
  * (R-CFG-10); [plugin] owns it: without that plugin the word is off (R-CFG-11).
  */
 data class BehaviorWord(
     val id: String,
-    val args: SectionType = SectionType(emptyMap()),
+    val args: WordArgs = WordArgs(),
     val plugin: String? = null,
 )
 

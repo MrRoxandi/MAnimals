@@ -2,14 +2,15 @@ package dev.roxandi.manimals.core.behavior
 
 import dev.roxandi.manimals.engine.config.Diagnostic
 import dev.roxandi.manimals.engine.config.DiagnosticCode
-import dev.roxandi.manimals.engine.config.ListNode
-import dev.roxandi.manimals.engine.config.MapNode
-import dev.roxandi.manimals.engine.config.RawNode
-import dev.roxandi.manimals.engine.config.ScalarNode
 import dev.roxandi.manimals.engine.config.Ticks
 import dev.roxandi.manimals.engine.config.ValueParser
+import dev.roxandi.manimals.engine.config.format
 import dev.roxandi.manimals.engine.emotion.MoodSettings
 import dev.roxandi.manimals.engine.emotion.moodSettings
+import dev.roxandi.quill.core.ListNode
+import dev.roxandi.quill.core.MapNode
+import dev.roxandi.quill.core.RawNode
+import dev.roxandi.quill.core.ScalarNode
 
 private const val PERIOD = 5L
 private const val FORCE_PRIORITY = 100
@@ -115,7 +116,7 @@ private fun vanillaTags(
         (entry.value as? ListNode)
             ?.items
             .orEmpty()
-            .mapNotNull { (it as? ScalarNode)?.value }
+            .mapNotNull { (it as? ScalarNode)?.value?.removePrefix("#")?.takeIf(String::isNotBlank) }
             .toSet()
     }
 }
@@ -132,7 +133,7 @@ private class Reader(
         least: Long,
     ): Long? {
         val node = section[key] ?: return null
-        val ticks = values.duration(node)?.value ?: return null
+        val ticks = values.duration(node)?.ticks ?: return null
         if (ticks < least) wrong(node, "behavior.$key must be at least ${Ticks(least).format()}")
         return ticks.takeIf { it >= least }
     }

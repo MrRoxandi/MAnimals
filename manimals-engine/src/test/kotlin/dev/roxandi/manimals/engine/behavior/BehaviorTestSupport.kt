@@ -1,22 +1,20 @@
 package dev.roxandi.manimals.engine.behavior
 
-import dev.roxandi.manimals.engine.config.AnyType
 import dev.roxandi.manimals.engine.config.Diagnostic
 import dev.roxandi.manimals.engine.config.MapNode
-import dev.roxandi.manimals.engine.config.PatchApplier
 import dev.roxandi.manimals.engine.config.RawNode
 import dev.roxandi.manimals.engine.config.SourcePos
 import dev.roxandi.manimals.engine.config.Ticks
 import dev.roxandi.manimals.engine.config.ValueRange
 import dev.roxandi.manimals.engine.config.ValueType
 import dev.roxandi.manimals.engine.config.YamlLoader
-import dev.roxandi.manimals.engine.config.choice
-import dev.roxandi.manimals.engine.config.list
-import dev.roxandi.manimals.engine.config.schema
+import dev.roxandi.manimals.engine.config.format
 import dev.roxandi.manimals.engine.expr.ExpressionCompiler
 import dev.roxandi.manimals.engine.expr.testRegistry
 import dev.roxandi.manimals.testkit.Fixtures
 import dev.roxandi.manimals.testkit.VirtualClock
+import dev.roxandi.quill.core.DiagnosticSink
+import dev.roxandi.quill.core.PatchApplier
 import org.junit.jupiter.api.Assertions.assertEquals
 
 internal fun behaviorYaml(
@@ -47,7 +45,7 @@ internal fun behaviorRegistries(hasPlugin: (String) -> Boolean = { false }): Beh
                 register(
                     BehaviorWord(
                         "need",
-                        schema {
+                        wordSchema {
                             required("type", ValueType.TEXT)
                             optional("add", ValueType.NUMBER)
                         },
@@ -56,29 +54,29 @@ internal fun behaviorRegistries(hasPlugin: (String) -> Boolean = { false }): Beh
                 register(
                     BehaviorWord(
                         "sound",
-                        schema {
+                        wordSchema {
                             required("s", ValueType.TEXT)
                             optional("volume", ValueType.NUMBER)
                         },
                     ),
                 )
-                register(BehaviorWord("throw_rider", schema { optional("chance", ValueType.CHANCE) }))
-                register(BehaviorWord("animation", schema { required("name", ValueType.TEXT) }))
+                register(BehaviorWord("throw_rider", wordSchema { optional("chance", ValueType.CHANCE) }))
+                register(BehaviorWord("animation", wordSchema { required("name", ValueType.TEXT) }))
                 register(
                     BehaviorWord(
                         "emotion",
-                        schema {
+                        wordSchema {
                             required("type", ValueType.TEXT)
                             optional("add", ValueType.NUMBER)
                         },
                     ),
                 )
-                register(BehaviorWord("signal", schema { required("name", ValueType.TEXT) }))
-                register(BehaviorWord("goto", schema { required("state", ValueType.TEXT) }))
+                register(BehaviorWord("signal", wordSchema { required("name", ValueType.TEXT) }))
+                register(BehaviorWord("goto", wordSchema { required("state", ValueType.TEXT) }))
                 register(
                     BehaviorWord(
                         "cooldown",
-                        schema {
+                        wordSchema {
                             required("state", ValueType.TEXT)
                             required("time", ValueType.DURATION)
                         },
@@ -87,7 +85,7 @@ internal fun behaviorRegistries(hasPlugin: (String) -> Boolean = { false }): Beh
                 register(
                     BehaviorWord(
                         "var",
-                        schema {
+                        wordSchema {
                             required("name", ValueType.TEXT)
                             optional("set", ValueType.TEXT)
                             optional("add", ValueType.NUMBER)
@@ -97,20 +95,20 @@ internal fun behaviorRegistries(hasPlugin: (String) -> Boolean = { false }): Beh
                 register(
                     BehaviorWord(
                         "give_item",
-                        schema {
+                        wordSchema {
                             required("item", ValueType.ID)
                             optional("amount", ValueType.INT)
                         },
                     ),
                 )
-                register(BehaviorWord("goal", schema { required("blocks", list(ValueType.TEXT)) }))
-                register(BehaviorWord("mode", schema { required("mode", choice("soft", "hard")) }))
-                register(BehaviorWord("free", schema { optional("value", AnyType) }))
-                register(BehaviorWord("nested", schema { optional("cfg", schema { required("a", ValueType.TEXT) }) }))
+                register(BehaviorWord("goal", wordSchema { required("blocks", wordList(ValueType.TEXT)) }))
+                register(BehaviorWord("mode", wordSchema { required("mode", wordChoice("soft", "hard")) }))
+                register(BehaviorWord("free", wordSchema { optional("value", AnyWordArg) }))
+                register(BehaviorWord("nested", wordSchema { optional("cfg", AnyWordArg) }))
                 register(
                     BehaviorWord(
                         "typed",
-                        schema {
+                        wordSchema {
                             optional("rate", ValueType.RATE)
                             optional("density", ValueType.DENSITY)
                             optional("range", ValueType.NUMBER_RANGE)
@@ -123,22 +121,26 @@ internal fun behaviorRegistries(hasPlugin: (String) -> Boolean = { false }): Beh
                             optional("flag", ValueType.BOOL)
                             optional("count", ValueType.INT)
                             optional("num", ValueType.NUMBER)
-                            optional("list", list(ValueType.TEXT))
+                            optional("list", wordList(ValueType.TEXT))
                         },
                     ),
                 )
                 register(
-                    BehaviorWord("seasonal", schema { required("type", ValueType.TEXT) }, plugin = "RealisticSeasons"),
+                    BehaviorWord(
+                        "seasonal",
+                        wordSchema { required("type", ValueType.TEXT) },
+                        plugin = "RealisticSeasons",
+                    ),
                 )
             },
         targeters =
             BehaviorWordRegistry(hasPlugin).apply {
                 register(BehaviorWord("self"))
-                register(BehaviorWord("herd", schema { optional("r", ValueType.NUMBER) }))
+                register(BehaviorWord("herd", wordSchema { optional("r", ValueType.NUMBER) }))
                 register(
                     BehaviorWord(
                         "station",
-                        schema {
+                        wordSchema {
                             optional("type", ValueType.TEXT)
                             optional("r", ValueType.NUMBER)
                         },
@@ -147,7 +149,7 @@ internal fun behaviorRegistries(hasPlugin: (String) -> Boolean = { false }): Beh
             },
         events =
             BehaviorWordRegistry(hasPlugin).apply {
-                register(BehaviorWord("damaged", schema { optional("by", ValueType.TEXT) }))
+                register(BehaviorWord("damaged", wordSchema { optional("by", ValueType.TEXT) }))
                 register(BehaviorWord("petted"))
                 register(BehaviorWord("goal_failed"))
                 register(BehaviorWord("goal_done"))
@@ -155,25 +157,25 @@ internal fun behaviorRegistries(hasPlugin: (String) -> Boolean = { false }): Beh
                 register(BehaviorWord("dismount"))
                 register(BehaviorWord("thunder"))
                 register(BehaviorWord("owner_return"))
-                register(BehaviorWord("sound", schema { required("type", ValueType.TEXT) }))
+                register(BehaviorWord("sound", wordSchema { required("type", ValueType.TEXT) }))
                 register(
                     BehaviorWord(
                         "sense",
-                        schema {
-                            optional("tag", ValueType.TEXT)
+                        wordSchema {
+                            optional("tag", ValueType.TAG)
                             optional("r", ValueType.NUMBER)
                         },
                     ),
                 )
-                register(BehaviorWord("signal", schema { required("name", ValueType.TEXT) }))
-                register(BehaviorWord("command", schema { required("name", ValueType.TEXT) }))
+                register(BehaviorWord("signal", wordSchema { required("name", ValueType.TEXT) }))
+                register(BehaviorWord("command", wordSchema { required("name", ValueType.TEXT) }))
                 register(BehaviorWord("timeout"))
-                register(BehaviorWord("need_low", schema { optional("need", ValueType.TEXT) }))
-                register(BehaviorWord("need_critical", schema { optional("need", ValueType.TEXT) }))
+                register(BehaviorWord("need_low", wordSchema { optional("need", ValueType.TEXT) }))
+                register(BehaviorWord("need_critical", wordSchema { optional("need", ValueType.TEXT) }))
                 register(
                     BehaviorWord(
                         "emotion_above",
-                        schema {
+                        wordSchema {
                             optional("type", ValueType.TEXT)
                             optional("value", ValueType.NUMBER)
                         },
@@ -205,7 +207,7 @@ internal class BehaviorTest(
             ),
             behaviorRegistries(hasPlugin),
             ExpressionCompiler(testRegistry(), clock) {},
-            PatchApplier(emptyList(), diagnostics, { _, _ -> null }),
+            PatchApplier(emptyList(), DiagnosticSink()),
         )
 
     fun compile(

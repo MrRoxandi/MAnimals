@@ -2,6 +2,7 @@ package dev.roxandi.manimals.engine.behavior
 
 import dev.roxandi.manimals.engine.config.Ticks
 import dev.roxandi.manimals.engine.config.ValueRange
+import dev.roxandi.manimals.engine.config.format
 
 /**
  * The graph of a [CompiledBehavior] as text for a diagram tool. Every node and every edge carries the file, line and

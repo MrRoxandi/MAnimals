@@ -19,7 +19,7 @@ private val SMALL =
             final: false
             abstract: false
             history: shallow
-            tags: [resting]
+            tags: ['#resting']
             min_time: 1s
             after: 1s -> ^idle
             choose:
@@ -34,7 +34,7 @@ private val SMALL =
 
 @Suppress("LargeClass")
 class BehaviorEdgeCasesTest {
-    private fun BehaviorTest.messages() = diagnostics.map { "${it.code.id} ${it.source}: ${it.message}" }
+    private fun BehaviorTest.messages() = diagnostics.map { "${it.code.id} ${it.pos}: ${it.message}" }
 
     private fun BehaviorTest.ok(
         id: String,
@@ -119,9 +119,9 @@ class BehaviorEdgeCasesTest {
     @Test
     fun `a wrong add_templates is an error`() {
         val test = small()
-        test.fails("t", "extends: base\nadd_templates: 5", "MA-CFG-021")
+        test.fails("t", "extends: base\nadd_templates: 5", "QL-CFG-021")
         test.diagnostics.clear()
-        test.fails("t", "extends: 5\nadd_templates: [x]", "MA-CFG-021")
+        test.fails("t", "extends: 5\nadd_templates: [x]", "QL-CFG-021")
     }
 
     @Test
@@ -152,9 +152,9 @@ class BehaviorEdgeCasesTest {
     @Test
     fun `override and add of a broken form are errors`() {
         val test = small()
-        test.fails("t", "extends: base\noverride: 5", "MA-CFG-021")
+        test.fails("t", "extends: base\noverride: 5", "QL-CFG-021")
         test.diagnostics.clear()
-        test.fails("t", "extends: base\nadd: 5", "MA-CFG-021")
+        test.fails("t", "extends: base\nadd: 5", "QL-CFG-021")
     }
 
     @Test
@@ -167,7 +167,7 @@ class BehaviorEdgeCasesTest {
                 extends: base
                 add:
                   activity.states.other:
-                    tags: [lazy]
+                    tags: ['#lazy']
                   activity.transitions:
                     - on: petted -> other
                 """,
@@ -178,7 +178,7 @@ class BehaviorEdgeCasesTest {
 
     @Test
     fun `add over a single value is an error`() {
-        small().fails("t", "extends: base\nadd: { activity.initial: 5 }", "MA-CFG-021")
+        small().fails("t", "extends: base\nadd: { activity.initial: 5 }", "QL-CFG-021")
     }
 
     @Test
@@ -187,7 +187,7 @@ class BehaviorEdgeCasesTest {
         val behavior = test.ok("t", "extends: base\nremove: [activity.states.idle.animation]")
         assertNull(behavior.state("activity/idle")!!.animation)
         test.diagnostics.clear()
-        test.fails("t", "extends: base\nremove: [activity.idle.choose.options.nope]", "MA-CFG-021")
+        test.fails("t", "extends: base\nremove: [activity.idle.choose.options.nope]", "QL-CFG-021")
     }
 
     @Test
@@ -222,7 +222,7 @@ class BehaviorEdgeCasesTest {
               activity.transitions:
                 - on: petted
             """,
-            "MA-CFG-021",
+            "QL-CFG-021",
         )
     }
 
@@ -236,7 +236,7 @@ class BehaviorEdgeCasesTest {
               activity.transitions:
                 - "sometimes: petted -> other"
             """,
-            "MA-CFG-021",
+            "QL-CFG-021",
         )
     }
 
@@ -275,7 +275,7 @@ class BehaviorEdgeCasesTest {
         test.fails(
             "t",
             "extends: base\nadd: { activity.transitions: [ { on: petted, when: bravery < 1 } ] }",
-            "MA-CFG-021",
+            "QL-CFG-021",
         )
     }
 
@@ -283,13 +283,13 @@ class BehaviorEdgeCasesTest {
     fun `long transition errors`() {
         val cases =
             listOf(
-                "add: { activity.transitions: [ { on: petted } ] }" to "MA-CFG-021",
-                "add: { activity.transitions: [ { on: petted, to: [a] } ] }" to "MA-CFG-021",
-                "add: { activity.transitions: [ { on: petted, to: idle, if: [a] } ] }" to "MA-CFG-021",
-                "add: { activity.transitions: [ { on: petted, to: idle, chance: later } ] }" to "MA-CFG-021",
-                "add: { activity.transitions: [ { on: petted, to: idle, priority: much } ] }" to "MA-CFG-021",
-                "add: { activity.transitions: [ { when: [a], to: idle } ] }" to "MA-CFG-021",
-                "add: { activity.transitions: [ { on: [a], to: idle } ] }" to "MA-CFG-021",
+                "add: { activity.transitions: [ { on: petted } ] }" to "QL-CFG-021",
+                "add: { activity.transitions: [ { on: petted, to: [a] } ] }" to "QL-CFG-021",
+                "add: { activity.transitions: [ { on: petted, to: idle, if: [a] } ] }" to "QL-CFG-021",
+                "add: { activity.transitions: [ { on: petted, to: idle, chance: later } ] }" to "QL-CFG-021",
+                "add: { activity.transitions: [ { on: petted, to: idle, priority: much } ] }" to "QL-CFG-021",
+                "add: { activity.transitions: [ { when: [a], to: idle } ] }" to "QL-CFG-021",
+                "add: { activity.transitions: [ { on: [a], to: idle } ] }" to "QL-CFG-021",
             )
         cases.forEach { (text, code) ->
             val test = small()
@@ -340,16 +340,16 @@ class BehaviorEdgeCasesTest {
     fun `choose errors`() {
         val cases =
             listOf(
-                "override: { activity.states.idle.choose: 5 }" to "MA-CFG-021",
+                "override: { activity.states.idle.choose: 5 }" to "QL-CFG-021",
                 "override: { activity.states.idle.choose: { inertia: 0.1 } }" to "MA-CFG-022",
-                "override: { activity.states.idle.choose: { options: [] } }" to "MA-CFG-021",
-                "override: { activity.states.idle.choose: { options: [ 5 ] } }" to "MA-CFG-021",
-                "override: { activity.states.idle.choose: { options: [ { idle: 1, other: 2 } ] } }" to "MA-CFG-021",
-                "override: { activity.states.idle.choose: { options: [ { 'Bad Name': 1 } ] } }" to "MA-CFG-021",
-                "override: { activity.states.idle.choose: { options: [ { idle: 1 ? } ] } }" to "MA-CFG-021",
+                "override: { activity.states.idle.choose: { options: [] } }" to "QL-CFG-021",
+                "override: { activity.states.idle.choose: { options: [ 5 ] } }" to "QL-CFG-021",
+                "override: { activity.states.idle.choose: { options: [ { idle: 1, other: 2 } ] } }" to "QL-CFG-021",
+                "override: { activity.states.idle.choose: { options: [ { 'Bad Name': 1 } ] } }" to "QL-CFG-021",
+                "override: { activity.states.idle.choose: { options: [ { idle: 1 ? } ] } }" to "QL-CFG-021",
                 "override: { activity.states.idle.choose: { inertia: later, options: [ { idle: 1 } ] } }" to
-                    "MA-CFG-021",
-                "override: { activity.states.idle.choose: { every: soon, options: [ { idle: 1 } ] } }" to "MA-CFG-021",
+                    "QL-CFG-021",
+                "override: { activity.states.idle.choose: { every: soon, options: [ { idle: 1 } ] } }" to "QL-CFG-021",
             )
         cases.forEach { (text, code) ->
             val test = small()
@@ -389,17 +389,17 @@ class BehaviorEdgeCasesTest {
     fun `vars errors`() {
         val cases =
             listOf(
-                "vars: 5" to "MA-CFG-021",
-                "vars: { a: 5 }" to "MA-CFG-021",
-                "vars: { 'Bad Name': { type: int } }" to "MA-CFG-021",
-                "vars: { a: {} }" to "MA-CFG-021",
-                "vars: { a: { type: money } }" to "MA-CFG-021",
-                "vars: { a: { type: int, initial: 1.5 } }" to "MA-CFG-021",
-                "vars: { a: { type: int, initial: x } }" to "MA-CFG-021",
-                "vars: { a: { type: double, initial: x } }" to "MA-CFG-021",
-                "vars: { a: { type: bool, initial: x } }" to "MA-CFG-021",
-                "vars: { a: { type: string, decay: 1/s } }" to "MA-CFG-021",
-                "vars: { a: { type: int, ttl: soon } }" to "MA-CFG-021",
+                "vars: 5" to "QL-CFG-021",
+                "vars: { a: 5 }" to "QL-CFG-021",
+                "vars: { 'Bad Name': { type: int } }" to "QL-CFG-021",
+                "vars: { a: {} }" to "QL-CFG-021",
+                "vars: { a: { type: money } }" to "QL-CFG-021",
+                "vars: { a: { type: int, initial: 1.5 } }" to "QL-CFG-021",
+                "vars: { a: { type: int, initial: x } }" to "QL-CFG-021",
+                "vars: { a: { type: double, initial: x } }" to "QL-CFG-021",
+                "vars: { a: { type: bool, initial: x } }" to "QL-CFG-021",
+                "vars: { a: { type: string, decay: 1/s } }" to "QL-CFG-021",
+                "vars: { a: { type: int, ttl: soon } }" to "QL-CFG-021",
             )
         cases.forEach { (text, code) ->
             val test = small()
@@ -407,7 +407,7 @@ class BehaviorEdgeCasesTest {
         }
         val warned = small()
         assertNotNull(warned.compileText("t", "extends: base\nvars: { a: { type: int, wow: 1 } }"))
-        assertEquals(listOf("MA-CFG-020"), warned.diagnostics.map { it.code.id })
+        assertEquals(listOf("QL-CFG-020"), warned.diagnostics.map { it.code.id })
     }
 
     @Test
@@ -432,11 +432,11 @@ class BehaviorEdgeCasesTest {
 
         val cases =
             listOf(
-                "triggers: 5" to "MA-CFG-021",
-                "triggers: [ 5 ]" to "MA-CFG-021",
+                "triggers: 5" to "QL-CFG-021",
+                "triggers: [ 5 ]" to "QL-CFG-021",
                 "triggers: [ { do: [] } ]" to "MA-CFG-022",
                 "triggers: [ { on: petted } ]" to "MA-CFG-022",
-                "triggers: [ { on: petted, if: [a], do: [] } ]" to "MA-CFG-021",
+                "triggers: [ { on: petted, if: [a], do: [] } ]" to "QL-CFG-021",
             )
         cases.forEach { (text, code) ->
             val test = small()
@@ -444,7 +444,7 @@ class BehaviorEdgeCasesTest {
         }
         val warned = small()
         assertNotNull(warned.compileText("t", "extends: base\ntriggers: [ { on: petted, do: [], wow: 1 } ]"))
-        assertEquals(listOf("MA-CFG-020"), warned.diagnostics.map { it.code.id })
+        assertEquals(listOf("QL-CFG-020"), warned.diagnostics.map { it.code.id })
     }
 
     @Test
@@ -482,7 +482,7 @@ class BehaviorEdgeCasesTest {
                 add:
                   activity.states.idle.on_tick{every=soon}:
                     - 'sound{s=entity.horse.angry}'
-                """.trimIndent() to "MA-CFG-021",
+                """.trimIndent() to "QL-CFG-021",
             )
         cases.forEach { (text, code) ->
             val test = small()
@@ -496,7 +496,7 @@ class BehaviorEdgeCasesTest {
             override:
               "activity.states.idle.on_tick{": [ 'sound{s=entity.horse.angry}' ]
             """.trimIndent(),
-            "MA-CFG-021",
+            "QL-CFG-021",
         )
     }
 
@@ -519,7 +519,7 @@ class BehaviorEdgeCasesTest {
             )
         cases.forEach { text ->
             val test = small()
-            test.fails("t", "extends: base\n$text", "MA-CFG-021")
+            test.fails("t", "extends: base\n$text", "QL-CFG-021")
         }
     }
 
@@ -532,7 +532,7 @@ class BehaviorEdgeCasesTest {
             add:
               activity.states.other.initial: idle
             """,
-            "MA-CFG-021",
+            "QL-CFG-021",
         )
     }
 
@@ -540,11 +540,11 @@ class BehaviorEdgeCasesTest {
     fun `structures that are not maps`() {
         val cases =
             listOf(
-                "regions: { activity: 5 }" to "MA-CFG-021",
-                "regions: { 'Bad Name': { states: { a: {} } } }" to "MA-CFG-021",
-                "regions: { activity: { states: { idle: 5 } } }" to "MA-CFG-021",
-                "regions: { activity: { states: { 'Bad Name': {} } } }" to "MA-CFG-021",
-                "regions: { activity: { states: 5 } }" to "MA-CFG-021",
+                "regions: { activity: 5 }" to "QL-CFG-021",
+                "regions: { 'Bad Name': { states: { a: {} } } }" to "QL-CFG-021",
+                "regions: { activity: { states: { idle: 5 } } }" to "QL-CFG-021",
+                "regions: { activity: { states: { 'Bad Name': {} } } }" to "QL-CFG-021",
+                "regions: { activity: { states: 5 } }" to "QL-CFG-021",
             )
         cases.forEach { (text, code) ->
             val test = BehaviorTest()
@@ -571,7 +571,7 @@ class BehaviorEdgeCasesTest {
 
     @Test
     fun `a transition list item that is a list is an error`() {
-        small().fails("t", "extends: base\nadd: { activity.transitions: [ [a] ] }", "MA-CFG-021")
+        small().fails("t", "extends: base\nadd: { activity.transitions: [ [a] ] }", "QL-CFG-021")
     }
 
     @Test

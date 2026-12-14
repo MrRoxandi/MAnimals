@@ -38,7 +38,7 @@ class BehaviorSpeciesChangesTest {
     fun `override of a misspelled state is an error, not a new state`() {
         val test = test("base" to BASE)
         assertNull(test.compileText("probe", "extends: [base]\noverride: { activity.gaze: { animation: eat } }"))
-        assertEquals(listOf("MA-CFG-021"), test.codes())
+        assertEquals(listOf("QL-CFG-021"), test.codes())
     }
 
     @Test
@@ -46,7 +46,7 @@ class BehaviorSpeciesChangesTest {
     fun `override of a misspelled choose option is an error`() {
         val test = test("base" to BASE)
         assertNull(test.compileText("probe", "extends: [base]\noverride: { activity.idle.choose.options.gaze: 1 }"))
-        assertEquals(listOf("MA-CFG-021"), test.codes())
+        assertEquals(listOf("QL-CFG-021"), test.codes())
     }
 
     @Test

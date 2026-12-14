@@ -34,7 +34,7 @@ stateDiagram-v2
   state "mood" as mood {
     [*] --> mood_calm
     mood --> mood_fear : on damaged
-    mood --> mood_alert : on sense{tag=#predator, r=10.0}
+    mood --> mood_alert : on sense{tag=predator, r=10.0}
     mood --> mood_panic : on sound{type=thunder}
     mood --> mood_excitement : on petted
     mood --> mood_calm : after 1m

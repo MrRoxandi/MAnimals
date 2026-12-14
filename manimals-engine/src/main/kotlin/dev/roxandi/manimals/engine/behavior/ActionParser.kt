@@ -1,17 +1,7 @@
 package dev.roxandi.manimals.engine.behavior
 
-import dev.roxandi.manimals.engine.config.AnyType
-import dev.roxandi.manimals.engine.config.ChoiceType
 import dev.roxandi.manimals.engine.config.Diagnostic
 import dev.roxandi.manimals.engine.config.DiagnosticCode
-import dev.roxandi.manimals.engine.config.ListNode
-import dev.roxandi.manimals.engine.config.ListType
-import dev.roxandi.manimals.engine.config.MapNode
-import dev.roxandi.manimals.engine.config.RawNode
-import dev.roxandi.manimals.engine.config.ScalarNode
-import dev.roxandi.manimals.engine.config.ScalarType
-import dev.roxandi.manimals.engine.config.SchemaType
-import dev.roxandi.manimals.engine.config.SourcePos
 import dev.roxandi.manimals.engine.config.Ticks
 import dev.roxandi.manimals.engine.config.ValueParser
 import dev.roxandi.manimals.engine.config.ValueRange
@@ -21,6 +11,16 @@ import dev.roxandi.manimals.engine.config.readNumber
 import dev.roxandi.manimals.engine.config.shorten
 import dev.roxandi.manimals.engine.expr.CompiledExpr
 import dev.roxandi.manimals.engine.expr.ExpressionCompiler
+import dev.roxandi.quill.actions.ActionArgument
+import dev.roxandi.quill.actions.ActionLine
+import dev.roxandi.quill.core.DiagnosticSink
+import dev.roxandi.quill.core.ListNode
+import dev.roxandi.quill.core.MapNode
+import dev.roxandi.quill.core.RawNode
+import dev.roxandi.quill.core.ScalarNode
+import dev.roxandi.quill.core.ScalarType
+import dev.roxandi.quill.core.SourcePos
+import dev.roxandi.quill.core.value.ValueType as QuillValueType
 
 private val PLAIN_WORD = Regex("[A-Za-z0-9_.:-]+")
 
@@ -32,10 +32,7 @@ private val FLOWS = listOf("sequence", "random", "chance", "repeat", "if")
 // `repeat` is unrolled at load, so it has a limit.
 private const val MAX_REPEAT = 100
 
-/**
- * Reads action lines (DSL §6) and the words inside them: the mechanic and its arguments, the targeter, the condition
- * and the delay. Every mistake is a diagnostic at the argument it belongs to, never an exception.
- */
+/** Reads action lines (DSL §6) and the words inside them with the lexer of quill-actions. */
 @Suppress("ReturnCount", "TooManyFunctions", "CyclomaticComplexMethod")
 internal class ActionParser(
     private val diagnostics: MutableList<Diagnostic>,
@@ -51,7 +48,7 @@ internal class ActionParser(
             val delay = (item as? ScalarNode)?.let { DELAY.matchEntire(it.value) }
             if (delay != null) {
                 val text = delay.groupValues[1]
-                offset += duration(ScalarNode(text, typeOf(text), item.pos))?.value ?: 0
+                offset += duration(ScalarNode(text, ScalarType.STRING, item.pos))?.ticks ?: 0
                 null
             } else {
                 action(item)?.later(offset)
@@ -62,7 +59,7 @@ internal class ActionParser(
     fun action(node: RawNode): Action? =
         when (node) {
             is ScalarNode -> {
-                short(Line(node.value, node.pos))
+                short(ActionLine(node.value, node.pos))
             }
 
             is MapNode -> {
@@ -78,7 +75,7 @@ internal class ActionParser(
     /** The event of `on:`; `signal:panic` is the event `signal` with `name=panic` (R-BHV-14). */
     fun event(node: RawNode): Call? {
         val scalar = node as? ScalarNode ?: return wrong(node.pos, "an event is a name, such as damaged")
-        val line = Line(scalar.value, scalar.pos)
+        val line = ActionLine(scalar.value, scalar.pos)
         val parsed = event(line, line.skipSpaces(0)) ?: return null
         val rest = line.skipSpaces(parsed.second)
         if (rest < line.text.length) {
@@ -107,7 +104,7 @@ internal class ActionParser(
     fun goal(node: RawNode): Call? {
         val goals = registries.goals ?: return loose(node)
         val scalar = node as? ScalarNode ?: return wrong(node.pos, "a goal is written as name{args}")
-        val line = Line(scalar.value, scalar.pos)
+        val line = ActionLine(scalar.value, scalar.pos)
         val parsed = word(line, line.skipSpaces(0), goals, "goal") ?: return null
         val rest = line.skipSpaces(parsed.second)
         if (rest < line.text.length) {
@@ -119,9 +116,9 @@ internal class ActionParser(
     /** A word without a registry: arguments stay as written. */
     fun loose(node: RawNode): Call? {
         val scalar = node as? ScalarNode ?: return wrong(node.pos, "a goal is written as name{args}")
-        val line = Line(scalar.value, scalar.pos)
+        val line = ActionLine(scalar.value, scalar.pos)
         val start = line.skipSpaces(0)
-        val match = line.nameAt(start) ?: return wrong(line.at(start), "expected a word")
+        val match = line.wordAt(start) ?: return wrong(line.at(start), "expected a word")
         var end = match.range.last + 1
         val args = LinkedHashMap<String, Any>()
         if (end < line.text.length && line.text[end] == '{') {
@@ -151,7 +148,7 @@ internal class ActionParser(
         }
     }
 
-    private fun short(line: Line): Action? {
+    private fun short(line: ActionLine): Action? {
         val mechanic = word(line, line.skipSpaces(0), registries.mechanics, "mechanic") ?: return null
         var at = line.skipSpaces(mechanic.second)
         var targeter: Call? = null
@@ -172,7 +169,7 @@ internal class ActionParser(
         if (at < line.text.length && line.text[at] == '~') {
             val from = line.skipSpaces(at + 1)
             val text = line.text.substring(from)
-            delay = duration(ScalarNode(text, typeOf(text), line.at(from))) ?: return null
+            delay = duration(ScalarNode(text, ScalarType.STRING, line.at(from))) ?: return null
             at = line.text.length
         }
         at = line.skipSpaces(at)
@@ -196,14 +193,14 @@ internal class ActionParser(
         var target: RawNode? = null
         var guard: RawNode? = null
         var delay: RawNode? = null
-        val args = ArrayList<Arg>()
+        val args = ArrayList<ActionArgument>()
         map.entries.forEach { (key, entry) ->
             when (key) {
                 "mechanic" -> Unit
                 "target" -> target = entry.value
                 "if" -> guard = entry.value
                 "delay" -> delay = entry.value
-                else -> args += Arg(key, entry.value, entry.key.pos, entry.value.pos)
+                else -> args += ActionArgument(key, entry.value, entry.key.pos)
             }
         }
         val checked = arguments(registries.mechanics, word, args, node.pos)
@@ -211,7 +208,7 @@ internal class ActionParser(
             target?.let {
                 val scalar = it as? ScalarNode
                 if (scalar == null) return wrong(it.pos, "a target is written as @name{args}")
-                val line = Line(scalar.value, scalar.pos)
+                val line = ActionLine(scalar.value, scalar.pos)
                 val start = line.skipSpaces(if (line.text.startsWith('@')) 1 else 0)
                 val parsed = word(line, start, registries.targeters, "targeter") ?: return null
                 val rest = line.skipSpaces(parsed.second)
@@ -235,7 +232,6 @@ internal class ActionParser(
         return Action(call, targeter, condition, parsedDelay, map.pos)
     }
 
-    // TODO(Q-110): the format of the flows is not described, only their names.
     private fun flow(
         kind: String,
         map: MapNode,
@@ -280,7 +276,7 @@ internal class ActionParser(
                     if (times == null || times !in 1..MAX_REPEAT) {
                         return wrong(head.pos, "repeat takes a number of times from 1 to $MAX_REPEAT")
                     }
-                    val every = map["every"]?.let { duration(it) ?: return null }?.value ?: 0
+                    val every = map["every"]?.let { duration(it) ?: return null }?.ticks ?: 0
                     val body = body(map, "do") ?: return null
                     val unrolled = List(times) { turn -> body.map { it.later(turn * every) } }.flatten()
                     listOf(Branch(1.0, unrolled))
@@ -307,7 +303,6 @@ internal class ActionParser(
         return actions(node)
     }
 
-    // A choice of `random`: `{ weight: 3, do: [...] }`, or an action with the weight 1.
     private fun choice(node: RawNode): Branch? {
         val map = node as? MapNode
         if (map == null || "do" !in map.entries) return Branch(1.0, listOf(action(node) ?: return null))
@@ -320,12 +315,12 @@ internal class ActionParser(
     }
 
     private fun word(
-        line: Line,
+        line: ActionLine,
         start: Int,
         words: BehaviorWords,
         what: String,
     ): Pair<Call, Int>? {
-        val match = line.nameAt(start)
+        val match = line.wordAt(start)
         if (match == null) return wrong(line.at(start), "expected a $what")
         val id = match.value
         val word = words.find(id) ?: return unknown(words, id, line.at(start), what)
@@ -342,29 +337,27 @@ internal class ActionParser(
             } else {
                 emptyList()
             }
-        // A word without braces is checked too: it may have an argument it cannot do without.
         return Call(id, arguments(words, word, args, line.at(start)), line.at(start)) to end
     }
 
     private fun event(
-        line: Line,
+        line: ActionLine,
         start: Int,
     ): Pair<Call, Int>? {
-        val match = line.nameAt(start)
+        val match = line.wordAt(start)
         if (match == null) return wrong(line.at(start), "expected an event")
         val whole = match.value
         var id = whole
-        var name: Arg? = null
+        var name: ActionArgument? = null
         var word = registries.events.find(id)
         if (word == null && ':' in whole) {
             id = whole.substringBefore(':')
             word = registries.events.find(id)
             val at = line.at(start + id.length)
             name =
-                Arg(
+                ActionArgument(
                     "name",
                     ScalarNode(whole.substringAfter(':'), ScalarType.STRING, line.at(start + id.length + 1)),
-                    at,
                     at,
                 )
         }
@@ -386,14 +379,13 @@ internal class ActionParser(
             id,
             arguments(registries.events, word, args + listOfNotNull(name), line.at(start)),
             line.at(start),
-        ) to
-            end
+        ) to end
     }
 
     private fun arguments(
         words: BehaviorWords,
         word: BehaviorWord,
-        args: List<Arg>,
+        args: List<ActionArgument>,
         callAt: SourcePos,
     ): Map<String, Any> {
         val result = LinkedHashMap<String, Any>()
@@ -401,29 +393,16 @@ internal class ActionParser(
         args.forEach { arg ->
             handled += arg.name
             val field = word.args.fields[arg.name]
-            when {
-                field == null -> {
-                    diagnostics +=
-                        Diagnostic(
-                            DiagnosticCode.UNKNOWN_KEY,
-                            "unknown argument \"${shorten(arg.name)}\"",
-                            arg.keyAt,
-                            closest(arg.name, word.args.fields.keys)?.let { "did you mean \"$it\"?" },
-                        )
-                }
-
-                words.missing(field.plugin) -> {
-                    diagnostics +=
-                        Diagnostic(
-                            DiagnosticCode.MISSING_PLUGIN,
-                            "\"${shorten(arg.name)}\" needs the plugin ${field.plugin}",
-                            arg.keyAt,
-                        )
-                }
-
-                else -> {
-                    value(arg.value, field.type)?.let { result[arg.name] = it }
-                }
+            if (field == null) {
+                diagnostics +=
+                    Diagnostic(
+                        DiagnosticCode.UNKNOWN_KEY,
+                        "unknown argument \"${shorten(arg.name)}\"",
+                        arg.keyAt,
+                        closest(arg.name, word.args.fields.keys)?.let { "did you mean \"$it\"?" },
+                    )
+            } else {
+                value(arg.value, field.type)?.let { result[arg.name] = it }
             }
         }
         word.args.fields.forEach { (name, field) ->
@@ -434,18 +413,18 @@ internal class ActionParser(
 
     private fun value(
         node: RawNode,
-        type: SchemaType,
+        type: WordArgType,
     ): Any? =
         when (type) {
-            AnyType -> {
+            AnyWordArg -> {
                 scalar(node)?.value
             }
 
-            is ListType -> {
+            is WordsListOf -> {
                 list(node)
             }
 
-            is ChoiceType -> {
+            is WordsOf -> {
                 val text = scalar(node)?.value
                 if (text == null) {
                     wrong(node.pos, "expected a single value")
@@ -456,12 +435,8 @@ internal class ActionParser(
                 }
             }
 
-            is ValueType -> {
-                scalarValue(node, type)
-            }
-
-            else -> {
-                scalar(node)?.value
+            is WordOf -> {
+                scalarValue(node, type.type)
             }
         }
 
@@ -494,33 +469,82 @@ internal class ActionParser(
             }
         }
 
+    @Suppress("CyclomaticComplexMethod")
     private fun scalarValue(
         node: RawNode,
-        type: ValueType,
+        type: QuillValueType<*>,
     ): Any? {
         val scalar = scalar(node) ?: return wrong(node.pos, "expected a single value")
         return when (type) {
-            ValueType.TEXT -> scalar.value
-            ValueType.BOOL -> scalar.value.toBooleanStrictOrNull() ?: wrong(node.pos, "expected true or false")
-            ValueType.INT -> scalar.value.toLongOrNull() ?: wrong(node.pos, "expected a whole number")
-            ValueType.NUMBER -> readNumber(scalar.value) ?: wrong(node.pos, "expected a number")
-            ValueType.DURATION -> values.duration(node)
-            ValueType.RATE -> values.rate(node)
-            ValueType.DENSITY -> values.density(node)
-            ValueType.NUMBER_RANGE -> values.numberRange(node)
-            ValueType.DURATION_RANGE -> values.durationRange(node)
-            ValueType.DISTRIBUTION -> values.distribution(node)
-            ValueType.CHANCE -> values.chance(node)
-            ValueType.ID -> values.providedId(node)?.let { scalar.value }
-            ValueType.TAG -> values.tag(node)
-            ValueType.FORMULA -> values.formula(node)?.source
+            ValueType.TEXT -> {
+                scalar.value
+            }
+
+            ValueType.BOOL -> {
+                scalar.value.toBooleanStrictOrNull() ?: wrong(node.pos, "expected true or false")
+            }
+
+            ValueType.INT -> {
+                scalar.value.toLongOrNull() ?: wrong(node.pos, "expected a whole number")
+            }
+
+            ValueType.NUMBER -> {
+                readNumber(scalar.value) ?: wrong(node.pos, "expected a number")
+            }
+
+            ValueType.DURATION -> {
+                values.duration(node)
+            }
+
+            ValueType.RATE -> {
+                values.rate(node)
+            }
+
+            ValueType.DENSITY -> {
+                values.density(node)
+            }
+
+            ValueType.NUMBER_RANGE -> {
+                values.numberRange(node)
+            }
+
+            ValueType.DURATION_RANGE -> {
+                values.durationRange(node)
+            }
+
+            ValueType.DISTRIBUTION -> {
+                values.distribution(node)
+            }
+
+            ValueType.CHANCE -> {
+                values.chance(node)
+            }
+
+            ValueType.ID -> {
+                values.providedId(node)?.let { scalar.value }
+            }
+
+            ValueType.TAG -> {
+                values.tag(node)
+            }
+
+            ValueType.FORMULA -> {
+                values.formula(node)?.source
+            }
+
+            else -> {
+                val sink = DiagnosticSink()
+                val parsed = type.parse(node, sink)
+                diagnostics += sink.diagnostics
+                parsed
+            }
         }
     }
 
     private fun scalar(node: RawNode): ScalarNode? = (node as? ScalarNode)?.takeIf { it.type != ScalarType.NULL }
 
     private fun endOfDelay(
-        line: Line,
+        line: ActionLine,
         from: Int,
     ): Int {
         var depth = 0

@@ -3,19 +3,21 @@ package dev.roxandi.manimals.core.behavior
 import dev.roxandi.manimals.api.BehaviorStateType
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.Registry
+import dev.roxandi.manimals.engine.behavior.AnyWordArg
 import dev.roxandi.manimals.engine.behavior.BehaviorRegistries
 import dev.roxandi.manimals.engine.behavior.BehaviorWord
 import dev.roxandi.manimals.engine.behavior.BehaviorWordRegistry
 import dev.roxandi.manimals.engine.behavior.BehaviorWords
-import dev.roxandi.manimals.engine.config.SectionBuilder
+import dev.roxandi.manimals.engine.behavior.WordArgsBuilder
+import dev.roxandi.manimals.engine.behavior.wordChoice
+import dev.roxandi.manimals.engine.behavior.wordList
+import dev.roxandi.manimals.engine.behavior.wordSchema
 import dev.roxandi.manimals.engine.config.ValueType
-import dev.roxandi.manimals.engine.config.choice
-import dev.roxandi.manimals.engine.config.list
-import dev.roxandi.manimals.engine.config.schema
 
 private val TEXT = ValueType.TEXT
 private val NUMBER = ValueType.NUMBER
 private val DURATION = ValueType.DURATION
+private val TAG = ValueType.TAG
 
 /** The plugin that owns crop words (R-BRG-05), as it is named in `paper-plugin.yml`. */
 internal const val CUSTOM_CROPS = "CustomCrops"
@@ -23,8 +25,8 @@ internal const val CUSTOM_CROPS = "CustomCrops"
 internal fun word(
     id: String,
     plugin: String? = null,
-    args: SectionBuilder.() -> Unit = {},
-) = BehaviorWord(id, schema(args), plugin)
+    args: WordArgsBuilder.() -> Unit = {},
+) = BehaviorWord(id, wordSchema(args), plugin)
 
 private fun registry(
     words: List<BehaviorWord>,
@@ -49,11 +51,11 @@ internal val GOAL_NAMES =
     listOf("wander", "graze", "eat", "use_station", "flee", "follow", "move_to", "look_at", "stop")
 
 // `target` names the targeter that says where to; the arguments of that targeter are written beside it.
-internal fun SectionBuilder.goalArgs(variable: Boolean = true) {
+internal fun WordArgsBuilder.goalArgs(variable: Boolean = true) {
     optional("speed", NUMBER)
     optional("r", NUMBER)
     optional("distance", NUMBER)
-    optional("blocks", list(TEXT))
+    optional("blocks", wordList(TEXT))
     optional("to", TEXT)
     optional("target", TEXT)
     optional("type", TEXT)
@@ -116,7 +118,7 @@ private val WORKING_TARGETERS =
         word("herd") { optional("r", NUMBER) },
         word("nearest") {
             optional("species", TEXT)
-            optional("tag", TEXT)
+            optional("tag", TAG)
             optional("r", NUMBER)
         },
         word("players") {
@@ -160,10 +162,10 @@ private val WORKING_EVENTS =
         word("damaged") { optional("by", TEXT) },
         word("low_health"),
         word("sense") {
-            required("tag", TEXT)
+            required("tag", AnyWordArg)
             required("r", NUMBER)
         },
-        word("sound") { optional("type", choice("thunder")) },
+        word("sound") { optional("type", wordChoice("thunder")) },
         word("player_near") { required("r", NUMBER) },
         word("interact") {
             optional("item", ValueType.ID)
@@ -193,7 +195,7 @@ private val WORKING_EVENTS =
         // R-BRG-02: raised by the core for every animal when the season of its world changes.
         BehaviorWord(
             "season_change",
-            schema {
+            wordSchema {
                 optional("from", TEXT)
                 optional("to", TEXT)
             },

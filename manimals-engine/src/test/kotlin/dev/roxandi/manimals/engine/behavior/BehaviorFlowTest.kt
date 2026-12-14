@@ -1,10 +1,11 @@
 package dev.roxandi.manimals.engine.behavior
 
-import dev.roxandi.manimals.engine.config.PatchApplier
-import dev.roxandi.manimals.engine.config.schema
+import dev.roxandi.manimals.engine.config.format
 import dev.roxandi.manimals.engine.expr.ExpressionCompiler
 import dev.roxandi.manimals.engine.expr.testRegistry
 import dev.roxandi.manimals.testkit.VirtualClock
+import dev.roxandi.quill.core.DiagnosticSink
+import dev.roxandi.quill.core.PatchApplier
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Tag
@@ -214,7 +215,7 @@ class BehaviorFlowTest {
         val words = behaviorRegistries()
         val goals =
             BehaviorWordRegistry { false }.apply {
-                register(BehaviorWord("wander", schema { }))
+                register(BehaviorWord("wander", wordSchema { }))
             }
         val diagnostics = mutableListOf<dev.roxandi.manimals.engine.config.Diagnostic>()
         val compiler =
@@ -222,7 +223,7 @@ class BehaviorFlowTest {
                 emptyMap(),
                 BehaviorRegistries(words.mechanics, words.targeters, words.events, words.states, goals),
                 ExpressionCompiler(testRegistry(), VirtualClock()) {},
-                PatchApplier(emptyList(), diagnostics) { _, _ -> null },
+                PatchApplier(emptyList(), DiagnosticSink()),
             )
         val text =
             """
@@ -237,7 +238,7 @@ class BehaviorFlowTest {
         compiler.compile("goals", behaviorYaml(text), diagnostics = diagnostics)
 
         assertEquals(
-            listOf("MA-BHV-011", "MA-CFG-021", "MA-CFG-021"),
+            listOf("MA-BHV-011", "QL-CFG-021", "QL-CFG-021"),
             diagnostics.map { it.code.id }.filter {
                 it !=
                     "MA-BHV-030"
@@ -312,7 +313,7 @@ class BehaviorFlowTest {
         listOf("params: 3", "params: { x: 1 }").forEach {
             val bad = BehaviorTest()
             bad.compileText("bad", "regions: { activity: { states: { a: { $it, after: 1s -> a } } } }")
-            assertEquals(listOf("MA-CFG-021"), bad.codes(), it)
+            assertEquals(listOf("QL-CFG-021"), bad.codes(), it)
         }
     }
 }

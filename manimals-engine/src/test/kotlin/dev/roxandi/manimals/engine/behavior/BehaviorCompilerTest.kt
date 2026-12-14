@@ -1,12 +1,15 @@
 package dev.roxandi.manimals.engine.behavior
 
 import dev.roxandi.manimals.engine.config.Diagnostic
+import dev.roxandi.manimals.engine.config.GAME_VALUES
 import dev.roxandi.manimals.engine.config.MapNode
 import dev.roxandi.manimals.engine.config.SourcePos
-import dev.roxandi.manimals.engine.config.TemplateResolver
 import dev.roxandi.manimals.engine.config.Ticks
 import dev.roxandi.manimals.engine.config.ValueRange
 import dev.roxandi.manimals.testkit.GoldenFile
+import dev.roxandi.quill.core.DiagnosticSink
+import dev.roxandi.quill.core.PatchApplier
+import dev.roxandi.quill.core.TemplateResolver
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
@@ -45,8 +48,7 @@ private val BASE =
     """.trimIndent()
 
 class BehaviorCompilerTest {
-    private fun messages(diagnostics: List<Diagnostic>) =
-        diagnostics.map { "${it.code.id} ${it.source}: ${it.message}" }
+    private fun messages(diagnostics: List<Diagnostic>) = diagnostics.map { "${it.code.id} ${it.pos}: ${it.message}" }
 
     private fun BehaviorTest.compiled(id: String): CompiledBehavior {
         val behavior = compileFixture(id)
@@ -176,15 +178,15 @@ class BehaviorCompilerTest {
             )
         val resolved =
             checkNotNull(
-                TemplateResolver(emptyMap(), "templates", patchApplier(diagnostics), emptyMap())
-                    .resolve("species", "test", species, diagnostics),
+                TemplateResolver(mapOf("species" to emptyMap()), emptyMap(), patchApplier(), GAME_VALUES)
+                    .resolve("species", "test", species, DiagnosticSink()),
             )
         // The behavior section is left for its own compiler: no MA-CFG-011 for the parameter of the template.
         assertEquals(emptyList<String>(), diagnostics.map { it.code.id })
 
         val template = BASE.replace("need(hunger)", "need(hunger) * \${bonus}")
         val test = BehaviorTest(additions = mapOf("mix" to "params: { bonus: 1.5 }\n$template"))
-        val behavior = test.compile("test", resolved.layers.last().tree["behavior"] as MapNode, resolved.params)
+        val behavior = test.compile("test", resolved.layers.last()["behavior"] as MapNode, resolved.params)
         assertEquals(emptyList<String>(), messages(test.diagnostics))
         val idle = checkNotNull(behavior).state("activity/idle")!!
         assertEquals(
@@ -257,7 +259,7 @@ class BehaviorCompilerTest {
                           idle:
                             class: manimals:breath_attack
                             goal: graze{blocks=[grass_block]}
-                            tags: [resting, vulnerable]
+                            tags: ['#resting', '#vulnerable']
                             blocks: [ride]
                             after: 10s -> ^hunt
                           hunt:
@@ -311,7 +313,7 @@ class BehaviorCompilerTest {
     fun `a region without states is refused`() {
         val test = BehaviorTest()
         assertNull(test.compileText("empty", "regions: { activity: { states: {} } }"))
-        assertTrue("MA-CFG-021" in test.codes())
+        assertTrue("QL-CFG-021" in test.codes())
     }
 
     @Test
@@ -355,7 +357,7 @@ class BehaviorCompilerTest {
             )
         // `activity` is not a behavior key; the file still compiles.
         assertNotNull(behavior)
-        assertEquals(listOf("MA-CFG-020"), test.codes())
+        assertEquals(listOf("QL-CFG-020"), test.codes())
     }
 
     @Test
@@ -383,9 +385,7 @@ class BehaviorCompilerTest {
         assertEquals(1, behavior.state("activity/idle")!!.onEnter.size)
     }
 
-    private fun patchApplier(diagnostics: MutableList<Diagnostic>) =
-        dev.roxandi.manimals.engine.config
-            .PatchApplier(emptyList(), diagnostics) { _, _ -> null }
+    private fun patchApplier(): PatchApplier = PatchApplier(emptyList(), DiagnosticSink())
 
     @Test
     @Tag("R-BHV-06")
@@ -427,7 +427,7 @@ class BehaviorCompilerTest {
                 .single()
                 .mechanic.name,
         )
-        assertEquals(mapOf("tag" to "#predator", "r" to 10.0), transition.trigger.let { (it as Trigger.On).event.args })
+        assertEquals(mapOf("tag" to "predator", "r" to 10.0), transition.trigger.let { (it as Trigger.On).event.args })
     }
 
     @Test
@@ -440,7 +440,7 @@ class BehaviorCompilerTest {
     fun `a template that does not exist is a config error`() {
         val test = BehaviorTest()
         assertNull(test.compileText("lost", "extends: [nope]"))
-        assertEquals(listOf("MA-CFG-021"), test.codes())
+        assertEquals(listOf("QL-CFG-012"), test.codes())
     }
 
     @Test
@@ -512,7 +512,7 @@ class BehaviorCompilerTest {
                 """,
             ),
         )
-        assertEquals(listOf("MA-CFG-020"), test.codes())
+        assertEquals(listOf("QL-CFG-020"), test.codes())
     }
 
     @Test
@@ -557,8 +557,8 @@ class BehaviorCompilerTest {
             ),
         )
         val found = test.diagnostics.single()
-        assertEquals("MA-CFG-021", found.code.id)
-        assertEquals(SourcePos("behaviors/arg.yml", 9, 48), found.source)
+        assertEquals("QL-CFG-021", found.code.id)
+        assertEquals(SourcePos("behaviors/arg.yml", 9, 48), found.pos)
     }
 
     @Test
