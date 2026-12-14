@@ -59,7 +59,7 @@ class ExpressionCompiler(
                 )
             return null
         }
-        val missing = registry.missingPluginUsed(source)
+        val missing = compiled?.let { registry.missingPluginUsed(it.jexl) }
         if (missing != null) {
             diagnostics +=
                 Diagnostic(DiagnosticCode.MISSING_PLUGIN, "the expression needs the plugin $missing", at)
@@ -69,19 +69,11 @@ class ExpressionCompiler(
     }
 }
 
-private fun FunctionRegistry.missingPluginUsed(source: String): String? =
-    signatures.firstNotNullOfOrNull { signature ->
-        val plugin = signature.plugin ?: return@firstNotNullOfOrNull null
-        val pattern =
-            if (signature.args.isEmpty()) {
-                Regex("""\b${Regex.escape(signature.name)}\b""")
-            } else {
-                Regex("""\b${Regex.escape(signature.name)}\s*\(""")
-            }
-        if (missing(plugin) && pattern.containsMatchIn(source)) plugin else null
-    }
+// Quill quotes all literal arguments in the normalized expression, including bare names.
+private val WORD_OR_LITERAL = Regex("""'(?:\\.|[^'\\]++)*+'|[A-Za-z_][A-Za-z_0-9]*""")
 
-private val FunctionRegistry.signatures: List<FunctionSignature> get() = all()
+private fun FunctionRegistry.missingPluginUsed(expression: String): String? =
+    WORD_OR_LITERAL.findAll(expression).firstNotNullOfOrNull { find(it.value)?.plugin?.takeIf(::missing) }
 
 private class TickClock(
     private val clock: GameClock,

@@ -123,6 +123,13 @@ class CompileErrorTest {
     }
 
     @Test
+    fun `quoted names are not plugin dependencies`() {
+        val compiling = Compiling()
+        assertTrue(compiling.condition("var('season') = 'temperature'") != null, compiling.diagnostics.toString())
+        assertTrue(compiling.diagnostics.isEmpty())
+    }
+
+    @Test
     @Tag("R-CFG-11")
     fun `a word of an absent plugin switches the rule off with a warning`() {
         val message = fails("season = winter", DiagnosticCode.MISSING_PLUGIN)
