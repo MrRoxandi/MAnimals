@@ -1,5 +1,7 @@
 package dev.roxandi.manimals.core.scheduler
 
+import com.github.shynixn.mccoroutine.bukkit.asyncDispatcher
+import com.github.shynixn.mccoroutine.bukkit.launch
 import org.bukkit.Bukkit
 import org.bukkit.Location
 import org.bukkit.entity.Entity
@@ -36,7 +38,7 @@ public class PaperScheduler(
     }
 
     public override fun runAsync(task: () -> Unit) {
-        Bukkit.getScheduler().runTaskAsynchronously(plugin, Runnable(task))
+        if (plugin.isEnabled) plugin.launch(plugin.asyncDispatcher) { task() }
     }
 
     public override fun runGlobal(task: () -> Unit) {

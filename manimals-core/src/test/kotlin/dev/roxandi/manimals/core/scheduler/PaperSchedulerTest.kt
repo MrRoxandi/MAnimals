@@ -41,6 +41,7 @@ class PaperSchedulerTest {
         scheduler.runGlobal { calls += "global" }
         val ran = CountDownLatch(1)
         scheduler.runAsync {
+            assertFalse(mock.isPrimaryThread)
             calls += "async"
             ran.countDown()
         }
