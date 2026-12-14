@@ -183,7 +183,7 @@ class MaCommandTest {
                 server,
             ).handle(server.consoleSender, listOf("reload"))
         assertTrue("content revision 7 published" in lines.first(), lines.first())
-        assertTrue(lines.any { "warning MA-CFG-020" in it }, lines.toString())
+        assertTrue(lines.any { "warning QL-CFG-020" in it }, lines.toString())
     }
 
     @Test
@@ -197,7 +197,7 @@ class MaCommandTest {
                 server,
             ).handle(server.consoleSender, listOf("reload"))
         assertTrue("not reloaded; revision 7 stays" in lines.first(), lines.first())
-        assertTrue(lines.any { "error MA-CFG-021" in it }, lines.toString())
+        assertTrue(lines.any { "error QL-CFG-021" in it }, lines.toString())
     }
 
     @Test

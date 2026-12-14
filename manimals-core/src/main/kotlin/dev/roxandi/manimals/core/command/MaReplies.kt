@@ -5,8 +5,8 @@ import dev.roxandi.manimals.core.content.LoadReport
 import dev.roxandi.manimals.core.i18n.Localization
 import dev.roxandi.manimals.core.simulation.LodStatus
 import dev.roxandi.manimals.engine.config.MiniMessageStyle
-import dev.roxandi.manimals.engine.config.Severity
 import dev.roxandi.manimals.engine.config.format
+import dev.roxandi.quill.core.Severity
 import org.bukkit.command.CommandSender
 import java.util.Locale
 

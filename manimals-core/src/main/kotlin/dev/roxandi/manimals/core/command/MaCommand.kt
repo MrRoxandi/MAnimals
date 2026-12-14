@@ -31,14 +31,19 @@ internal class MaCommand(
     fun handle(
         sender: CommandSender,
         args: List<String>,
+        checkPermissions: Boolean = true,
     ): List<String> {
         val sub = args.firstOrNull()?.lowercase()
         return when {
             sub == null || sub == "help" -> {
-                if (sender.hasPermission(ROOT)) replies.usage(sender) else replies.denied(ROOT, sender)
+                if (checkPermissions && !sender.hasPermission(ROOT)) {
+                    replies.denied(ROOT, sender)
+                } else {
+                    replies.usage(sender)
+                }
             }
 
-            !sender.hasPermission(ROOT) && !sender.hasPermission("$ROOT.$sub") -> {
+            checkPermissions && !sender.hasPermission(ROOT) && !sender.hasPermission("$ROOT.$sub") -> {
                 replies.denied("$ROOT.$sub or $ROOT", sender)
             }
 

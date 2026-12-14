@@ -14,7 +14,8 @@ public class MaCommands(
     public fun handle(
         sender: CommandSender,
         line: String,
-    ): List<String> = command.handle(sender, split(line))
+        checkPermissions: Boolean = true,
+    ): List<String> = command.handle(sender, split(line), checkPermissions)
 
     public fun suggest(
         sender: CommandSender,
