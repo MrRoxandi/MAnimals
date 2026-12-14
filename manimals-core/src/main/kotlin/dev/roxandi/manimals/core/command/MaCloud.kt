@@ -41,14 +41,18 @@ internal fun <C : Any> registerRoutes(
     sender: (C) -> CommandSender,
 ) {
     val root = manager.commandBuilder("ma")
-    manager.command(root.handler { command -> send(commands(), sender(command.sender()), "help") })
-    manager.command(root.literal("help").handler { command -> send(commands(), sender(command.sender()), "help") })
+    manager.command(root.handler { command -> send(commands(), sender(command.sender()), listOf("help")) })
+    manager.command(
+        root.literal("help").handler { command ->
+            send(commands(), sender(command.sender()), listOf("help"))
+        },
+    )
 
     manager.command(
         root
             .literal("reload")
             .permission(permissionOf("reload"))
-            .handler { command -> send(commands(), sender(command.sender()), "reload") },
+            .handler { command -> send(commands(), sender(command.sender()), listOf("reload")) },
     )
 
     manager.command(
@@ -57,7 +61,7 @@ internal fun <C : Any> registerRoutes(
             .permission(permissionOf("validate"))
             .optional("species", StringParser.stringParser<C>(), suggestions(commands, sender, "validate"))
             .handler { command ->
-                send(commands(), sender(command.sender()), line("validate", optionalOf(command, "species")))
+                send(commands(), sender(command.sender()), listOfNotNull("validate", optionalOf(command, "species")))
             },
     )
 
@@ -72,43 +76,37 @@ internal fun <C : Any> registerRoutes(
                 send(
                     commands(),
                     sender(command.sender()),
-                    line(
+                    listOfNotNull(
                         "spawn",
                         optionalOf(command, "species"),
                         optionalOf(command, "breed"),
-                        optionalOf(command, "genes"),
-                    ),
+                    ) + split(optionalOf(command, "genes").orEmpty()),
                 )
             },
     )
 
-    manager.command(
-        root
-            .literal("inspect")
-            .permission(permissionOf("inspect"))
-            .optional("target", StringParser.stringParser<C>(), suggestions(commands, sender, "inspect"))
-            .handler { command ->
-                send(commands(), sender(command.sender()), line("inspect", optionalOf(command, "target")))
+    val inspect = root.literal("inspect").permission(permissionOf("inspect"))
+    for (route in listOf(inspect, inspect.required("target", StringParser.stringParser<C>()))) {
+        manager.command(
+            route.handler { command ->
+                send(commands(), sender(command.sender()), listOfNotNull("inspect", optionalOf(command, "target")))
             },
-    )
-
-    manager.command(
-        root
-            .literal("inspect")
-            .literal("--source")
-            .permission(permissionOf("inspect"))
-            .required("path", StringParser.stringParser<C>())
-            .handler { command ->
-                send(commands(), sender(command.sender()), line("inspect", "--source", command.get<String>("path")))
+        )
+        manager.command(
+            route.literal("--source").required("path", StringParser.stringParser<C>()).handler { command ->
+                val args =
+                    listOfNotNull("inspect", optionalOf(command, "target"), "--source", command.get<String>("path"))
+                send(commands(), sender(command.sender()), args)
             },
-    )
+        )
+    }
 
     manager.command(
         root
             .literal("debug")
             .literal("lod")
             .permission(permissionOf("debug"))
-            .handler { command -> send(commands(), sender(command.sender()), "debug lod") },
+            .handler { command -> send(commands(), sender(command.sender()), listOf("debug", "lod")) },
     )
 
     manager.command(
@@ -116,9 +114,9 @@ internal fun <C : Any> registerRoutes(
             .literal("debug")
             .literal("tag")
             .permission(permissionOf("debug"))
-            .optional("target", StringParser.stringParser<C>(), suggestions(commands, sender, "debug"))
+            .optional("target", StringParser.stringParser<C>())
             .handler { command ->
-                send(commands(), sender(command.sender()), line("debug", "tag", optionalOf(command, "target")))
+                send(commands(), sender(command.sender()), listOfNotNull("debug", "tag", optionalOf(command, "target")))
             },
     )
 
@@ -127,9 +125,13 @@ internal fun <C : Any> registerRoutes(
             .literal("behavior")
             .literal("graph")
             .permission(permissionOf("behavior"))
-            .optional("species", StringParser.stringParser<C>(), suggestions(commands, sender, "behavior"))
+            .optional("species", StringParser.stringParser<C>(), suggestions(commands, sender, "behavior", "graph"))
             .handler { command ->
-                send(commands(), sender(command.sender()), line("behavior", "graph", optionalOf(command, "species")))
+                send(
+                    commands(),
+                    sender(command.sender()),
+                    listOfNotNull("behavior", "graph", optionalOf(command, "species")),
+                )
             },
     )
 
@@ -145,7 +147,7 @@ internal fun <C : Any> registerRoutes(
                     send(
                         commands(),
                         sender(command.sender()),
-                        line("behavior", "trace", state, optionalOf(command, "target")),
+                        listOfNotNull("behavior", "trace", state, optionalOf(command, "target")),
                     )
                 },
         )
@@ -163,7 +165,7 @@ internal fun <C : Any> registerRoutes(
                 send(
                     commands(),
                     sender(command.sender()),
-                    line(
+                    listOfNotNull(
                         "behavior",
                         "set",
                         command.get<String>("region"),
@@ -185,7 +187,8 @@ internal fun <C : Any> registerRoutes(
                 send(
                     commands(),
                     sender(command.sender()),
-                    line("behavior", "emit", command.get<String>("event"), optionalOf(command, "values")),
+                    listOf("behavior", "emit", command.get<String>("event")) +
+                        split(optionalOf(command, "values").orEmpty()),
                 )
             },
     )
@@ -200,7 +203,7 @@ internal fun <C : Any> registerRoutes(
                 send(
                     commands(),
                     sender(command.sender()),
-                    if (multiplier.isPresent) "time ${multiplier.get()}" else "time",
+                    listOfNotNull("time", multiplier.orElse(null)?.toString()),
                 )
             },
     )
@@ -215,17 +218,10 @@ private fun permissionOf(sub: String): Permission =
 private fun <C : Any> suggestions(
     commands: () -> MaCommands?,
     sender: (C) -> CommandSender,
-    sub: String,
+    vararg path: String,
 ): SuggestionProvider<C> =
     SuggestionProvider.blockingStrings<C> { command, input ->
-        val typed = split(input.remainingInput())
-        val fragment = typed.lastOrNull().orEmpty()
-        val line = listOf(sub) + typed.ifEmpty { listOf("") }
-        commands()
-            ?.suggest(sender(command.sender()), line)
-            .orEmpty()
-            .map { it.substringAfterLast(' ') }
-            .filter { it.startsWith(fragment) }
+        commands()?.suggest(sender(command.sender()), path.toList() + input.remainingInput()).orEmpty()
     }
 
 private fun <C : Any> optionalOf(
@@ -233,21 +229,16 @@ private fun <C : Any> optionalOf(
     name: String,
 ): String? = command.optional<String>(name).orElse(null)
 
-private fun line(
-    sub: String,
-    vararg parts: String?,
-): String = (listOf(sub) + parts.filterNotNull().filter { it.isNotEmpty() }).joinToString(" ")
-
 internal fun send(
     commands: MaCommands?,
     sender: CommandSender,
-    line: String,
+    args: List<String>,
 ) {
     if (commands == null) {
         sender.sendMessage(Component.text(NOT_READY.line("command.notReady", sender)))
         return
     }
-    commands.handle(sender, line, checkPermissions = false).forEach {
+    commands.handle(sender, args).forEach {
         sender.sendMessage(MiniMessage.miniMessage().deserialize(it))
     }
 }

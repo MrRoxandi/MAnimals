@@ -14,8 +14,12 @@ public class MaCommands(
     public fun handle(
         sender: CommandSender,
         line: String,
-        checkPermissions: Boolean = true,
-    ): List<String> = command.handle(sender, split(line), checkPermissions)
+    ): List<String> = command.handle(sender, split(line))
+
+    internal fun handle(
+        sender: CommandSender,
+        args: List<String>,
+    ): List<String> = command.handle(sender, args, checkPermissions = args.first() == "help")
 
     public fun suggest(
         sender: CommandSender,
@@ -55,18 +59,4 @@ internal fun split(line: String): List<String> {
     val trailing = line.isNotEmpty() && line.last().isWhitespace() && !quoted
     if (trailing && result.isNotEmpty()) result += ""
     return result
-}
-
-/**
- * Cloud replaces the entire argument after the subcommand with a suggestion. The
- * player already typed a part of it, so every suggestion repeats that part; Cloud's filter also checks the typed tokens
- * against the suggestion.
- */
-internal fun greedySuggestions(
-    input: String,
-    next: (List<String>) -> List<String>,
-): List<String> {
-    if (input.isEmpty()) return next(emptyList())
-    val prefix = if (input.last().isWhitespace()) input else input.substringBeforeLast(' ', "")
-    return next(split(input)).map { prefix + it }
 }

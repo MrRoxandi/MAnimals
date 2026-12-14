@@ -194,7 +194,7 @@ class MaCommandEdgeTest {
 
     @Test
     fun `the cloud sender says when the core is not ready`() {
-        send(null, server.consoleSender, "reload")
+        send(null, server.consoleSender, listOf("reload"))
     }
 
     @Test

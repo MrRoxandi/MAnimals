@@ -53,7 +53,7 @@ internal class MaCommand(
         }
     }
 
-    /** Suggestions for the greedy `/ma` argument Cloud registers. */
+    /** Suggestions for the argument currently being typed. */
     fun suggest(
         sender: CommandSender,
         args: List<String>,
@@ -70,8 +70,7 @@ internal class MaCommand(
 
             2 -> {
                 when (args[0]) {
-                    "validate" -> targets.speciesIds(args[1])
-                    "spawn" -> targets.speciesIds(args[1])
+                    "validate", "spawn" -> targets.speciesIds(args[1])
                     "behavior" -> listOf("graph", "trace", "set", "emit").filter { it.startsWith(args[1]) }
                     "debug" -> listOf("lod", "tag").filter { it.startsWith(args[1]) }
                     "time" -> listOf("0", "1", "2", "10").filter { it.startsWith(args[1]) }
@@ -80,7 +79,11 @@ internal class MaCommand(
             }
 
             else -> {
-                emptyList()
+                if (args.dropLast(1) == listOf("behavior", "graph")) {
+                    targets.speciesIds(args.last())
+                } else {
+                    emptyList()
+                }
             }
         }
     }

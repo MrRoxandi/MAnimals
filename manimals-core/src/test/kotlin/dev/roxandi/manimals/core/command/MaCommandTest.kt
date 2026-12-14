@@ -337,15 +337,7 @@ class MaCommandTest {
         assertEquals(listOf("spawn", ""), split("spawn "))
         assertEquals(listOf("behavior", "set", ""), split("behavior set "))
         assertEquals(listOf("debug", ""), split("debug "))
-        assertEquals(
-            listOf("spawn manimals:horse"),
-            greedySuggestions("spawn ") { command.suggest(server.consoleSender, it) },
-        )
-        assertEquals(
-            listOf("debug lod", "debug tag"),
-            greedySuggestions("debug ") { command.suggest(server.consoleSender, it) },
-        )
-        assertTrue(greedySuggestions("behavior set ") { command.suggest(server.consoleSender, it) }.isEmpty())
+        assertTrue(command.suggest(server.consoleSender, split("behavior set ")).isEmpty())
     }
 
     @Test

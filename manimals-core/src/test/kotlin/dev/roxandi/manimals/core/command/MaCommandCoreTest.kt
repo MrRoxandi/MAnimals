@@ -69,6 +69,22 @@ class MaCommandCoreTest {
         assertEquals(2.0, core.timeScale)
         val suggestions = manager.suggestionFactory().suggestImmediately(sender, "ma debug ").list()
         assertEquals(setOf("lod", "tag"), suggestions.map { it.suggestion() }.toSet())
+        val horse = spawn()
+        val inspector = server.addPlayer()
+        inspector.addAttachment(plugin, "manimals.admin.inspect", true)
+        executor.executeCommand(inspector, "ma inspect ${horse.uniqueId} --source genes.speed").join()
+        val lines = generateSequence { inspector.nextMessage() }.toList()
+        assertTrue(lines.any { "source genes.speed" in it && "horse.yml" in it }, lines.toString())
+        val player = server.addPlayer()
+        val factory = manager.suggestionFactory()
+        assertTrue(factory.suggestImmediately(player, "ma spawn ho").list().isEmpty())
+        player.addAttachment(plugin, "manimals.admin.spawn", true)
+        val matches = factory.suggestImmediately(player, "ma spawn ho").list()
+        assertEquals(listOf("manimals:horse"), matches.map { it.suggestion() })
+        val graph = factory.suggestImmediately(sender, "ma behavior graph ho").list()
+        assertEquals(listOf("manimals:horse"), graph.map { it.suggestion() })
+        runCatching { executor.executeCommand(player, "ma time 5").join() }
+        assertEquals(2.0, core.timeScale)
     }
 
     @TempDir
@@ -234,7 +250,7 @@ class MaCommandCoreTest {
         )
         assertEquals(null, CoreMaActions(core).speciesOf(vanilla))
         assertEquals(NamespacedId.of("horse"), CoreMaActions(core).speciesOf(body)?.id)
-        send(MaCommands(core, server), server.consoleSender, "time 1")
+        send(MaCommands(core, server), server.consoleSender, listOf("time", "1"))
     }
 
     @Test
