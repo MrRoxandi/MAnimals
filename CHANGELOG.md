@@ -113,6 +113,7 @@ All notable changes to MAnimals are documented here. The format follows
 
 - MAnimals now reads YAML through Quill, preserving source locations and `MA-CFG-001` errors.
 - Background decisions now run in the plugin's MCCoroutine scope.
+- Quill now compiles and evaluates conditions and formulas after MAnimals checks animal vocabulary and plugin availability.
 
 - API: `AnimalModule.onForget(animal)` tells a module that an animal died, so it drops what it keeps for it.
 - API: `AnimalModule.onTick`/`onCatchUp` are replaced by `onSimulate(SimulationTurn)`; `MAnimals.control()` gives a

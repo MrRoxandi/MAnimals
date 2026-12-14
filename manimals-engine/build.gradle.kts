@@ -6,7 +6,7 @@ plugins {
 
 dependencies {
     api(libs.quill.core)
-    implementation(libs.commons.jexl3)
+    implementation(libs.quill.expr)
     testImplementation(project(":manimals-testkit"))
     // The sandbox tests also attack JEXL directly.
     testImplementation(libs.commons.jexl3)

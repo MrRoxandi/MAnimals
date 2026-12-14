@@ -2,6 +2,7 @@ package dev.roxandi.manimals.engine.expr
 
 import dev.roxandi.manimals.engine.config.DiagnosticCode
 import org.apache.commons.jexl3.JexlContext
+import org.apache.commons.jexl3.JexlEngine
 import org.apache.commons.jexl3.JexlException
 import org.apache.commons.jexl3.MapContext
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -104,8 +105,18 @@ class SandboxTest {
     // The second line of defence: JEXL itself, given the text our parser would never produce.
     @Test
     fun `the JEXL engine refuses on its own`() {
-        val engine = newSandbox()
-        val view = AnimalView(emptyList(), emptyMap(), FakeContext())
+        val engine =
+            Class
+                .forName(
+                    "dev.roxandi.quill.expr.ExpressionCompilerKt",
+                ).getMethod("newSandbox")
+                .invoke(null) as JexlEngine
+        val view =
+            Class
+                .forName("dev.roxandi.quill.expr.ExprView")
+                .constructors
+                .single()
+                .newInstance(emptyList<Any>(), AnimalView(FakeContext(), emptyMap()))
         val context: JexlContext = MapContext(mutableMapOf<String, Any>("_" to view, "s" to "text"))
         val attacks =
             listOf(

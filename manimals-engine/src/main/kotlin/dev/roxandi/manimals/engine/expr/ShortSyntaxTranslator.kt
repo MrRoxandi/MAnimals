@@ -38,7 +38,7 @@ private val COMPARISONS =
 private val NUMERIC = setOf(ExprType.NUMBER, ExprType.ANY)
 private val LOGICAL = setOf(ExprType.BOOL, ExprType.ANY)
 
-/** [text] is the JEXL of R-EXP-01, [code] is what is really run: every word goes through [AnimalView]. */
+/** [text] is the debug display; [code] preserves single evaluation of ranges in Quill. */
 private data class Term(
     val type: ExprType,
     val text: String,
@@ -46,21 +46,18 @@ private data class Term(
 ) {
     fun number(): String {
         if (type !in NUMERIC) wrong("expected a number, got $text")
-        return if (type == ExprType.ANY) "_.num($code)" else code
+        return code
     }
 
     fun flag(): String {
         if (type !in LOGICAL) wrong("expected true or false, got $text")
-        return if (type == ExprType.ANY) "_.bool($code)" else code
+        return code
     }
 }
 
 internal class Translation(
     val text: String,
     val code: String,
-    val calls: List<FunctionSignature>,
-    /** The plugin of a word that is used while the plugin is absent. */
-    val missingPlugin: String?,
 )
 
 // Only this part of JEXL is accepted; syntax and type errors are MA-CFG-021.
@@ -80,7 +77,8 @@ internal class ShortSyntaxTranslator(
         val parser = Parser(registry, curves, tokenize(source))
         val term = parser.whole()
         val code = if (expected == ExprType.BOOL) term.flag() else term.number()
-        return Translation(term.text, code, parser.calls, parser.missingPlugin)
+        parser.missingPlugin?.let { throw ExprException(DiagnosticCode.MISSING_PLUGIN, "needs the plugin $it") }
+        return Translation(term.text, code)
     }
 }
 
@@ -91,7 +89,6 @@ private class Parser(
     private val curves: Set<String>,
     private val tokens: List<Token>,
 ) {
-    val calls = ArrayList<FunctionSignature>()
     var missingPlugin: String? = null
     private var at = 0
     private var depth = 0
@@ -205,7 +202,7 @@ private class Parser(
         expect("..")
         val to = additive()
         val text = "(${left.text} >= ${from.text} && ${left.text} <= ${to.text})"
-        return Term(ExprType.BOOL, text, "_.between($value, ${from.number()}, ${to.number()})")
+        return Term(ExprType.BOOL, text, "$value in ${from.number()}..${to.number()}")
     }
 
     private fun member(
@@ -275,7 +272,7 @@ private class Parser(
                     val term = unary()
                     // Two minuses side by side would be a decrement.
                     val text = if (term.text.startsWith('-')) "-(${term.text})" else "-${term.text}"
-                    Term(ExprType.NUMBER, text, "-(${term.number()})")
+                    Term(ExprType.NUMBER, text, "- ${term.number()}")
                 }
             }
 
@@ -313,11 +310,11 @@ private class Parser(
         }
 
     private fun number(source: String): Term {
-        readNumber(source)?.let { return Term(ExprType.NUMBER, source, "${it}d") }
+        if (readNumber(source) != null) return Term(ExprType.NUMBER, source)
         // A duration is its number of ticks.
         val node = ScalarNode(source, ScalarType.STRING, SourcePos("", 1, 1))
         val ticks = ValueParser(mutableListOf()).duration(node) ?: wrong("not a number or a duration: $source")
-        return Term(ExprType.NUMBER, ticks.value.toString(), "${ticks.value.toDouble()}d")
+        return Term(ExprType.NUMBER, ticks.value.toString())
     }
 
     // How ids and states are compared.
@@ -346,9 +343,8 @@ private class Parser(
         return if (signature.result == ExprType.TAG) {
             tag(args.single().text.removeSurrounding("'"))
         } else {
-            calls += signature
-            val code = listOf("${calls.lastIndex}") + args.map { it.code }
-            Term(signature.result, text, "_.call(${code.joinToString()})")
+            val code = if (args.isEmpty() && name != "random") name else "$name(${args.joinToString { it.code }})"
+            Term(signature.result, text, code)
         }
     }
 

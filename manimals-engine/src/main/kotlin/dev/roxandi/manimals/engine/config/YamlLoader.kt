@@ -18,7 +18,14 @@ object YamlLoader {
         file: String,
         text: String,
     ): YamlResult {
-        val result = dev.roxandi.quill.core.YamlLoader.load(file, text)
-        return YamlResult(result.root, result.diagnostics.map { Diagnostic(DiagnosticCode.YAML_SYNTAX, it.message, it.pos, it.hint) })
+        val result =
+            dev.roxandi.quill.core.YamlLoader
+                .load(file, text)
+        return YamlResult(
+            result.root,
+            result.diagnostics.map {
+                Diagnostic(DiagnosticCode.YAML_SYNTAX, it.message, it.pos, it.hint)
+            },
+        )
     }
 }

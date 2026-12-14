@@ -1,7 +1,9 @@
 package dev.roxandi.manimals.engine.expr
 
 import dev.roxandi.manimals.engine.config.Diagnostic
+import dev.roxandi.manimals.engine.config.MapNode
 import dev.roxandi.manimals.engine.config.SourcePos
+import dev.roxandi.manimals.engine.config.YamlLoader
 import dev.roxandi.manimals.engine.random.RandomSource
 import dev.roxandi.manimals.testkit.SeededRandom
 import dev.roxandi.manimals.testkit.VirtualClock
@@ -34,7 +36,11 @@ internal fun testRegistry() =
         register(FunctionSignature("brave", emptyList(), ExprType.BOOL))
     }
 
-internal val TEST_CURVES = mapOf("bite" to Curve(listOf(0.0 to 0.0, 4.0 to 16.0)))
+internal val TEST_CURVES =
+    readCurves(
+        YamlLoader.load("curves.yml", "bite: [[0, 0], [4, 16]]").root as MapNode,
+        mutableListOf(),
+    )
 
 internal class Compiling {
     val clock = VirtualClock()
