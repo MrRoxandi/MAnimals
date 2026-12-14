@@ -1,4 +1,4 @@
-# Entity tags: `near(#predator, r)` and `sense{tag=predator}` find the types of a tag. `#name` is another tag of
+# Entity tags: `near(#predator, r)` and `sense{tag=#predator}` find the types of a tag. `#name` is another tag of
 # this file; a type is written `minecraft:wolf` or `wolf`.
 
 predator:
