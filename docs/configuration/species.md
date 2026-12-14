@@ -43,7 +43,7 @@ The plugin reads these keys now; it draws [models](../features/models.md), ages 
 | `growth` | `feed_bonus` and `max_bonus_per_day`: how a delicacy shortens the growth of a young animal. |
 | `aging` | `productivity`, `speed` and `fertility`: the shares an `old` animal keeps of them, 1 being no change. |
 | `modules` | Module ids; a name without `:` belongs to `manimals`. |
-| `tags` | Tags of the species. |
+| `tags` | Tags of the species, for example `['#prey']`. |
 | `genes.<name>` | Either `min` and `max` (numbers, or durations) with an optional `mutation`, or `alleles` with a `dominance` order that lists each allele. Names use `a-z`, `0-9`, `_`, `-`, `.`. A numeric gene may set `sd`, the spread of a wild roll around the mean of a breed. |
 | `traits.<name>` | `chance` from 0 to 1 (or a percentage) of the trait at birth; `active`, `cost` and `cooldown` are accepted and reserved for later versions. See [Genetics](../features/genetics.md). |
 | `personality.<axis>` | The mean of a character axis from 0 to 1; see [Character](#character). |
@@ -62,6 +62,12 @@ you add later is rolled for the existing animals the next time they are loaded o
 The gene `size` scales the model of the animal on top of the scale of its stage, by 0.85 to 1.15 times. The other
 genes are read by the modules and by conditions: `yield` changes the quality of the products, `speed`, `jump` and
 `stamina` are read where their systems need them. See [Genetics](../features/genetics.md).
+
+## Tag format
+
+Use `config-version: 2` and quote tags such as `'#prey'` in `tags` and `needs.<name>.diet`.
+In unversioned files and `config-version: 1`, MAnimals converts bare names in these lists
+before merging species and templates. This happens in memory and preserves your files and comments.
 
 ## Stages and growth
 

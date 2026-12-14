@@ -15,12 +15,12 @@ All notable changes to MAnimals are documented here. The format follows
   formulas are registered as Quill value types.
 - Action lines are lexed by `quill-actions` (`ActionLine`/`ActionArgument`); behavior states, regions, transitions and
   their runtime remain the game's own.
-- Tags in a config list are written with their `#` and quoted, such as `diet: ['#grain', '#seeds']` or
-  `tags: ['#predator']`; a tag read from YAML keeps the name without the `#`. Products and drops that name an item of a
+- Species and template files use quoted tags such as `diet: ['#grain', '#seeds']` or `tags: ['#predator']`.
+  Unversioned and version 1 files accept bare tags on load without rewriting the files. Products and drops that name an item of a
   plugin that is not installed are skipped with a warning, so the rest of the species still loads.
 - `/ma` is registered as typed Cloud routes: the subcommands, `debug lod|tag`, `behavior graph|trace|set|emit` and the
   numeric `time` multiplier are parsed by Cloud; only free-form gene and event tails stay greedy.
-- Background decisions run in the plugin's MCCoroutine scope, so they are cancelled when the plugin is disabled.
+- Background decisions run through MCCoroutine. The scheduler discards pending results when shutdown starts.
 
 ### Fixed
 
@@ -126,11 +126,6 @@ All notable changes to MAnimals are documented here. The format follows
 - The server tick starts after the content is loaded.
 
 ### Changed
-
-- MAnimals now reads YAML through Quill, preserving source locations and `MA-CFG-001` errors.
-- Background decisions now run in the plugin's MCCoroutine scope.
-- Quill now compiles and evaluates conditions and formulas after MAnimals checks animal vocabulary and plugin availability.
-- Cloud Core registers each `/ma` subcommand separately. A subcommand permission now also grants its argument suggestions.
 
 - API: `AnimalModule.onForget(animal)` tells a module that an animal died, so it drops what it keeps for it.
 - API: `AnimalModule.onTick`/`onCatchUp` are replaced by `onSimulate(SimulationTurn)`; `MAnimals.control()` gives a

@@ -223,11 +223,17 @@ class ContentLoaderTest {
 
     @Test
     fun `every category is a part of the snapshot`() {
-        file("cosmetics/saddle.yml", "items: [minecraft:saddle]")
+        file("cosmetics/saddle.yml", "items: [minecraft:saddle]\nrender: { horse: ~ }")
         file("behaviors/base.yml", "id: base")
         val report = loader().reload()
         assertNotNull(report.snapshot)
         assertEquals(setOf("cosmetics/saddle", "behaviors/base"), report.snapshot?.files?.keys)
+        val render =
+            report.snapshot
+                ?.files
+                ?.get("cosmetics/saddle")
+                ?.get("render") as dev.roxandi.quill.core.MapNode
+        assertEquals(dev.roxandi.quill.core.ScalarType.NULL, (render["horse"] as ScalarNode).type)
     }
 
     @Test

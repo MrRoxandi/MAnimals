@@ -29,6 +29,31 @@ import org.junit.jupiter.api.Test
 private const val GROUND = "body: { type: HORSE, movement: ground }\n"
 
 class SpeciesCompilerTest {
+    @Test
+    fun `version two removes inherited legacy tags and rejects new bare tags`() {
+        val files =
+            mapOf(
+                "templates/base.yml" to "config-version: 1\ntags: [prey, herd]",
+                "species/cow.yml" to GROUND + "config-version: 2\nextends: base\ntags-: ['#prey']",
+            )
+        assertEquals(setOf("herd"), species(load(files), "cow").tags)
+        assertTrue(load(mapOf("species/cow.yml" to GROUND + "config-version: 2\ntags: [prey]")).failed)
+    }
+
+    @Test
+    fun `legacy tags and inherited diets work alongside quoted tags`() {
+        val report =
+            load(
+                mapOf(
+                    "templates/base.yml" to "needs: { hunger: { decay: 3/h, diet: [grain, '#seeds'] } }",
+                    "species/cow.yml" to GROUND + "extends: base\ntags: [prey, '#herd']",
+                ),
+            )
+        val cow = species(report, "cow")
+        assertEquals(setOf("prey", "herd"), cow.tags)
+        assertEquals(listOf("grain", "seeds"), cow.needs.getValue(NamespacedId.of("hunger")).diet)
+    }
+
     private fun load(
         files: Map<String, String>,
         /** RoseLoot is there for the examples, one of which names one of its tables. */

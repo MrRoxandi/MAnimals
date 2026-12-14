@@ -286,7 +286,8 @@ public class ContentLoader(
             val root = loaded.root
             when {
                 root is MapNode -> {
-                    result["${file.category}/${file.id}"] = Parsed(file, root)
+                    val content = if (file.category in TEMPLATED) migrateSpecies(root) else root
+                    result["${file.category}/${file.id}"] = Parsed(file, content)
                 }
 
                 loaded.diagnostics.isNotEmpty() -> {
