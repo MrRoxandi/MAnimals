@@ -18,7 +18,7 @@ vegetables: [ crops ]
 
 # species/cow.yml
 needs:
-  hunger: { diet: [herbivore, vegetables] }
+  hunger: { diet: ['#herbivore', '#vegetables'] }
 ```
 
 A mouthful from a hand, from the ground or from a feeder needs nothing else; see [Feeding](feeding.md).

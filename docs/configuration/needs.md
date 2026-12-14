@@ -10,7 +10,7 @@ The `needs` section of a species (or of a template it extends) lists the needs i
 
 ```yaml
 needs:
-  hunger: { decay: 4/h, low: 30, critical: 10, diet: [herbivore], favorite: minecraft:hay_block }
+  hunger: { decay: 4/h, low: 30, critical: 10, diet: ['#herbivore'], favorite: minecraft:hay_block }
   thirst: { decay: 6/h }
   energy: { decay: 3/h }
 ```

@@ -6,6 +6,22 @@ All notable changes to MAnimals are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Configuration, expressions and action strings now use Quill `0.4.0` (JitPack commit `37b2f9c`): the YAML loader, node
+  types, diagnostics, value types, templates, merging, pack patches, schemas and expression compiler are the library's,
+  and the local copies were removed. Generic problems are reported with `QL-…` codes; the game keeps its `MA-…` codes.
+- Durations keep the full `Long` tick range (`gd` is registered as a game unit); the game density, provided ids and
+  formulas are registered as Quill value types.
+- Action lines are lexed by `quill-actions` (`ActionLine`/`ActionArgument`); behavior states, regions, transitions and
+  their runtime remain the game's own.
+- Tags in a config list are written with their `#` and quoted, such as `diet: ['#grain', '#seeds']` or
+  `tags: ['#predator']`; a tag read from YAML keeps the name without the `#`. Products and drops that name an item of a
+  plugin that is not installed are skipped with a warning, so the rest of the species still loads.
+- `/ma` is registered as typed Cloud routes: the subcommands, `debug lod|tag`, `behavior graph|trace|set|emit` and the
+  numeric `time` multiplier are parsed by Cloud; only free-form gene and event tails stay greedy.
+- Background decisions run in the plugin's MCCoroutine scope, so they are cancelled when the plugin is disabled.
+
 ### Fixed
 
 - The built-in breeds of cow, goat, sheep, chicken and duck move the `yield` gene of a spawned animal again: the gene

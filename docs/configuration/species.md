@@ -8,7 +8,7 @@ One species is one file in `plugins/MAnimals/species/`. The path is its id: `spe
 name: '<white>Horse'
 body: { type: HORSE, movement: ground }
 modules: [manimals:needs, manimals:riding]
-tags: [prey]
+tags: ['#prey']
 model:
   stages:
     baby:  { model: foal, scale: 0.6, duration: 2d }

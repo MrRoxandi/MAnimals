@@ -9,7 +9,7 @@ The ration is the `diet` of the `hunger` need of a species:
 
 ```yaml
 needs:
-  hunger: { decay: 3/h, diet: [herbivore], favorite: minecraft:hay_block }
+  hunger: { decay: 3/h, diet: ['#herbivore'], favorite: minecraft:hay_block }
 ```
 
 Every entry is a ration of [`tags/diet.yml`](../configuration/tags.md#rations); the built-in ones are `grain`, `seeds`,
