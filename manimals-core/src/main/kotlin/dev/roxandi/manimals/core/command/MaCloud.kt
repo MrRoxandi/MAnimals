@@ -10,6 +10,7 @@ import org.incendo.cloud.paper.PaperCommandManager
 import org.incendo.cloud.paper.util.sender.PaperSimpleSenderMapper
 import org.incendo.cloud.paper.util.sender.Source
 import org.incendo.cloud.parser.standard.StringParser
+import org.incendo.cloud.permission.Permission
 import org.incendo.cloud.suggestion.SuggestionProvider
 
 /**
@@ -27,27 +28,33 @@ public fun registerMaOnCloud(
             .executionCoordinator(ExecutionCoordinator.simpleCoordinator())
             .buildBootstrapped(context)
 
-    val suggestions =
-        SuggestionProvider.blockingStrings<Source> { command, input ->
-            greedySuggestions(input.remainingInput()) { args ->
-                commands()?.suggest(command.sender().source(), args).orEmpty()
-            }
-        }
-
     manager.command(
         manager
             .commandBuilder("ma")
             .handler { command -> send(commands(), command.sender().source(), "") },
     )
     manager.command(
-        manager
-            .commandBuilder("ma")
-            .required("command", StringParser.greedyStringParser<Source>(), suggestions)
-            .handler { command ->
-                val line: String = command.get("command")
-                send(commands(), command.sender().source(), line)
-            },
+        manager.commandBuilder("ma").literal("help").handler { send(commands(), it.sender().source(), "help") },
     )
+    for (sub in MaCommand.SUBCOMMANDS) {
+        val suggestions =
+            SuggestionProvider.blockingStrings<Source> { command, input ->
+                greedySuggestions(input.remainingInput()) { args ->
+                    commands()?.suggest(command.sender().source(), listOf(sub) + args.ifEmpty { listOf("") }).orEmpty()
+                }
+            }
+        manager.command(
+            manager
+                .commandBuilder("ma")
+                .literal(sub)
+                .permission(Permission.anyOf(Permission.of(MaCommand.ROOT), Permission.of("${MaCommand.ROOT}.$sub")))
+                .optional("arguments", StringParser.greedyStringParser<Source>(), suggestions)
+                .handler { command ->
+                    val tail = command.optional<String>("arguments").orElse("")
+                    send(commands(), command.sender().source(), if (tail.isEmpty()) sub else "$sub $tail")
+                },
+        )
+    }
     return manager::onEnable
 }
 

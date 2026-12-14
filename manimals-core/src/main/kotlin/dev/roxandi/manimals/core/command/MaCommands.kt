@@ -4,7 +4,7 @@ import dev.roxandi.manimals.core.MAnimalsCore
 import org.bukkit.Server
 import org.bukkit.command.CommandSender
 
-/** The public door of the `/ma` commands for the plugin: Cloud only passes text, the core does the rest. */
+/** The command handlers shared by the Cloud routes and programmatic callers. */
 public class MaCommands(
     core: MAnimalsCore,
     server: Server,
@@ -57,7 +57,7 @@ internal fun split(line: String): List<String> {
 }
 
 /**
- * A greedy Cloud argument is the whole text after `ma`, and Cloud replaces that whole text with a suggestion. The
+ * Cloud replaces the entire argument after the subcommand with a suggestion. The
  * player already typed a part of it, so every suggestion repeats that part; Cloud's filter also checks the typed tokens
  * against the suggestion.
  */

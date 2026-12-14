@@ -316,6 +316,14 @@ class MaCommandTest {
     }
 
     @Test
+    fun `a subcommand grant only suggests arguments for that command`() {
+        val player = server.addPlayer()
+        player.addAttachment(MockBukkit.createMockPlugin(), "manimals.admin.debug", true)
+        assertEquals(listOf("lod", "tag"), command.suggest(player, listOf("debug", "")))
+        assertTrue(command.suggest(player, listOf("behavior", "")).isEmpty())
+    }
+
+    @Test
     fun `suggestions follow the typed subcommand`() {
         val player = server.consoleSender
         assertEquals(listOf("reload"), command.suggest(player, listOf("re")))

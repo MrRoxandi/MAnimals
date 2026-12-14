@@ -53,7 +53,11 @@ internal class MaCommand(
         sender: CommandSender,
         args: List<String>,
     ): List<String> {
-        if (!sender.hasPermission(ROOT)) return emptyList()
+        if (!sender.hasPermission(ROOT) &&
+            (args.size < 2 || !sender.hasPermission("$ROOT.${args[0]}"))
+        ) {
+            return emptyList()
+        }
         return when (args.size) {
             0, 1 -> {
                 (SUBCOMMANDS + "help").filter { it.startsWith(args.firstOrNull().orEmpty()) }
@@ -138,8 +142,8 @@ internal class MaCommand(
         }
     }
 
-    private companion object {
-        private const val ROOT = "manimals.admin"
-        private val SUBCOMMANDS = listOf("reload", "validate", "spawn", "inspect", "debug", "behavior", "time")
+    companion object {
+        const val ROOT = "manimals.admin"
+        val SUBCOMMANDS = listOf("reload", "validate", "spawn", "inspect", "debug", "behavior", "time")
     }
 }
