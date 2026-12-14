@@ -1,89 +1,93 @@
 package dev.roxandi.manimals.engine.config
 
+import dev.roxandi.quill.core.DiagnosticSink
+import dev.roxandi.quill.core.value.ValueRegistry
+import dev.roxandi.quill.core.value.ValueType
 import java.math.BigDecimal
+import dev.roxandi.quill.core.value.Distribution as QuillDistribution
 
 private const val SHOWN_LENGTH = 60
-private const val PERCENT = 100.0
-
-// No nested repetition: the input comes from users.
-private val DURATION = Regex("""(\d{1,19}(?:\.\d{1,19})?)(t|s|m|h|d|gd)""")
 private val NUMBER = Regex("""-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?""")
 private val CONSTANT = Regex("""\$\{([A-Za-z0-9_.-]+)}""")
-private val NORMAL = Regex("""normal\(([^,()]*),([^,()]*)\)""")
-private val WEIGHTED = Regex("""weighted\{([^{}]*)}""")
-private val PROVIDER = Regex("[a-z0-9_.-]+")
-private val ID_PART = Regex("[a-z0-9_./-]+")
-private val TAG = Regex("[a-z0-9_./:-]+")
-private val CHOICE = Regex("[A-Za-z0-9_.-]+")
+private val SINGLE_DURATION = Regex("""(\d{1,19}(?:\.\d{1,19})?)(t|s|m|h|d|gd)""")
+private val values =
+    ValueRegistry().apply {
+        registerRatioUnit("b")
+    }
 
-/**
- * The one parser of config values (R-CFG-09). Each function returns null and adds a diagnostic on a wrong value.
- * A value that is exactly `${name}` is replaced by the constant of that name.
- */
+/** Resolve constants before parsing, keeping errors at the use site. */
 class ValueParser(
     private val diagnostics: MutableList<Diagnostic>,
     private val constants: Map<String, RawNode> = emptyMap(),
 ) {
-    fun duration(node: RawNode): Ticks? = parse(node, "a duration such as 30s, 20t or 3gd", ::readDuration)
+    fun duration(node: RawNode): Ticks? = parse(node, "a duration such as 30s, 20t or 3gd") { readTicks(it.value) }
 
     fun rate(node: RawNode): Rate? =
-        parse(node, "a speed such as 4/h") { text ->
-            val amount = readPositive(text.substringBefore('/', ""))
-            val per = text.substringAfter('/', "")
-            val ticks = TimeUnit.entries.firstOrNull { it.symbol == per }?.let { Ticks(it.ticks) } ?: readDuration(per)
+        parse(node, "a speed such as 4/h") {
+            val amount = readNumber(it.value.substringBefore('/', ""))?.takeIf { n -> n >= 0 }
+            val per = it.value.substringAfter('/', "")
+            val ticks =
+                TimeUnit.entries.firstOrNull { unit -> unit.symbol == per }?.let { unit -> Ticks(unit.ticks) }
+                    ?: readTicks(per)
             if (amount == null || ticks == null || ticks.value == 0L) null else Rate(amount, ticks)
         }
 
     fun density(node: RawNode): Density? =
-        parse(node, "a density such as 6/4b") { text ->
-            val count = readPositive(text.substringBefore('/', ""))
-            val radius = text.substringAfter('/', "").takeIf { it.endsWith('b') }?.let { readPositive(it.dropLast(1)) }
-            if (count == null || radius == null || radius == 0.0) null else Density(count, radius)
+        parse(node, "a density such as 6/4b") {
+            it.read(values.ratio)?.let { ratio ->
+                Density(ratio.count, ratio.per)
+            }
         }
 
     fun numberRange(node: RawNode): ValueRange<Double>? =
-        parse(node, "a range such as 0.85..1.15") { readRange(it, ::readNumber) }
+        parse(node, "a range such as 0.85..1.15") {
+            it.read(values.numberRange)?.let { range ->
+                ValueRange(range.from, range.to)
+            }
+        }
 
     fun durationRange(node: RawNode): ValueRange<Ticks>? =
-        parse(node, "a range such as 20s..40s") { readRange(it, ::readDuration) }
+        parse(node, "a range such as 20s..40s") {
+            val from = readTicks(it.value.substringBefore("..", ""))
+            val to = readTicks(it.value.substringAfter("..", ""))
+            if (from == null || to == null || from > to) null else ValueRange(from, to)
+        }
 
     fun distribution(node: RawNode): Distribution? =
-        parse(node, "normal(mean, deviation) or weighted{a: 3, b: 1}") { readNormal(it) ?: readWeighted(it) }
-
-    /** A share in `0..1`. */
-    fun chance(node: RawNode): Double? =
-        parse(node, "a chance such as 0.05 or 5%") { text ->
-            val share = if (text.endsWith('%')) readNumber(text.dropLast(1))?.div(PERCENT) else readNumber(text)
-            share?.takeIf { it in 0.0..1.0 }
+        parse(node, "normal(mean, deviation) or weighted{a: 3, b: 1}") {
+            when (val parsed = it.read(values.distribution)) {
+                is QuillDistribution.Normal -> Distribution.Normal(parsed.mean, parsed.deviation)
+                is QuillDistribution.Weighted -> Distribution.Weighted(parsed.weights)
+                else -> null
+            }
         }
 
-    /** An item or a loot table. */
+    fun chance(node: RawNode): Double? = parse(node, "a chance such as 0.05 or 5%") { it.read(values.chance)?.share }
+
     fun providedId(node: RawNode): ProvidedId? =
-        parse(node, "provider:id such as minecraft:saddle") { text ->
-            val provider = text.substringBefore(':')
-            val id = text.substringAfter(':', "")
-            val valid = PROVIDER.matches(provider) && id.split(':').all(ID_PART::matches)
-            if (valid) ProvidedId(provider, id) else null
+        parse(node, "provider:id such as minecraft:saddle") {
+            val id = it.read(values.id)
+            id?.namespace?.let { provider -> ProvidedId(provider, id.path) }
         }
 
-    /** A tag in a tag field: the bare name, `#name` is only for expressions and mechanics. */
-    fun tag(node: RawNode): String? = parse(node, "a tag name without #") { it.takeIf(TAG::matches) }
+    fun tag(node: RawNode): String? =
+        parse(node, "a tag name without #") { it.copy(value = "#${it.value}").read(values.tag)?.name }
 
     fun formula(node: RawNode): Formula? =
-        parse(node, "a formula starting with =") { text ->
+        parse(node, "a formula starting with =") {
+            val text = it.value
             if (text.startsWith('=') && text.drop(1).isNotBlank()) Formula(text.drop(1)) else null
         }
 
     private fun <T> parse(
         node: RawNode,
         expected: String,
-        read: (String) -> T?,
+        read: (ScalarNode) -> T?,
     ): T? {
         val name = (node as? ScalarNode)?.let { CONSTANT.matchEntire(it.value) }?.groupValues?.get(1)
-        // A constant that refers to another constant is a wrong value, not followed.
         val value = if (name == null) node else constants[name]
         val scalar = (value as? ScalarNode)?.takeIf { it.type != ScalarType.NULL && it.type != ScalarType.BOOL }
-        val result = scalar?.let { read(it.value) }
+        val result = scalar?.let(read)
         if (result == null) {
             diagnostics +=
                 if (value == null) {
@@ -98,6 +102,23 @@ class ValueParser(
     }
 }
 
+private fun <T> ScalarNode.read(type: ValueType<T>): T? = type.parse(this, DiagnosticSink())
+
+// Game durations cover Long.MAX_VALUE ticks; Quill durations must also fit in Long milliseconds.
+private fun readTicks(text: String): Ticks? {
+    if (text == "0") return Ticks(0)
+    return SINGLE_DURATION.matchEntire(text)?.destructured?.let { (number, symbol) ->
+        val ticks = BigDecimal(number) * BigDecimal(TimeUnit.entries.first { it.symbol == symbol }.ticks)
+        ticks
+            .takeIf {
+                it.stripTrailingZeros().scale() <= 0 && it <=
+                    BigDecimal(
+                        Long.MAX_VALUE,
+                    )
+            }?.let { Ticks(it.toLong()) }
+    }
+}
+
 internal fun describe(value: RawNode) =
     when (value) {
         is ScalarNode -> "\"${shorten(value.value)}\""
@@ -108,54 +129,3 @@ internal fun describe(value: RawNode) =
 internal fun shorten(text: String) = if (text.length > SHOWN_LENGTH) text.take(SHOWN_LENGTH) + "…" else text
 
 internal fun readNumber(text: String): Double? = text.takeIf(NUMBER::matches)?.toDouble()?.takeIf { it.isFinite() }
-
-private fun readPositive(text: String): Double? = readNumber(text)?.takeIf { it >= 0 }
-
-private fun readDuration(text: String): Ticks? {
-    val match = DURATION.matchEntire(text)
-    val ticks =
-        match?.destructured?.let { (number, symbol) ->
-            BigDecimal(number) * BigDecimal(TimeUnit.entries.first { it.symbol == symbol }.ticks)
-        }
-    // A part of a tick is refused rather than rounded.
-    val whole = ticks != null && ticks.stripTrailingZeros().scale() <= 0 && ticks <= BigDecimal(Long.MAX_VALUE)
-    return when {
-        // A bare 0 is the only duration allowed without a unit.
-        text == "0" -> Ticks(0)
-
-        whole -> Ticks(ticks.toLong())
-
-        else -> null
-    }
-}
-
-private fun <T : Comparable<T>> readRange(
-    text: String,
-    read: (String) -> T?,
-): ValueRange<T>? {
-    val from = read(text.substringBefore("..", ""))
-    val to = read(text.substringAfter("..", ""))
-    return if (from == null || to == null || from > to) null else ValueRange(from, to)
-}
-
-private fun readNormal(text: String): Distribution? {
-    val (first, second) = NORMAL.matchEntire(text)?.destructured ?: return null
-    val mean = readNumber(first.trim())
-    val deviation = readPositive(second.trim())
-    return if (mean == null || deviation == null) null else Distribution.Normal(mean, deviation)
-}
-
-private fun readWeighted(text: String): Distribution? {
-    val (body) = WEIGHTED.matchEntire(text)?.destructured ?: return null
-    val parts = body.split(',')
-    val weights =
-        parts
-            .mapNotNull { part ->
-                val choice = part.substringBefore(':', "").trim()
-                val weight = readPositive(part.substringAfter(':', "").trim())
-                if (CHOICE.matches(choice) && weight != null) choice to weight else null
-            }.toMap()
-    // Fewer weights than parts means a bad or a repeated entry.
-    val valid = weights.size == parts.size && weights.values.any { it > 0 }
-    return if (valid) Distribution.Weighted(weights) else null
-}
