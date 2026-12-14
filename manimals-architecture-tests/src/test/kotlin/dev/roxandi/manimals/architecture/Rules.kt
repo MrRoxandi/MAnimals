@@ -63,6 +63,7 @@ fun engineWithoutPlatform(sources: List<Source>) = sources.forbid(Regex(PLATFORM
 private val MODULE_IMPORTS =
     listOf("kotlin", "java", "javax", "org.jetbrains.annotations") +
         listOf("org.bukkit", "io.papermc", "com.destroystokyo", "net.kyori") +
+        listOf("dev.roxandi.quill") +
         listOf("$ROOT.api", "$ROOT.engine", "$ROOT.modules")
 
 // Rule 2.

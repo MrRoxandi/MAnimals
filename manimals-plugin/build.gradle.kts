@@ -81,6 +81,8 @@ tasks.shadowJar {
     relocate("org.apache.commons.logging", "$libs.logging")
     relocate("org.incendo.cloud", "$libs.cloud")
     relocate("io.leangen.geantyref", "$libs.geantyref")
+    // MCCoroutine and kotlinx-coroutines stay under their own names: MCCoroutine reaches the server's own
+    // scheduler by name, and a relocated coroutine runtime is not proven to keep its internal lookups working.
     transform<com.github.jengelman.gradle.plugins.shadow.transformers.ServiceFileTransformer>()
 
     // JEXL would offer itself as a javax.script engine of the whole server, under a class name that is gone.
