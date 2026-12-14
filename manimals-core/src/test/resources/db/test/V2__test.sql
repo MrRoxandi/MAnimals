@@ -1,0 +1,3 @@
+CREATE TABLE IF NOT EXISTS test_table (
+    id INT NOT NULL PRIMARY KEY
+);

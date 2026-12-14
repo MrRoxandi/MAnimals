@@ -12,8 +12,15 @@ dependencies {
     implementation(libs.mccoroutine.bukkit.api)
     runtimeOnly(libs.mccoroutine.bukkit.core)
     implementation(libs.coroutines.core)
+    // Downloaded by MAnimalsLoader at runtime, like the JDBC drivers; the jar does not shade them.
+    compileOnly(libs.hikari)
     testImplementation(project(":manimals-testkit"))
     testImplementation(libs.paper.api)
     testImplementation(libs.mockbukkit)
     testImplementation(libs.mockk)
+    testImplementation(libs.hikari)
+    testImplementation(libs.sqlite.jdbc)
+    testImplementation(libs.mariadb.jdbc)
+    testImplementation(libs.testcontainers.junit.jupiter)
+    testImplementation(libs.testcontainers.mariadb)
 }

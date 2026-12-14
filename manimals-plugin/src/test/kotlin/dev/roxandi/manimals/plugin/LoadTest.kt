@@ -214,6 +214,7 @@ class LoadTest {
                     .format(spawned, MEASURED_TICKS, average, maximum, binder.lastServed, binder.lodCounts()),
             )
             check(average <= 20.0) { "average $average ms per tick is above the 20 ms target" }
+            core.onDisable()
         } finally {
             MockBukkit.unmock()
         }

@@ -61,6 +61,7 @@ class MAnimalsCoreTest {
 
     private lateinit var plugin: PluginMock
     private val logs = mutableListOf<String>()
+    private val cores = mutableListOf<MAnimalsCore>()
 
     @BeforeEach
     fun setUp() {
@@ -70,10 +71,12 @@ class MAnimalsCoreTest {
 
     @AfterEach
     fun tearDown() {
+        cores.forEach { it.onDisable() }
+        cores.clear()
         MockBukkit.unmock()
     }
 
-    private fun core() = MAnimalsCore(plugin, root) { logs += it }
+    private fun core() = MAnimalsCore(plugin, root) { logs += it }.also { cores += it }
 
     private fun file(
         path: String,

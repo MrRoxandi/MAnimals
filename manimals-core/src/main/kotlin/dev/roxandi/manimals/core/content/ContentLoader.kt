@@ -12,6 +12,8 @@ import dev.roxandi.manimals.core.behavior.CompiledBehaviors
 import dev.roxandi.manimals.core.behavior.SpeciesBehavior
 import dev.roxandi.manimals.core.behavior.behaviorSettings
 import dev.roxandi.manimals.core.card.cardSettings
+import dev.roxandi.manimals.core.db.DatabaseSettings
+import dev.roxandi.manimals.core.db.dbSettings
 import dev.roxandi.manimals.core.feeding.FeedingSettings
 import dev.roxandi.manimals.core.feeding.feedingSettings
 import dev.roxandi.manimals.core.items.CoreItemProviders
@@ -98,6 +100,8 @@ public class CoreSnapshot(
     public val stations: StationSettings = StationSettings(),
     /** The behavior of a stage of a species that adds templates with `stages.<stage>.behavior` (P3-01). */
     public val stageBehaviors: Map<NamespacedId, Map<String, CompiledBehavior>> = emptyMap(),
+    /** `db` of `config.yml`: the database the pedigree and the journal are stored in (P3-03). */
+    public val db: DatabaseSettings = DatabaseSettings(),
 ) : ContentSnapshot {
     public companion object {
         /** The snapshot before any content was loaded; a failed first load still gives modules something. */
@@ -170,6 +174,7 @@ public class ContentLoader(
         val feeding = feedingSettings(settings, diagnostics)
         val card = cardSettings(settings, diagnostics)
         val stations = stationSettings(settings, diagnostics)
+        val db = dbSettings(settings, diagnostics)
         val params = HashMap<String, Map<String, RawNode>>()
         val merged = LinkedHashMap<String, MapNode>()
         val compilable = LinkedHashMap<String, MapNode>()
@@ -203,6 +208,7 @@ public class ContentLoader(
                     card,
                     stations,
                     compiled.stages,
+                    db,
                 ).also { published = it }
             } else {
                 null

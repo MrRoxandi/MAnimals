@@ -11,6 +11,7 @@ import dev.roxandi.manimals.api.Genetics
 import dev.roxandi.manimals.api.MAnimals
 import dev.roxandi.manimals.api.Modules
 import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.api.Pedigree
 import dev.roxandi.manimals.api.Spawner
 import dev.roxandi.manimals.api.Species
 import dev.roxandi.manimals.api.Texts
@@ -46,6 +47,9 @@ import dev.roxandi.manimals.core.content.DEFAULT_FLUSH_PERIOD
 import dev.roxandi.manimals.core.content.DirectoryContentSource
 import dev.roxandi.manimals.core.content.LoadReport
 import dev.roxandi.manimals.core.content.Tags
+import dev.roxandi.manimals.core.db.Database
+import dev.roxandi.manimals.core.db.DatabaseSettings
+import dev.roxandi.manimals.core.db.SqlPedigree
 import dev.roxandi.manimals.core.feeding.Feeding
 import dev.roxandi.manimals.core.feeding.FeedingSettings
 import dev.roxandi.manimals.core.i18n.Localization
@@ -182,6 +186,13 @@ public class MAnimalsCore(
     /** Draws the animals, once it is set and [redraw] has run; without one they look vanilla. */
     @Volatile
     public var models: ModelBackend? = null
+
+    /** The database of the pedigree and life journal, open from enable to disable (P3-03). */
+    @Volatile
+    private var databaseValue: Database? = null
+
+    @Volatile
+    private var pedigreeValue: Pedigree? = null
 
     /** R-STN-01…03: the stations of the world by chunk, their inventories being read on the thread of the animal. */
     private val stations: Stations =
@@ -383,6 +394,7 @@ public class MAnimalsCore(
         logSummary("load", report)
         val snapshot = report.snapshot ?: loader.snapshot() ?: CoreSnapshot.empty()
         localizationValue = Localization.of(snapshot.files, log)
+        openDatabase(snapshot.db)
         modules.all().forEach { it.onEnable(snapshot) }
         plugin.server.pluginManager.registerEvents(BodyListener(binder, deaths), plugin)
         plugin.server.pluginManager.registerEvents(BehaviorListener(behaviors, feeding), plugin)
@@ -436,6 +448,20 @@ public class MAnimalsCore(
         modules.all().forEach { it.onDisable() }
         binder.releaseAll()
         if (clockLoaded) clockFile.save(gameClock.tick)
+        // Every queued write is finished before the pool closes.
+        pedigreeValue = null
+        databaseValue?.close()
+        databaseValue = null
+    }
+
+    // `db` of config.yml is read once at enable; a change of the database needs a restart of the server.
+    private fun openDatabase(settings: DatabaseSettings) {
+        databaseValue?.close()
+        databaseValue = null
+        pedigreeValue = null
+        val database = Database.open(settings, contentRoot, gameClock.tick, log) ?: return
+        databaseValue = database
+        pedigreeValue = SqlPedigree(database)
     }
 
     public override fun animals(): Animals = binder
@@ -453,6 +479,8 @@ public class MAnimalsCore(
     public override fun card(): CardSettings = cardSettings()
 
     public override fun genetics(): Genetics? = registries.genetics.all().lastOrNull()
+
+    public override fun pedigree(): Pedigree? = pedigreeValue
 
     /** The behavior of [entity], or null when it has none; `/ma behavior` uses it. */
     internal fun brainOf(entity: Entity): Brain? = behaviors.brain(entity)

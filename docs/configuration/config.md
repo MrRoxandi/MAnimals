@@ -3,6 +3,15 @@
 `plugins/MAnimals/config.yml` is optional. `/ma reload` applies it.
 
 ```yaml
+db:
+  type: sqlite          # sqlite or mariadb; the database is opened at enable, a change needs a restart
+  file: manimals.db     # SQLite file, relative to the plugin folder or absolute; :memory: for a temporary one
+  host: localhost       # MariaDB only
+  port: 3306
+  name: manimals
+  user: manimals
+  password: ''
+  pool: 4               # MariaDB connections; SQLite always uses one
 storage:
   flush: 30s    # how often loaded animals are saved
 animation:
@@ -76,6 +85,10 @@ stations:
 
 | Key | Meaning |
 | --- | --- |
+| `db.type` | `sqlite` (the default, needs no server) or `mariadb`. The database keeps the pedigree and the life journal; without a reachable database the plugin still runs with these features off. |
+| `db.file` | The SQLite file, relative to the plugin folder unless absolute. Default `manimals.db`. |
+| `db.host`, `db.port`, `db.name`, `db.user`, `db.password` | The MariaDB server and the database on it. Defaults `localhost`, `3306`, `manimals`, `manimals`, empty password. |
+| `db.pool` | Connections of the MariaDB pool, from 1 to 64. Default `4`. SQLite always uses one connection. |
 | `storage.flush` | A duration such as `30s` or `5m`, longer than 0. Default `30s`. Animals are also saved when their chunk unloads and when the server stops. |
 | `animation.walk_speed` | A body faster than this, in blocks per second, walks. Default `0.2`. |
 | `animation.run_speed` | A body faster than this runs. Default `3.0`. |

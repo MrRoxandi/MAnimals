@@ -1,1 +1,4 @@
 org.jetbrains.kotlin:kotlin-stdlib:${kotlin}
+com.zaxxer:HikariCP:${hikari}
+org.xerial:sqlite-jdbc:${sqlite}
+org.mariadb.jdbc:mariadb-java-client:${mariadb}

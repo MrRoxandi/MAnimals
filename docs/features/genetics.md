@@ -65,6 +65,19 @@ personality:
 A wild animal rolls every axis around the mean of its species, as described in
 [Species and breeds](../configuration/species.md#character).
 
+## Pedigree and inbreeding
+
+The parents of every bred animal are stored in the `pedigree` table of the database (`db` in
+[`config.yml`](../configuration/config.md)) together with its species, breed and the game tick of birth. Every birth
+adds a `BIRTH` entry to the journal of the newborn and an `OFFSPRING` entry to the journal of each parent; modules
+and addons add further entries through the `Pedigree` service. The tables and the database file live beside the
+plugin; see [Configuration](../configuration/config.md#configyml).
+
+Wright's coefficient of inbreeding `F` is computed from the stored pedigree over `genetics.inbreeding_depth`
+generations (default 5): full siblings give a child `F = 0.25`, half siblings `0.125`, a parent and its child
+`0.25`; unrelated or unknown parents give `0`. Breeding and illness use it as the fertility and immunity penalties
+of their own settings.
+
 ## What is not here yet
 
 The breeding itself, the pregnancy or the egg that plays these rules, comes with the reproduction module. This page

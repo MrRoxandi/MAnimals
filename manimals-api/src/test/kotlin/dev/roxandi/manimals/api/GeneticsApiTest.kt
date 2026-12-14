@@ -82,6 +82,11 @@ class GeneticsApiTest {
     }
 
     @Test
+    fun `services without a database have no pedigree`() {
+        assertEquals(null, TestServices().pedigree())
+    }
+
+    @Test
     fun `a module takes its defaults`() {
         val module =
             object : AnimalModule {

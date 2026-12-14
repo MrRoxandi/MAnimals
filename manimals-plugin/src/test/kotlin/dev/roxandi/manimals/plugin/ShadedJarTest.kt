@@ -114,6 +114,23 @@ class ShadedJarTest {
     }
 
     @Test
+    fun `the database libraries are downloaded at runtime and not packed into the jar`() {
+        URLClassLoader(arrayOf(jar.toURI().toURL()), null).use { loader ->
+            assertThrows(ClassNotFoundException::class.java) { loader.loadClass("com.zaxxer.hikari.HikariDataSource") }
+            assertThrows(ClassNotFoundException::class.java) { loader.loadClass("org.sqlite.JDBC") }
+            assertThrows(ClassNotFoundException::class.java) { loader.loadClass("org.mariadb.jdbc.Driver") }
+        }
+        val libraries =
+            checkNotNull(javaClass.getResourceAsStream("/manimals-libraries.txt")) {
+                "manimals-libraries.txt is not on the classpath"
+            }.bufferedReader()
+                .use { it.readText() }
+        assertTrue("com.zaxxer:HikariCP:" in libraries, libraries)
+        assertTrue("org.xerial:sqlite-jdbc:" in libraries, libraries)
+        assertTrue("org.mariadb.jdbc:mariadb-java-client:" in libraries, libraries)
+    }
+
+    @Test
     fun `the jar does not register JEXL as a script engine of the server`() {
         URLClassLoader(arrayOf(jar.toURI().toURL()), null).use {
             assertNull(it.getResource("META-INF/services/javax.script.ScriptEngineFactory"))
