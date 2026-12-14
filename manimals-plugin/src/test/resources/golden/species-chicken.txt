@@ -3,7 +3,7 @@ species/chicken:
     type: CHICKEN
     movement: ground
   tags:
-    -: herd
+    -: #herd
   personality:
     bravery: 0.2
     sociability: 0.9
@@ -12,8 +12,8 @@ species/chicken:
     hunger:
       decay: 4/h
       diet:
-        -: grain
-        -: seeds
+        -: #grain
+        -: #seeds
       favorite: minecraft:melon_seeds
     thirst:
       decay: 3/h
