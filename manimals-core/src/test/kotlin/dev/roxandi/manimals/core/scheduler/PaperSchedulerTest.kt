@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.mockbukkit.mockbukkit.MockBukkit
 import org.mockbukkit.mockbukkit.ServerMock
@@ -78,5 +79,19 @@ class PaperSchedulerTest {
 
         mock.scheduler.performTicks(1)
         assertTrue(ran)
+    }
+
+    @Test
+    @Tag("R-SIM-05")
+    fun `cancelling the jobs of the plugin stops its async work`() {
+        val plugin = MockBukkit.createMockPlugin()
+        val jobs = kotlinx.coroutines.SupervisorJob()
+        val scheduler = PaperScheduler(plugin, jobs)
+        val ran = CountDownLatch(1)
+
+        jobs.cancel()
+        scheduler.runAsync { ran.countDown() }
+
+        assertFalse(ran.await(300, TimeUnit.MILLISECONDS))
     }
 }
