@@ -3,10 +3,10 @@ package dev.roxandi.manimals.core.simulation
 import dev.roxandi.manimals.api.Lod
 import dev.roxandi.manimals.engine.config.Diagnostic
 import dev.roxandi.manimals.engine.config.DiagnosticCode
-import dev.roxandi.manimals.engine.config.MapNode
-import dev.roxandi.manimals.engine.config.ScalarNode
 import dev.roxandi.manimals.engine.config.TimeUnit
 import dev.roxandi.manimals.engine.config.ValueParser
+import dev.roxandi.quill.core.MapNode
+import dev.roxandi.quill.core.ScalarNode
 
 private const val FULL_RADIUS = 32.0
 private const val SIMPLE_RADIUS = 96.0
@@ -134,6 +134,6 @@ private class Section(
         default: Long,
     ): Long {
         val raw = node?.get(key) ?: return default
-        return values.duration(raw)?.value?.takeIf { it > 0 } ?: default
+        return values.duration(raw)?.ticks?.takeIf { it > 0 } ?: default
     }
 }

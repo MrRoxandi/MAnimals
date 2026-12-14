@@ -13,12 +13,13 @@ import dev.roxandi.manimals.api.providers.ItemRef
 import dev.roxandi.manimals.core.content.ContentFile
 import dev.roxandi.manimals.core.content.ContentLoader
 import dev.roxandi.manimals.core.content.ContentSource
+import dev.roxandi.manimals.core.content.FileOrigin
 import dev.roxandi.manimals.core.content.LoadReport
 import dev.roxandi.manimals.engine.config.DiagnosticCode
-import dev.roxandi.manimals.engine.config.FileOrigin
-import dev.roxandi.manimals.engine.config.SchemaRegistry
+import dev.roxandi.manimals.engine.config.GAME_VALUES
 import dev.roxandi.manimals.testkit.Fixtures
 import dev.roxandi.manimals.testkit.GoldenFile
+import dev.roxandi.quill.core.SchemaRegistry
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -40,7 +41,7 @@ class SpeciesCompilerTest {
                     ContentFile(path.substringBefore('/'), name, text, FileOrigin.SERVER)
                 }
             }
-        val schemas = SchemaRegistry { it in plugins }.apply { registerSpecies() }
+        val schemas = SchemaRegistry(GAME_VALUES) { it in plugins }.apply { registerSpecies() }
         return ContentLoader(listOf(source), schemas, SpeciesCompiler { it in plugins }).reload()
     }
 
@@ -120,7 +121,10 @@ class SpeciesCompilerTest {
         val cow = species(report, "cow")
         assertNull(cow.deathLoot)
         assertEquals(1, cow.drops.entries.size)
-        assertTrue(report.diagnostics.any { it.code == DiagnosticCode.MISSING_PLUGIN }, report.diagnostics.toString())
+        assertTrue(
+            report.diagnostics.any { it.code == dev.roxandi.quill.core.DiagnosticCode.FEATURE_UNAVAILABLE },
+            report.diagnostics.toString(),
+        )
     }
 
     @Test
@@ -442,7 +446,7 @@ class SpeciesCompilerTest {
                 mapOf(
                     "species/cow.yml" to
                         GROUND +
-                        "needs:\n  hunger: { decay: 3/h, diet: [grain, seeds], favorite: minecraft:hay_block }\n",
+                        "needs:\n  hunger: { decay: 3/h, diet: ['#grain', '#seeds'], favorite: minecraft:hay_block }\n",
                 ),
             )
         val hunger = species(report, "cow").needs.getValue(NamespacedId.of("hunger"))
@@ -542,7 +546,7 @@ class SpeciesCompilerTest {
             """
             body: { type: HORSE, movement: ground }
             modules: [needs, truffles:hunting]
-            tags: [predator]
+            tags: ['#predator']
             model: { animations: { peck: eat, fallback: { run: walk } } }
             cosmetic_slots: { bows: { bones: [a, b], max: 3 }, head: { bone: c, order: 2 } }
             max_attached: 3000000000

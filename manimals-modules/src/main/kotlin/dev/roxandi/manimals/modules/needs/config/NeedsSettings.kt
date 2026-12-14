@@ -1,11 +1,11 @@
 package dev.roxandi.manimals.modules.needs.config
 
-import dev.roxandi.manimals.engine.config.MapNode
-import dev.roxandi.manimals.engine.config.ScalarNode
 import dev.roxandi.manimals.modules.needs.domain.DEFAULT_HYSTERESIS
 import dev.roxandi.manimals.modules.needs.domain.NeedFactors
 import dev.roxandi.manimals.modules.needs.domain.RealityPreset
 import dev.roxandi.manimals.modules.needs.domain.WeightRules
+import dev.roxandi.quill.core.MapNode
+import dev.roxandi.quill.core.ScalarNode
 
 /** The `needs` section of `config.yml`; a key that is absent or wrong keeps its default. */
 internal data class NeedsSettings(

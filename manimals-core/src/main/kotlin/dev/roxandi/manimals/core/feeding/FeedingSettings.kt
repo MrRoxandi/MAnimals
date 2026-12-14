@@ -2,8 +2,8 @@ package dev.roxandi.manimals.core.feeding
 
 import dev.roxandi.manimals.engine.config.Diagnostic
 import dev.roxandi.manimals.engine.config.DiagnosticCode
-import dev.roxandi.manimals.engine.config.MapNode
-import dev.roxandi.manimals.engine.config.ScalarNode
+import dev.roxandi.quill.core.MapNode
+import dev.roxandi.quill.core.ScalarNode
 
 private const val SATIETY = 20.0
 private const val WEIGHT = 0.02

@@ -8,12 +8,12 @@ import dev.roxandi.manimals.api.MAnimals
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.Offspring
 import dev.roxandi.manimals.api.Registries
-import dev.roxandi.manimals.engine.config.MapNode
-import dev.roxandi.manimals.engine.config.YamlLoader
 import dev.roxandi.manimals.engine.emotion.Personality
 import dev.roxandi.manimals.modules.genetics.config.geneticsRules
 import dev.roxandi.manimals.modules.genetics.domain.GeneticsRules
 import dev.roxandi.manimals.modules.genetics.domain.cross
+import dev.roxandi.quill.core.MapNode
+import dev.roxandi.quill.core.YamlLoader
 import java.nio.file.Files
 import java.nio.file.Path
 

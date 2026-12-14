@@ -23,24 +23,27 @@ import dev.roxandi.manimals.engine.behavior.CompiledBehavior
 import dev.roxandi.manimals.engine.config.AnsiStyle
 import dev.roxandi.manimals.engine.config.Diagnostic
 import dev.roxandi.manimals.engine.config.DiagnosticCode
+import dev.roxandi.manimals.engine.config.GAME_VALUES
 import dev.roxandi.manimals.engine.config.IdResolver
-import dev.roxandi.manimals.engine.config.LayerStack
-import dev.roxandi.manimals.engine.config.MapNode
-import dev.roxandi.manimals.engine.config.PatchApplier
-import dev.roxandi.manimals.engine.config.RawNode
-import dev.roxandi.manimals.engine.config.ScalarNode
-import dev.roxandi.manimals.engine.config.ScalarType
-import dev.roxandi.manimals.engine.config.SchemaRegistry
-import dev.roxandi.manimals.engine.config.SchemaValidator
-import dev.roxandi.manimals.engine.config.Severity
-import dev.roxandi.manimals.engine.config.SourcePos
-import dev.roxandi.manimals.engine.config.TemplateResolver
 import dev.roxandi.manimals.engine.config.ValueParser
-import dev.roxandi.manimals.engine.config.YamlLoader
 import dev.roxandi.manimals.engine.config.format
 import dev.roxandi.manimals.engine.expr.Curve
 import dev.roxandi.manimals.engine.expr.readCurves
 import dev.roxandi.manimals.engine.model.AnimationSettings
+import dev.roxandi.quill.core.DiagnosticSink
+import dev.roxandi.quill.core.LayerStack
+import dev.roxandi.quill.core.MapNode
+import dev.roxandi.quill.core.MergeRules
+import dev.roxandi.quill.core.PatchApplier
+import dev.roxandi.quill.core.RawNode
+import dev.roxandi.quill.core.ScalarNode
+import dev.roxandi.quill.core.ScalarType
+import dev.roxandi.quill.core.SchemaRegistry
+import dev.roxandi.quill.core.SchemaValidator
+import dev.roxandi.quill.core.Severity
+import dev.roxandi.quill.core.SourcePos
+import dev.roxandi.quill.core.TemplateResolver
+import dev.roxandi.quill.core.YamlLoader
 import java.io.IOException
 import java.nio.file.FileSystemException
 
@@ -145,16 +148,19 @@ public class ContentLoader(
         val (curveFiles, categoryFiles) = files.partition { it.category.isEmpty() }
         val curves = curves(curveFiles, diagnostics)
         val parsed = parse(categoryFiles, diagnostics)
-        if (schemas.root.fields.isEmpty()) {
+        if (schemas.section("species") == null) {
             log(
                 "MAnimals: no section schemas are registered; content keys are not checked",
             )
         }
-        val origins = files.associate { "${it.category}/${it.id}" to it.origin }
-        val patches = PatchApplier(emptyList(), diagnostics) { category, id -> origins["$category/$id"] }
+        val patchSink = DiagnosticSink()
+        val patches = PatchApplier(emptyList(), patchSink)
+        diagnostics += patchSink.diagnostics
         val tags = TagResolver(items, diagnostics).resolve(tagFiles(parsed))
         val templates =
-            parsed.values.filter { it.file.category == "templates" }.associate { it.file.id to it.root }
+            parsed.values
+                .filter { it.file.category == "templates" || it.file.category == "species" }
+                .associate { it.file.id to it.root }
         val settings = settings(diagnostics)
         val constants = (settings?.get("constants") as? MapNode)?.entries?.mapValues { it.value.value }.orEmpty()
         val flushPeriod = flushPeriod(settings, diagnostics)
@@ -193,7 +199,7 @@ public class ContentLoader(
                     behaviorSettings,
                     simulation,
                     feeding,
-                    tags,
+                    tags = tags,
                     card,
                     stations,
                     compiled.stages,
@@ -311,16 +317,37 @@ public class ContentLoader(
     ): Pair<MapNode, Boolean>? {
         val category = parsed.file.category
         val id = parsed.file.id
-        if (category !in TEMPLATED) return parsed.root to false
-        if (category == "species") IdResolver.resolve("$id.yml", parsed.root, null, diagnostics)
-        val resolver = TemplateResolver(templates, "templates", patches, constants)
-        return resolver.resolve(category, id, parsed.root, diagnostics)?.let {
-            params["$category/$id"] = it.params
-            // The sections are those of a species: a template or an abstract species is only a part of one.
-            val merged = LayerStack.merge(it.layers, diagnostics)
-            val concrete = category == "species" && !it.abstract
-            (if (concrete) validate(merged, diagnostics) else merged) to it.abstract
+        return if (category !in TEMPLATED) {
+            parsed.root to false
+        } else {
+            merge(parsed, category, id, templates, patches, constants, params, diagnostics)
         }
+    }
+
+    private fun merge(
+        parsed: Parsed,
+        category: String,
+        id: String,
+        templates: Map<String, MapNode>,
+        patches: PatchApplier,
+        constants: Map<String, RawNode>,
+        params: MutableMap<String, Map<String, RawNode>>,
+        diagnostics: MutableList<Diagnostic>,
+    ): Pair<MapNode, Boolean>? {
+        if (category == "species") IdResolver.resolve("$id.yml", parsed.root, null, diagnostics)
+        val resolver = TemplateResolver(mapOf(category to templates), constants, patches, GAME_VALUES)
+        val sink = DiagnosticSink()
+        val resolved = resolver.resolve(category, id, parsed.root, sink)
+        if (resolved == null) {
+            diagnostics += sink.diagnostics
+            return null
+        }
+        params["$category/$id"] = resolved.params
+        // The sections are those of a species: a template or an abstract species is only a part of one.
+        val merged = LayerStack.merge(resolved.layers, sink, GAME_VALUES, MergeRules())
+        diagnostics += sink.diagnostics
+        val concrete = category == "species" && !resolved.abstract
+        return (if (concrete) validate(merged, diagnostics) else merged) to resolved.abstract
     }
 
     /** The tree of `config.yml`; a broken config is a diagnostic like any other. */
@@ -346,10 +373,13 @@ public class ContentLoader(
         tree: MapNode,
         diagnostics: MutableList<Diagnostic>,
     ): MapNode =
-        if (schemas.root.fields.isEmpty()) {
+        if (schemas.section("species") == null) {
             tree
         } else {
-            SchemaValidator(schemas, diagnostics).validate(tree)
+            val sink = DiagnosticSink()
+            val checked = SchemaValidator(schemas, sink).validate("species", tree)
+            diagnostics += sink.diagnostics
+            checked
         }
 
     private fun finish(
@@ -357,7 +387,7 @@ public class ContentLoader(
         snapshot: CoreSnapshot?,
     ): LoadReport {
         format(diagnostics, AnsiStyle).forEach(log)
-        return LoadReport(diagnostics, snapshot, schemas.root.fields.isNotEmpty())
+        return LoadReport(diagnostics, snapshot, schemas.section("species") != null)
     }
 
     private companion object {
@@ -371,7 +401,7 @@ private fun flushPeriod(
     diagnostics: MutableList<Diagnostic>,
 ): Long {
     val node = (settings?.get("storage") as? MapNode)?.get("flush") ?: return DEFAULT_FLUSH_PERIOD
-    val ticks = ValueParser(diagnostics).duration(node)?.value
+    val ticks = ValueParser(diagnostics).duration(node)?.ticks
     if (ticks == 0L) {
         diagnostics += Diagnostic(DiagnosticCode.WRONG_VALUE, "storage.flush must be longer than 0", node.pos)
     }
@@ -390,7 +420,7 @@ private fun animationSettings(
     val every =
         (section["idle_variants"] as? MapNode)?.get("every")?.let { node ->
             val range = values.durationRange(node)
-            val usable = range != null && range.from.value > 0 && range.to.value < Int.MAX_VALUE
+            val usable = range != null && range.from.ticks > 0 && range.to.ticks < Int.MAX_VALUE
             if (range != null && !usable) {
                 diagnostics.wrongValue(node, "animation.idle_variants.every must be longer than 0")
             }

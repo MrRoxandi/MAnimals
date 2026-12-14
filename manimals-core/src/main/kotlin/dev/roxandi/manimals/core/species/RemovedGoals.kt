@@ -5,8 +5,8 @@ import com.destroystokyo.paper.entity.ai.VanillaGoal
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.engine.config.Diagnostic
 import dev.roxandi.manimals.engine.config.DiagnosticCode
-import dev.roxandi.manimals.engine.config.ListNode
-import dev.roxandi.manimals.engine.config.ScalarNode
+import dev.roxandi.quill.core.ListNode
+import dev.roxandi.quill.core.ScalarNode
 
 private const val MINECRAFT = "minecraft"
 

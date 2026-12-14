@@ -1,6 +1,5 @@
 package dev.roxandi.manimals.core.content
 
-import dev.roxandi.manimals.engine.config.FileOrigin
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.extension
@@ -12,6 +11,18 @@ import kotlin.io.path.readText
 // What the content pipeline reads: one folder per kind of file, and files by id below it.
 internal val CONTENT_CATEGORIES: List<String> =
     listOf("species", "breeds", "templates", "behaviors", "cosmetics", "tags", "lang")
+
+/** Where a config file comes from. */
+enum class FileOrigin {
+    /** Shipped in the jar of the plugin. */
+    BUILTIN,
+
+    /** A file of a content pack. */
+    PACK,
+
+    /** Written or replaced by the server owner: packs never change it. */
+    SERVER,
+}
 
 private val YAML_EXTENSIONS = setOf("yml", "yaml")
 

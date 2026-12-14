@@ -10,8 +10,6 @@ import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.NeedType
 import dev.roxandi.manimals.api.Registries
 import dev.roxandi.manimals.api.SimulationTurn
-import dev.roxandi.manimals.engine.config.MapNode
-import dev.roxandi.manimals.engine.config.YamlLoader
 import dev.roxandi.manimals.modules.needs.config.NeedsSettings
 import dev.roxandi.manimals.modules.needs.config.needsSettings
 import dev.roxandi.manimals.modules.needs.domain.DefaultDecay
@@ -22,6 +20,8 @@ import dev.roxandi.manimals.modules.needs.domain.NeedStatus
 import dev.roxandi.manimals.modules.needs.domain.NeedThresholds
 import dev.roxandi.manimals.modules.needs.domain.Starvation
 import dev.roxandi.manimals.modules.needs.domain.Thresholds
+import dev.roxandi.quill.core.MapNode
+import dev.roxandi.quill.core.YamlLoader
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.UUID

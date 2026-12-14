@@ -3,8 +3,8 @@ package dev.roxandi.manimals.core.card
 import dev.roxandi.manimals.api.CardSettings
 import dev.roxandi.manimals.engine.config.Diagnostic
 import dev.roxandi.manimals.engine.config.DiagnosticCode
-import dev.roxandi.manimals.engine.config.MapNode
-import dev.roxandi.manimals.engine.config.ScalarNode
+import dev.roxandi.quill.core.MapNode
+import dev.roxandi.quill.core.ScalarNode
 
 /** Reads the `card` section of `config.yml`; a wrong value keeps its default and is reported. */
 public fun cardSettings(

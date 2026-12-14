@@ -96,7 +96,7 @@ class CropTest {
         trigger: String,
         crops: FakeCrops? = null,
         plugins: (String) -> Boolean = { it == PLUGIN },
-        needs: String? = "hunger: { diet: [herbivore] }",
+        needs: String? = "hunger: { diet: ['#herbivore'] }",
         prepare: (BehaviorRig) -> Unit = {},
     ): BehaviorRig {
         val extra = needs?.let { "needs:\n  $it\n" }.orEmpty()

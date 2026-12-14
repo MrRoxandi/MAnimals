@@ -175,7 +175,7 @@ class AnimationPlayer(
         mood: String? = null,
     ): Long = resolver.find(name, mood)?.let(::capped) ?: 0
 
-    private fun capped(name: String): Long = minOf(length(name) ?: 0, settings().timeout.value)
+    private fun capped(name: String): Long = minOf(length(name) ?: 0, settings().timeout.ticks)
 
     private fun loop(wanted: String?): AnimationCommand? {
         if (wanted == loop) return null
@@ -202,6 +202,6 @@ class AnimationPlayer(
 
     private fun interval(): Long {
         val every = settings().idleVariantsEvery
-        return every.from.value + random.nextInt((every.to.value - every.from.value + 1).toInt())
+        return every.from.ticks + random.nextInt((every.to.ticks - every.from.ticks + 1).toInt())
     }
 }

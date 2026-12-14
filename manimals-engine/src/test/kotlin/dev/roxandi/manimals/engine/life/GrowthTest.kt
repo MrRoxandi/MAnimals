@@ -137,4 +137,20 @@ class GrowthTest {
         assertEquals(1.0, atOldStage("adult", 0.5))
         assertEquals(1.0, atOldStage(null, 0.5))
     }
+
+    @Test
+    @Tag("R-LIFE-01")
+    fun `a start stage and a lost stage fall back to the first one`() {
+        val growth = Growth(listOf(Stage("egg", 100, 0.5), Stage("adult", null, 1.0)), start = "missing")
+        assertEquals("adult", growth.startStage.name)
+        assertEquals(StageAge("adult", 0), growth.advance(StageAge("nope", 0), 0).age)
+        assertEquals(1.0, growth.scale(StageAge("nope", 0)))
+        assertFalse(growth.young(StageAge("nope", 0)))
+        val noAdult = Growth(listOf(Stage("egg", 100, 0.5), Stage("baby", null, 1.0)), start = "missing")
+        assertEquals("egg", noAdult.startStage.name)
+        val named = Growth(listOf(Stage("egg", 100), Stage("adult", null)), start = "adult")
+        assertEquals("adult", named.startStage.name)
+        val zero = Growth(listOf(Stage("a", 0, 0.4), Stage("b", null, 1.0)))
+        assertEquals(0.4, zero.scale(StageAge("a", 1)))
+    }
 }

@@ -1,9 +1,9 @@
 package dev.roxandi.manimals.core.content
 
-import dev.roxandi.manimals.engine.config.MapNode
-import dev.roxandi.manimals.engine.config.ScalarNode
-import dev.roxandi.manimals.engine.config.ScalarType
-import dev.roxandi.manimals.engine.config.YamlLoader
+import dev.roxandi.quill.core.MapNode
+import dev.roxandi.quill.core.ScalarNode
+import dev.roxandi.quill.core.ScalarType
+import dev.roxandi.quill.core.YamlLoader
 
 /**
  * `bridges.<plugin>` of `config.yml`: a bridge is on unless the key is `false`. A missing file or key keeps it on,

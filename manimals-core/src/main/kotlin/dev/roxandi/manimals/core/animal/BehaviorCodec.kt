@@ -134,7 +134,7 @@ internal object BehaviorCodec {
             is Number -> set(NUMBER, PersistentDataType.DOUBLE, value.toDouble())
             is Boolean -> set(BOOL, PersistentDataType.BOOLEAN, value)
             is String -> set(TEXT, PersistentDataType.STRING, value)
-            is Ticks -> set(TICKS, PersistentDataType.LONG, value.value)
+            is Ticks -> set(TICKS, PersistentDataType.LONG, value.ticks)
         }
     }
 

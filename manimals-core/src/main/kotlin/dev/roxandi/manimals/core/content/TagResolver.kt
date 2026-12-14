@@ -4,11 +4,11 @@ import dev.roxandi.manimals.api.providers.ItemProviders
 import dev.roxandi.manimals.api.providers.ItemRef
 import dev.roxandi.manimals.engine.config.Diagnostic
 import dev.roxandi.manimals.engine.config.DiagnosticCode
-import dev.roxandi.manimals.engine.config.ListNode
-import dev.roxandi.manimals.engine.config.MapNode
-import dev.roxandi.manimals.engine.config.RawNode
-import dev.roxandi.manimals.engine.config.ScalarNode
-import dev.roxandi.manimals.engine.config.SourcePos
+import dev.roxandi.quill.core.ListNode
+import dev.roxandi.quill.core.MapNode
+import dev.roxandi.quill.core.RawNode
+import dev.roxandi.quill.core.ScalarNode
+import dev.roxandi.quill.core.SourcePos
 
 private val FILES = listOf("items", "diet", "entities")
 
