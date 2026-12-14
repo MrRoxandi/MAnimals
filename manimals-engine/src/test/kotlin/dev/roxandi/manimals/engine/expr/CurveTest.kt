@@ -67,7 +67,7 @@ class CurveTest {
         assertEquals(setOf("fine"), curves.keys)
         assertEquals(
             listOf("3:1", "4:9", "5:8", "6:16", "7:18", "8:16", "9:16", "10:16", "11:20", "12:17"),
-            diagnostics.map { "${it.source.line}:${it.source.column}" },
+            diagnostics.map { "${it.pos.line}:${it.pos.column}" },
         )
         assertEquals(setOf(DiagnosticCode.WRONG_VALUE), diagnostics.map { it.code }.toSet())
     }
@@ -79,7 +79,7 @@ class CurveTest {
 
         val found = compiling.diagnostics.single()
         assertEquals(DiagnosticCode.UNKNOWN_ARGUMENT, found.code)
-        assertEquals(AT, found.source)
+        assertEquals(AT, found.pos)
         assertEquals("did you mean \"bite\"?", found.hint)
     }
 
@@ -88,6 +88,6 @@ class CurveTest {
         val diagnostics = mutableListOf<Diagnostic>()
         val compiler = ExpressionCompiler(testRegistry(), VirtualClock()) {}
         assertNull(compiler.formula("curve('bite', 1)", AT, diagnostics))
-        assertEquals(DiagnosticCode.UNKNOWN_ARGUMENT, diagnostics.single().code)
+        assertEquals(DiagnosticCode.UNKNOWN_NAME, diagnostics.single().code)
     }
 }

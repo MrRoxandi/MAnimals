@@ -1,5 +1,41 @@
 package dev.roxandi.manimals.engine.expr
 
+/** Words that cannot be registered or be a bare value. */
+internal val RESERVED =
+    setOf(
+        "new",
+        "for",
+        "while",
+        "do",
+        "if",
+        "else",
+        "function",
+        "return",
+        "let",
+        "const",
+        "break",
+        "continue",
+        "switch",
+        "case",
+        "import",
+        "instanceof",
+        "null",
+        "try",
+        "throw",
+        "true",
+        "false",
+        "and",
+        "or",
+        "not",
+        "eq",
+        "ne",
+        "lt",
+        "le",
+        "gt",
+        "ge",
+        "in",
+    )
+
 /** The type of a value in an expression. [ANY] is only known at evaluation time; [TAG] is `#name`. */
 enum class ExprType { NUMBER, BOOL, TEXT, TAG, ANY }
 
@@ -17,8 +53,8 @@ sealed interface ArgType {
     /** `#tag` or the id of a species. */
     data object Target : ArgType
 
-    /** `#tag` or a `provider:id` item. */
-    data object Item : ArgType
+    /** `#tag` or a `provider:id` item: the name reaches the host as written, so a tag keeps its `#`. */
+    data object Itemed : ArgType
 }
 
 /** A word of expressions. Without arguments it is written bare: `night`. [plugin] owns it (R-CFG-11). */
@@ -60,9 +96,14 @@ class FunctionRegistry(
 
     internal fun find(name: String): FunctionSignature? = functions[name]
 
+    /** Every registered word, for the pre-check of the plugins it needs. */
+    internal fun all(): List<FunctionSignature> = functions.values.toList()
+
     internal val words: Set<String> get() = functions.keys
 
     internal fun vocabularyOf(kind: String): Set<String>? = vocabularies[kind]
+
+    internal fun wordsOf(kind: String): Set<String>? = vocabularyOf(kind)
 
     internal fun missing(plugin: String?) = plugin != null && !hasPlugin(plugin)
 }
@@ -91,7 +132,7 @@ private fun builtIns(): List<FunctionSignature> {
             function("var", ExprType.ANY, ArgType.Name("var")),
             function("has_tag", ExprType.BOOL, ArgType.Name("tag")),
             function("near", ExprType.BOOL, ArgType.Target, number),
-            function("holding", ExprType.BOOL, ArgType.Item),
+            function("holding", ExprType.BOOL, ArgType.Itemed),
             function("owner_near", ExprType.BOOL, number),
             function("tag", ExprType.TAG, ArgType.Name("tag")),
             function("random", ExprType.NUMBER),
@@ -99,7 +140,6 @@ private fun builtIns(): List<FunctionSignature> {
             function("lerp", ExprType.NUMBER, number, number, number),
             function("min", ExprType.NUMBER, number, number),
             function("max", ExprType.NUMBER, number, number),
-            function("curve", ExprType.NUMBER, ArgType.Name("curve"), number),
             // R-EXP-02: the bridge of PlaceholderAPI answers it; without that plugin it is off (R-CFG-11).
             FunctionSignature("papi", listOf(ArgType.Text), ExprType.ANY, plugin = PLACEHOLDER_API),
             // R-BRG-02: the season of a world and its temperature come from RealisticSeasons and are off without it.

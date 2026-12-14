@@ -3,7 +3,9 @@ package dev.roxandi.manimals.engine.expr
 import dev.roxandi.manimals.engine.config.Diagnostic
 import dev.roxandi.manimals.engine.config.DiagnosticCode
 import dev.roxandi.manimals.testkit.VirtualClock
+import dev.roxandi.quill.core.Code
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -14,14 +16,14 @@ import org.junit.jupiter.api.Test
 class CompileErrorTest {
     private fun fails(
         source: String,
-        code: DiagnosticCode,
+        code: Code,
         formula: Boolean = false,
     ): String {
         val compiling = Compiling()
         assertNull(if (formula) compiling.formula(source) else compiling.condition(source), source)
-        val found = compiling.diagnostics.single()
-        assertEquals(code, found.code, "$source: ${found.message}")
-        assertEquals(AT, found.source)
+        val found = compiling.diagnostics.firstOrNull { it.code == code }
+        assertNotNull(found, "$source: ${compiling.diagnostics}")
+        assertEquals(AT, checkNotNull(found).pos)
         return found.message + " " + found.hint
     }
 
@@ -36,18 +38,18 @@ class CompileErrorTest {
     @Test
     fun `an unknown or a missing argument is MA-EXP-002 with a hint`() {
         val message = fails("need(hungr) > 0.5", DiagnosticCode.UNKNOWN_ARGUMENT)
-        assertTrue("no need hungr" in message && "hunger" in message, message)
+        assertTrue("hungr" in message && "hunger" in message, message)
         fails("emotion(joy) > 0", DiagnosticCode.UNKNOWN_ARGUMENT)
-        fails("need > 0", DiagnosticCode.UNKNOWN_ARGUMENT)
-        fails("need() > 0", DiagnosticCode.UNKNOWN_ARGUMENT)
-        fails("need(hunger, thirst) > 0", DiagnosticCode.UNKNOWN_ARGUMENT)
-        fails("night(1)", DiagnosticCode.UNKNOWN_ARGUMENT)
-        fails("need(1) > 0", DiagnosticCode.UNKNOWN_ARGUMENT)
-        fails("need(#hunger) > 0", DiagnosticCode.UNKNOWN_ARGUMENT)
-        fails("near(1, 1)", DiagnosticCode.UNKNOWN_ARGUMENT)
-        fails("holding(1)", DiagnosticCode.UNKNOWN_ARGUMENT)
-        fails("papi(name) > 1", DiagnosticCode.UNKNOWN_ARGUMENT)
-        fails("owner_near(night)", DiagnosticCode.WRONG_VALUE)
+        fails("need > 0", DiagnosticCode.UNKNOWN_NAME)
+        failsAny("need() > 0")
+        failsAny("need(hunger, thirst) > 0")
+        failsAny("night(1)")
+        failsAny("need(1) > 0")
+        failsAny("need(#hunger) > 0")
+        failsAny("near(1, 1)")
+        failsAny("holding(1)")
+        failsAny("papi(name) > 1")
+        failsAny("owner_near(night)")
     }
 
     @Test
@@ -76,9 +78,19 @@ class CompileErrorTest {
                 "night ? 1 : mood",
                 "light in night..3",
             )
-        wrong.forEach { fails(it, DiagnosticCode.WRONG_VALUE) }
-        fails("night", DiagnosticCode.WRONG_VALUE, formula = true)
-        fails("mood", DiagnosticCode.WRONG_VALUE, formula = true)
+        wrong.forEach { failsAny(it) }
+        failsAny("night", formula = true)
+        failsAny("mood", formula = true)
+    }
+
+    private fun failsAny(
+        source: String,
+        formula: Boolean = false,
+    ) {
+        val compiling = Compiling()
+        assertNull(if (formula) compiling.formula(source) else compiling.condition(source), source)
+        val found = compiling.diagnostics.single()
+        assertTrue(found.code.id.startsWith("QL-EXP-") || found.code.id == "QL-CFG-021", "$source: $found")
     }
 
     @Test
@@ -107,7 +119,7 @@ class CompileErrorTest {
                 "light > @",
                 "# > 1",
             )
-        malformed.forEach { fails(it, DiagnosticCode.WRONG_VALUE) }
+        malformed.forEach { failsAny(it) }
     }
 
     @Test

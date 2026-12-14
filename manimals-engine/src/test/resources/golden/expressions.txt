@@ -15,12 +15,12 @@ state_time >= 30s  =>  state_time >= 600
 age < 2m | trust >= 0.5  =>  age < 2400 || trust >= 0.5
 posture != lie  =>  posture != 'lie'
 stage = adult & owner_near(8)  =>  stage == 'adult' && owner_near(8)
-near(#predator, 16)  =>  near(tag('predator'), 16)
-holding(#grain) & holding(minecraft:apple)  =>  holding(tag('grain')) && holding('minecraft:apple')
-near(wolf, 4) | near(minecraft:fox, 4)  =>  near('wolf', 4) || near('fox', 4)
+near(#predator, 16)  =>  near('#predator', 16)
+holding(#grain) & holding(minecraft:apple)  =>  holding('#grain') && holding('minecraft:apple')
+near(wolf, 4) | near(minecraft:fox, 4)  =>  near('wolf', 4) || near('minecraft:fox', 4)
 near('fantasy/griffin', 4)  =>  near('fantasy/griffin', 4)
-block_below = minecraft:dirt  =>  block_below == 'dirt'
-biome in ['minecraft:plains', forest]  =>  biome =~ ['plains', 'forest']
+block_below = minecraft:dirt  =>  block_below == 'minecraft:dirt'
+biome in ['minecraft:plains', forest]  =>  biome =~ ['minecraft:plains', 'forest']
 mood = 'panic' or mood == "fear"  =>  mood == 'panic' || mood == 'fear'
 not night and owner_online  =>  !night && owner_online
 (night | !sheltered) & light < 7  =>  (night || !sheltered) && light < 7
@@ -36,7 +36,6 @@ mood =~ [fear] & weather !~ [rain, thunder]  =>  mood =~ ['fear'] && weather !~ 
 light in [0, 15]  =>  light =~ [0, 15]
 papi('%player_level%') > 5  =>  papi('%player_level%') > 5
 region(spawn)  =>  region('spawn')
-stage = trust  =>  stage == 'trust'
 mood = posture  =>  mood == posture
 night = false  =>  night == false
 light eq 7 or light ne 8 or light lt 9 or light le 9 or light gt 1 or light ge 1  =>  light == 7 || light != 8 || light < 9 || light <= 9 || light > 1 || light >= 1
@@ -50,6 +49,6 @@ need(thirst) * 1.3  =>  need('thirst') * 1.3
 0.3 + docility * 0.5  =>  0.3 + docility * 0.5
 clamp(need(hunger) - trait(bravery), 0, 1)  =>  clamp(need('hunger') - trait('bravery'), 0, 1)
 lerp(0.1, gene(speed), docility)  =>  lerp(0.1, gene('speed'), docility)
-min(trust, 0.5) + max(-age, 1gd) + curve(bite, light)  =>  min(trust, 0.5) + max(-age, 24000) + curve('bite', light)
+min(trust, 0.5) + max(-age, 24000t) + curve(bite, light)  =>  min(trust, 0.5) + max(-age, 24000) + curve('bite', light)
 var(count) * 2  =>  var('count') * 2
 night ? 1 : -(trust)  =>  night ? 1 : -(trust)

@@ -62,7 +62,6 @@ private val OTHER_CONDITIONS =
         "light in [0, 15]",
         "papi('%player_level%') > 5",
         "region(spawn)",
-        "stage = trust",
         "mood = posture",
         "night = false",
         "light eq 7 or light ne 8 or light lt 9 or light le 9 or light gt 1 or light ge 1",
@@ -73,7 +72,7 @@ private val OTHER_FORMULAS =
     listOf(
         "clamp(need(hunger) - trait(bravery), 0, 1)",
         "lerp(0.1, gene(speed), docility)",
-        "min(trust, 0.5) + max(-age, 1gd) + curve(bite, light)",
+        "min(trust, 0.5) + max(-age, 24000t) + curve(bite, light)",
         "var(count) * 2",
         "night ? 1 : -(trust)",
     )

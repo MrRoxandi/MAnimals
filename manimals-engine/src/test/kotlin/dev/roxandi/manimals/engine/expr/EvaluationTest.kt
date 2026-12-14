@@ -20,7 +20,7 @@ class EvaluationTest {
     private fun number(
         source: String,
         values: Map<String, Any?> = emptyMap(),
-    ): Double = compiling.formula(source)!!.evaluate(FakeContext(values), -1.0)
+    ): Double = compiling.formula(source)!!.evaluateGame(FakeContext(values), -1.0)
 
     @Test
     @Tag("R-EXP-02")
@@ -35,7 +35,7 @@ class EvaluationTest {
                 "state_time" to 600L,
                 "light" to 7,
                 "near(#predator, 16.0)" to true,
-                "near(fox, 4.0)" to true,
+                "near(minecraft:fox, 4.0)" to true,
                 "holding(#grain)" to true,
                 "holding(minecraft:apple)" to true,
                 "var(count)" to 3,
@@ -46,7 +46,7 @@ class EvaluationTest {
         listOf(
             "night & need(hunger) > 0.6",
             "mood in [fear, anger] & !ridden",
-            "block_below in [minecraft:grass_block, tall_grass]",
+            "block_below in [grass_block, tall_grass]",
             "!(mood =~ [calm]) & mood !~ [calm] & mood != calm",
             "state_time >= 30s & state_time in 20s..40s",
             "light = 7 & light in [7, 8] & !(light in 8..9)",
@@ -59,7 +59,7 @@ class EvaluationTest {
         ).forEach { assertTrue(check(it, values), it) }
         assertFalse(check("mood = calm | ridden", values))
         assertEquals(1.3, number("0.8 + state_time / 60s", values), 1e-9)
-        assertEquals(0.5, number("1 / 2"))
+        assertEquals(0.5, number("1.0 / 2"))
         assertEquals(1.0, number("5 % 2"))
         assertEquals(0.5, number("clamp(2, 0, 0.5)"))
         assertEquals(5.0, number("lerp(0, 10, 0.5)"))
@@ -86,8 +86,8 @@ class EvaluationTest {
         val second = expected.nextDouble()
         val context = FakeContext(random = SeededRandom(7))
         val formula = compiling.formula("random()")!!
-        assertEquals(first, formula.evaluate(context, -1.0))
-        assertEquals(second, formula.evaluate(context, -1.0))
+        assertEquals(first, formula.evaluateGame(context, -1.0))
+        assertEquals(second, formula.evaluateGame(context, -1.0))
 
         val range = compiling.condition("random() in $first..$first")!!
         assertTrue(range.test(FakeContext(random = SeededRandom(7))))
@@ -157,7 +157,7 @@ class EvaluationTest {
                             val context =
                                 FakeContext(mapOf("need(hunger)" to value, "mood" to mood, "trust" to thread))
                             val sign = if (thread % 2 == 0) 1 else -1
-                            expression.evaluate(context, -1.0) == value * 2.0 + sign * thread
+                            expression.evaluateGame(context, -1.0) == value * 2.0 + sign * thread
                         }
                     }
                 }

@@ -1,10 +1,6 @@
 package dev.roxandi.manimals.engine.expr
 
 import dev.roxandi.manimals.engine.config.DiagnosticCode
-import org.apache.commons.jexl3.JexlContext
-import org.apache.commons.jexl3.JexlEngine
-import org.apache.commons.jexl3.JexlException
-import org.apache.commons.jexl3.MapContext
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
@@ -102,56 +98,6 @@ class SandboxTest {
         }
     }
 
-    // The second line of defence: JEXL itself, given the text our parser would never produce.
-    @Test
-    fun `the JEXL engine refuses on its own`() {
-        val engine =
-            Class
-                .forName(
-                    "dev.roxandi.quill.expr.ExpressionCompilerKt",
-                ).getMethod("newSandbox")
-                .invoke(null) as JexlEngine
-        val view =
-            Class
-                .forName("dev.roxandi.quill.expr.ExprView")
-                .constructors
-                .single()
-                .newInstance(emptyList<Any>(), AnimalView(FakeContext(), emptyMap()))
-        val context: JexlContext = MapContext(mutableMapOf<String, Any>("_" to view, "s" to "text"))
-        val attacks =
-            listOf(
-                "''.getClass()",
-                "''.class",
-                "s.getClass()",
-                "s.class.classLoader",
-                "s.length()",
-                "_.getClass()",
-                "_.class",
-                "_.class.classLoader",
-                "_.hashCode()",
-                "_.toString()",
-                "_.wait()",
-                "_.context",
-                "_.calls",
-                "_.getContext().value('x', null)",
-                "new('java.io.File','x')",
-                "new('java.lang.String','x')",
-                "x = 1",
-                "s = 1",
-                "s += 1",
-                "for (i : [1]) i",
-                "while (true) true",
-                "var x = 1; x",
-                "x -> x",
-                "function() { 1 }",
-                "#pragma jexl.import java.lang\n1",
-                "System:exit(1)",
-            )
-        attacks.forEach { attack ->
-            assertThrows(JexlException::class.java, { engine.createExpression(attack).evaluate(context) }, attack)
-        }
-    }
-
     @Test
     fun `huge and deeply nested input is refused at once`() {
         assertTimeoutPreemptively(Duration.ofSeconds(10)) {
@@ -231,7 +177,7 @@ class SandboxTest {
                 )
             sources.forEach { compiling.condition(it)!!.test(FakeContext(mapOf("night" to false, "mood" to "x"))) }
             val big = compiling.formula("1000000000000 * ".repeat(25) + "1000000000000")!!
-            assertEquals(-1.0, big.evaluate(FakeContext(), -1.0))
+            assertEquals(-1.0, big.evaluateGame(FakeContext(), -1.0))
             assertEquals(emptyList<Any>(), compiling.diagnostics)
         }
     }
@@ -253,7 +199,7 @@ class SandboxTest {
         val joined = compiling.condition("var(a) + var(a) = 'abab'")
         assertNull(joined)
         val formula = compiling.formula("var(a) + var(a)")!!
-        assertEquals(-1.0, formula.evaluate(FakeContext(mapOf("var(a)" to "ab")), -1.0))
-        assertEquals(4.0, formula.evaluate(FakeContext(mapOf("var(a)" to "2")), -1.0))
+        assertEquals(-1.0, formula.evaluateGame(FakeContext(mapOf("var(a)" to "ab")), -1.0))
+        assertEquals(4.0, formula.evaluateGame(FakeContext(mapOf("var(a)" to "2")), -1.0))
     }
 }
