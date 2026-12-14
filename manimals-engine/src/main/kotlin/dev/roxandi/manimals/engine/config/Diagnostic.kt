@@ -1,28 +1,24 @@
 package dev.roxandi.manimals.engine.config
 
-enum class Severity { ERROR, WARNING }
+import dev.roxandi.quill.core.Code
+import dev.roxandi.quill.core.Severity
 
+typealias Diagnostic = dev.roxandi.quill.core.Diagnostic
+typealias DiagnosticSink = dev.roxandi.quill.core.DiagnosticSink
+typealias Severity = dev.roxandi.quill.core.Severity
+
+/** The game's own diagnostic codes; the codes of Quill (`QL-…`) are reported as they are. */
 enum class DiagnosticCode(
-    val id: String,
-    val severity: Severity,
-) {
-    YAML_SYNTAX("MA-CFG-001", Severity.ERROR),
+    override val id: String,
+    override val severity: Severity,
+) : Code {
     ID_MISMATCH("MA-CFG-002", Severity.ERROR),
     IGNORED_FILE("MA-CFG-003", Severity.WARNING),
-    EXTENDS_CYCLE("MA-CFG-010", Severity.ERROR),
-    UNKNOWN_PARAM("MA-CFG-011", Severity.ERROR),
     UNUSED_PARAM("MA-CFG-012", Severity.WARNING),
-    WRONG_VALUE("MA-CFG-021", Severity.ERROR),
-    SKIPPED_PATCH("MA-CFG-041", Severity.WARNING),
-    UNKNOWN_KEY("MA-CFG-020", Severity.WARNING),
     MISSING_KEY("MA-CFG-022", Severity.ERROR),
     IGNORED_MEAN("MA-CFG-023", Severity.WARNING),
     MISSING_PLUGIN("MA-CFG-030", Severity.WARNING),
     NO_SEASONS("MA-CFG-031", Severity.WARNING),
-    PACK_REQUIRES("MA-CFG-040", Severity.ERROR),
-    UNKNOWN_NAME("MA-EXP-001", Severity.ERROR),
-    UNKNOWN_ARGUMENT("MA-EXP-002", Severity.ERROR),
-    FORBIDDEN_EXPRESSION("MA-EXP-010", Severity.ERROR),
     UNKNOWN_TARGET("MA-BHV-010", Severity.ERROR),
     UNKNOWN_ACTION("MA-BHV-011", Severity.ERROR),
     MISSING_ANIMATION("MA-BHV-012", Severity.WARNING),
@@ -33,14 +29,18 @@ enum class DiagnosticCode(
     NO_RENDER("MA-COS-001", Severity.ERROR),
     MISSING_BONE("MA-COS-010", Severity.ERROR),
     SKIN_BONES("MA-COS-020", Severity.WARNING),
-}
+    ;
 
-/** A problem in a config, shown to the server owner. */
-data class Diagnostic(
-    val code: DiagnosticCode,
-    val message: String,
-    val source: SourcePos,
-    val hint: String? = null,
-) {
-    val severity: Severity get() = code.severity
+    companion object {
+        // The codes of Quill, under the names the engine used before it took them over: one code, not a copy.
+        val YAML_SYNTAX: Code = dev.roxandi.quill.core.DiagnosticCode.YAML_SYNTAX
+        val EXTENDS_CYCLE: Code = dev.roxandi.quill.core.DiagnosticCode.EXTENDS_CYCLE
+        val UNKNOWN_PARAM: Code = dev.roxandi.quill.core.DiagnosticCode.UNKNOWN_PARAM
+        val UNKNOWN_KEY: Code = dev.roxandi.quill.core.DiagnosticCode.UNKNOWN_KEY
+        val WRONG_VALUE: Code = dev.roxandi.quill.core.DiagnosticCode.VALUE_TYPE
+        val SKIPPED_PATCH: Code = dev.roxandi.quill.core.DiagnosticCode.PATCH_UNMATCHED
+        val UNKNOWN_NAME: Code = dev.roxandi.quill.core.DiagnosticCode.EXPR_UNKNOWN_NAME
+        val UNKNOWN_ARGUMENT: Code = dev.roxandi.quill.core.DiagnosticCode.EXPR_ARGUMENT_NOT_ALLOWED
+        val FORBIDDEN_EXPRESSION: Code = dev.roxandi.quill.core.DiagnosticCode.EXPR_FORBIDDEN
+    }
 }

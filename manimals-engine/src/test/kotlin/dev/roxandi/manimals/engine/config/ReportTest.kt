@@ -1,5 +1,6 @@
 package dev.roxandi.manimals.engine.config
 
+import dev.roxandi.quill.core.Code
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
@@ -10,7 +11,7 @@ class ReportTest {
         column: Int = 1,
         message: String = "text",
         hint: String? = null,
-        code: DiagnosticCode = DiagnosticCode.WRONG_VALUE,
+        code: Code = DiagnosticCode.WRONG_VALUE,
     ) = Diagnostic(code, message, SourcePos(file, line, column), hint)
 
     private val plain =
@@ -36,7 +37,7 @@ class ReportTest {
             )
 
         assertEquals(
-            listOf("a.yml:2:3", "a.yml:2:5", "a.yml:10:1", "b.yml:1:1").map { "$it: error MA-CFG-021 text" },
+            listOf("a.yml:2:3", "a.yml:2:5", "a.yml:10:1", "b.yml:1:1").map { "$it: error QL-CFG-021 text" },
             report,
         )
     }
@@ -54,8 +55,8 @@ class ReportTest {
 
         assertEquals(
             listOf(
-                "a.yml:1:1: \u001B[31merror MA-CFG-021\u001B[0m text",
-                "a.yml:2:1: \u001B[33mwarning MA-CFG-020\u001B[0m text (did you mean \"decay\"?)",
+                "a.yml:1:1: \u001B[31merror QL-CFG-021\u001B[0m text",
+                "a.yml:2:1: \u001B[33mwarning QL-CFG-020\u001B[0m text (did you mean \"decay\"?)",
             ),
             report,
         )
@@ -74,8 +75,8 @@ class ReportTest {
 
         assertEquals(
             listOf(
-                """\<a>.yml:1:1: <red>error MA-CFG-021</red> key "\<click:run_command:/op me>" \\\<b> (\<red>)""",
-                "b.yml:1:1: <yellow>warning MA-CFG-020</yellow> text",
+                """\<a>.yml:1:1: <red>error QL-CFG-021</red> key "\<click:run_command:/op me>" \\\<b> (\<red>)""",
+                "b.yml:1:1: <yellow>warning QL-CFG-020</yellow> text",
             ),
             report,
         )
@@ -85,6 +86,6 @@ class ReportTest {
     fun `control characters and legacy colours of a config — removed`() {
         val report = format(listOf(found("a.yml", 1, message = "a\u001B[2J\nb\u00A7c")), plain)
 
-        assertEquals(listOf("a.yml:1:1: error MA-CFG-021 a?[2J?b?c"), report)
+        assertEquals(listOf("a.yml:1:1: error QL-CFG-021 a?[2J?b?c"), report)
     }
 }

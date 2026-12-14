@@ -32,7 +32,7 @@ class IdResolverTest {
             diagnostics.clear()
             assertNull(resolve("horse.yml", "a: 1\n$text"))
             assertEquals(listOf("MA-CFG-002"), diagnostics.codes(), text)
-            assertEquals(SourcePos("horse.yml", 2, 5), diagnostics.single().source)
+            assertEquals(SourcePos("horse.yml", 2, 5), diagnostics.single().pos)
         }
     }
 
@@ -55,13 +55,13 @@ class IdResolverTest {
         paths.forEach { path ->
             diagnostics.clear()
             assertNull(IdResolver.resolve(path, null, null, diagnostics), path)
-            assertEquals(listOf("MA-CFG-021"), diagnostics.codes(), path)
-            assertEquals(SourcePos(path, 1, 1), diagnostics.single().source)
+            assertEquals(listOf("QL-CFG-021"), diagnostics.codes(), path)
+            assertEquals(SourcePos(path, 1, 1), diagnostics.single().pos)
         }
         listOf("..", "a/b", "A", "", "manimals").forEach { pack ->
             diagnostics.clear()
             assertNull(resolve("horse.yml", pack = pack), pack)
-            assertEquals(listOf("MA-CFG-021"), diagnostics.codes(), pack)
+            assertEquals(listOf("QL-CFG-021"), diagnostics.codes(), pack)
         }
     }
 
