@@ -24,6 +24,7 @@ species/cow:
       -: herd
       -: prey
       -: grazer
+      -: pet
   name: <white>Корова
   model:
     stages:

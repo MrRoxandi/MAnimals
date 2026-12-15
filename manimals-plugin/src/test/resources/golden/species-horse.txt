@@ -24,6 +24,7 @@ species/horse:
       -: herd
       -: prey
       -: grazer
+      -: pet
   name: <white>Лошадь
   model:
     stages:

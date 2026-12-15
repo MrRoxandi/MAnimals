@@ -38,6 +38,12 @@ internal class Neighbor(
     fun tagged(tag: String): Boolean = matches("#${tag.removePrefix("#")}") || matches(tag)
 }
 
+/** The owner of an animal and how much it trusts them (R-TAME-06). */
+public class Bond(
+    public val owner: UUID,
+    public val trust: Double,
+)
+
 /** What an animal sees of the world, taken on its thread and read by the decision on another one. */
 internal class WorldSnapshot(
     val world: UUID,
@@ -63,6 +69,12 @@ internal class WorldSnapshot(
     val season: String? = null,
     /** The temperature where the animal is, or null without a `SeasonProvider`. */
     val temperature: Double? = null,
+    /** The owner when they are online, else null. */
+    val owner: Player? = null,
+    /** How far the owner is, or null when they are offline or in another world. */
+    val ownerDistance: Double? = null,
+    /** The trust in the owner, 0 for a wild animal. */
+    val trust: Double = 0.0,
 ) {
     val night: Boolean get() = time in NIGHT
 }
@@ -74,6 +86,8 @@ internal class WorldSnapshotCollector(
     private val itemRef: (ItemStack) -> String? = { null },
     /** The season of a world and its temperature; without a `SeasonProvider` there is none (R-BRG-02). */
     private val seasons: () -> SeasonProvider? = { null },
+    /** The owner and the trust of an animal; null for a wild one. */
+    private val bond: (Entity) -> Bond? = { null },
 ) {
     /** Call it on the thread of [body]; entities further than [radius] are not looked for. */
     fun collect(
@@ -87,6 +101,8 @@ internal class WorldSnapshotCollector(
         val seen = nearby(body, radius)
         val rider = body.passengers.filterIsInstance<Player>().firstOrNull()
         val season = seasons()
+        val bonded = bond(body)
+        val owner = bonded?.let { body.server.getPlayer(it.owner) }
         return WorldSnapshot(
             world = world.uid,
             position = location.toVector(),
@@ -112,6 +128,9 @@ internal class WorldSnapshotCollector(
             held = seen.held,
             season = season?.season(world)?.lowercase(),
             temperature = season?.temperature(world, location),
+            owner = owner,
+            ownerDistance = owner?.takeIf { it.world == world }?.location?.distance(location),
+            trust = bonded?.trust ?: 0.0,
         )
     }
 

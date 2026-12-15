@@ -12,6 +12,8 @@ All notable changes to MAnimals are documented here. The format follows
 
 ### Added
 
+- Pet commands: `/animals command` (follow, stay, sit, home, guard) by trust, `owner_join` and `owner_leave` events, the
+  behavior template `pet`; behaviors read `trust`, `owner_online`, `owner_near` and `@owner`. API: `Pet`, `PetCommands`.
 - Storage: `/animals store` keeps an animal in an item that lets it out once (table `stored_animals`, migration V3).
   API: `Storage`, `StoredAnimals`, `StoredAnimal`.
 - Ownership: access rights per player, limits per player (`manimals.limit.<n>`) and per chunk, releasing, the owners

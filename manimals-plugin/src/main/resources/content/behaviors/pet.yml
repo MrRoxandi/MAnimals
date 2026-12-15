@@ -1,0 +1,41 @@
+# What an owned animal does for its owner: it follows, stays, sits, goes home and guards on a command (`command{name}`
+# of /animals command, which the trust of the animal allows), and it is glad when its owner comes online or pets it.
+# A wild animal never gets these events, so the template changes nothing for it.
+id: pet
+abstract: true
+params: { follow_speed: 1.2 }
+regions:
+  activity:
+    states:
+      follow_owner:
+        animation: walk
+        goal: follow{target=owner, speed=${follow_speed}}
+      stay:
+        animation: idle
+        goal: stop
+      sit:
+        animation: sit
+        goal: stop
+      go_home:
+        animation: walk
+        goal: move_to{target=home}
+        transitions:
+          - on: goal_done -> stay
+          - on: goal_failed -> ^idle
+      guard:
+        animation: idle
+        goal: stop
+    interrupts:
+      - on: command{name=follow} -> ^follow_owner
+        priority: 80
+      - on: command{name=stay} -> ^stay
+        priority: 80
+      - on: command{name=sit} -> ^sit
+        priority: 80
+      - on: command{name=home} -> ^go_home
+        priority: 80
+      - on: command{name=guard} -> ^guard
+        priority: 80
+  mood:
+    transitions:
+      - on: owner_join -> excitement

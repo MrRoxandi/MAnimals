@@ -49,6 +49,8 @@ public class Behaviors(
     private val seasons: () -> SeasonProvider? = { null },
     /** The plantings of the crop bridge (R-BRG-05); null without the bridge. */
     private val crops: () -> CropProvider? = { null },
+    /** The owner and the trust of an animal (R-TAME-06); null for a wild one. */
+    private val bond: (Entity) -> Bond? = { null },
     private val log: (String) -> Unit,
 ) {
     private val brains = ConcurrentHashMap<UUID, Brain>()
@@ -64,6 +66,7 @@ public class Behaviors(
             { speciesOf(it) },
             { items().refOf(it)?.toString() },
             seasons,
+            bond,
         )
 
     private val applier =

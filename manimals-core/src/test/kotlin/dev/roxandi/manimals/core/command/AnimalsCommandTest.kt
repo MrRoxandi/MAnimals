@@ -82,7 +82,13 @@ private class FakeOwnership(
 private class ServicesStub(
     val ownership: Ownership?,
     val pet: Animal,
+    val petService: dev.roxandi.manimals.api.Pet? = null,
+    val storageService: dev.roxandi.manimals.api.Storage? = null,
 ) : MAnimals {
+    override fun pet() = petService
+
+    override fun storage() = storageService
+
     override fun animals(): Animals =
         object : Animals {
             override fun get(entity: Entity): Animal? = pet.takeIf { entity.uniqueId == pet.id }
@@ -118,13 +124,21 @@ class AnimalsCommandTest {
 
     private fun setup(
         ownership: FakeOwnership?,
+        petService: dev.roxandi.manimals.api.Pet? = null,
+        storageService: dev.roxandi.manimals.api.Storage? = null,
         load: Boolean = true,
     ): Triple<AnimalsCommand, Player, FakeOwnership?> {
         val server = MockBukkit.getMock() ?: MockBukkit.mock()
         if (server.worlds.isEmpty()) server.addSimpleWorld("farm")
         if (load && server.getEntity(PET_ID) == null) server.registerEntity(HorseMock(server, PET_ID))
         val player = server.addPlayer()
-        return Triple(AnimalsCommand(ServicesStub(ownership, OwnedPet()), server) { lang }, player, ownership)
+        return Triple(
+            AnimalsCommand(ServicesStub(ownership, OwnedPet(), petService, storageService), server) {
+                lang
+            },
+            player,
+            ownership,
+        )
     }
 
     private fun text(lines: List<String>) = lines.joinToString("\n")
@@ -190,5 +204,60 @@ class AnimalsCommandTest {
         fake!!.summoned = false
         assertEquals(emptyList<String>(), command.handle(player, listOf("whistle", "bella")))
         assertTrue(text(emptyList()).isEmpty())
+    }
+
+    private class FakePet(
+        val obeys: Boolean,
+    ) : dev.roxandi.manimals.api.Pet {
+        val given = mutableListOf<String>()
+
+        override fun available(animal: Animal) = setOf("follow", "sit")
+
+        override fun command(
+            animal: Animal,
+            player: UUID,
+            name: String,
+        ) = obeys.also { given += name }
+    }
+
+    private class FakeStorage(
+        val works: Boolean,
+    ) : dev.roxandi.manimals.api.Storage {
+        override fun store(
+            animal: Animal,
+            player: Player,
+        ) = org.bukkit.inventory
+            .ItemStack(org.bukkit.Material.SADDLE)
+            .takeIf { works }
+
+        override fun token(item: org.bukkit.inventory.ItemStack): UUID? = null
+
+        override fun release(
+            item: org.bukkit.inventory.ItemStack,
+            at: org.bukkit.Location,
+        ): Animal? = null
+    }
+
+    @Test
+    fun `commands are listed, given and refused`() {
+        val pet = FakePet(true)
+        val (command, player, _) = setup(FakeOwnership(mutableListOf(entry("Bella"))), pet)
+        assertTrue("follow" in command.handle(player, listOf("command", "1")).single())
+        command.handle(player, listOf("command", "1", "FOLLOW"))
+        assertEquals(listOf("follow"), pet.given)
+        val (refusing, other, _) = setup(FakeOwnership(mutableListOf(entry("Bella"))), FakePet(false))
+        assertTrue(refusing.handle(other, listOf("command", "1", "guard")).single().isNotBlank())
+        val (without, third, _) = setup(FakeOwnership(mutableListOf(entry("Bella"))))
+        assertTrue(without.handle(third, listOf("command", "1", "sit")).single().isNotBlank())
+    }
+
+    @Test
+    fun `storing tells whether the animal went into an item`() {
+        val (command, player, _) = setup(FakeOwnership(mutableListOf(entry("Bella"))), null, FakeStorage(true))
+        assertTrue(command.handle(player, listOf("store", "1")).single().isNotBlank())
+        val (failing, other, _) = setup(FakeOwnership(mutableListOf(entry("Bella"))), null, FakeStorage(false))
+        assertTrue(failing.handle(other, listOf("store", "1")).single().isNotBlank())
+        val (none, third, _) = setup(FakeOwnership(mutableListOf(entry("Bella"))))
+        assertTrue(none.handle(third, listOf("store", "1")).single().isNotBlank())
     }
 }

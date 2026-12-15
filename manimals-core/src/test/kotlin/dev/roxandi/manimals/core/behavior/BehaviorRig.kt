@@ -232,6 +232,9 @@ internal class BehaviorRig(
                     .orEmpty()
         }
 
+    /** The owner and the trust of every animal of the rig; null for a wild one. */
+    var bond: (org.bukkit.entity.Entity) -> Bond? = { null }
+
     val behaviors =
         Behaviors(
             content = { loader.snapshot()?.behaviors.orEmpty() },
@@ -248,6 +251,7 @@ internal class BehaviorRig(
             stations = { stations },
             seasons = seasons,
             crops = { registries.cropProviders.all().firstOrNull() },
+            bond = { bond(it) },
         ) { logs += it }
 
     /** R-STN-01: the stations of the test world; a test registers its types and places the blocks. */

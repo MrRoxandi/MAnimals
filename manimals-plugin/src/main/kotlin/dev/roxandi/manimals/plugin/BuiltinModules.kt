@@ -11,6 +11,7 @@ import dev.roxandi.manimals.bridge.roseloot.RoseLootBridge
 import dev.roxandi.manimals.core.MAnimalsCore
 import dev.roxandi.manimals.modules.health.HealthModule
 import dev.roxandi.manimals.modules.ownership.OwnershipModule
+import dev.roxandi.manimals.modules.pet.PetModule
 import dev.roxandi.manimals.modules.reproduction.ReproductionModule
 import dev.roxandi.manimals.modules.storage.StorageModule
 import dev.roxandi.manimals.modules.taming.TamingModule
@@ -25,6 +26,11 @@ internal fun tamingModule(
     plugin: Plugin,
     core: MAnimalsCore,
 ): AnimalModule = TamingModule(core, plugin, plugin.dataFolder.toPath(), plugin.logger::warning)
+
+internal fun petModule(
+    plugin: Plugin,
+    core: MAnimalsCore,
+): AnimalModule = PetModule(core, plugin, plugin.dataFolder.toPath(), plugin.logger::warning)
 
 internal fun storageModule(
     plugin: Plugin,
