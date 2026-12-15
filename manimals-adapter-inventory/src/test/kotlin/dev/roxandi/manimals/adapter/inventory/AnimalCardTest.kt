@@ -122,12 +122,11 @@ class AnimalCardTest {
 
     @Test
     fun `journal shows recent entries first and keeps details as plain text data`() {
-        val lines =
-            journalLines(
-                listOf(JournalEntry(1, JournalKind.BIRTH, "born"), JournalEntry(2, JournalKind.DISEASE, "<red>")),
-            )
+        val entries = listOf(JournalEntry(1, JournalKind.BIRTH, "born"), JournalEntry(2, JournalKind.DISEASE, "<red>"))
+        val lines = journalLines(entries, diagnoses = true)
         assertEquals(listOf("gui.card.journal.disease", "gui.card.journal.birth"), lines.map(CardLine::key))
         assertEquals("<red>", lines.first().values.getValue("detail"))
+        assertEquals("—", journalLines(entries, diagnoses = false).first().values.getValue("detail"))
     }
 
     @Test

@@ -3,6 +3,7 @@ package dev.roxandi.manimals.adapter.inventory
 import dev.roxandi.manimals.api.Gene
 import dev.roxandi.manimals.api.GeneSpec
 import dev.roxandi.manimals.api.JournalEntry
+import dev.roxandi.manimals.api.JournalKind
 import dev.roxandi.manimals.api.Parents
 import java.util.UUID
 
@@ -85,10 +86,17 @@ internal fun pedigreeLines(
         visit(animal, 1)
     }
 
-internal fun journalLines(entries: List<JournalEntry>): List<CardLine> =
+internal fun journalLines(
+    entries: List<JournalEntry>,
+    diagnoses: Boolean,
+): List<CardLine> =
     entries.asReversed().map { entry ->
+        val sensitive =
+            entry.kind in setOf(JournalKind.DISEASE, JournalKind.CURE) ||
+                (entry.kind == JournalKind.DEATH && entry.detail.startsWith("disease:"))
+        val detail = if (diagnoses || !sensitive) entry.detail else "—"
         CardLine(
             "gui.card.journal.${entry.kind.name.lowercase()}",
-            mapOf("tick" to entry.tick.toString(), "detail" to entry.detail),
+            mapOf("tick" to entry.tick.toString(), "detail" to detail),
         )
     }

@@ -119,6 +119,7 @@ public class AnimalCard(
     ) {
         val token = Any()
         val viewer = player.uniqueId
+        val diagnoses = player.hasPermission("manimals.vet")
         pending[viewer] = token
         val pedigree = services.pedigree()
         if (pedigree == null) {
@@ -136,7 +137,7 @@ public class AnimalCard(
                             data.lines +
                                 mapOf(
                                     "pedigree" to pedigreeLines(animal, tree),
-                                    "journal" to journalLines(pedigree.journal(animal)),
+                                    "journal" to journalLines(pedigree.journal(animal), diagnoses),
                                 ),
                     )
                 } catch (failure: ExecutionException) {

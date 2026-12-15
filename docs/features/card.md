@@ -11,7 +11,8 @@ and mood. It also opens pages for genes and traits, a three-generation pedigree,
 journal entries (newest first). Pedigree and journal data come from the configured database.
 
 Hold a spyglass when opening the card, or have the `manimals.card.breeder` permission, to see exact gene values
-and both alleles. Other players see a qualitative description and the expressed allele. Food still goes to
+and both alleles. Other players see a qualitative description and the expressed allele. The journal limits exact
+diagnoses to `manimals.vet`. Food still goes to
 [feeding](feeding.md).
 
 State details require `manimals.card.state` (granted by default).
