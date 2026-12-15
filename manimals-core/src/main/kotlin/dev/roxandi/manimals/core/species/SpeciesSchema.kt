@@ -115,6 +115,7 @@ internal fun SchemaRegistry.registerSpecies() {
         registerGeneticsSections()
         registerLifeSections()
         registerReproductionSections()
+        key("diseases", map(disease()))
         key("personality", map(decimal()))
         key("needs", map(need()))
         key(
@@ -182,6 +183,37 @@ private fun SchemaScope.registerReproductionSections() {
     }
 }
 
+private fun SchemaScope.disease(): SchemaType =
+    section {
+        key("daily_risk", chance())
+        key("immunity", chance())
+        key("immunity_penalty", decimal())
+        key("risk") {
+            key("crowd_radius", decimal())
+            key("crowd_limit", int())
+            key("crowding", decimal())
+            key("dirty_above", chance())
+            key("dirt", decimal())
+            key("hungry_below", decimal())
+            key("hunger", decimal())
+            key("seasons", map(decimal()))
+        }
+        key("contagion") {
+            key("interval", duration(), required = true)
+            key("radius", decimal(), required = true)
+            key("chance", chance(), required = true)
+        }
+        key("symptoms") {
+            key("interval", duration(), required = true)
+            key("damage", decimal(), required = true)
+        }
+        key("cure") {
+            key("item", id(), required = true)
+            key("chance", chance())
+            key("vet_mult", decimal())
+        }
+    }
+
 private fun SchemaScope.registerGeneticsSections() {
     key(
         "genes",
@@ -229,6 +261,7 @@ private fun SchemaScope.registerLifeSections() {
         key("productivity", decimal())
         key("speed", decimal())
         key("fertility", decimal())
+        key("death_window", duration())
     }
 }
 

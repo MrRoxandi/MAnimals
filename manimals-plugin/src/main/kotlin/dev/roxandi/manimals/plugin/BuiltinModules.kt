@@ -10,6 +10,7 @@ import dev.roxandi.manimals.bridge.placeholderapi.PlaceholderApiBridge
 import dev.roxandi.manimals.bridge.realisticseasons.RealisticSeasonsBridge
 import dev.roxandi.manimals.bridge.roseloot.RoseLootBridge
 import dev.roxandi.manimals.core.MAnimalsCore
+import dev.roxandi.manimals.modules.health.HealthModule
 import dev.roxandi.manimals.modules.reproduction.ReproductionModule
 import org.bukkit.plugin.Plugin
 
@@ -17,6 +18,10 @@ internal fun reproductionModule(
     plugin: Plugin,
     core: MAnimalsCore,
 ): AnimalModule = ReproductionModule(core, plugin, core.scheduler::runAsync, core.scheduler::runOnEntityLater)
+
+
+internal fun healthModule(plugin: Plugin, core: MAnimalsCore): AnimalModule =
+    HealthModule(core, plugin, core.scheduler::runAsync, core.scheduler::runOnEntity, core::stallDirt)
 
 /**
  * The modules the plugin carries. A bridge is added only when its plugin is installed and `bridges.<name>` of

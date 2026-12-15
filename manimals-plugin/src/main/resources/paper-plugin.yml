@@ -36,6 +36,9 @@ permissions:
   manimals.breed:
     description: Use the configured reproduction selector and castration item
     default: op
+  manimals.vet:
+    description: See exact animal diagnoses and get the configured veterinary treatment bonus
+    default: false
   manimals.admin:
     description: Use every MAnimals command
     default: op

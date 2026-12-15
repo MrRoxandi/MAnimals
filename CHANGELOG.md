@@ -6,6 +6,10 @@ All notable changes to MAnimals are documented here. The format follows
 
 ## [Unreleased]
 
+- Species can define lifespan and a death window, diseases and contagion, and treatments with a veterinary
+  bonus. The life journal records illnesses, cures and cause of death; veterinarians can see diagnoses in the
+  animal card. A `sick` behavior template is available for disease animations.
+
 ### Added
 
 - Added breeding, pregnancy, fertile eggs, incubation, imprinting and configured hybrids. Breed and birth events

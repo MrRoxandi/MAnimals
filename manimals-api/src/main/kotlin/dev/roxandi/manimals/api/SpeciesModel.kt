@@ -110,6 +110,8 @@ public data class AgingSpec(
     public val speed: Double = 1.0,
     /** The share of the fertility of an old animal. */
     public val fertility: Double = 1.0,
+    /** The interval after the lifespan gene when the animal may die. Null disables death from age. */
+    public val deathWindow: Long? = null,
 )
 
 /** One species as compiled from the content; immutable, a reload builds a new one. */
@@ -157,4 +159,6 @@ public data class CompiledSpecies(
     public val sterile: Boolean = false,
     /** Whether hatching may assign an owner via imprinting. */
     public val imprinting: Boolean = false,
+    /** The disease definitions available to this species. */
+    public val diseases: Map<String, DiseaseSpec> = emptyMap(),
 )
