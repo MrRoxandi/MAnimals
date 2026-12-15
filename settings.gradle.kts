@@ -10,7 +10,7 @@ include(
     "manimals-core",
     "manimals-modules",
     "manimals-adapter-bettermodel",
-    "manimals-adapter-zmenu",
+    "manimals-adapter-inventory",
     "manimals-bridge-craftengine",
     "manimals-bridge-customcrops",
     "manimals-bridge-template",
@@ -45,8 +45,8 @@ dependencyResolutionManagement {
         maven("https://repo.rosewooddev.io/repository/public/") {
             content { includeGroup("dev.rosewood") }
         }
-        maven("https://repo.groupez.dev/releases") {
-            content { includeGroup("fr.maxlego08.menu") }
+        maven("https://repo.tcoded.com/releases") {
+            content { includeGroup("com.tcoded") }
         }
     }
 }

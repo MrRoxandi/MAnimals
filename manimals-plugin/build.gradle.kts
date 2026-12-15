@@ -11,7 +11,7 @@ dependencies {
     implementation(project(":manimals-core"))
     implementation(project(":manimals-modules"))
     implementation(project(":manimals-adapter-bettermodel"))
-    implementation(project(":manimals-adapter-zmenu"))
+    implementation(project(":manimals-adapter-inventory"))
     implementation(project(":manimals-bridge-craftengine"))
     implementation(project(":manimals-bridge-customcrops"))
     implementation(project(":manimals-bridge-roseloot"))
@@ -32,8 +32,6 @@ dependencies {
     // The bridges talk to the optional plugins; the test that compares them needs those APIs.
     testImplementation(libs.placeholderapi)
     testImplementation(libs.miniplaceholders.api)
-    // The plugin enables the zMenu card, whose classes are compile-only in the adapter.
-    testImplementation(libs.zmenu.api)
 }
 
 // The built-in content, compiled by the test that loads it; `./gradlew :manimals-plugin:validateContent` runs only that.
@@ -92,6 +90,8 @@ tasks.shadowJar {
     relocate("org.apache.commons.logging", "$libs.logging")
     relocate("org.incendo.cloud", "$libs.cloud")
     relocate("io.leangen.geantyref", "$libs.geantyref")
+    relocate("me.devnatan.inventoryframework", "$libs.inventoryframework")
+    relocate("com.tcoded.folialib", "$libs.folialib")
     // MCCoroutine and kotlinx-coroutines stay under their own names: MCCoroutine reaches the server's own
     // scheduler by name, and a relocated coroutine runtime is not proven to keep its internal lookups working.
     transform<com.github.jengelman.gradle.plugins.shadow.transformers.ServiceFileTransformer>()

@@ -76,7 +76,6 @@ riding, flight and swimming, herds and predators, and a roleplay layer with pass
 
 - Paper 1.21.4+ or 26.x, Java 25
 - [BetterModel](https://github.com/toxicity188/BetterModel) 3.8.0+
-- [zMenu](https://github.com/Maxlego08/zMenu)
 
 Optional integrations: [CraftEngine](https://github.com/Xiao-MoMi/craft-engine) items and blocks,
 [RoseLoot](https://github.com/Rosewood-Development/RoseLoot) tables,

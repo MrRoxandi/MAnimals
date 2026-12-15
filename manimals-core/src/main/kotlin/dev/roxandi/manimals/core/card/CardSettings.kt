@@ -39,5 +39,6 @@ public fun cardSettings(
         gui = flag("gui", defaults.gui),
         tags = flag("tags", defaults.tags),
         tagRadius = radius(),
+        chat = flag("chat", defaults.chat),
     )
 }

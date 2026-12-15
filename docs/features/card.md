@@ -1,30 +1,57 @@
 # Animal card and nameplate
 
 An animal shows what it needs without a command: a card opens on a click, and a nameplate rises above a nearby
-animal. Both are built from the tabs the modules register, and both are text from
+animal. Both use text from
 [`lang/`](../configuration/localization.md), so they follow the language of the player.
 
 ## The card
 
-Shift+right-click an animal with an empty hand to open its card. The card is a zMenu inventory with one button per
-tab; every tab shows its lines in the lore of its button.
+Shift+right-click an animal with an empty hand to open its card. The card shows the animal's needs, weight, health,
+and mood. It also opens pages for genes and traits, a three-generation pedigree, and the most recent life
+journal entries (newest first). Pedigree and journal data come from the configured database.
 
-Only a click with an empty hand counts. A click with an item in the hand belongs to
-[feeding](feeding.md) and to the interaction of the animal, so food never opens the card and the card never eats the
-food.
+Hold a spyglass when opening the card, or have the `manimals.card.breeder` permission, to see exact gene values
+and both alleles. Other players see a qualitative description and the expressed allele. The journal limits exact
+diagnoses to `manimals.vet`. Food still goes to
+[feeding](feeding.md).
 
-The state tab shows the needs of the animal, its weight, its health and its mood. A need that the species does not
-track is shown as `gui.card.none`.
+State details require `manimals.card.state` (granted by default).
 
-### Permissions
+### Chat mode
 
-Every tab has a permission. The state tab is `manimals.card.state`, which everybody has until the server takes it
-away. A player without the permission of a tab does not see its button.
+To show the same card in chat, set these values in `config.yml` and run `/ma reload`:
 
-### Turning it off
+```yaml
+card:
+  gui: false
+  chat: true
+```
 
-`card.gui: false` in [config.yml](../configuration/config.md) keeps the card from opening; the rest of the plugin
-works as before.
+Set both flags to `false` to disable it altogether.
+
+### Menu files
+
+Edit `plugins/MAnimals/menus/card/*.yml`, or add menus in nested directories under `menus/`.
+`card/index.yml` is the entry point. Reload with `/ma reload`. Rows range from 1 to 6 and slots count from 0.
+`section` selects the data (`state`, `genes`, `pedigree`, or `journal`); `data-slots` sets its display order,
+and `data-item` sets the vanilla icon. A button can open another menu with `open:<path without .yml>`, switch
+pages with `previous` or `next`, close the inventory with `close`, or serve as decoration with `none`.
+
+```yaml
+title: "<font:nexo:default>\uE001</font>"
+rows: 1
+buttons:
+  4:
+    item: BOOK
+    title: "@gui.card.tab.genes"
+    lore: ["<gray>Inspect the animal's genes</gray>"]
+    action: "open:card/genes"
+```
+
+In titles and lore, `@key` resolves a key from `lang/en.yml` or the player's language, such as `lang/ru.yml`.
+Literal strings also accept MiniMessage. For a Nexo or CraftEngine glyph, copy its font key and code point
+from the server resource pack into a MiniMessage `<font:namespace:key>` tag. The example uses an illustrative
+font and code point; players must have the pack applied to see the glyph.
 
 ## The nameplate
 
@@ -40,6 +67,5 @@ The nameplate uses the fallback language: one text floats above the animal for e
 
 ## For an addon
 
-A module registers its tabs in `onLoad` through `Registries.guiTabs`. A tab is a `GuiTab`: a slot, an optional
-permission, an item, the lang key of its title, the lang keys of its lines and the values those lines show for an
-animal. The adapter builds the inventory out of the tabs, so a module never touches zMenu.
+A module registers `GuiTab`s in `onLoad` through `Registries.guiTabs`. A card's state section lists the tabs in
+slot order and renders their localized lines only for players with the tab's permission.

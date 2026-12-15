@@ -137,11 +137,9 @@ private fun allele(
     parent: Gene.Alleles?,
     random: RandomSource,
 ): String =
-    if (parent != null) {
-        if (random.nextInt(2) == 0) parent.first else parent.second
-    } else {
-        spec.alleles[random.nextInt(spec.alleles.size)]
-    }
+    parent
+        ?.let { if (random.nextInt(2) == 0) it.first else it.second }
+        ?.takeIf { it in spec.alleles } ?: spec.alleles[random.nextInt(spec.alleles.size)]
 
 private fun alleleRank(
     allele: String,

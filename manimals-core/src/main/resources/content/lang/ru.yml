@@ -74,6 +74,32 @@ gui:
     none: "—"
     tab:
       state: "Состояние"
+      genes: "Гены и черты"
+      pedigree: "Родословная"
+      journal: "Журнал жизни"
+    chat: "<gold>── {name} ──</gold>"
+    back: "Назад к карточке животного"
+    previous: "Предыдущая страница"
+    next: "Следующая страница"
+    empty: "<gray>Нет записей</gray>"
+    unavailable: "<gray>Данные недоступны</gray>"
+    gene:
+      value: "<gray>{id}:</gray> {value}"
+      low: "<gray>{id}:</gray> низкий"
+      typical: "<gray>{id}:</gray> обычный"
+      high: "<gray>{id}:</gray> высокий"
+      unknown: "<gray>{id}:</gray> неизвестно"
+    trait: "<gray>Черта:</gray> {id}"
+    pedigree:
+      sire: "<gray>Поколение {generation} · Отец:</gray> {id}"
+      dam: "<gray>Поколение {generation} · Мать:</gray> {id}"
+    journal:
+      birth: "<gray>[{tick}]</gray> Рождение: {detail}"
+      death: "<gray>[{tick}]</gray> Смерть: {detail}"
+      disease: "<gray>[{tick}]</gray> Болезнь: {detail}"
+      cure: "<gray>[{tick}]</gray> Лечение: {detail}"
+      offspring: "<gray>[{tick}]</gray> Потомство: {detail}"
+      note: "<gray>[{tick}]</gray> {detail}"
     need:
       hunger: "Голод: {hunger}"
       thirst: "Вода: {thirst}"
@@ -83,6 +109,13 @@ gui:
     weight: "Вес: {weight}%"
     health: "Здоровье: {health}%"
     mood: "Настроение: {mood}"
+health:
+  diagnosis:
+    title: "Диагноз"
+    line: "<gray>Активные болезни:</gray> {diseases}"
+  treatment:
+    success: "<green>Лечение помогло.</green>"
+    failure: "<yellow>Лечение не помогло.</yellow>"
 card:
   tag:
     name: "{name}"

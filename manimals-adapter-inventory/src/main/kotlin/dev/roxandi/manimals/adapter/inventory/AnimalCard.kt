@@ -1,0 +1,197 @@
+package dev.roxandi.manimals.adapter.inventory
+
+import dev.roxandi.manimals.api.Animal
+import dev.roxandi.manimals.api.AnimalModule
+import dev.roxandi.manimals.api.ContentSnapshot
+import dev.roxandi.manimals.api.GuiTab
+import dev.roxandi.manimals.api.MAnimals
+import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.api.Registries
+import me.devnatan.inventoryframework.ViewFrame
+import net.kyori.adventure.text.Component
+import net.kyori.adventure.text.minimessage.MiniMessage
+import org.bukkit.Material
+import org.bukkit.entity.Player
+import org.bukkit.event.EventHandler
+import org.bukkit.event.EventPriority
+import org.bukkit.event.HandlerList
+import org.bukkit.event.Listener
+import org.bukkit.event.player.PlayerInteractEntityEvent
+import org.bukkit.event.player.PlayerQuitEvent
+import org.bukkit.inventory.EquipmentSlot
+import org.bukkit.plugin.Plugin
+import java.io.IOException
+import java.util.UUID
+import java.util.concurrent.ExecutionException
+
+/** Animal card shared by the Inventory Framework and the chat formatter. */
+public class AnimalCard(
+    private val plugin: Plugin,
+    private val services: MAnimals,
+    private val async: (() -> Unit) -> Unit,
+    private val nextTick: (Player, () -> Unit) -> Unit,
+    private val log: (String) -> Unit,
+) : AnimalModule,
+    Listener {
+    override val id: NamespacedId = NamespacedId.of("adapter/inventory")
+    override val replaces: Set<NamespacedId> = setOf(NamespacedId.of("adapter/zmenu"))
+
+    private lateinit var registries: Registries
+    private var layouts = emptyMap<String, MenuLayout>()
+    private var frame: ViewFrame? = null
+    private val pending = mutableMapOf<UUID, Any>()
+
+    override fun onLoad(registries: Registries) {
+        this.registries = registries
+    }
+
+    override fun onEnable(snapshot: ContentSnapshot) {
+        reloadMenus()
+        plugin.server.pluginManager.registerEvents(this, plugin)
+    }
+
+    override fun onReload(snapshot: ContentSnapshot) {
+        pending.clear()
+        reloadMenus()
+    }
+
+    override fun onDisable() {
+        pending.clear()
+        HandlerList.unregisterAll(this as Listener)
+        frame?.unregister()
+        frame = null
+    }
+
+    private fun reloadMenus() {
+        try {
+            layouts = loadMenus(plugin.dataFolder)
+        } catch (failure: IllegalArgumentException) {
+            log("MAnimals menus: ${failure.message}")
+        } catch (failure: IOException) {
+            log("MAnimals menus: ${failure.message}")
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public fun clicked(event: PlayerInteractEntityEvent) {
+        val player = event.player
+        val item = player.inventory.itemInMainHand.type
+        val settings = services.card()
+        // Carrier clicks are cancelled by the core; an empty hand or a spyglass does not trigger feeding.
+        val enabled = settings.gui || settings.chat
+        val cardItem = item.isAir || item == Material.SPYGLASS
+        val deliberate = event.hand == EquipmentSlot.HAND && player.isSneaking
+        if (!enabled || !deliberate || !cardItem) return
+        val animal = services.animals().get(event.rightClicked) ?: return
+        val exact = item == Material.SPYGLASS || player.hasPermission(BREEDER)
+        val species = services.species().get(animal.species)
+        val lines =
+            mapOf(
+                "state" to stateLines(animal, player),
+                "genes" to geneLines(animal.genes, species?.genes.orEmpty(), animal.traits, exact),
+            )
+        val name = species?.name ?: animal.species.path
+        request(player, animal.id, CardData(name, lines))
+    }
+
+    @EventHandler
+    public fun quit(event: PlayerQuitEvent) {
+        pending.remove(event.player.uniqueId)
+    }
+
+    private fun stateLines(
+        animal: Animal,
+        player: Player,
+    ): List<CardLine> =
+        registries.guiTabs
+            .all()
+            .filter { tab -> tab.permission?.let(player::hasPermission) != false }
+            .sortedWith(compareBy<GuiTab> { it.slot }.thenBy { it.id.value })
+            .flatMap { tab ->
+                val values = tab.values(animal)
+                listOf(CardLine(tab.title)) + tab.lines.map { CardLine(it, values) }
+            }
+
+    private fun request(
+        player: Player,
+        animal: UUID,
+        data: CardData,
+    ) {
+        val token = Any()
+        val viewer = player.uniqueId
+        val diagnoses = player.hasPermission("manimals.vet")
+        pending[viewer] = token
+        val pedigree = services.pedigree()
+        if (pedigree == null) {
+            nextTick(player) { present(player, viewer, token, data) }
+            return
+        }
+        async {
+            val stored =
+                try {
+                    val tree =
+                        pedigree.ancestors(animal, GENERATIONS) +
+                            listOfNotNull(pedigree.parents(animal)?.let { animal to it })
+                    data.copy(
+                        lines =
+                            data.lines +
+                                mapOf(
+                                    "pedigree" to pedigreeLines(animal, tree),
+                                    "journal" to journalLines(pedigree.journal(animal), diagnoses),
+                                ),
+                    )
+                } catch (failure: ExecutionException) {
+                    log("MAnimals card: could not read pedigree/journal: ${failure.message}")
+                    data
+                }
+            nextTick(player) { present(player, viewer, token, stored) }
+        }
+    }
+
+    private fun present(
+        player: Player,
+        viewer: UUID,
+        token: Any,
+        data: CardData,
+    ) {
+        if (!pending.remove(viewer, token) || !player.isOnline) return
+        val settings = services.card()
+        if (settings.gui && HOME in layouts) {
+            val frame =
+                frame ?: ViewFrame
+                    .create(plugin)
+                    .disableMetrics()
+                    .with(CardView(services, nextTick))
+                    .register()
+                    .also { frame = it }
+            frame.open(CardView::class.java, player, CardPage(data, layouts, HOME))
+        } else if (settings.chat || settings.gui) {
+            player.sendMessage(localize(player, CardLine("gui.card.chat", mapOf("name" to data.name)), services))
+            for (section in sections) {
+                player.sendMessage(localize(player, CardLine("gui.card.tab.$section"), services))
+                data.section(section).forEach { player.sendMessage(localize(player, it, services)) }
+            }
+        }
+    }
+}
+
+private const val BREEDER = "manimals.card.breeder"
+
+internal data class CardData(
+    val name: String,
+    val lines: Map<String, List<CardLine>>,
+) {
+    fun section(id: String): List<CardLine> =
+        lines[id]?.ifEmpty { listOf(CardLine("gui.card.empty")) } ?: listOf(CardLine("gui.card.unavailable"))
+}
+
+internal val mini: MiniMessage = MiniMessage.miniMessage()
+
+internal fun localize(
+    player: Player,
+    line: CardLine,
+    services: MAnimals,
+): Component {
+    val values = line.values.mapValues { (_, value) -> mini.escapeTags(value.replace("\\", "\\\\")) }
+    return mini.deserialize(services.texts().line(line.key, player, values))
+}

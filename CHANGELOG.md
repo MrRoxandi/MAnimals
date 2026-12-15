@@ -6,8 +6,16 @@ All notable changes to MAnimals are documented here. The format follows
 
 ## [Unreleased]
 
+- Species can define lifespan and a death window, diseases and contagion, and treatments with a veterinary
+  bonus. The life journal records illnesses, cures and cause of death; veterinarians can see diagnoses in the
+  animal card. A `sick` behavior template is available for disease animations.
+
 ### Added
 
+- The animal card has genes and traits, a three-generation pedigree, and a life journal. A spyglass or
+  `manimals.card.breeder` reveals exact genes. With `card.gui: false` and `card.chat: true`, the card is shown in chat.
+- Added breeding, pregnancy, fertile eggs, incubation, imprinting and configured hybrids. Breed and birth events
+  let addons deny pairing or customise inherited genes; births populate the pedigree and journal.
 - SQLite (default), MariaDB, or PostgreSQL stores the pedigree and life journal. Choose the backend with `db.type` in `config.yml`.
   Schema migrations run on enable, every write goes through one queued database thread and finishes on disable; the
   tables are `pedigree`, `owners_index` (empty until ownership arrives) and `life_journal`.
@@ -16,6 +24,8 @@ All notable changes to MAnimals are documented here. The format follows
 
 ### Changed
 
+- The animal card uses the bundled DevNatan Inventory Framework. Edit layouts and actions in `menus/` and
+  localized MiniMessage text in `lang/`. zMenu is no longer required.
 - Configuration, expressions and action strings now use Quill `0.4.0` from JitPack: the YAML loader, node
   types, diagnostics, value types, templates, merging, pack patches, schemas and expression compiler are the library's,
   and the local copies were removed. Generic problems are reported with `QL-…` codes; the game keeps its `MA-…` codes.

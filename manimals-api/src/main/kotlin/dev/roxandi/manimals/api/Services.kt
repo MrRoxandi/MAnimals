@@ -6,6 +6,9 @@ import org.bukkit.entity.Player
 
 /** The entry point of the plugin for addons: the services behind the loaded animals, species, spawner and modules. */
 public interface MAnimals {
+    /** The current tick of the persistent game clock, including the configured time scale. */
+    public fun gameTick(): Long = 0L
+
     /** Live animals and their data. */
     public fun animals(): Animals
 
@@ -29,6 +32,9 @@ public interface MAnimals {
 
     /** The crossing of two animals into a newborn (P3-02), or null without the genetics module. */
     public fun genetics(): Genetics? = null
+
+    /** The configured reproduction module, if enabled. */
+    public fun reproduction(): Reproduction? = null
 
     /** The stored pedigree and life journal, or null when the database is off (P3-03). */
     public fun pedigree(): Pedigree? = null
@@ -54,6 +60,17 @@ public interface Species {
 
 /** Spawning animals. */
 public interface Spawner {
+    /**
+     * Spawns a newborn with the given inherited data. Returns null when the species, breed, or inherited data
+     * cannot be used, or when Paper refuses the spawn. Call it on the owning thread of [location].
+     */
+    public fun spawnOffspring(
+        species: NamespacedId,
+        location: Location,
+        offspring: Offspring,
+        breed: String? = null,
+    ): Animal? = null
+
     /**
      * Spawns a new animal with genes rolled inside the bounds of [species]. Null when the species or the [breed] is
      * unknown or the server refused the spawn. Call it on the thread of [location].
@@ -117,4 +134,6 @@ public data class CardSettings(
     public val tags: Boolean = true,
     /** How close a player has to be for the nameplate, in blocks. */
     public val tagRadius: Double = TAG_RADIUS,
+    /** Shows the animal card in chat when the inventory GUI is disabled. */
+    public val chat: Boolean = false,
 )

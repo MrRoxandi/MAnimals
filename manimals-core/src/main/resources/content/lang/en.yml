@@ -74,6 +74,32 @@ gui:
     none: "-"
     tab:
       state: "State"
+      genes: "Genes and traits"
+      pedigree: "Pedigree"
+      journal: "Life journal"
+    chat: "<gold>── {name} ──</gold>"
+    back: "Back to the animal card"
+    previous: "Previous page"
+    next: "Next page"
+    empty: "<gray>No entries</gray>"
+    unavailable: "<gray>Data unavailable</gray>"
+    gene:
+      value: "<gray>{id}:</gray> {value}"
+      low: "<gray>{id}:</gray> low"
+      typical: "<gray>{id}:</gray> typical"
+      high: "<gray>{id}:</gray> high"
+      unknown: "<gray>{id}:</gray> unknown"
+    trait: "<gray>Trait:</gray> {id}"
+    pedigree:
+      sire: "<gray>Generation {generation} · Sire:</gray> {id}"
+      dam: "<gray>Generation {generation} · Dam:</gray> {id}"
+    journal:
+      birth: "<gray>[{tick}]</gray> Birth: {detail}"
+      death: "<gray>[{tick}]</gray> Death: {detail}"
+      disease: "<gray>[{tick}]</gray> Illness: {detail}"
+      cure: "<gray>[{tick}]</gray> Treatment: {detail}"
+      offspring: "<gray>[{tick}]</gray> Offspring: {detail}"
+      note: "<gray>[{tick}]</gray> {detail}"
     need:
       hunger: "Hunger: {hunger}"
       thirst: "Water: {thirst}"
@@ -83,6 +109,13 @@ gui:
     weight: "Weight: {weight}%"
     health: "Health: {health}%"
     mood: "Mood: {mood}"
+health:
+  diagnosis:
+    title: "Diagnosis"
+    line: "<gray>Active diseases:</gray> {diseases}"
+  treatment:
+    success: "<green>The treatment worked.</green>"
+    failure: "<yellow>The treatment did not work.</yellow>"
 card:
   tag:
     name: "{name}"

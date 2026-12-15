@@ -59,11 +59,17 @@ public class GeneticsModule(
         father: Animal,
         seed: Long,
     ): Offspring {
-        val species = services.species().get(mother.species)
         // An unknown species cannot roll anything: the newborn keeps the data of its mother.
-        return species?.let { cross(it, mother, father, seed, axes, rules) }
+        return offspring(mother.species, mother, father, seed)
             ?: Offspring(mother.genes, mother.traits, mother.personality)
     }
+
+    override fun offspring(
+        species: NamespacedId,
+        mother: Animal,
+        father: Animal,
+        seed: Long,
+    ): Offspring? = services.species().get(species)?.let { cross(it, mother, father, seed, axes, rules) }
 
     private fun readRules() {
         val text = dataFolder?.resolve("config.yml")?.takeIf(Files::isRegularFile)?.let(Files::readString)

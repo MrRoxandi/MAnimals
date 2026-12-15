@@ -16,7 +16,7 @@ the repository; paste it into the description of the project.
 
 ## Dependencies on the version page
 
-Required: BetterModel and zMenu. Optional: CraftEngine, RoseLoot, PlaceholderAPI and MiniPlaceholders.
+Required: BetterModel. Optional: CraftEngine, RoseLoot, PlaceholderAPI and MiniPlaceholders.
 
 ## Publishing
 

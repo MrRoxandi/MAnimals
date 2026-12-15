@@ -37,6 +37,9 @@ public interface Animal {
 
     /** The life stage of this animal (R-LIFE-01), such as `adult`; null before the core has aged it once. */
     public val stage: String? get() = null
+
+    /** Game-clock ticks this animal has spent loaded so far. */
+    public val livedTicks: Long get() = 0L
 }
 
 /** How much of the simulation runs for one animal. */

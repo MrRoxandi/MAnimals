@@ -451,6 +451,8 @@ public class AnimalBinder(
     /** The body of the loaded [animal], or null when it is not loaded now. */
     internal fun bodyOf(animal: Animal): Mob? = byId[animal.id]?.body as? Mob
 
+    internal fun individualOf(animal: Animal): Individual? = byId[animal.id]?.data
+
     /** The needs of the loaded [animal] as they are now; the copy a module holds may be a turn old. */
     internal fun needsOf(animal: Animal): Map<NamespacedId, Double> = byId[animal.id]?.data?.needs ?: animal.needs
 

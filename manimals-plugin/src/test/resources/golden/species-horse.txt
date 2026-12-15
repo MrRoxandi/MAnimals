@@ -27,5 +27,15 @@ species/horse:
   name: <white>Лошадь
   model:
     stages:
+      baby:
+        model: horse
+        scale: 0.6
+        duration: 2gd
       adult:
         model: horse
+  reproduction:
+    type: live
+    gestation: 5gd
+    cooldown:
+      female: 3gd
+      male: 0

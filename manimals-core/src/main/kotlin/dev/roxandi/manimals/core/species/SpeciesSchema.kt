@@ -1,3 +1,5 @@
+@file:Suppress("TooManyFunctions")
+
 package dev.roxandi.manimals.core.species
 
 import dev.roxandi.manimals.api.MovementClass
@@ -11,14 +13,11 @@ private val UNCHECKED =
         "abilities",
         "behavior",
         "colony",
-        "hybrids",
         "predator_of",
-        "reproduction",
         "riding",
         "simulation",
         "skins",
         "social",
-        "sterile",
         "taming",
         "worldguard",
     )
@@ -115,6 +114,8 @@ internal fun SchemaRegistry.registerSpecies() {
         key("tags", list(tag()))
         registerGeneticsSections()
         registerLifeSections()
+        registerReproductionSections()
+        key("diseases", map(disease()))
         key("personality", map(decimal()))
         key("needs", map(need()))
         key(
@@ -134,6 +135,84 @@ internal fun SchemaRegistry.registerSpecies() {
         UNCHECKED.forEach { key(it, any()) }
     }
 }
+
+private fun SchemaScope.registerReproductionSections() {
+    key("sterile", bool())
+    key("hybrids", map(text()))
+    key("reproduction") {
+        key("type", choice("live", "eggs"), required = true)
+        key("min_hunger", decimal())
+        key(
+            "gestation",
+            anyOf(
+                duration(),
+                section {
+                    key("duration", duration(), required = true)
+                    key("hunger_mult", decimal())
+                },
+            ),
+        )
+        key(
+            "cooldown",
+            anyOf(
+                duration(),
+                section {
+                    key("female", duration())
+                    key("male", duration())
+                },
+            ),
+        )
+        key("seasons", list(text()))
+        key("clutch", int())
+        key("pairing_item", id())
+        key("castration_item", id())
+        key("pairing_radius", decimal())
+        key("inbreeding_penalty", decimal())
+        key("incubation") {
+            key("duration", duration())
+            key("days", int())
+            key("cold_limit", duration())
+            key("needs_warmth", bool())
+            key("warmth", list(id()))
+            key("egg", id())
+        }
+        key("imprinting") {
+            key("radius", decimal())
+            key("trust", decimal())
+        }
+    }
+}
+
+private fun SchemaScope.disease(): SchemaType =
+    section {
+        key("daily_risk", chance())
+        key("immunity", chance())
+        key("immunity_penalty", decimal())
+        key("risk") {
+            key("crowd_radius", decimal())
+            key("crowd_limit", int())
+            key("crowding", decimal())
+            key("dirty_above", chance())
+            key("dirt", decimal())
+            key("hungry_below", decimal())
+            key("hunger", decimal())
+            key("seasons", map(decimal()))
+        }
+        key("contagion") {
+            key("interval", duration(), required = true)
+            key("radius", decimal(), required = true)
+            key("chance", chance(), required = true)
+        }
+        key("symptoms") {
+            key("interval", duration(), required = true)
+            key("damage", decimal(), required = true)
+        }
+        key("cure") {
+            key("item", id(), required = true)
+            key("chance", chance())
+            key("vet_mult", decimal())
+        }
+    }
 
 private fun SchemaScope.registerGeneticsSections() {
     key(
@@ -182,6 +261,7 @@ private fun SchemaScope.registerLifeSections() {
         key("productivity", decimal())
         key("speed", decimal())
         key("fertility", decimal())
+        key("death_window", duration())
     }
 }
 

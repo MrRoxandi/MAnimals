@@ -130,7 +130,8 @@ stations:
 | `feeding.grass_quality` | The quality of a mouthful of grass, 1…5. Default `2`. |
 | `feeding.item_quality` | The quality of a food item that does not carry its own, 1…5. Default `3`. |
 | `feeding.search_radius` | How far, in blocks, an animal looks for dropped food. Default `8`. |
-| `card.gui` | Whether Shift+right-click with an empty hand opens the [animal card](../features/card.md). Default `true`. |
+| `card.gui` | Whether Shift+right-click with an empty hand or spyglass opens the [animal card](../features/card.md) inventory. Default `true`. |
+| `card.chat` | Show the formatted animal card in chat when `card.gui` is `false`. Default `false`. |
 | `card.tags` | Whether a nameplate with the name, the mood and the hunger of an animal rises above it for a sneaking player nearby. Default `true`. |
 | `card.tag_radius` | How close a player has to be for the nameplate, in blocks, longer than 0. Default `5`. |
 | `stations.search_radius` | How far, in blocks, an animal looks for a [station](../features/stations.md). Default `16`. No search reaches further than `behavior.max_radius`. |

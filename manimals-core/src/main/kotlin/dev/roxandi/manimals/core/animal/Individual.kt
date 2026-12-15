@@ -51,6 +51,8 @@ public data class Individual(
     /** The traits of the animal by id (R-GEN-04); empty until one is inherited at birth. */
     public override val traits: Set<String> = emptySet(),
 ) : Animal {
+    override val livedTicks: Long get() = loadedTicks
+
     /**
      * This animal with its numbers inside the bounds [spec] has now, which a config change may have narrowed. A gene
      * the species does not have is kept as it is.
