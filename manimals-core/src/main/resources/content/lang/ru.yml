@@ -130,3 +130,6 @@ card:
     bar:
       full: "\u2588"
       empty: "\u2591"
+taming:
+  holding: "<gray>Животное терпит вас. Продолжайте удерживать.</gray>"
+  broken: "<green>Животное объезжено и доверяет вам.</green>"

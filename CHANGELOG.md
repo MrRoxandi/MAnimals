@@ -12,6 +12,9 @@ All notable changes to MAnimals are documented here. The format follows
 
 ### Added
 
+- Taming and trust: feeding, breaking in, imprinting, capture and purchase methods, a trust scale that grows with care
+  and falls with hunger, blows and long absence, and running away. API: `Taming`, `AnimalTameEvent`,
+  `AnimalBondChangeEvent`, `CompiledSpecies.taming`.
 - The animal card has genes and traits, a three-generation pedigree, and a life journal. A spyglass or
   `manimals.card.breeder` reveals exact genes. With `card.gui: false` and `card.chat: true`, the card is shown in chat.
 - Added breeding, pregnancy, fertile eggs, incubation, imprinting and configured hybrids. Breed and birth events

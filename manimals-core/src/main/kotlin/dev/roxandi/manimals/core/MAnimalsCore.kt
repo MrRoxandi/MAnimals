@@ -484,6 +484,9 @@ public class MAnimalsCore(
     public override fun reproduction(): dev.roxandi.manimals.api.Reproduction? =
         modules.get(NamespacedId.of("reproduction")) as? dev.roxandi.manimals.api.Reproduction
 
+    public override fun taming(): dev.roxandi.manimals.api.Taming? =
+        modules.get(NamespacedId.of("taming")) as? dev.roxandi.manimals.api.Taming
+
     /** Dirt of the closest home station, as a share; call on the owning region. */
     public fun stallDirt(location: org.bukkit.Location): Double =
         stations

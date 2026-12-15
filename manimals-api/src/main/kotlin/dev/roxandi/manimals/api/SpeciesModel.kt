@@ -159,6 +159,8 @@ public data class CompiledSpecies(
     public val sterile: Boolean = false,
     /** Whether hatching may assign an owner via imprinting. */
     public val imprinting: Boolean = false,
+    /** The taming methods of the species, names of [TamingMethods]; empty when the species cannot be tamed. */
+    public val taming: Set<String> = emptySet(),
     /** The disease definitions available to this species. */
     public val diseases: Map<String, DiseaseSpec> = emptyMap(),
 )

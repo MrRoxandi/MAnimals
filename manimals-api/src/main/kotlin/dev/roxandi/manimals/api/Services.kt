@@ -5,6 +5,7 @@ import org.bukkit.entity.Entity
 import org.bukkit.entity.Player
 
 /** The entry point of the plugin for addons: the services behind the loaded animals, species, spawner and modules. */
+@Suppress("TooManyFunctions")
 public interface MAnimals {
     /** The current tick of the persistent game clock, including the configured time scale. */
     public fun gameTick(): Long = 0L
@@ -35,6 +36,9 @@ public interface MAnimals {
 
     /** The configured reproduction module, if enabled. */
     public fun reproduction(): Reproduction? = null
+
+    /** The configured taming module, if enabled. */
+    public fun taming(): Taming? = null
 
     /** The stored pedigree and life journal, or null when the database is off (P3-03). */
     public fun pedigree(): Pedigree? = null
