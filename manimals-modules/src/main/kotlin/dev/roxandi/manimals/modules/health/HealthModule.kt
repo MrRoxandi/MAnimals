@@ -284,10 +284,10 @@ public class HealthModule(
         animal: Animal,
     ): List<Pair<Mob, Animal>> =
         where.world.getNearbyEntities(where, radius, radius, radius).filterIsInstance<Mob>().mapNotNull { body ->
-                val target = services.animals().get(body) ?: return@mapNotNull null
-                val eligible = target.id != animal.id && target.species == animal.species
+            val target = services.animals().get(body) ?: return@mapNotNull null
+            val eligible = target.id != animal.id && target.species == animal.species
             val close = body.location.distanceSquared(where) <= radius * radius
-                if (eligible && close && !body.isDead) {
+            if (eligible && close && !body.isDead) {
                 body to target
             } else {
                 null

@@ -25,8 +25,8 @@ import dev.roxandi.manimals.core.registry.CoreRegistries
 import dev.roxandi.manimals.engine.random.SeededRandom
 import org.bukkit.Location
 import org.bukkit.Material
-import org.bukkit.entity.EntityType
 import org.bukkit.entity.Entity
+import org.bukkit.entity.EntityType
 import org.bukkit.entity.Mob
 import org.bukkit.entity.Player
 import org.bukkit.inventory.ItemStack
@@ -170,14 +170,17 @@ private class HealthServices(
     private val horse: Mob,
 ) : MAnimals,
     AnimalControl,
-    Species, Animals {
+    Species,
+    Animals {
     val damage = mutableListOf<Pair<Double, String>>()
     val signals = mutableListOf<String>()
     private val animals = mutableMapOf<UUID, Pair<Animal, HorseMock>>()
     private val states = mutableMapOf<UUID, HealthState?>()
     var data: HealthState?
         get() = states[PRIMARY]
-        set(value) { states[PRIMARY] = value }
+        set(value) {
+            states[PRIMARY] = value
+        }
     var now: Long = 0
     var spec =
         CompiledSpecies(
@@ -207,7 +210,10 @@ private class HealthServices(
 
     override fun animals(): Animals = this
 
-    fun add(animal: Animal, body: HorseMock) {
+    fun add(
+        animal: Animal,
+        body: HorseMock,
+    ) {
         checkNotNull(MockBukkit.getMock()).registerEntity(body)
         animals[body.uniqueId] = animal to body
     }
