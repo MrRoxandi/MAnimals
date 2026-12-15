@@ -16,6 +16,7 @@ import dev.roxandi.manimals.api.Spawner
 import dev.roxandi.manimals.api.Species
 import dev.roxandi.manimals.api.Texts
 import dev.roxandi.manimals.api.providers.ModelBackend
+import dev.roxandi.manimals.api.providers.ProtectionProvider
 import dev.roxandi.manimals.api.providers.SeasonProvider
 import dev.roxandi.manimals.core.animal.AnimalBinder
 import dev.roxandi.manimals.core.animal.Appearance
@@ -62,6 +63,7 @@ import dev.roxandi.manimals.core.placeholder.CorePlaceholders
 import dev.roxandi.manimals.core.placeholder.UnknownPlaceholders
 import dev.roxandi.manimals.core.products.ProductDelivery
 import dev.roxandi.manimals.core.products.ProductListener
+import dev.roxandi.manimals.core.protection.ProtectionListener
 import dev.roxandi.manimals.core.registry.CoreRegistries
 import dev.roxandi.manimals.core.scheduler.AnimalScheduler
 import dev.roxandi.manimals.core.scheduler.PaperScheduler
@@ -139,6 +141,9 @@ public class MAnimalsCore(
     private val schemas: SchemaRegistry =
         SchemaRegistry(GAME_VALUES) { name -> plugin.server.pluginManager.getPlugin(name) != null }
             .apply { registerSpecies() }
+
+    // What the regions allow, or null without a protection bridge: then everything is allowed (R-BRG-04).
+    private val protectionProvider: () -> ProtectionProvider? = { registries.protectionProviders.all().lastOrNull() }
 
     // The season of a world, or null when no bridge brought one (R-BRG-02); asked on the thread of the world.
     private val seasons: () -> SeasonProvider? = { registries.seasonProviders.all().lastOrNull() }
@@ -222,6 +227,7 @@ public class MAnimalsCore(
             feeding = { feeding },
             stations = { stations },
             seasons = seasons,
+            protection = protectionProvider,
             crops = { registries.cropProviders.all().firstOrNull() },
             bond = ::bondOf,
             log = log,
@@ -406,6 +412,10 @@ public class MAnimalsCore(
         plugin.server.pluginManager.registerEvents(BodyListener(binder, deaths), plugin)
         plugin.server.pluginManager.registerEvents(BehaviorListener(behaviors, feeding), plugin)
         plugin.server.pluginManager.registerEvents(
+            ProtectionListener(protectionProvider, { binder.get(it) != null }, { species().all() }),
+            plugin,
+        )
+        plugin.server.pluginManager.registerEvents(
             ProductListener(binder) { animal, player, item ->
                 modules.all().any {
                     it.onInteract(animal, player, item)
@@ -530,6 +540,8 @@ public class MAnimalsCore(
 
     public override fun pet(): dev.roxandi.manimals.api.Pet? =
         modules.get(NamespacedId.of("pet")) as? dev.roxandi.manimals.api.Pet
+
+    public override fun protection(): ProtectionProvider? = protectionProvider()
 
     public override fun riding(): dev.roxandi.manimals.api.Riding? =
         modules.get(NamespacedId.of("riding")) as? dev.roxandi.manimals.api.Riding

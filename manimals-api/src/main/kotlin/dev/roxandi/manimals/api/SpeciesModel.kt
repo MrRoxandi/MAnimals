@@ -106,6 +106,10 @@ public data class RidingSpec(
     public val controllers: Map<String, String> = emptyMap(),
     /** The trust that riding needs (R-TAME-06). */
     public val minTrust: Double = RidingSpec.DEFAULT_MIN_TRUST,
+    /** The rider falls off when the animal is hurt (R-RIDE-10, `worldguard.dismount_on_damage`). */
+    public val dismountOnDamage: Boolean = false,
+    /** A flag of `ProtectionFlags` that must allow riding too, such as `manimals-fly`. */
+    public val requireFlag: String? = null,
 ) {
     public companion object {
         public val DEFAULT_GAITS: Map<String, Double> = mapOf("walk" to 0.4, "trot" to 0.7, "gallop" to 1.0)

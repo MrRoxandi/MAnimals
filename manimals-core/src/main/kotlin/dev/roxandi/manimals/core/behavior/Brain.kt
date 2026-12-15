@@ -376,6 +376,14 @@ internal class Brain(
                 seen.owner != null
             }
 
+            "region" -> {
+                (args.first() as? String) in seen.regions
+            }
+
+            "region_flag" -> {
+                flagName(args.first() as? String) !in seen.deniedFlags
+            }
+
             "owner_near" -> {
                 seen.ownerDistance?.let { it <= limited(args.first()) }
                     ?: false.also { limited(args.first()) }
@@ -484,3 +492,7 @@ internal class Brain(
         decideAt = now + settings().period
     }
 }
+
+// `region_flag(ride)` and `region_flag(manimals-ride)` name the same flag.
+private fun flagName(name: String?): String =
+    name.orEmpty().let { if (it.startsWith("manimals-")) it else "manimals-$it" }

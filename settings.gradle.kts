@@ -15,6 +15,7 @@ include(
     "manimals-bridge-customcrops",
     "manimals-bridge-template",
     "manimals-bridge-roseloot",
+    "manimals-bridge-worldguard",
     "manimals-plugin",
     "manimals-bridge-placeholderapi",
     "manimals-bridge-miniplaceholders",
@@ -44,6 +45,12 @@ dependencyResolutionManagement {
         }
         maven("https://repo.rosewooddev.io/repository/public/") {
             content { includeGroup("dev.rosewood") }
+        }
+        maven("https://maven.enginehub.org/repo/") {
+            content {
+                includeGroupByRegex("com\\.sk89q.*")
+                includeGroupByRegex("org\\.enginehub.*")
+            }
         }
         maven("https://repo.tcoded.com/releases") {
             content { includeGroup("com.tcoded") }

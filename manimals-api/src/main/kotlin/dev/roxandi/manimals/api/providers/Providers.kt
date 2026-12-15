@@ -150,12 +150,6 @@ public object Seasons {
 }
 
 /**
- * Answers whether an action is allowed where the animal is: riding, flying, breeding, spawning, damage. The core
- * always allows everything; the bridge checks the flags of its region plugin.
- */
-public interface ProtectionProvider
-
-/**
  * Replaces `%…%` placeholders of another plugin in text and in expressions. The core always has an implementation
  * that leaves an unknown placeholder as it is; the bridge of the plugin replaces it by one that asks the plugin.
  */
@@ -165,4 +159,31 @@ public interface PlaceholderProvider : RegistryEntry {
         text: String,
         player: Player?,
     ): String
+}
+
+/** The flags of regions that the protection bridge gives to a server (R-BRG-04). */
+public object ProtectionFlags {
+    public const val RIDE: String = "manimals-ride"
+    public const val FLY: String = "manimals-fly"
+    public const val BREED: String = "manimals-breed"
+    public const val WILD_SPAWN: String = "manimals-wild-spawn"
+    public const val DAMAGE: String = "manimals-damage"
+
+    public val ALL: List<String> = listOf(RIDE, FLY, BREED, WILD_SPAWN, DAMAGE)
+}
+
+/**
+ * Tells what the regions of a protection plugin allow (R-BRG-04). Without a provider everything is allowed and no flag
+ * is registered. Call it on the thread of the place that is asked about.
+ */
+public interface ProtectionProvider : RegistryEntry {
+    /** Whether [flag], one of [ProtectionFlags], allows the action at [location] for [player] (null: anybody). */
+    public fun allowed(
+        flag: String,
+        location: Location,
+        player: Player? = null,
+    ): Boolean
+
+    /** The names of the regions that cover [location]. */
+    public fun regions(location: Location): Set<String>
 }

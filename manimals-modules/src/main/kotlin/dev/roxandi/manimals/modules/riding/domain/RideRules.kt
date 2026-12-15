@@ -14,6 +14,8 @@ internal data class MountCheck(
     val rideable: Boolean,
     val grownUp: Boolean,
     val mayRide: Boolean,
+    /** The region lets the animal be ridden here (`manimals-ride`, R-RIDE-03). */
+    val regionOpen: Boolean,
     val trust: Double,
     val minTrust: Double,
     val saddled: Boolean,
@@ -26,6 +28,7 @@ internal fun refusal(check: MountCheck): String? =
         !check.rideable -> RideReasons.NOT_RIDEABLE
         !check.grownUp -> RideReasons.TOO_YOUNG
         !check.mayRide -> RideReasons.NOT_ALLOWED
+        !check.regionOpen -> RideReasons.REGION
         check.trust < check.minTrust -> RideReasons.NO_TRUST
         !check.saddled -> RideReasons.NO_SADDLE
         !check.seatFree -> RideReasons.FULL

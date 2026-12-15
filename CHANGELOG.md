@@ -24,6 +24,10 @@ All notable changes to MAnimals are documented here. The format follows
   `MAnimals.riding()`.
 - Controllers: the choice chain of R-RIDE-02, `ControllerResolveEvent`, the `harness` and `leash` controllers, `Riding.register`,
   `decorate`, `controllerOf` and `setLoad`, `MovementController`, `RideState` and `RideContext`.
+- WorldGuard bridge: the region flags `manimals-ride`, `manimals-fly`, `manimals-breed`, `manimals-wild-spawn` and
+  `manimals-damage`, the conditions `region(name)` and `region_flag(name)`, riders thrown off when a region closes
+  (`worldguard.dismount_on_damage` also on damage). API: `ProtectionProvider`, `ProtectionFlags`,
+  `Registries.protectionProviders`, `MAnimals.protection()`, `RideReasons.REGION`, `RidingSpec.requireFlag`.
 - Pet commands: `/animals command` (follow, stay, sit, home, guard) by trust, `owner_join` and `owner_leave` events, the
   behavior template `pet`; behaviors read `trust`, `owner_online`, `owner_near` and `@owner`. API: `Pet`, `PetCommands`.
 - Storage: `/animals store` keeps an animal in an item that lets it out once (table `stored_animals`, migration V3).

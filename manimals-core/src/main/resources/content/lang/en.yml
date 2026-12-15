@@ -186,3 +186,4 @@ riding:
   no_saddle: "<red>It needs a saddle first.</red>"
   full: "<red>There is no seat left.</red>"
   cancelled: "<red>You cannot sit on it now.</red>"
+  region: "<red>You may not ride here.</red>"

@@ -7,6 +7,7 @@ import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.Species
 import dev.roxandi.manimals.api.providers.PlaceholderProvider
+import dev.roxandi.manimals.api.providers.ProtectionProvider
 import dev.roxandi.manimals.api.providers.SeasonProvider
 import dev.roxandi.manimals.core.animal.AnimalBinder
 import dev.roxandi.manimals.core.animal.Appearance
@@ -185,6 +186,8 @@ internal class BehaviorRig(
     private val placeholders: () -> PlaceholderProvider = { UnknownPlaceholders },
     /** The season and the temperature of the world; a test gives one as the bridge of RealisticSeasons does. */
     private val seasons: () -> SeasonProvider? = { null },
+    /** What the regions allow; a test gives one as the bridge of WorldGuard does. */
+    private val protection: () -> ProtectionProvider? = { null },
 ) : AutoCloseable {
     val mock: ServerMock = MockBukkit.mock()
     val world = BodyWorld(mock).also(mock::addWorld)
@@ -250,6 +253,7 @@ internal class BehaviorRig(
             feeding = { feeding },
             stations = { stations },
             seasons = seasons,
+            protection = protection,
             crops = { registries.cropProviders.all().firstOrNull() },
             bond = { bond(it) },
         ) { logs += it }

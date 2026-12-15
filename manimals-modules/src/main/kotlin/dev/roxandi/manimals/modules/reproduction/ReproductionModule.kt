@@ -15,6 +15,7 @@ import dev.roxandi.manimals.api.Registries
 import dev.roxandi.manimals.api.Reproduction
 import dev.roxandi.manimals.api.ReproductionSpec
 import dev.roxandi.manimals.api.SimulationTurn
+import dev.roxandi.manimals.api.providers.ProtectionFlags
 import dev.roxandi.manimals.engine.random.SeededRandom
 import dev.roxandi.manimals.modules.reproduction.domain.Mate
 import dev.roxandi.manimals.modules.reproduction.domain.canConceive
@@ -113,7 +114,9 @@ public class ReproductionModule(
         result: (Boolean) -> Unit,
     ) {
         val pair = pairing(first, second)
-        if (pair == null) {
+        // R-BRG-04: a region may forbid breeding where the dam stands.
+        val closed = pair?.let { services.protection()?.allowed(ProtectionFlags.BREED, it.dam.body.location) } == false
+        if (pair == null || closed) {
             result(false)
             return
         }

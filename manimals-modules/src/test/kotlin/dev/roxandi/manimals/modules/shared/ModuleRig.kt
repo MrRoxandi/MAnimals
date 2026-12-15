@@ -143,6 +143,7 @@ internal open class ModuleRig :
     val emitted = mutableListOf<String>()
     var riding: dev.roxandi.manimals.api.RidingSpec? = null
     var trust = 0.0
+    var guard: dev.roxandi.manimals.api.providers.ProtectionProvider? = null
     var wornIds: List<String> = emptyList()
 
     init {
@@ -150,6 +151,8 @@ internal open class ModuleRig :
     }
 
     override fun animals(): Animals = this
+
+    override fun protection() = guard
 
     override fun control(): AnimalControl = this
 

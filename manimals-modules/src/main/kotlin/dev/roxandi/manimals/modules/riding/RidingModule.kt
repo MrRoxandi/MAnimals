@@ -18,6 +18,7 @@ import dev.roxandi.manimals.api.RideState
 import dev.roxandi.manimals.api.Riding
 import dev.roxandi.manimals.api.RidingSpec
 import dev.roxandi.manimals.api.SimulationTurn
+import dev.roxandi.manimals.api.providers.ProtectionFlags
 import dev.roxandi.manimals.engine.life.canRide
 import dev.roxandi.manimals.modules.riding.domain.GROUND
 import dev.roxandi.manimals.modules.riding.domain.GroundController
@@ -39,8 +40,10 @@ import net.kyori.adventure.text.minimessage.MiniMessage
 import org.bukkit.entity.Mob
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
+import org.bukkit.event.EventPriority
 import org.bukkit.event.HandlerList
 import org.bukkit.event.Listener
+import org.bukkit.event.entity.EntityDamageEvent
 import org.bukkit.event.entity.EntityDismountEvent
 import org.bukkit.event.player.PlayerInputEvent
 import org.bukkit.inventory.ItemStack
@@ -143,6 +146,7 @@ public class RidingModule(
                 rideable = spec != null,
                 grownUp = species?.stages.isNullOrEmpty() || canRide(animal.stage ?: "adult", stage?.rideable),
                 mayRide = services.ownership()?.can(animal, player.uniqueId, AccessRights.RIDE) != false,
+                regionOpen = open(animal, player),
                 trust = trust,
                 minTrust = spec?.minTrust ?: 0.0,
                 saddled = saddled(spec?.requires.orEmpty(), worn(animal)),
@@ -248,7 +252,16 @@ public class RidingModule(
         val animal = turn.animal
         val body = control.body(animal) ?: return
         val ride = rides[animal.id]
-        if (ride != null) rideTurn(animal, body, ride) else leashTurn(animal, body)
+        if (ride == null) {
+            leashTurn(animal, body)
+        } else {
+            // R-RIDE-10: a region that no longer allows riding throws the riders off.
+            if (ride.age % RESOLVE_EVERY == 0 && !open(animal, plugin.server.getPlayer(ride.driver))) {
+                dismount(animal)
+            } else {
+                rideTurn(animal, body, ride)
+            }
+        }
     }
 
     private fun rideTurn(
@@ -377,6 +390,36 @@ public class RidingModule(
             control.emit(animal, "dismount")
         } else if (ride.driver == player.uniqueId) {
             ride.driver = ride.seated.first()
+        }
+    }
+
+    // R-BRG-04: without a protection bridge every place is open.
+    private fun open(
+        animal: Animal,
+        player: Player?,
+    ): Boolean {
+        val at = control.body(animal)?.location ?: return true
+        val guard = services.protection() ?: return true
+        val extra =
+            services
+                .species()
+                .get(animal.species)
+                ?.riding
+                ?.requireFlag
+        return guard.allowed(ProtectionFlags.RIDE, at, player) && (extra == null || guard.allowed(extra, at, player))
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public fun hurt(event: EntityDamageEvent) {
+        val animal = services.animals().get(event.entity) ?: return
+        if (!rides.containsKey(animal.id)) return
+        if (services
+                .species()
+                .get(animal.species)
+                ?.riding
+                ?.dismountOnDamage == true
+        ) {
+            dismount(animal)
         }
     }
 

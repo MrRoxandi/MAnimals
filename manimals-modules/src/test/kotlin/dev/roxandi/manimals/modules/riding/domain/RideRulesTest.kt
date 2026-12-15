@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 
 class RideRulesTest {
-    private val ok = MountCheck(true, true, true, 60.0, 50.0, true, true)
+    private val ok = MountCheck(true, true, true, true, 60.0, 50.0, true, true)
     private val gaits = mapOf(WALK to 0.4, TROT to 0.7, GALLOP to 1.0)
 
     @Test

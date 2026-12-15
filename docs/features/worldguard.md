@@ -1,0 +1,37 @@
+# WorldGuard
+
+The bridge is added when WorldGuard is installed and `bridges.worldguard` of `config.yml` is not `false`. Without
+WorldGuard every place allows everything, no flag exists, and `region()` and `region_flag()` are off (a rule that uses
+them is switched off with `MA-CFG-030`).
+
+## Flags
+
+All flags are `allow` by default, so a region without them changes nothing.
+
+| Flag | What it guards |
+| --- | --- |
+| `manimals-ride` | mounting an animal and staying on it; a rider is thrown off when the region closes |
+| `manimals-fly` | rides of species with `worldguard.require_flag: manimals-fly` |
+| `manimals-breed` | breeding at the place of the dam |
+| `manimals-wild-spawn` | natural spawn of the animals of a species |
+| `manimals-damage` | damage that players (and their arrows) deal to animals |
+
+## Species
+
+```yaml
+worldguard:
+  dismount_on_damage: true   # the rider falls off when the animal is hurt
+  require_flag: manimals-fly # one more flag that must allow riding
+```
+
+## Conditions
+
+```yaml
+- when: region(spawn) -> calm
+- when: !region_flag(ride) -> restless   # also region_flag(manimals-ride)
+```
+
+## API
+
+`MAnimals.protection()` gives the `ProtectionProvider` (null without the bridge: allow everything). A bridge of another
+protection plugin registers its own in `Registries.protectionProviders` in `onLoad`.
