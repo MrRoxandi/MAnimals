@@ -103,7 +103,7 @@ fun domainWithoutPlatform(sources: List<Source>) =
 private val FOREIGN_APIS =
     mapOf(
         "kr.toxicity.model" to "manimals-adapter-bettermodel",
-        "fr.maxlego08" to "manimals-adapter-zmenu",
+        "me.devnatan" to "manimals-adapter-inventory",
         "net.momirealms.craftengine" to "manimals-bridge-craftengine",
         "at.pcgamingfreaks" to "manimals-bridge-marriagemaster",
         "com.sk89q" to "manimals-bridge-worldguard",

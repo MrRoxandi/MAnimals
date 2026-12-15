@@ -1,5 +1,5 @@
 # Nightly build-only smoke: the tests, the coverage thresholds and the built-in content.
-# This does not start a server: a runServer smoke needs pinned BetterModel and zMenu downloads and a headless stop,
+# This does not start a server: a runServer smoke needs a pinned BetterModel download and a headless stop,
 # which the release workflow does not have yet (TODO(Q-150)). No publication happens here.
 name: smoke
 

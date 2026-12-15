@@ -11,9 +11,6 @@ dependencies:
     BetterModel:
       load: BEFORE
       required: true
-    zMenu:
-      load: BEFORE
-      required: true
     CraftEngine:
       load: BEFORE
       required: false
@@ -73,3 +70,6 @@ permissions:
   manimals.card.state:
     description: See the state tab of the animal card
     default: true
+  manimals.card.breeder:
+    description: See exact genes without using a spyglass
+    default: false

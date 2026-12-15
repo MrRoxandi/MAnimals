@@ -19,7 +19,7 @@ line = 70
 branch = 60
 
 # An adapter is mostly glue to the API of another plugin, so it is measured like the BetterModel one.
-[modules."manimals-adapter-zmenu"]
+[modules."manimals-adapter-inventory"]
 line = 70
 branch = 60
 

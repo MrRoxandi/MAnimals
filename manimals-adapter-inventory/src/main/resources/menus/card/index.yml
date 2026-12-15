@@ -1,0 +1,10 @@
+title: "@gui.card.title"
+rows: 4
+section: state
+data-slots: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26]
+buttons:
+  27: {item: ARROW, title: "@gui.card.previous", action: previous}
+  29: {item: SPYGLASS, title: "@gui.card.tab.genes", action: "open:card/genes"}
+  31: {item: OAK_SAPLING, title: "@gui.card.tab.pedigree", action: "open:card/pedigree"}
+  33: {item: WRITABLE_BOOK, title: "@gui.card.tab.journal", action: "open:card/journal"}
+  35: {item: ARROW, title: "@gui.card.next", action: next}

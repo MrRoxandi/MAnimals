@@ -54,7 +54,6 @@ Edit the files in `plugins/MAnimals/` and apply them with `/ma reload`.
 
 - Paper 1.21.4+ or 26.x, Java 25
 - [BetterModel](https://modrinth.com/project/bettermodel) 3.8.0+
-- [zMenu](https://modrinth.com/project/zmenu)
 
 Optional: CraftEngine (items and blocks), RoseLoot (loot tables), PlaceholderAPI, MiniPlaceholders.
 

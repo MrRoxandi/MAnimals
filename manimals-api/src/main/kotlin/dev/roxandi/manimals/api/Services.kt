@@ -117,4 +117,6 @@ public data class CardSettings(
     public val tags: Boolean = true,
     /** How close a player has to be for the nameplate, in blocks. */
     public val tagRadius: Double = TAG_RADIUS,
+    /** Shows the animal card in chat when the inventory GUI is disabled. */
+    public val chat: Boolean = false,
 )
