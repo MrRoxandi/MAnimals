@@ -286,65 +286,115 @@ internal class Brain(
             else -> world?.let { read(it, name, args) }
         }
 
-    @Suppress("CyclomaticComplexMethod")
+    @Suppress("CyclomaticComplexMethod", "LongMethod")
     private fun read(
         seen: WorldSnapshot,
         name: String,
         args: List<Any>,
     ): Any? =
         when (name) {
-            "night" -> seen.night
+            "night" -> {
+                seen.night
+            }
 
-            "time" -> seen.time.toDouble()
+            "time" -> {
+                seen.time.toDouble()
+            }
 
-            "weather" -> seen.weather
+            "weather" -> {
+                seen.weather
+            }
 
-            "season" -> seen.season
+            "season" -> {
+                seen.season
+            }
 
-            "temperature" -> seen.temperature
+            "temperature" -> {
+                seen.temperature
+            }
 
-            "biome" -> seen.biome
+            "biome" -> {
+                seen.biome
+            }
 
-            "block_below" -> seen.blockBelow
+            "block_below" -> {
+                seen.blockBelow
+            }
 
-            "light" -> seen.light.toDouble()
+            "light" -> {
+                seen.light.toDouble()
+            }
 
-            "sheltered" -> seen.sheltered
+            "sheltered" -> {
+                seen.sheltered
+            }
 
-            "in_water" -> seen.inWater
+            "in_water" -> {
+                seen.inWater
+            }
 
-            "ridden" -> seen.ridden
+            "ridden" -> {
+                seen.ridden
+            }
 
-            "age" -> animal.loadedTicks.toDouble()
+            "age" -> {
+                animal.loadedTicks.toDouble()
+            }
 
             // The life stage of the animal (R-LIFE-01); P3-01 ties the behavior templates to it.
-            "stage" -> animal.stage
+            "stage" -> {
+                animal.stage
+            }
 
-            "gene" -> (animal.genes[args.first()] as? Gene.Number)?.value
+            "gene" -> {
+                (animal.genes[args.first()] as? Gene.Number)?.value
+            }
 
             // R-GEN-04: a trait is 1 when the animal has it, 0 otherwise.
-            "trait" -> if (args.first() as String in animal.traits) 1.0 else 0.0
+            "trait" -> {
+                if (args.first() as String in animal.traits) 1.0 else 0.0
+            }
 
-            "near" -> near(seen, args)
+            "near" -> {
+                near(seen, args)
+            }
 
-            "holding" -> holding(seen, args)
+            "holding" -> {
+                holding(seen, args)
+            }
 
             // The axes of the character (R-PERS-04) and the strength of an emotion at this tick (R-EMO-01).
-            in Personality.AXES -> personality(name)
+            in Personality.AXES -> {
+                personality(name)
+            }
 
-            "emotion" -> emotion(args.first() as String)
+            "emotion" -> {
+                emotion(args.first() as String)
+            }
 
-            // Animals have no owner yet.
-            "owner_online" -> false
+            "owner_online" -> {
+                seen.owner != null
+            }
 
-            "owner_near" -> false.also { limited(args.first()) }
+            "owner_near" -> {
+                seen.ownerDistance?.let { it <= limited(args.first()) }
+                    ?: false.also { limited(args.first()) }
+            }
+
+            // R-TAME-06: how much the animal trusts its owner, 0..100.
+            "trust" -> {
+                seen.trust
+            }
 
             // How sharp the need is: 1 is critical, 0 is fully satisfied (R-EXP-02). A need the animal does not
             // track counts as satisfied, so choices that use it keep working.
-            "need" -> need(args.first() as String)
+            "need" -> {
+                need(args.first() as String)
+            }
 
-            // The owner and the trust of an animal come with their modules.
-            else -> null.also { warn("\"$name\" has no value yet: conditions that use it do not work") }
+            else -> {
+                null.also { warn("\"$name\" has no value yet: conditions that use it do not work") }
+            }
         }
 
     override fun warn(message: String) {

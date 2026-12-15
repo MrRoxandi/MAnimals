@@ -43,6 +43,9 @@ public interface MAnimals {
     /** The stored index of owned animals; null when the database is off. */
     public fun ownerIndex(): OwnerIndex? = null
 
+    /** The configured pet commands module, if enabled. */
+    public fun pet(): Pet? = null
+
     /** The configured storage module, if enabled. */
     public fun storage(): Storage? = null
 

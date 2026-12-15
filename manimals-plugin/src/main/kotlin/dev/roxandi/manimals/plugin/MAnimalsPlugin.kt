@@ -31,6 +31,7 @@ open class MAnimalsPlugin : JavaPlugin() {
                 tamingModule(this, core) +
                 ownershipModule(this, core) +
                 storageModule(this, core) +
+                petModule(this, core) +
                 cardModule(this, core),
         )
         MaRuntime.commands = MaCommands(core, server)

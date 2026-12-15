@@ -24,6 +24,7 @@ species/goat:
       -: herd
       -: prey
       -: grazer
+      -: pet
   name: <white>Коза
   model:
     stages:

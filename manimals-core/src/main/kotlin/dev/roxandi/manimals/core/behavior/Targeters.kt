@@ -29,6 +29,7 @@ internal class Target(
 }
 
 /** The targeters of the actions (`@herd{r=8}`). Call them on the thread of the animal. */
+@Suppress("TooManyFunctions")
 internal class Targeters(
     private val speciesOf: (Entity) -> CompiledSpecies?,
     private val settings: () -> BehaviorSettings,
@@ -70,9 +71,8 @@ internal class Targeters(
             }
 
             "players" -> {
-                // Animals have no owner yet.
                 if (args["owner_only"] == true) {
-                    emptyList()
+                    listOfNotNull(owner(brain, radius(args)))
                 } else {
                     around(brain, radius(args)) { it is Player }.map(::Target)
                 }
@@ -96,6 +96,10 @@ internal class Targeters(
                 listOfNotNull(crop(brain, radius(args), args["ripe"] as? Boolean))
             }
 
+            "owner" -> {
+                listOfNotNull(owner(brain, null))
+            }
+
             "var" -> {
                 listOfNotNull(variable(brain, args["name"] as? String))
             }
@@ -105,6 +109,17 @@ internal class Targeters(
                 emptyList()
             }
         }
+
+    // The owner, when they are online and within [radius] if there is one.
+    @Suppress("ReturnCount")
+    private fun owner(
+        brain: Brain,
+        radius: Double?,
+    ): Target? {
+        val seen = brain.world ?: return null
+        val player = seen.owner ?: return null
+        return Target(player).takeIf { radius == null || (seen.ownerDistance ?: Double.MAX_VALUE) <= radius }
+    }
 
     private fun one(
         memory: Memory?,

@@ -33,6 +33,7 @@ import dev.roxandi.manimals.core.behavior.BehaviorEffects
 import dev.roxandi.manimals.core.behavior.BehaviorListener
 import dev.roxandi.manimals.core.behavior.BehaviorSettings
 import dev.roxandi.manimals.core.behavior.Behaviors
+import dev.roxandi.manimals.core.behavior.Bond
 import dev.roxandi.manimals.core.behavior.Brain
 import dev.roxandi.manimals.core.behavior.PaperEffects
 import dev.roxandi.manimals.core.behavior.coreBehaviorRegistries
@@ -222,6 +223,7 @@ public class MAnimalsCore(
             stations = { stations },
             seasons = seasons,
             crops = { registries.cropProviders.all().firstOrNull() },
+            bond = ::bondOf,
             log = log,
         )
 
@@ -475,6 +477,14 @@ public class MAnimalsCore(
         storedValue = SqlStoredAnimals(database)
     }
 
+    // The owner and the trust of the animal on [entity], read on its thread.
+    @Suppress("ReturnCount")
+    private fun bondOf(entity: Entity): Bond? {
+        val taming = taming() ?: return null
+        val animal = binder.get(entity) ?: return null
+        return taming.owner(animal)?.let { Bond(it, taming.trust(animal)) }
+    }
+
     public override fun animals(): Animals = binder
 
     public override fun species(): Species = speciesService
@@ -517,6 +527,9 @@ public class MAnimalsCore(
 
     public override fun storage(): dev.roxandi.manimals.api.Storage? =
         modules.get(NamespacedId.of("storage")) as? dev.roxandi.manimals.api.Storage
+
+    public override fun pet(): dev.roxandi.manimals.api.Pet? =
+        modules.get(NamespacedId.of("pet")) as? dev.roxandi.manimals.api.Pet
 
     public override fun ownership(): dev.roxandi.manimals.api.Ownership? =
         modules.get(NamespacedId.of("ownership")) as? dev.roxandi.manimals.api.Ownership

@@ -24,6 +24,7 @@ species/sheep:
       -: herd
       -: prey
       -: grazer
+      -: pet
   name: <white>Овца
   model:
     stages:

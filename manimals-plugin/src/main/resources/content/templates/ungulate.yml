@@ -7,4 +7,4 @@ needs:
   hunger: { decay: 3/h, diet: ['#herbivore'], favorite: minecraft:hay_block }
   thirst: { decay: 3/h }
   energy: { decay: 3/h }
-behavior: { extends: [base/animal, herd, prey, grazer] }
+behavior: { extends: [base/animal, herd, prey, grazer, pet] }

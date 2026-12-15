@@ -43,3 +43,15 @@ class StorageApiTest {
         assertEquals(0L, services.gameTick())
     }
 }
+
+class PetApiTest {
+    @Test
+    fun `the commands are listed in order`() {
+        assertEquals(listOf("follow", "stay", "sit", "home", "guard"), PetCommands.ALL)
+        assertEquals("follow", PetCommands.FOLLOW)
+        assertEquals("stay", PetCommands.STAY)
+        assertEquals("sit", PetCommands.SIT)
+        assertEquals("home", PetCommands.HOME)
+        assertEquals("guard", PetCommands.GUARD)
+    }
+}
