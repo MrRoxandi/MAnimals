@@ -132,6 +132,11 @@ private class SpeciesBuilder(
             growth = growth(),
             aging = aging(),
             traits = traits(),
+            reproduction = reproductionSpec(tree, diagnostics),
+            hybrids = hybridSpecs(tree["hybrids"] as? MapNode, diagnostics),
+            sterile = tree.text("sterile") == "true",
+            imprinting = "imprinting" in strings(tree["taming"]),
+            diseases = compileDiseases(tree["diseases"] as? MapNode, diagnostics),
         )
     }
 
@@ -195,6 +200,7 @@ private class SpeciesBuilder(
             productivity = share(section, "productivity"),
             speed = share(section, "speed"),
             fertility = share(section, "fertility"),
+            deathWindow = section["death_window"]?.let { values.duration(it) }?.ticks,
         )
     }
 

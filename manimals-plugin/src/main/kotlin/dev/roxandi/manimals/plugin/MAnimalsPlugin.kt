@@ -26,6 +26,8 @@ open class MAnimalsPlugin : JavaPlugin() {
         core.onLoad(
             BuiltinModules.modules(core, dataFolder.toPath(), logger::warning) +
                 bridges +
+                reproductionModule(this, core) +
+                healthModule(this, core) +
                 cardModule(this, core),
         )
         MaRuntime.commands = MaCommands(core, server)

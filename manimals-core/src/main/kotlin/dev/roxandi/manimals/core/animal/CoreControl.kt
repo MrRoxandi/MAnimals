@@ -3,11 +3,13 @@ package dev.roxandi.manimals.core.animal
 import dev.roxandi.manimals.api.Animal
 import dev.roxandi.manimals.api.AnimalControl
 import dev.roxandi.manimals.api.CALM
+import dev.roxandi.manimals.api.ModuleDataCodec
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.ProductSpec
 import dev.roxandi.manimals.core.behavior.Behaviors
 import dev.roxandi.manimals.core.products.ProductDelivery
 import dev.roxandi.manimals.engine.behavior.BehaviorEvent
+import org.bukkit.Location
 import org.bukkit.attribute.Attribute
 import org.bukkit.entity.Player
 
@@ -17,12 +19,41 @@ private const val FULL_SATISFACTION = 100.0
  * What a module may do to a live animal. The needs and the weight belong to the data of the animal, so they are saved
  * with it; a behavior event goes to its next decision; damage goes to the body on the thread of the animal.
  */
+@Suppress("TooManyFunctions")
 internal class CoreControl(
     private val animals: AnimalBinder,
     private val behaviors: Behaviors,
     private val moodOf: (Animal) -> String = { CALM },
     private val delivery: ProductDelivery? = null,
+    private val station: (Location) -> NamespacedId? = { null },
 ) : AnimalControl {
+    override fun body(animal: Animal) = animals.bodyOf(animal)
+
+    override fun stationAt(location: Location): NamespacedId? = station(location)
+
+    override fun inState(
+        animal: Animal,
+        path: String,
+    ): Boolean {
+        val brain = animals.bodyOf(animal)?.let(behaviors::brain) ?: return false
+        return brain.snapshot().regions[path.substringBefore('/')]?.any { it.path == path } == true
+    }
+
+    override fun <T : Any> readData(
+        animal: Animal,
+        codec: ModuleDataCodec<T>,
+    ): T? = animals.individualOf(animal)?.read(codec)
+
+    override fun <T : Any> writeData(
+        animal: Animal,
+        codec: ModuleDataCodec<T>,
+        value: T,
+    ): Boolean {
+        val body = animals.bodyOf(animal) ?: return false
+        animals.update(animal) { it.with(codec, value, body.persistentDataContainer.adapterContext) }
+        return true
+    }
+
     override fun needs(animal: Animal): Map<NamespacedId, Double> = animals.needsOf(animal)
 
     override fun setNeeds(

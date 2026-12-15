@@ -109,6 +109,13 @@ gui:
     weight: "Weight: {weight}%"
     health: "Health: {health}%"
     mood: "Mood: {mood}"
+health:
+  diagnosis:
+    title: "Diagnosis"
+    line: "<gray>Active diseases:</gray> {diseases}"
+  treatment:
+    success: "<green>The treatment worked.</green>"
+    failure: "<yellow>The treatment did not work.</yellow>"
 card:
   tag:
     name: "{name}"

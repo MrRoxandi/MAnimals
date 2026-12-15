@@ -1,0 +1,19 @@
+id: sick
+abstract: true
+regions:
+  activity:
+    states:
+      sick:
+        initial: limp
+        states:
+          limp:
+            animation: limp
+            after: 10s -> lie
+          lie:
+            animation: lie_idle
+            after: 30s -> limp
+        transitions:
+          - on: signal:cured -> idle
+    interrupts:
+      - on: signal:sick -> ^sick
+        priority: 50

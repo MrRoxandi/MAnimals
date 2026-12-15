@@ -1,0 +1,298 @@
+package dev.roxandi.manimals.modules.reproduction
+
+import dev.roxandi.manimals.api.Animal
+import dev.roxandi.manimals.api.AnimalBirthEvent
+import dev.roxandi.manimals.api.AnimalBreedEvent
+import dev.roxandi.manimals.api.AnimalModule
+import dev.roxandi.manimals.api.CompiledSpecies
+import dev.roxandi.manimals.api.ContentSnapshot
+import dev.roxandi.manimals.api.Imprint
+import dev.roxandi.manimals.api.MAnimals
+import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.api.Offspring
+import dev.roxandi.manimals.api.Parents
+import dev.roxandi.manimals.api.Registries
+import dev.roxandi.manimals.api.Reproduction
+import dev.roxandi.manimals.api.ReproductionSpec
+import dev.roxandi.manimals.api.SimulationTurn
+import dev.roxandi.manimals.engine.random.SeededRandom
+import dev.roxandi.manimals.modules.reproduction.domain.Mate
+import dev.roxandi.manimals.modules.reproduction.domain.canConceive
+import dev.roxandi.manimals.modules.reproduction.domain.fertility
+import org.bukkit.Location
+import org.bukkit.entity.Entity
+import org.bukkit.entity.Mob
+import org.bukkit.entity.Player
+import org.bukkit.inventory.ItemStack
+import org.bukkit.plugin.Plugin
+import java.util.UUID
+import java.util.concurrent.ExecutionException
+
+/** Persistent conception, pregnancy and laying. The egg listener runs incubation independently of both parents. */
+@Suppress("TooManyFunctions", "ReturnCount")
+public class ReproductionModule(
+    private val services: MAnimals,
+    private val plugin: Plugin,
+    private val async: (() -> Unit) -> Unit,
+    private val nextTick: (Entity, Long, () -> Unit) -> Unit,
+) : AnimalModule,
+    Reproduction {
+    override val id: NamespacedId = NamespacedId.of("reproduction")
+
+    private lateinit var registries: Registries
+    private val control get() = services.control()
+    private var eggs: FertileEggs? = null
+
+    override fun onLoad(registries: Registries) {
+        this.registries = registries
+        registries.moduleData.register(ReproductionData)
+    }
+
+    override fun onEnable(snapshot: ContentSnapshot) {
+        eggs = FertileEggs(plugin, services, registries.itemProviders, nextTick, ::birth).also(FertileEggs::start)
+    }
+
+    override fun onDisable() {
+        eggs?.stop()
+        eggs = null
+    }
+
+    override fun imprint(animal: Animal): Imprint? = state(animal)?.imprint
+
+    override fun hungerMultiplier(animal: Animal): Double {
+        val reproduction = services.species().get(animal.species)?.reproduction ?: return 1.0
+        if (reproduction.hungerMultiplier == 1.0 || reproduction.incubation != null) return 1.0
+        return if (state(animal)?.pregnancy != null) reproduction.hungerMultiplier else 1.0
+    }
+
+    override fun castrate(animal: Animal): Boolean {
+        val current = state(animal) ?: return false
+        if (current.castrated || current.pregnancy != null) return false
+        return control.writeData(animal, ReproductionData, current.copy(castrated = true))
+    }
+
+    override fun onInteract(
+        animal: Animal,
+        player: Player,
+        item: ItemStack,
+    ): Boolean {
+        if (!player.isSneaking || !player.hasPermission("manimals.breed")) return false
+        val config = services.species().get(animal.species)?.reproduction ?: return false
+        val used = registries.itemProviders.refOf(item) ?: return false
+        // TODO(Q-264): leave player interactions opt-in and do not consume the selector.
+        return when (used) {
+            config.castrationItem -> castrate(animal)
+            config.pairingItem -> selectPartner(animal, config.pairingRadius)
+            else -> false
+        }
+    }
+
+    private fun selectPartner(
+        animal: Animal,
+        radius: Double,
+    ): Boolean {
+        val body = control.body(animal) ?: return false
+        if (radius <= 0) return false
+        val where = body.location
+        val match =
+            body.world
+                .getNearbyEntities(where, radius, radius, radius)
+                .filterIsInstance<Mob>()
+                .filter { it != body && it.location.distanceSquared(where) <= radius * radius }
+                .sortedBy { it.location.distanceSquared(where) }
+                .asSequence()
+                .mapNotNull { services.animals().get(it) }
+                .firstOrNull { pairing(animal, it) != null } ?: return false
+        breed(animal, match)
+        return true
+    }
+
+    override fun breed(
+        first: Animal,
+        second: Animal,
+        result: (Boolean) -> Unit,
+    ) {
+        val pair = pairing(first, second)
+        if (pair == null) {
+            result(false)
+            return
+        }
+        val pedigree = services.pedigree()
+        if (pedigree == null || pair.dam.settings.inbreedingPenalty == 0.0) {
+            result(conceive(pair, 0.0))
+        } else {
+            async {
+                val kinship =
+                    try {
+                        pedigree.inbreeding(pair.sire.animal.id, pair.dam.animal.id)
+                    } catch (failure: ExecutionException) {
+                        plugin.logger.warning("Cannot check pedigree for breeding: ${failure.cause?.message}")
+                        null
+                    }
+                nextTick(pair.dam.body, 1) {
+                    val current = pairing(first, second)
+                    result(current != null && kinship != null && conceive(current, kinship))
+                }
+            }
+        }
+    }
+
+    private fun pairing(
+        first: Animal,
+        second: Animal,
+    ): Pairing? {
+        val firstParent = parent(first) ?: return null
+        val secondParent = parent(second) ?: return null
+        val (dam, sire) = if (firstParent.mate.female) firstParent to secondParent else secondParent to firstParent
+        val radius = dam.settings.pairingRadius
+        val close =
+            dam.body.world == sire.body.world &&
+                (radius <= 0 || dam.body.location.distanceSquared(sire.body.location) <= radius * radius)
+        if (!canConceive(dam.mate, sire.mate, dam.settings.minHunger, close)) return null
+        val species = hybrid(dam.species, sire.species)?.let(services.species()::get)
+        return species?.let { Pairing(dam, sire, it.id) }
+    }
+
+    @Suppress("CyclomaticComplexMethod")
+    private fun parent(animal: Animal): Parent? {
+        val body = control.body(animal)?.takeIf { it.isValid && !it.isDead } ?: return null
+        val current = services.animals().get(body) ?: return null
+        val species = services.species().get(current.species) ?: return null
+        val settings = species.reproduction ?: return null
+        val stored = state(current) ?: return null
+        val season =
+            registries.seasonProviders
+                .all()
+                .firstOrNull()
+                ?.season(body.world)
+                ?.lowercase()
+        val mate =
+            Mate(
+                female = SeededRandom(current.id.leastSignificantBits).nextInt(2) == 0,
+                adult = current.stage == "adult" || (current.stage == null && species.stages.isEmpty()),
+                hunger = control.needs(current)[HUNGER] ?: current.needs[HUNGER] ?: 100.0,
+                available = stored.pregnancy == null && stored.cooldownUntil <= services.gameTick(),
+                sterile = stored.castrated || species.sterile,
+                inSeason = season == null || settings.seasons.isEmpty() || season in settings.seasons,
+            )
+        return Parent(current, species, body, settings, stored, mate)
+    }
+
+    private fun conceive(
+        pair: Pairing,
+        kinship: Double,
+    ): Boolean {
+        if (services.genetics() == null) return false
+        val dam = pair.dam
+        val sire = pair.sire
+        val now = services.gameTick()
+        val seed = dam.animal.id.mostSignificantBits xor sire.animal.id.leastSignificantBits xor now
+        if (SeededRandom(seed).nextDouble() >= fertility(1.0, kinship, dam.settings.inbreedingPenalty)) return false
+        val event = AnimalBreedEvent(dam.animal, sire.animal, dam.body.location, pair.species)
+        if (!event.callEvent()) return false
+        val sireData = Offspring(sire.animal.genes.toMap(), sire.animal.traits.toSet(), sire.animal.personality.toMap())
+        val snapshot = ParentSnapshot(sire.animal.id, sire.species.id, sireData)
+        val due = deadline(now, dam.settings.gestation)
+        val pregnancy = Pregnancy(snapshot, pair.species, due, seed)
+        control.writeData(
+            sire.animal,
+            ReproductionData,
+            sire.state.copy(cooldownUntil = deadline(now, sire.settings.maleCooldown)),
+        )
+        return control.writeData(
+            dam.animal,
+            ReproductionData,
+            dam.state.copy(
+                cooldownUntil = deadline(due, dam.settings.femaleCooldown),
+                pregnancy = pregnancy,
+            ),
+        )
+    }
+
+    override fun onSimulate(turn: SimulationTurn) {
+        val dam = turn.animal
+        val reproduction = services.species().get(dam.species)?.reproduction ?: return
+        val stored = state(dam) ?: return
+        val pregnancy = stored.pregnancy ?: return
+        if (services.gameTick() < pregnancy.due || turn.catchUp) return
+        val body = control.body(dam) ?: return
+        val inherited =
+            services.genetics()?.offspring(
+                pregnancy.species,
+                dam,
+                pregnancy.sire,
+                pregnancy.seed xor pregnancy.laid.toLong(),
+            )
+                ?: return
+        val incubation = reproduction.incubation
+        val parents = Parents(pregnancy.sire.id, dam.id)
+        val next =
+            if (incubation != null) {
+                val egg =
+                    FertileEgg(
+                        UUID.nameUUIDFromBytes("${dam.id}/${pregnancy.seed}/${pregnancy.laid}".toByteArray()),
+                        pregnancy.species,
+                        dam.species,
+                        pregnancy.sire.id,
+                        dam.id,
+                        inherited,
+                    )
+                if (eggs?.lay(body.location, incubation, egg) != true) return
+                pregnancy.copy(laid = pregnancy.laid + 1).takeIf { it.laid < incubation.clutch }
+            } else {
+                if (!birth(pregnancy.species, parents, body.location, inherited, null)) return
+                null
+            }
+        control.writeData(dam, ReproductionData, stored.copy(pregnancy = next))
+    }
+
+    private fun birth(
+        species: NamespacedId,
+        parents: Parents,
+        where: Location,
+        inherited: Offspring,
+        imprint: Imprint?,
+    ): Boolean {
+        val pre = AnimalBirthEvent.Pre(species, parents, where.clone(), inherited)
+        if (!pre.callEvent()) return false
+        val child = services.spawner().spawnOffspring(species, where, pre.offspring) ?: return false
+        if (imprint != null) control.writeData(child, ReproductionData, BreedingState(imprint = imprint))
+        services.pedigree()?.birth(child.id, parents.sire, parents.dam, species, child.breed, services.gameTick())
+        AnimalBirthEvent(child, parents).callEvent()
+        return true
+    }
+
+    private fun state(animal: Animal): BreedingState? =
+        try {
+            control.readData(animal, ReproductionData) ?: BreedingState()
+        } catch (_: IllegalArgumentException) {
+            null
+        }
+}
+
+private val HUNGER = NamespacedId.of("hunger")
+
+private fun hybrid(
+    dam: CompiledSpecies,
+    sire: CompiledSpecies,
+): NamespacedId? = if (dam.id == sire.id) dam.id else dam.hybrids[sire.id] ?: sire.hybrids[dam.id]
+
+private fun deadline(
+    now: Long,
+    elapsed: Long,
+): Long = now + elapsed.coerceIn(0, Long.MAX_VALUE - now)
+
+private data class Parent(
+    val animal: Animal,
+    val species: CompiledSpecies,
+    val body: Mob,
+    val settings: ReproductionSpec,
+    val state: BreedingState,
+    val mate: Mate,
+)
+
+private data class Pairing(
+    val dam: Parent,
+    val sire: Parent,
+    val species: NamespacedId,
+)

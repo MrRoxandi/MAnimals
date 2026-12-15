@@ -109,6 +109,13 @@ gui:
     weight: "Вес: {weight}%"
     health: "Здоровье: {health}%"
     mood: "Настроение: {mood}"
+health:
+  diagnosis:
+    title: "Диагноз"
+    line: "<gray>Активные болезни:</gray> {diseases}"
+  treatment:
+    success: "<green>Лечение помогло.</green>"
+    failure: "<yellow>Лечение не помогло.</yellow>"
 card:
   tag:
     name: "{name}"
