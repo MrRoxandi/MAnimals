@@ -46,6 +46,7 @@ private val CONTRACTS =
         "message" to Contract("message{text=hi} @players", "message Player0 hi", "message @players"),
         "actionbar" to Contract("actionbar{text=hi} @players", "actionbar Player0 hi", "actionbar @players"),
         "command" to Contract("command{cmd=say hi}", "command say hi", "command{}"),
+        "throw_rider" to Contract("throw_rider{chance=100%}", null, "throw_rider{chance=lots}"),
     )
 
 private fun species(line: String) =
@@ -137,5 +138,24 @@ class MechanicsContractTest {
             },
         )
         assertTrue(rig.models.journal.none { it.startsWith("tint") })
+    }
+
+    @Test
+    fun `a thrown rider is off the animal, with a chance that never comes it stays on`() {
+        listOf("throw_rider{chance=100%}" to false, "throw_rider{chance=0%}" to true).forEach { (line, stays) ->
+            BehaviorRig(mutableMapOf("species/horse.yml" to species(line))).use { rig ->
+                rig.load()
+                val body = rig.spawn("horse")
+                val player = rig.mock.addPlayer()
+                body.addPassenger(player)
+                rig.run()
+                assertTrue(body.passengers.isNotEmpty())
+
+                rig.behaviors.raise(body, BehaviorEvent("petted"))
+                rig.run(10)
+
+                assertEquals(stays, body.passengers.isNotEmpty(), line)
+            }
+        }
     }
 }

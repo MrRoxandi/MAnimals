@@ -1,0 +1,13 @@
+# What a ridden animal does: the activity goes to `ridden` when a rider sits down (the `mount` event of the riding
+# module) and back to idle when the rider leaves. Wild animals never get these events.
+id: mount
+abstract: true
+regions:
+  activity:
+    states:
+      ridden:
+        animation: ride_idle
+        blocks: [rest, graze]
+    transitions:
+      - on: mount -> ridden
+      - on: dismount -> ^idle

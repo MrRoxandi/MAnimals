@@ -25,6 +25,7 @@ species/horse:
       -: prey
       -: grazer
       -: pet
+      -: mount
   name: <white>Лошадь
   model:
     stages:

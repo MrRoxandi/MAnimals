@@ -267,6 +267,19 @@ internal object ActionbarMechanic : Mechanic("actionbar", { required("text", TEX
     }
 }
 
+/** R-RIDE-09: the animal throws off its riders, each time with the [chance] given (always without one). */
+internal object ThrowRiderMechanic : Mechanic("throw_rider", { optional("chance", ValueType.CHANCE) }) {
+    override fun apply(use: MechanicUse) {
+        val chance =
+            when (val given = use.call.args["chance"]) {
+                is dev.roxandi.quill.core.value.Chance -> given.share
+                is Number -> given.toDouble()
+                else -> 1.0
+            }
+        if (use.self.random.nextDouble() < chance) use.self.body.eject()
+    }
+}
+
 internal object CommandMechanic : Mechanic("command", { required("cmd", TEXT) }) {
     // Once for each target.
     override fun apply(use: MechanicUse) {
@@ -349,4 +362,5 @@ internal val CORE_MECHANICS: List<Mechanic> =
         MessageMechanic,
         ActionbarMechanic,
         CommandMechanic,
+        ThrowRiderMechanic,
     )

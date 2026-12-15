@@ -14,7 +14,6 @@ private val UNCHECKED =
         "behavior",
         "colony",
         "predator_of",
-        "riding",
         "simulation",
         "social",
         "taming",
@@ -130,6 +129,7 @@ internal fun SchemaRegistry.registerSpecies() {
         )
         key("max_attached", decimal())
         registerSkins()
+        registerRiding()
         registerDeathSections()
         key("products", map(product()))
         UNCHECKED.forEach { key(it, any()) }
@@ -162,6 +162,18 @@ private fun SchemaScope.registerSkins() {
                 },
             ),
         )
+    }
+}
+
+private fun SchemaScope.registerRiding() {
+    key("riding") {
+        key("controllers", map(text()))
+        key("input", map(text()))
+        key("gaits", map(decimal()))
+        key("requires", anyOf(text(), list(text())))
+        key("min_trust", decimal())
+        key("seats", list(text()))
+        key("flight", any())
     }
 }
 

@@ -178,3 +178,11 @@ animals:
     not_allowed: "<red>You may not change what {name} wears.</red>"
   called: "<green>{name} comes to you.</green>"
   callFailed: "<red>{name} does not come.</red>"
+riding:
+  not_rideable: "<red>That animal cannot be ridden.</red>"
+  too_young: "<red>It is too young to ride.</red>"
+  not_allowed: "<red>You may not ride this animal.</red>"
+  no_trust: "<red>It does not trust you enough yet.</red>"
+  no_saddle: "<red>It needs a saddle first.</red>"
+  full: "<red>There is no seat left.</red>"
+  cancelled: "<red>You cannot sit on it now.</red>"

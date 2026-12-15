@@ -14,6 +14,7 @@ import dev.roxandi.manimals.api.MovementClass
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.NeedSpec
 import dev.roxandi.manimals.api.ProductSpec
+import dev.roxandi.manimals.api.RidingSpec
 import dev.roxandi.manimals.api.StageAppearance
 import dev.roxandi.manimals.api.StageSpec
 import dev.roxandi.manimals.api.TraitSpec
@@ -140,6 +141,7 @@ private class SpeciesBuilder(
             imprinting = "imprinting" in strings(tree["taming"]),
             taming = strings(tree["taming"]).toSet(),
             skins = skins(),
+            riding = riding(),
             diseases = compileDiseases(tree["diseases"] as? MapNode, diagnostics),
         )
     }
@@ -441,6 +443,26 @@ private class SpeciesBuilder(
     }
 
     // Q-250: a breed may change the model, the item and the scale of a stage of its species.
+    private fun riding(): RidingSpec? {
+        val section = tree["riding"] as? MapNode ?: return null
+
+        fun table(key: String): Map<String, String> =
+            (section[key] as? MapNode)
+                ?.entries
+                .orEmpty()
+                .mapNotNull { (name, entry) ->
+                    (entry.value as? ScalarNode)?.value?.let { name to it }
+                }.toMap()
+        val requires = section["requires"]
+        return RidingSpec(
+            requires = ((requires as? ScalarNode)?.value?.let(::listOf) ?: strings(requires)).toSet(),
+            gaits = RidingSpec.DEFAULT_GAITS + table("gaits").mapValues { it.value.toDoubleOrNull() ?: 0.0 },
+            input = table("input"),
+            controllers = table("controllers"),
+            minTrust = section.text("min_trust")?.toDoubleOrNull() ?: RidingSpec.DEFAULT_MIN_TRUST,
+        )
+    }
+
     private fun skins(): Map<String, CompiledSkin> {
         val section = tree["skins"] as? MapNode ?: return emptyMap()
         val found = LinkedHashMap<String, CompiledSkin>()
