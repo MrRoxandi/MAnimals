@@ -3,8 +3,10 @@ package dev.roxandi.manimals.modules.riding
 import dev.roxandi.manimals.api.Animal
 import dev.roxandi.manimals.api.AnimalMountEvent
 import dev.roxandi.manimals.api.ContentSnapshot
+import dev.roxandi.manimals.api.ControllerResolveEvent
 import dev.roxandi.manimals.api.Gene
 import dev.roxandi.manimals.api.Lod
+import dev.roxandi.manimals.api.MovementController
 import dev.roxandi.manimals.api.RideInput
 import dev.roxandi.manimals.api.RideReasons
 import dev.roxandi.manimals.api.RidingSpec
@@ -50,7 +52,16 @@ private class Mount(
 
     override fun eject(): Boolean = riders.isNotEmpty().also { riders.clear() }
 
+    var holder: Entity? = null
+    var wet = false
+
     override fun isOnGround(): Boolean = true
+
+    override fun isLeashed(): Boolean = holder != null
+
+    override fun getLeashHolder(): Entity = checkNotNull(holder)
+
+    override fun isInWater(): Boolean = wet
 
     override fun getVelocity(): Vector = velocityNow
 
@@ -359,5 +370,125 @@ class RidingModuleTest {
         module.steer(player, RideInput(forward = -1.0))
         repeat(40) { module.onSimulate(SimulationTurn(fast, Lod.FULL, 1)) }
         assertEquals(0.4 * 0.4 * 0.5, hypot(body.velocityNow.x, body.velocityNow.z), 1e-9)
+    }
+
+    @Test
+    @Tag("R-RIDE-02")
+    fun `the chain picks the controller from the event first, then the animal, the situation and the species`() {
+        val rig =
+            rig(
+                RidingSpec(
+                    requires = setOf("saddle"),
+                    controllers =
+                        mapOf(
+                            "harness" to "pull",
+                            "default" to "slow",
+                        ),
+                ),
+            )
+        val module = module(rig)
+        val player = rig.server.addPlayer()
+        module.mount(rig.pony, player)
+        module.onSimulate(turn(rig))
+        assertEquals("slow", module.controllerOf(rig.pony))
+        rig.enabledIds = setOf("harness")
+        repeat(20) { module.onSimulate(turn(rig)) }
+        assertEquals("pull", module.controllerOf(rig.pony))
+        rig.enabledIds = setOf("harness", "controller:own")
+        repeat(20) { module.onSimulate(turn(rig)) }
+        assertEquals("own", module.controllerOf(rig.pony))
+        rig.server.pluginManager.registerEvents(
+            object : Listener {
+                @EventHandler
+                fun resolve(event: ControllerResolveEvent) {
+                    event.controller = "addon"
+                }
+            },
+            MockBukkit.createMockPlugin("Addon"),
+        )
+        repeat(20) { module.onSimulate(turn(rig)) }
+        assertEquals("addon", module.controllerOf(rig.pony))
+    }
+
+    @Test
+    @Tag("R-RIDE-02")
+    fun `a controller that is added replaces the ground one, a decorator wraps it, and an unknown id falls back`() {
+        val rig = rig()
+        val module = module(rig)
+        val player = rig.server.addPlayer()
+        module.mount(rig.pony, player)
+        val body = rig.bodyOf as Mount
+        module.steer(player, RideInput(forward = 1.0))
+        module.register("ground") { state, _, _ -> state.copy(speed = 0.5) }
+        module.decorate("ground", priority = 2) { inner ->
+            MovementController { s, i, c ->
+                inner.step(s, i, c).let {
+                    it.copy(
+                        speed =
+                            it.speed * 2,
+                    )
+                }
+            }
+        }
+        module.decorate("ground", priority = 1) { inner ->
+            MovementController { s, i, c ->
+                inner.step(s, i, c).let {
+                    it.copy(
+                        speed =
+                            it.speed + 0.1,
+                    )
+                }
+            }
+        }
+        module.onSimulate(turn(rig))
+        assertEquals(1.2, hypot(body.velocityNow.x, body.velocityNow.z), 1e-9)
+        module.register("ground", dev.roxandi.manimals.modules.riding.domain.GroundController)
+        module.decorate("elsewhere") { it }
+    }
+
+    @Test
+    @Tag("R-RIDE-11")
+    fun `a harness with a load pulls slower than one without`() {
+        val rig = rig()
+        rig.enabledIds = setOf("harness")
+        val module = module(rig)
+        val player = rig.server.addPlayer()
+        module.mount(rig.pony, player)
+        val body = rig.bodyOf as Mount
+        module.steer(player, RideInput(forward = 1.0))
+        repeat(30) { module.onSimulate(turn(rig)) }
+        val free = hypot(body.velocityNow.x, body.velocityNow.z)
+        assertEquals("harness", module.controllerOf(rig.pony))
+        module.setLoad(rig.pony, 3.0)
+        repeat(60) { module.onSimulate(turn(rig)) }
+        val loaded = hypot(body.velocityNow.x, body.velocityNow.z)
+        assertEquals(0.2 * 0.7, free, 1e-9)
+        assertEquals(0.2 * 0.7 * 0.25, loaded, 1e-9)
+    }
+
+    @Test
+    @Tag("R-RIDE-02")
+    fun `a leashed animal that can be ridden walks after its holder and stops near`() {
+        val rig = rig()
+        val module = module(rig)
+        val player = rig.server.addPlayer()
+        val body = rig.bodyOf as Mount
+        body.teleport(player.location.clone().add(0.0, 0.0, -10.0))
+        module.onSimulate(turn(rig))
+        assertNull(module.controllerOf(rig.pony))
+        body.holder = player
+        repeat(30) { module.onSimulate(turn(rig)) }
+        assertEquals("leash", module.controllerOf(rig.pony))
+        assertTrue(body.velocityNow.z > 0.0)
+        body.teleport(player.location)
+        repeat(30) { module.onSimulate(turn(rig)) }
+        assertEquals(0.0, hypot(body.velocityNow.x, body.velocityNow.z), 1e-9)
+        body.holder = rig.bodyOf
+        module.onSimulate(turn(rig))
+        assertNull(module.controllerOf(rig.pony))
+        body.holder = player
+        rig.riding = null
+        module.onSimulate(turn(rig))
+        assertNull(module.controllerOf(rig.pony))
     }
 }
