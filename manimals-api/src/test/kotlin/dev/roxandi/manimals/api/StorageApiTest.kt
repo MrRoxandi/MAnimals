@@ -1,5 +1,6 @@
 package dev.roxandi.manimals.api
 
+import io.mockk.mockk
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
@@ -107,6 +108,7 @@ class CosmeticsApiTest {
     }
 }
 
+@Suppress("LongMethod", "MaxLineLength")
 class ControlDefaultsTest {
     @Test
     fun `the control has no tracker or model by default and an attachment keeps its fit`() {
@@ -146,6 +148,87 @@ class ControlDefaultsTest {
         assertNull(control.tracker(animal))
         assertNull(control.modelOf(animal))
         assertNull(control.body(animal))
+        assertNull(control.stationAt(mockk()))
+        assertEquals(false, control.inState(animal, "a"))
+        assertEquals(false, control.setSkin(animal, "x"))
+        assertEquals(1.0, control.health(animal))
+        assertEquals(CALM, control.mood(animal))
+        assertEquals("", control.farm(animal))
+        control.produce(animal, mockk(), emptyMap())
+        assertEquals(emptyMap<String, Double>(), animal.geneNumbers)
+        assertEquals(
+            listOf(null, emptyMap<String, Double>(), 1.0, emptySet<String>(), null, null, 0L),
+            listOf(
+                animal.breed,
+                animal.personality,
+                animal.weight,
+                animal.traits,
+                animal.skin,
+                animal.stage,
+                animal.livedTicks,
+            ),
+        )
+        assertEquals(emptyMap<NamespacedId, Double>(), animal.needs)
+        assertEquals(emptyMap<String, Gene>(), animal.genes)
+        val module =
+            object : AnimalModule {
+                override val id = NamespacedId.of("x")
+            }
+        val snapshot =
+            object : ContentSnapshot {
+                override val revision = 1L
+            }
+        module.onEnable(snapshot)
+        module.onReload(snapshot)
+        module.onDisable()
+        module.onForget(animal)
+        module.onSimulate(SimulationTurn(animal, Lod.FULL, 1))
+        module.onLoad(mockk())
+        assertEquals(false, module.onInteract(animal, mockk(), mockk()))
+        assertEquals(emptySet<NamespacedId>(), module.requires + module.replaces)
+        val core =
+            object : MAnimals {
+                override fun animals() = error("none")
+
+                override fun species() = error("none")
+
+                override fun spawner() = error("none")
+
+                override fun modules() = error("none")
+
+                override fun control() = control
+
+                override fun texts() = error("none")
+
+                override fun card() = CardSettings()
+            }
+        assertEquals(0L, core.gameTick())
+        assertEquals(
+            listOf(null, null, null, null, null, null, null, null, null, null, null),
+            listOf(
+                core.genetics(),
+                core.reproduction(),
+                core.ownership(),
+                core.ownerIndex(),
+                core.skins(),
+                core.cosmetics(),
+                core.models(),
+                core.pet(),
+                core.storage(),
+                core.storedAnimals(),
+                core.taming(),
+            ),
+        )
+        assertNull(core.pedigree())
+        assertEquals(emptyMap<String, Cosmetic>(), core.cosmeticCatalog())
+        val skin = CompiledSkin("a", rarity = 0.5, gene = "g=cc")
+        assertEquals(skin, skin.copy())
+        assertEquals(skin.hashCode(), skin.copy().hashCode())
+        assertEquals(true, skin.toString().contains("rarity"))
+        assertEquals(
+            listOf("a", null, emptyMap<String, StageAppearance>(), emptyMap<String, CosmeticRender?>(), 0.5, "g=cc"),
+            listOf(skin.id, skin.name, skin.stages, skin.cosmetics, skin.rarity, skin.gene),
+        )
         val attach = CosmeticRender.Attach("cosmetics/bow", "cos#head")
         assertEquals(attach, attach.copy())
         assertEquals(attach.hashCode(), attach.copy().hashCode())

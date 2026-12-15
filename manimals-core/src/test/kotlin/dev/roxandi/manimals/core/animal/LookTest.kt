@@ -2,6 +2,7 @@ package dev.roxandi.manimals.core.animal
 
 import dev.roxandi.manimals.api.BodySpec
 import dev.roxandi.manimals.api.CompiledBreed
+import dev.roxandi.manimals.api.CompiledSkin
 import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.Gene
 import dev.roxandi.manimals.api.MovementClass
@@ -88,5 +89,15 @@ class LookTest {
         assertNull(chicken(emptyList()).look(null, null, 1.0).model)
         // The stage an animal is not in any more, or was never in, has no model of its species.
         assertNull(species.look(null, StageAge("juvenile"), 1.0).model)
+    }
+
+    @Test
+    @Tag("R-SKIN-01")
+    fun `a skin changes the whole look before the breed does`() {
+        val skin = CompiledSkin("ghost", null, stages = mapOf("adult" to StageAppearance("ghost_hen", null, 1.2)))
+        val look = species.look(SILKIE, StageAge("adult"), 1.0, skin)
+        assertEquals(Look("ghost_hen", mapOf("peck" to "peck_feathers"), mapOf("run" to "trot"), 1.2), look)
+        val other = CompiledSkin("plain", null)
+        assertEquals("silkie", species.look(SILKIE, StageAge("adult"), 1.0, other).model)
     }
 }

@@ -406,10 +406,16 @@ public class AnimalBinder(
         val growth = animal.growth ?: spec.growth()?.also { animal.growth = it }
         val age = growth?.age(animal.data.stage, animal.data.stageTicks)
         val scale = if (growth == null || age == null) 1.0 else growth.scale(age)
-        return spec.look(animal.data.breed?.let(spec.breeds::get), age, scale).let {
-            // R-GEN-05: the `size` gene scales the model of the stage, it does not replace it.
-            it.copy(scale = it.scale * sizeScale(animal.data.genes))
-        }
+        return spec
+            .look(
+                animal.data.breed?.let(spec.breeds::get),
+                age,
+                scale,
+                animal.data.skin?.let(spec.skins::get),
+            ).let {
+                // R-GEN-05: the `size` gene scales the model of the stage, it does not replace it.
+                it.copy(scale = it.scale * sizeScale(animal.data.genes))
+            }
     }
 
     private fun onBody(
@@ -449,11 +455,25 @@ public class AnimalBinder(
         }
     }
 
-    /** The body of the loaded [animal], or null when it is not loaded now. */
+    /** R-SKIN-01: changes the skin of the loaded [animal] and draws it again; call it on the thread of the animal. */
+    internal fun setSkin(
+        animal: Animal,
+        skin: String?,
+    ): Boolean {
+        val live = byId[animal.id]
+        val spec = live?.let { reader.spec(it.data) }
+        if (live == null || spec == null || skin !in spec.skins.keys + null) return false
+        update(animal) { it.copy(skin = skin) }
+        apply(live)
+        return true
+    }
+
+    /** The model of the loaded [animal], or null when it is not loaded now. */
     internal fun modelOf(animal: Animal): NamespacedId? = byId[animal.id]?.animator?.model
 
     internal fun trackerOf(animal: Animal): ModelTracker? = byId[animal.id]?.animator?.tracker
 
+    /** The body of the loaded [animal], or null when it is not loaded now. */
     internal fun bodyOf(animal: Animal): Mob? = byId[animal.id]?.body as? Mob
 
     internal fun individualOf(animal: Animal): Individual? = byId[animal.id]?.data

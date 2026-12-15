@@ -3,6 +3,7 @@ package dev.roxandi.manimals.core.animal
 import com.destroystokyo.paper.event.entity.EntityAddToWorldEvent
 import com.destroystokyo.paper.event.entity.EntityRemoveFromWorldEvent
 import dev.roxandi.manimals.api.BodySpec
+import dev.roxandi.manimals.api.CompiledSkin
 import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.Gene
 import dev.roxandi.manimals.api.GeneSpec
@@ -10,6 +11,7 @@ import dev.roxandi.manimals.api.GrowthSpec
 import dev.roxandi.manimals.api.MovementClass
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.Species
+import dev.roxandi.manimals.api.StageAppearance
 import dev.roxandi.manimals.api.StageSpec
 import dev.roxandi.manimals.core.scheduler.AnimalScheduler
 import dev.roxandi.manimals.core.simulation.LodSettings
@@ -45,6 +47,7 @@ import org.junit.jupiter.api.Test
 import org.mockbukkit.mockbukkit.MockBukkit
 import org.mockbukkit.mockbukkit.ServerMock
 import java.util.Locale
+import java.util.UUID
 
 private object Now : AnimalScheduler {
     override fun runOnEntity(
@@ -196,6 +199,27 @@ class AnimalBinderTest {
             ),
             models.journal,
         )
+    }
+
+    @Test
+    @Tag("R-SKIN-01")
+    fun `a skin redraws the animal with its own model and the plain look comes back`() {
+        draw(HORSE, stage("adult", "test_quadruped"))
+        content[HORSE] =
+            content.getValue(HORSE).copy(
+                skins = mapOf("bird" to CompiledSkin("bird", stages = mapOf("adult" to StageAppearance("test_bird")))),
+            )
+        val body = spawn()
+        val animal = checkNotNull(binder.get(body))
+
+        assertFalse(binder.setSkin(animal, "red"))
+        assertTrue(binder.setSkin(animal, "bird"))
+        assertEquals("test_bird", models.modelOn(body))
+        assertEquals("bird", live(body).skin)
+        assertTrue(binder.setSkin(checkNotNull(binder.get(body)), null))
+        assertEquals("test_quadruped", models.modelOn(body))
+        assertNull(live(body).skin)
+        assertFalse(binder.setSkin(Individual(UUID(0, 1), HORSE, null, 1, emptyMap()), "bird"))
     }
 
     @Test

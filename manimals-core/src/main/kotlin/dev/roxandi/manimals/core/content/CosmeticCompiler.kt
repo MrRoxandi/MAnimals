@@ -79,7 +79,7 @@ private fun tint(node: RawNode?): Map<String, List<String>> =
         }.toMap()
 
 // A key with `~` is a render that is null: the cosmetic cannot be worn there.
-private fun renders(node: RawNode?): Map<String, CosmeticRender?> =
+internal fun renders(node: RawNode?): Map<String, CosmeticRender?> =
     (node as? MapNode)?.entries.orEmpty().mapValues { (_, entry) -> renderOf(entry.value) }
 
 private fun renderOf(node: RawNode): CosmeticRender? {

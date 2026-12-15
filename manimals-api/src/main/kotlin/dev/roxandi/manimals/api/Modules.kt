@@ -116,6 +116,12 @@ public interface AnimalControl {
         value: Double,
     )
 
+    /** Gives [animal] the skin [skin] of its species (null: the plain look) and draws it again; false if not loaded. */
+    public fun setSkin(
+        animal: Animal,
+        skin: String?,
+    ): Boolean = false
+
     /** The tracker of the model drawn on [animal], or null when it has none. */
     public fun tracker(animal: Animal): dev.roxandi.manimals.api.providers.ModelTracker? = null
 

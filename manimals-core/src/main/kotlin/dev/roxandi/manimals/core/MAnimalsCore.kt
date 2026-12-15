@@ -531,6 +531,9 @@ public class MAnimalsCore(
     public override fun pet(): dev.roxandi.manimals.api.Pet? =
         modules.get(NamespacedId.of("pet")) as? dev.roxandi.manimals.api.Pet
 
+    public override fun skins(): dev.roxandi.manimals.api.Skins? =
+        modules.get(NamespacedId.of("skins")) as? dev.roxandi.manimals.api.Skins
+
     public override fun cosmetics(): dev.roxandi.manimals.api.Cosmetics? =
         modules.get(NamespacedId.of("cosmetics")) as? dev.roxandi.manimals.api.Cosmetics
 

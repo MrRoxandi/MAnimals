@@ -2,7 +2,9 @@ package dev.roxandi.manimals.core.species
 
 import dev.roxandi.manimals.api.AgingSpec
 import dev.roxandi.manimals.api.BodySpec
+import dev.roxandi.manimals.api.CompiledSkin
 import dev.roxandi.manimals.api.CompiledSpecies
+import dev.roxandi.manimals.api.CosmeticRender
 import dev.roxandi.manimals.api.DropSpec
 import dev.roxandi.manimals.api.GeneSpec
 import dev.roxandi.manimals.api.GrowthSpec
@@ -584,5 +586,44 @@ class SpeciesCompilerTest {
         assertEquals(listOf("a", "b"), compiled.cosmeticSlots.getValue("bows").bones)
         assertEquals(2, compiled.cosmeticSlots.getValue("head").order)
         assertEquals(Int.MAX_VALUE, compiled.maxAttached)
+    }
+
+    @Test
+    @Tag("R-SKIN-01")
+    fun `skins are read with their stages, cosmetics and chance`() {
+        val text =
+            """
+            body: { type: HORSE, movement: ground }
+            skins:
+              default: by_breed
+              owner_bound: true
+              available:
+                black:
+                  name: Black
+                  stages: { adult: { model: horse_black, scale: 1.1 } }
+                  cosmetics:
+                    saddle: { mode: part, part: saddle/black }
+                    bow: ~
+              rare:
+                black: { chance: 0.05 }
+                cremello: { gene: color=cc }
+                odd: { chance: 7 }
+            """.trimIndent()
+        val skins = species(load(mapOf("species/x.yml" to text)), "x").skins
+        val black = skins.getValue("black")
+        assertEquals("Black", black.name)
+        assertEquals(0.05, black.rarity)
+        assertEquals("horse_black", black.stages.getValue("adult").model)
+        assertEquals(CosmeticRender.Part("saddle/black"), black.cosmetics["saddle"])
+        assertEquals(CompiledSkin("cremello", rarity = 1.0, gene = "color=cc"), skins.getValue("cremello"))
+        assertEquals(1.0, skins.getValue("odd").rarity)
+        val listed =
+            species(
+                load(
+                    mapOf("species/y.yml" to "body: { type: HORSE, movement: ground }\nskins: { available: [a, b] }"),
+                ),
+                "y",
+            )
+        assertEquals(listOf("a", "b"), listed.skins.keys.toList())
     }
 }

@@ -15,6 +15,9 @@ All notable changes to MAnimals are documented here. The format follows
 - Cosmetics: `cosmetics/*.yml`, `/animals equip` and `unequip`, renders `part`, `attach` and `composite` with size
   variants, the lookup skin > species > template > default, the reasons to refuse an item, hides and enables. API:
   `Cosmetics`, `Cosmetic`, `CosmeticRender`, `CompiledSpecies.templates`, `AnimalControl.tracker` and `modelOf`.
+- Skins: `skins:` of a species (a look per stage, own renders of cosmetics, rare skins by chance or gene), skins owned by
+  a player or an animal, `/animals skin`, `MA-COS-020` when a skin lacks tag bones. API: `Skins`, `SkinProvider`,
+  `CompiledSkin`, `CompiledSpecies.skins`, `Animal.skin`, `AnimalControl.setSkin`, `MAnimals.skins()`.
 - Pet commands: `/animals command` (follow, stay, sit, home, guard) by trust, `owner_join` and `owner_leave` events, the
   behavior template `pet`; behaviors read `trust`, `owner_online`, `owner_near` and `@owner`. API: `Pet`, `PetCommands`.
 - Storage: `/animals store` keeps an animal in an item that lets it out once (table `stored_animals`, migration V3).

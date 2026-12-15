@@ -62,6 +62,7 @@ class IndividualCodecTest {
 
     private fun holder(): PersistentDataContainer = PersistentDataContainerMock()
 
+    @Suppress("CyclomaticComplexMethod")
     private fun random(random: SeededRandom): Individual {
         val genes =
             (0 until random.nextInt(5)).associate { index ->
@@ -111,6 +112,7 @@ class IndividualCodecTest {
                 bonusDay = if (random.nextInt(2) == 0) null else random.nextInt(1_000_000).toLong(),
                 bonusGiven = if (random.nextInt(2) == 0) 0 else random.nextInt(100_000).toLong(),
                 traits = traits(random),
+                skin = if (random.nextInt(2) == 0) null else "skin${random.nextInt(9)}",
             )
         if (random.nextInt(2) == 0) return individual
         return individual.with(CounterCodec(2), random.nextInt(100), holder().adapterContext)

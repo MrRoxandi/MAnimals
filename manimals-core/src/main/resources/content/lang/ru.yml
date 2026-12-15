@@ -142,7 +142,7 @@ animals:
   off: "<red>Владение выключено.</red>"
   empty: "<gray>У вас нет животных.</gray>"
   line: "<gray>{number}.</gray> <white>{name}</white> <gray>в {x} {y} {z}</gray>"
-  usage: "<gray>/animals [list]; /animals name|access|release|whistle|store|command|equip|unequip <номер или имя> ...</gray>"
+  usage: "<gray>/animals [list]; /animals name|access|release|whistle|store|command|equip|unequip|skin <номер или имя> ...</gray>"
   notOwned: "<red>У вас нет такого животного.</red>"
   notLoaded: "<red>Животное не рядом. Позовите его командой /animals whistle.</red>"
   failed: "<red>Не получилось.</red>"
@@ -159,6 +159,13 @@ animals:
   notObeyed: "<red>{name} пока не выполняет {command}.</red>"
   equipped: "<green>{name} теперь носит это.</green>"
   unequipped: "<yellow>{name}: вещь вернулась в инвентарь.</yellow>"
+  skins: "<gray>{name} может носить: {list}</gray>"
+  skinned: "<green>У {name} новый облик.</green>"
+  skin:
+    unknown: "<red>Такого скина нет.</red>"
+    not_owned: "<red>У вас нет этого скина.</red>"
+    tags: "<red>В этом скине у {name} пропали бы кости для косметики или сидений.</red>"
+    not_allowed: "<red>Вы не можете это менять.</red>"
   cosmetic:
     not_a_cosmetic: "<red>Этот предмет не для животных.</red>"
     no_render: "<red>{name} не может это носить.</red>"
