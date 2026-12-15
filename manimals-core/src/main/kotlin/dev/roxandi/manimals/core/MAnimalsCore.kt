@@ -486,7 +486,13 @@ public class MAnimalsCore(
 
     /** Dirt of the closest home station, as a share; call on the owning region. */
     public fun stallDirt(location: org.bukkit.Location): Double =
-        stations.nearest(location, stations.searchRadius, use = dev.roxandi.manimals.api.StationUse.HOME)?.let(stations::dirt) ?: 0.0
+        stations
+            .nearest(
+                location,
+                stations.searchRadius,
+                use = dev.roxandi.manimals.api.StationUse.HOME,
+            )?.let(stations::dirt)
+            ?: 0.0
 
     public override fun genetics(): Genetics? = registries.genetics.all().lastOrNull()
 

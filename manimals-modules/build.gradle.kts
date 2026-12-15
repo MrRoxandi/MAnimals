@@ -12,4 +12,5 @@ dependencies {
     // The tests build compiled species, which name a vanilla body.
     testImplementation(libs.paper.api)
     testImplementation(libs.mockbukkit)
+    testImplementation(project(":manimals-core"))
 }

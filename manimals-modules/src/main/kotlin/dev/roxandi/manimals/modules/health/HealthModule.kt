@@ -3,6 +3,7 @@ package dev.roxandi.manimals.modules.health
 import dev.roxandi.manimals.api.Animal
 import dev.roxandi.manimals.api.AnimalDeathEvent
 import dev.roxandi.manimals.api.AnimalModule
+import dev.roxandi.manimals.api.ContagionSpec
 import dev.roxandi.manimals.api.ContentSnapshot
 import dev.roxandi.manimals.api.DiseaseSpec
 import dev.roxandi.manimals.api.GuiTab
@@ -34,13 +35,15 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutionException
 
 /** Persistent lifespan, disease progression, and veterinary treatment. */
+@Suppress("TooManyFunctions", "ReturnCount")
 public class HealthModule(
     private val services: MAnimals,
     private val plugin: Plugin,
     private val async: (() -> Unit) -> Unit,
     private val nextTick: (Entity, () -> Unit) -> Unit,
     private val stallDirt: (Location) -> Double,
-) : AnimalModule, Listener {
+) : AnimalModule,
+    Listener {
     override val id: NamespacedId = NamespacedId.of("health")
     private val control get() = services.control()
     private lateinit var registries: Registries
@@ -91,7 +94,11 @@ public class HealthModule(
         }
     }
 
-    private fun shouldDie(animal: Animal, before: HealthState, window: Long): Boolean {
+    private fun shouldDie(
+        animal: Animal,
+        before: HealthState,
+        window: Long,
+    ): Boolean {
         val lifespan = animal.geneNumbers["lifespan"]?.toLong()?.takeIf { it > 0 } ?: return false
         if (window <= 0) return false
         val age = before.unloadedAge + animal.livedTicks.coerceAtMost(Long.MAX_VALUE - before.unloadedAge)
@@ -119,13 +126,18 @@ public class HealthModule(
             }
         }
         for ((id, progress) in before.illnesses) {
-            val spec = diseases[id] ?: continue
             if (body.isDead) break
-            pulse(animal, body, id, spec, progress, now)
+            diseases[id]?.let { pulse(animal, body, id, it, progress, now) }
         }
     }
 
-    private fun risk(animal: Animal, where: Location, spec: DiseaseSpec, health: HealthState, season: String?): Double {
+    private fun risk(
+        animal: Animal,
+        where: Location,
+        spec: DiseaseSpec,
+        health: HealthState,
+        season: String?,
+    ): Double {
         val factors = spec.risk
         val crowd = factors.crowdRadius > 0.0 && nearby(where, factors.crowdRadius, animal).size >= factors.crowdLimit
         val hungry = (control.needs(animal)[HUNGER] ?: 100.0) < factors.hungryBelow
@@ -139,33 +151,57 @@ public class HealthModule(
         )
     }
 
-    private fun pulse(animal: Animal, body: Mob, id: String, spec: DiseaseSpec, progress: Illness, now: Long) {
+    private fun pulse(
+        animal: Animal,
+        body: Mob,
+        id: String,
+        spec: DiseaseSpec,
+        progress: Illness,
+        now: Long,
+    ) {
         val symptoms = spec.symptoms?.takeIf { now - progress.lastDamage >= it.interval }
         val contagion = spec.contagion?.takeIf { now - progress.lastSpread >= it.interval }
         if (symptoms == null && contagion == null) return
         val current = state(animal) ?: return
-        val changed = Illness(
-            lastDamage = if (symptoms == null) progress.lastDamage else now,
-            lastSpread = if (contagion == null) progress.lastSpread else now,
-        )
+        val changed =
+            Illness(
+                lastDamage = if (symptoms == null) progress.lastDamage else now,
+                lastSpread = if (contagion == null) progress.lastSpread else now,
+            )
         save(animal, current.copy(illnesses = current.illnesses + (id to changed)))
         if (contagion != null) {
-            val where = body.location
-            for ((targetBody, target) in nearby(where, contagion.radius, animal)) {
-                val targetHealth = state(target) ?: continue
-                if (id in targetHealth.illnesses) continue
-                if (spec.immunityPenalty > 0 && !hasKinship(target, targetBody, targetHealth)) continue
-                val chance = contagiousChance(
-                    targetBody.location.distanceSquared(where), contagion.radius, contagion.chance,
-                    immune(target, spec, targetHealth),
-                )
-                if (random(target, id, now xor animal.id.leastSignificantBits) < chance) infect(target, id)
-            }
+            spread(animal, body.location, id, spec, contagion, now)
         }
         if (symptoms != null) control.damage(animal, symptoms.damage, "disease:$id")
     }
 
-    private fun infect(animal: Animal, disease: String) {
+    private fun spread(
+        animal: Animal,
+        where: Location,
+        id: String,
+        spec: DiseaseSpec,
+        contagion: ContagionSpec,
+        now: Long,
+    ) {
+        for ((targetBody, target) in nearby(where, contagion.radius, animal)) {
+            val health = state(target)?.takeUnless { id in it.illnesses } ?: continue
+            if (spec.immunityPenalty == 0.0 || hasKinship(target, targetBody, health)) {
+                val chance =
+                    contagiousChance(
+                        targetBody.location.distanceSquared(where),
+                        contagion.radius,
+                        contagion.chance,
+                        immune(target, spec, health),
+                    )
+                if (random(target, id, now xor animal.id.leastSignificantBits) < chance) infect(target, id)
+            }
+        }
+    }
+
+    private fun infect(
+        animal: Animal,
+        disease: String,
+    ) {
         val health = state(animal) ?: return
         if (disease in health.illnesses) return
         val now = services.gameTick()
@@ -175,11 +211,23 @@ public class HealthModule(
         }
     }
 
-    override fun onInteract(animal: Animal, player: Player, item: ItemStack): Boolean {
+    override fun onInteract(
+        animal: Animal,
+        player: Player,
+        item: ItemStack,
+    ): Boolean {
         val health = state(animal) ?: return false
-        val diseases = services.species().get(animal.species)?.diseases.orEmpty()
+        val diseases =
+            services
+                .species()
+                .get(animal.species)
+                ?.diseases
+                .orEmpty()
         val held = registries.itemProviders.refOf(item) ?: return false
-        val diagnosis = health.illnesses.keys.sorted().firstOrNull { diseases[it]?.cure?.item == held } ?: return false
+        val diagnosis =
+            health.illnesses.keys
+                .sorted()
+                .firstOrNull { diseases[it]?.cure?.item == held } ?: return false
         val cure = checkNotNull(diseases[diagnosis]?.cure)
         val vet = player.hasPermission(VETERINARIAN)
         val works = random(animal, diagnosis, health.treatments) < cureChance(cure.chance, vet, cure.vetMultiplier)
@@ -196,17 +244,22 @@ public class HealthModule(
         return true
     }
 
-    private fun hasKinship(animal: Animal, body: Mob, before: HealthState): Boolean {
+    private fun hasKinship(
+        animal: Animal,
+        body: Mob,
+        before: HealthState,
+    ): Boolean {
         val pedigree = services.pedigree() ?: return true
         if (before.inbreeding != null) return true
         if (awaitingKinship.add(animal.id)) {
             async {
-                val kinship = try {
-                    pedigree.parents(animal.id)?.let { pedigree.inbreeding(it.sire, it.dam) } ?: 0.0
-                } catch (failure: ExecutionException) {
-                    plugin.logger.warning("Cannot calculate disease immunity: ${failure.cause?.message}")
-                    null
-                }
+                val kinship =
+                    try {
+                        pedigree.parents(animal.id)?.let { pedigree.inbreeding(it.sire, it.dam) } ?: 0.0
+                    } catch (failure: ExecutionException) {
+                        plugin.logger.warning("Cannot calculate disease immunity: ${failure.cause?.message}")
+                        null
+                    }
                 nextTick(body) {
                     awaitingKinship.remove(animal.id)
                     val current = state(animal)
@@ -217,19 +270,34 @@ public class HealthModule(
         return false
     }
 
-    private fun journal(animal: Animal, kind: JournalKind, detail: String) {
+    private fun journal(
+        animal: Animal,
+        kind: JournalKind,
+        detail: String,
+    ) {
         services.pedigree()?.note(animal.id, services.gameTick(), kind, detail)
     }
 
-    private fun nearby(where: Location, radius: Double, animal: Animal): List<Pair<Mob, Animal>> =
+    private fun nearby(
+        where: Location,
+        radius: Double,
+        animal: Animal,
+    ): List<Pair<Mob, Animal>> =
         where.world.getNearbyEntities(where, radius, radius, radius).filterIsInstance<Mob>().mapNotNull { body ->
-            val target = services.animals().get(body)
-            if (target != null && target.id != animal.id && target.species == animal.species &&
-                body.location.distanceSquared(where) <= radius * radius && !body.isDead
-            ) body to target else null
+                val target = services.animals().get(body) ?: return@mapNotNull null
+                val eligible = target.id != animal.id && target.species == animal.species
+            val close = body.location.distanceSquared(where) <= radius * radius
+                if (eligible && close && !body.isDead) {
+                body to target
+            } else {
+                null
+            }
         }
 
-    private fun save(animal: Animal, value: HealthState): Boolean = control.writeData(animal, HealthData, value)
+    private fun save(
+        animal: Animal,
+        value: HealthState,
+    ): Boolean = control.writeData(animal, HealthData, value)
 
     private fun state(animal: Animal): HealthState? =
         try {
@@ -243,20 +311,36 @@ private val HUNGER = NamespacedId.of("hunger")
 private const val VETERINARIAN = "manimals.vet"
 private const val AGING_STREAM = 17L
 
-private fun immune(animal: Animal, spec: DiseaseSpec, health: HealthState): Double =
-    immunity(animal.geneNumbers["immunity"] ?: spec.immunity, health.inbreeding ?: 0.0, spec.immunityPenalty)
+private fun immune(
+    animal: Animal,
+    spec: DiseaseSpec,
+    health: HealthState,
+): Double = immunity(animal.geneNumbers["immunity"] ?: spec.immunity, health.inbreeding ?: 0.0, spec.immunityPenalty)
 
-private fun random(animal: Animal, disease: String, ordinal: Long): Double =
-    SeededRandom(animal.id.leastSignificantBits xor ordinal).stream(disease.hashCode().toLong()).nextDouble()
+private fun random(
+    animal: Animal,
+    disease: String,
+    ordinal: Long,
+): Double = SeededRandom(animal.id.leastSignificantBits xor ordinal).stream(disease.hashCode().toLong()).nextDouble()
 
-private fun diagnosisTab(state: (Animal) -> HealthState?): GuiTab = object : GuiTab {
-    override val id = NamespacedId.of("diagnosis")
-    override val slot = 22
-    override val permission = VETERINARIAN
-    override val icon = "minecraft:glass_bottle"
-    override val title = "health.diagnosis.title"
-    override val lines = listOf("health.diagnosis.line")
+private fun diagnosisTab(state: (Animal) -> HealthState?): GuiTab =
+    object : GuiTab {
+        override val id = NamespacedId.of("diagnosis")
+        override val slot = 22
+        override val permission = VETERINARIAN
+        override val icon = "minecraft:glass_bottle"
+        override val title = "health.diagnosis.title"
+        override val lines = listOf("health.diagnosis.line")
 
-    override fun values(animal: Animal): Map<String, String> =
-        mapOf("diseases" to state(animal)?.illnesses?.keys.orEmpty().sorted().joinToString().ifEmpty { "—" })
-}
+        override fun values(animal: Animal): Map<String, String> =
+            mapOf(
+                "diseases" to
+                    state(animal)
+                        ?.illnesses
+                        ?.keys
+                        .orEmpty()
+                        .sorted()
+                        .joinToString()
+                        .ifEmpty { "—" },
+            )
+    }

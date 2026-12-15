@@ -23,7 +23,10 @@ internal object HealthData : ModuleDataCodec<HealthState> {
     override val id = NamespacedId.of("health")
     override val version = 1
 
-    override fun encode(value: HealthState, into: PersistentDataContainer) {
+    override fun encode(
+        value: HealthState,
+        into: PersistentDataContainer,
+    ) {
         into.set(key("unloaded_age"), PersistentDataType.LONG, value.unloadedAge)
         into.set(key("risk_day"), PersistentDataType.LONG, value.riskDay)
         into.set(key("treatments"), PersistentDataType.LONG, value.treatments)
@@ -35,7 +38,10 @@ internal object HealthData : ModuleDataCodec<HealthState> {
         into.set(key("illnesses"), PersistentDataType.TAG_CONTAINER, illnesses)
     }
 
-    override fun decode(version: Int, from: PersistentDataContainer): HealthState {
+    override fun decode(
+        version: Int,
+        from: PersistentDataContainer,
+    ): HealthState {
         val illnesses = from.get(key("illnesses"), PersistentDataType.TAG_CONTAINER)
         return HealthState(
             from.getOrDefault(key("unloaded_age"), PersistentDataType.LONG, 0L),

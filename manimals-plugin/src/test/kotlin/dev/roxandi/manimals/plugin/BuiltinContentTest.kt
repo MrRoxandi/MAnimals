@@ -44,6 +44,48 @@ class BuiltinContentTest {
 
     @Test
     @Tag("validateContent")
+    fun `the sick template and disease configuration can be enabled on a species`() {
+        MockBukkit.mock()
+        try {
+            val plugin = MockBukkit.load(MAnimalsPlugin::class.java)
+            val dir = plugin.dataFolder.resolve("species").also { it.mkdirs() }
+            dir.resolve("sick_test.yml").writeText(
+                """
+                body: {type: HORSE, movement: ground}
+                behavior: {extends: [base/animal, sick]}
+                genes: {lifespan: {min: 30gd, max: 60gd}}
+                aging: {death_window: 2gd}
+                diseases:
+                  hoof_rot:
+                    daily_risk: 0.02
+                    immunity: 0.25
+                    immunity_penalty: 1
+                    risk: {crowd_radius: 5, crowd_limit: 4, crowding: 2, dirty_above: 0.5, dirt: 3}
+                    contagion: {interval: 20s, radius: 4, chance: 0.15}
+                    symptoms: {interval: 5m, damage: 1}
+                    cure: {item: "minecraft:honey_bottle", chance: 0.5, vet_mult: 2}
+                """.trimIndent(),
+            )
+            plugin.core.reload()
+            val snapshot = checkNotNull(plugin.core.snapshot())
+            val id = NamespacedId.of("sick_test")
+            val spec = checkNotNull(snapshot.species[id])
+            assertEquals(48_000L, spec.aging.deathWindow)
+            assertEquals(
+                2.0,
+                spec.diseases
+                    .getValue("hoof_rot")
+                    .cure
+                    ?.vetMultiplier,
+            )
+            assertTrue("activity/sick/limp" in snapshot.behaviors.getValue(id).states)
+        } finally {
+            MockBukkit.unmock()
+        }
+    }
+
+    @Test
+    @Tag("validateContent")
     fun `the merged tree of every built-in species is as the golden file says`() {
         withContent { snapshot ->
             species.forEach { id ->
