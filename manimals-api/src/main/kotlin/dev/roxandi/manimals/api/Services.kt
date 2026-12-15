@@ -43,6 +43,12 @@ public interface MAnimals {
     /** The stored index of owned animals; null when the database is off. */
     public fun ownerIndex(): OwnerIndex? = null
 
+    /** The configured storage module, if enabled. */
+    public fun storage(): Storage? = null
+
+    /** The table of stored animals; null when the database is off. */
+    public fun storedAnimals(): StoredAnimals? = null
+
     /** The configured taming module, if enabled. */
     public fun taming(): Taming? = null
 

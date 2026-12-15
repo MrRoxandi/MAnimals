@@ -51,6 +51,7 @@ import dev.roxandi.manimals.core.db.Database
 import dev.roxandi.manimals.core.db.DatabaseSettings
 import dev.roxandi.manimals.core.db.SqlOwnerIndex
 import dev.roxandi.manimals.core.db.SqlPedigree
+import dev.roxandi.manimals.core.db.SqlStoredAnimals
 import dev.roxandi.manimals.core.feeding.Feeding
 import dev.roxandi.manimals.core.feeding.FeedingSettings
 import dev.roxandi.manimals.core.i18n.Localization
@@ -195,6 +196,7 @@ public class MAnimalsCore(
     @Volatile
     private var pedigreeValue: Pedigree? = null
     private var ownerIndexValue: dev.roxandi.manimals.api.OwnerIndex? = null
+    private var storedValue: dev.roxandi.manimals.api.StoredAnimals? = null
 
     /** R-STN-01…03: the stations of the world by chunk, their inventories being read on the thread of the animal. */
     private val stations: Stations =
@@ -454,6 +456,7 @@ public class MAnimalsCore(
         // Every queued write is finished before the pool closes.
         pedigreeValue = null
         ownerIndexValue = null
+        storedValue = null
         databaseValue?.close()
         databaseValue = null
     }
@@ -464,10 +467,12 @@ public class MAnimalsCore(
         databaseValue = null
         pedigreeValue = null
         ownerIndexValue = null
+        storedValue = null
         val database = Database.open(settings, contentRoot, gameClock.tick, log) ?: return
         databaseValue = database
         pedigreeValue = SqlPedigree(database)
         ownerIndexValue = SqlOwnerIndex(database)
+        storedValue = SqlStoredAnimals(database)
     }
 
     public override fun animals(): Animals = binder
@@ -507,6 +512,11 @@ public class MAnimalsCore(
     public override fun pedigree(): Pedigree? = pedigreeValue
 
     public override fun ownerIndex(): dev.roxandi.manimals.api.OwnerIndex? = ownerIndexValue
+
+    public override fun storedAnimals(): dev.roxandi.manimals.api.StoredAnimals? = storedValue
+
+    public override fun storage(): dev.roxandi.manimals.api.Storage? =
+        modules.get(NamespacedId.of("storage")) as? dev.roxandi.manimals.api.Storage
 
     public override fun ownership(): dev.roxandi.manimals.api.Ownership? =
         modules.get(NamespacedId.of("ownership")) as? dev.roxandi.manimals.api.Ownership

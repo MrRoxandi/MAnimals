@@ -12,6 +12,8 @@ All notable changes to MAnimals are documented here. The format follows
 
 ### Added
 
+- Storage: `/animals store` keeps an animal in an item that lets it out once (table `stored_animals`, migration V3).
+  API: `Storage`, `StoredAnimals`, `StoredAnimal`.
 - Ownership: access rights per player, limits per player (`manimals.limit.<n>`) and per chunk, releasing, the owners
   index with last positions, `/animals` (list, name, access, release, whistle). API: `Ownership`, `OwnerIndex`,
   `AccessGroupProvider`. The database gets migration V2 for the index columns.
