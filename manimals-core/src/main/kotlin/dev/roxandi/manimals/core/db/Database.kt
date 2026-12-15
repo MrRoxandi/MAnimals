@@ -2,9 +2,12 @@ package dev.roxandi.manimals.core.db
 
 import com.zaxxer.hikari.HikariConfig
 import com.zaxxer.hikari.HikariDataSource
+import org.jetbrains.exposed.v1.jdbc.JdbcTransaction
+import org.jetbrains.exposed.v1.jdbc.transactions.TransactionManager
+import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import java.nio.file.Files
 import java.nio.file.Path
-import java.sql.Connection
+import org.jetbrains.exposed.v1.jdbc.Database as ExposedDatabase
 
 /**
  * The open database of the plugin: a HikariCP pool, the single [writer] thread and the applied migrations.
@@ -15,16 +18,19 @@ public class Database private constructor(
     private val source: HikariDataSource,
     public val writer: DbWriter,
 ) : AutoCloseable {
-    /** Runs [block] with a connection after every write queued before the call. */
-    public fun <T> read(block: (Connection) -> T): T = writer.call { source.connection.use(block) }
+    private val exposed = ExposedDatabase.connect(source)
+
+    /** Runs [block] after every write queued before the call. */
+    public fun <T> read(block: JdbcTransaction.() -> T): T = writer.call { transaction(exposed, statement = block) }
 
     /** Queues [block] to the writer; the caller is not blocked. */
-    public fun write(block: (Connection) -> Unit) {
-        writer.submit { source.connection.use(block) }
+    public fun write(block: JdbcTransaction.() -> Unit) {
+        writer.submit { transaction(exposed, statement = block) }
     }
 
     override fun close() {
         writer.close()
+        TransactionManager.closeAndUnregister(exposed)
         source.close()
     }
 
@@ -51,7 +57,7 @@ public class Database private constructor(
                         poolName = "manimals-db"
                         jdbcUrl = settings.url(folder)
                         maximumPoolSize = settings.maxPool
-                        if (settings.type == DatabaseType.MARIADB) {
+                        if (settings.type != DatabaseType.SQLITE) {
                             username = settings.user
                             password = settings.password
                         }

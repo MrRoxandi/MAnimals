@@ -6,12 +6,37 @@ import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.Parents
 import dev.roxandi.manimals.api.Pedigree
 import dev.roxandi.manimals.core.pedigree.Inbreeding
-import java.sql.Connection
-import java.sql.PreparedStatement
+import org.jetbrains.exposed.v1.core.SortOrder
+import org.jetbrains.exposed.v1.core.Table
+import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.inList
+import org.jetbrains.exposed.v1.core.max
+import org.jetbrains.exposed.v1.jdbc.insert
+import org.jetbrains.exposed.v1.jdbc.select
+import org.jetbrains.exposed.v1.jdbc.upsert
 import java.util.UUID
 
 // The columns of `life_journal.detail`; a longer note is cut.
 private const val MAX_DETAIL = 512
+
+private object Lineage : Table("pedigree") {
+    val child = varchar("child", 36)
+    val sire = varchar("sire", 36).nullable()
+    val dam = varchar("dam", 36).nullable()
+    val species = varchar("species", 128)
+    val breed = varchar("breed", 128).nullable()
+    val bornTick = long("born_tick")
+    override val primaryKey = PrimaryKey(child)
+}
+
+private object Journal : Table("life_journal") {
+    val animal = varchar("animal", 36)
+    val seq = integer("seq")
+    val tick = long("tick")
+    val kind = varchar("kind", 32)
+    val detail = varchar("detail", MAX_DETAIL)
+    override val primaryKey = PrimaryKey(animal, seq)
+}
 
 /**
  * The pedigree and life journal stored in the tables of `V1__init.sql`. Reads run after the queued writes, so a
@@ -20,7 +45,7 @@ private const val MAX_DETAIL = 512
 public class SqlPedigree(
     private val database: Database,
 ) : Pedigree {
-    override fun parents(id: UUID): Parents? = database.read { connection -> fetch(connection, listOf(id))[id] }
+    override fun parents(id: UUID): Parents? = database.read { fetch(listOf(id))[id] }
 
     override fun ancestors(
         id: UUID,
@@ -49,21 +74,18 @@ public class SqlPedigree(
         detail: String,
     ) {
         val note = detail.ifBlank { "born ${species.value}${breed?.let { " $it" }.orEmpty()}" }
-        database.write { connection ->
-            connection.prepareStatement("DELETE FROM pedigree WHERE child = ?").use { statement ->
-                statement.bind(child.toString())
-                statement.executeUpdate()
+        database.write {
+            Lineage.upsert {
+                it[Lineage.child] = child.toString()
+                it[Lineage.sire] = sire?.toString()
+                it[Lineage.dam] = dam?.toString()
+                it[Lineage.species] = species.value
+                it[Lineage.breed] = breed
+                it[bornTick] = tick
             }
-            connection
-                .prepareStatement(
-                    "INSERT INTO pedigree (child, sire, dam, species, breed, born_tick) VALUES (?, ?, ?, ?, ?, ?)",
-                ).use { insert ->
-                    insert.bind(child.toString(), sire?.toString(), dam?.toString(), species.value, breed, tick)
-                    insert.executeUpdate()
-                }
-            insertJournal(connection, child, tick, JournalKind.BIRTH, note)
-            sire?.let { insertJournal(connection, it, tick, JournalKind.OFFSPRING, "child $child") }
-            dam?.let { insertJournal(connection, it, tick, JournalKind.OFFSPRING, "child $child") }
+            insertJournal(child, tick, JournalKind.BIRTH, note)
+            sire?.let { insertJournal(it, tick, JournalKind.OFFSPRING, "child $child") }
+            dam?.let { insertJournal(it, tick, JournalKind.OFFSPRING, "child $child") }
         }
     }
 
@@ -73,7 +95,7 @@ public class SqlPedigree(
         kind: JournalKind,
         detail: String,
     ) {
-        database.write { connection -> insertJournal(connection, animal, tick, kind, detail) }
+        database.write { insertJournal(animal, tick, kind, detail) }
     }
 
     override fun journal(
@@ -82,25 +104,13 @@ public class SqlPedigree(
     ): List<JournalEntry> {
         if (limit <= 0) return emptyList()
         val entries =
-            database.read { connection ->
-                val sql =
-                    "SELECT tick, kind, detail FROM life_journal WHERE animal = ? " +
-                        "ORDER BY tick DESC, seq DESC LIMIT ?"
-                connection.prepareStatement(sql).use { select ->
-                    select.bind(animal.toString(), limit)
-                    val rows = ArrayList<JournalEntry>()
-                    select.executeQuery().use { result ->
-                        while (result.next()) {
-                            rows +=
-                                JournalEntry(
-                                    tick = result.getLong("tick"),
-                                    kind = kindOf(result.getString("kind")),
-                                    detail = result.getString("detail"),
-                                )
-                        }
-                    }
-                    rows
-                }
+            database.read {
+                Journal
+                    .select(Journal.tick, Journal.kind, Journal.detail)
+                    .where { Journal.animal eq animal.toString() }
+                    .orderBy(Journal.tick to SortOrder.DESC, Journal.seq to SortOrder.DESC)
+                    .limit(limit)
+                    .map { JournalEntry(it[Journal.tick], kindOf(it[Journal.kind]), it[Journal.detail]) }
             }
         return entries.asReversed()
     }
@@ -118,7 +128,7 @@ public class SqlPedigree(
         val expanded = HashSet<UUID>()
         var frontier = roots.distinct()
         for (level in 0..depth) {
-            val rows = database.read { connection -> fetch(connection, frontier) }
+            val rows = database.read { fetch(frontier) }
             val next = ArrayList<UUID>()
             for (animal in frontier) {
                 if (!expanded.add(animal)) continue
@@ -137,67 +147,37 @@ public class SqlPedigree(
         return result
     }
 
-    private fun fetch(
-        connection: Connection,
-        ids: List<UUID>,
-    ): Map<UUID, Parents> {
-        if (ids.isEmpty()) return emptyMap()
-        val placeholders = ids.joinToString(", ") { "?" }
-        val result = HashMap<UUID, Parents>()
-        connection
-            .prepareStatement("SELECT child, sire, dam FROM pedigree WHERE child IN ($placeholders)")
-            .use { select ->
-                select.bind(*ids.map { it.toString() }.toTypedArray())
-                select.executeQuery().use { rows ->
-                    while (rows.next()) {
-                        val child = uuid(rows.getString("child")) ?: continue
-                        result[child] = Parents(uuid(rows.getString("sire")), uuid(rows.getString("dam")))
-                    }
+    private fun fetch(ids: List<UUID>): Map<UUID, Parents> =
+        Lineage
+            .select(Lineage.child, Lineage.sire, Lineage.dam)
+            .where { Lineage.child inList ids.map(UUID::toString) }
+            .mapNotNull { row ->
+                uuid(row[Lineage.child])?.let {
+                    it to
+                        Parents(uuid(row[Lineage.sire]), uuid(row[Lineage.dam]))
                 }
-            }
-        return result
-    }
+            }.toMap()
 
     private fun insertJournal(
-        connection: Connection,
         animal: UUID,
         tick: Long,
         kind: JournalKind,
         detail: String,
     ) {
         val key = animal.toString()
-        val name = kind.name
-        val next =
-            connection
-                .prepareStatement("SELECT COALESCE(MAX(seq), -1) + 1 FROM life_journal WHERE animal = ?")
-                .use { select ->
-                    select.bind(key)
-                    select.executeQuery().use { rows -> if (rows.next()) rows.getInt(1) else 0 }
-                }
-        connection
-            .prepareStatement(
-                "INSERT INTO life_journal (animal, seq, tick, kind, detail) VALUES (?, ?, ?, ?, ?)",
-            ).use { insert ->
-                insert.bind(key, next, tick, name, detail.take(MAX_DETAIL))
-                insert.executeUpdate()
-            }
+        val maxSeq = Journal.seq.max()
+        val last = Journal.select(maxSeq).where { Journal.animal eq key }.single()[maxSeq]
+        Journal.insert {
+            it[Journal.animal] = key
+            it[seq] = (last ?: -1) + 1
+            it[Journal.tick] = tick
+            it[Journal.kind] = kind.name
+            it[Journal.detail] = detail.take(MAX_DETAIL)
+        }
     }
 
     private fun uuid(text: String?): UUID? = text?.let { runCatching { UUID.fromString(it) }.getOrNull() }
 
     private fun kindOf(name: String): JournalKind =
         runCatching { JournalKind.valueOf(name) }.getOrDefault(JournalKind.NOTE)
-}
-
-// Binds positional parameters in order without an index literal for every column.
-internal fun PreparedStatement.bind(vararg values: Any?) {
-    values.forEachIndexed { index, value ->
-        when (value) {
-            null -> setObject(index + 1, null)
-            is String -> setString(index + 1, value)
-            is Int -> setInt(index + 1, value)
-            is Long -> setLong(index + 1, value)
-            else -> error("unsupported parameter ${value::class.simpleName}")
-        }
-    }
 }

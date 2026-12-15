@@ -127,6 +127,8 @@ class DatabaseTest {
         assertEquals("jdbc:mariadb://10.0.0.5:3307/farm", mariadb.url(folder))
         assertEquals(8, mariadb.maxPool)
         assertEquals("", mariadb.password)
+        val postgres = settings("db: { type: postgresql, host: pg, name: farm }")
+        assertEquals("jdbc:postgresql://pg:5432/farm", postgres.url(folder))
         val sqlite = settings("db: { file: data/farm.sqlite, pool: 9 }")
         assertEquals(DatabaseType.SQLITE, sqlite.type)
         assertEquals(1, sqlite.maxPool)
@@ -220,14 +222,10 @@ class DatabaseTest {
     fun `an unknown kind in the journal reads as a note and a long detail is cut`() {
         val database = open()
         val id = UUID.randomUUID()
-        database.write { connection ->
-            connection
-                .prepareStatement(
-                    "INSERT INTO life_journal (animal, seq, tick, kind, detail) VALUES (?, 0, 1, 'SOMETHING_NEW', 'x')",
-                ).use {
-                    it.setString(1, id.toString())
-                    it.executeUpdate()
-                }
+        database.write {
+            exec(
+                "INSERT INTO life_journal (animal, seq, tick, kind, detail) VALUES ('$id', 0, 1, 'SOMETHING_NEW', 'x')",
+            )
         }
         val pedigree = SqlPedigree(database)
         assertEquals(listOf(JournalKind.NOTE), pedigree.journal(id).map { it.kind })

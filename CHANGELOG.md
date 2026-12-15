@@ -8,7 +8,7 @@ All notable changes to MAnimals are documented here. The format follows
 
 ### Added
 
-- A SQLite database by default (`db` in `config.yml`, MariaDB as an option) keeps the pedigree and the life journal.
+- SQLite (default), MariaDB, or PostgreSQL stores the pedigree and life journal. Choose the backend with `db.type` in `config.yml`.
   Schema migrations run on enable, every write goes through one queued database thread and finishes on disable; the
   tables are `pedigree`, `owners_index` (empty until ownership arrives) and `life_journal`.
 - API: `Pedigree` and `MAnimals.pedigree()` store the parents of a newborn, keep the life journal of an animal and

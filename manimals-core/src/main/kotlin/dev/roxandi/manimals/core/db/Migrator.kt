@@ -4,6 +4,8 @@ import java.sql.Connection
 import java.sql.SQLException
 import javax.sql.DataSource
 
+private const val APPLIED_AT_PARAMETER = 3
+
 /** One version of the schema: its number, a name for the log and the SQL resource `V<n>__<name>.sql`. */
 public data class Migration(
     public val version: Int,
@@ -78,7 +80,9 @@ public object Migrator {
             connection
                 .prepareStatement("INSERT INTO schema_version (version, name, applied_at) VALUES (?, ?, ?)")
                 .use { insert ->
-                    insert.bind(migration.version, migration.name, appliedAt)
+                    insert.setInt(1, migration.version)
+                    insert.setString(2, migration.name)
+                    insert.setLong(APPLIED_AT_PARAMETER, appliedAt)
                     insert.executeUpdate()
                 }
             connection.commit()

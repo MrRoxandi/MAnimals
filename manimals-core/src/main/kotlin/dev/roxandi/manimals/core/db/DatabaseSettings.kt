@@ -7,6 +7,8 @@ import dev.roxandi.quill.core.ScalarNode
 import java.nio.file.Path
 
 private const val MIN_PORT = 1
+private const val POSTGRESQL_PORT = 5432
+private const val MARIADB_PORT = 3306
 private const val MAX_PORT = 65_535
 private const val MIN_POOL = 1
 private const val MAX_POOL = 64
@@ -15,6 +17,7 @@ private const val MAX_POOL = 64
 public enum class DatabaseType {
     SQLITE,
     MARIADB,
+    POSTGRESQL,
 }
 
 /** The `db` section of `config.yml`: SQLite by default, MariaDB when `type: mariadb`. */
@@ -23,7 +26,7 @@ public data class DatabaseSettings(
     /** The SQLite file, relative to the plugin folder unless absolute. */
     public val file: String = "manimals.db",
     public val host: String = "localhost",
-    public val port: Int = 3306,
+    public val port: Int = if (type == DatabaseType.POSTGRESQL) POSTGRESQL_PORT else MARIADB_PORT,
     public val name: String = "manimals",
     public val user: String = "manimals",
     public val password: String = "",
@@ -35,6 +38,7 @@ public data class DatabaseSettings(
         when (type) {
             DatabaseType.SQLITE -> "jdbc:sqlite:${sqlitePath(folder)}"
             DatabaseType.MARIADB -> "jdbc:mariadb://$host:$port/$name"
+            DatabaseType.POSTGRESQL -> "jdbc:postgresql://$host:$port/$name"
         }
 
     public val maxPool: Int get() = if (type == DatabaseType.SQLITE) 1 else pool
@@ -55,9 +59,9 @@ public fun dbSettings(
     diagnostics: MutableList<Diagnostic>,
 ): DatabaseSettings {
     val section = settings?.get("db") as? MapNode ?: return DatabaseSettings()
-    val defaults = DatabaseSettings()
+    val defaults = DatabaseSettings(type = databaseType(section["type"], diagnostics))
     return DatabaseSettings(
-        type = databaseType(section["type"], diagnostics),
+        type = defaults.type,
         file = section.text("file", defaults.file, diagnostics),
         host = section.text("host", defaults.host, diagnostics),
         port = section.whole("port", defaults.port, MIN_PORT..MAX_PORT, diagnostics),
@@ -81,8 +85,12 @@ private fun databaseType(
             DatabaseType.MARIADB
         }
 
+        "postgresql" -> {
+            DatabaseType.POSTGRESQL
+        }
+
         else -> {
-            diagnostics += Diagnostic(DiagnosticCode.WRONG_VALUE, "db.type is sqlite or mariadb", node.pos)
+            diagnostics += Diagnostic(DiagnosticCode.WRONG_VALUE, "db.type is sqlite, mariadb or postgresql", node.pos)
             DatabaseType.SQLITE
         }
     }

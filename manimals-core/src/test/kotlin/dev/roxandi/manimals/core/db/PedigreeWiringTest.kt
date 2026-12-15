@@ -103,7 +103,7 @@ class PedigreeWiringTest {
         core.onLoad(emptyList())
         core.onEnable()
         assertNotNull(core.pedigree())
-        assertTrue(logs.any { "db.type is sqlite or mariadb" in it }, logs.toString())
+        assertTrue(logs.any { "db.type is sqlite, mariadb or postgresql" in it }, logs.toString())
         core.onDisable()
         assertTrue(Files.isRegularFile(root.resolve("manimals.db")))
     }

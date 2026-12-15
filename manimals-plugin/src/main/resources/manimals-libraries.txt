@@ -1,4 +1,6 @@
 org.jetbrains.kotlin:kotlin-stdlib:${kotlin}
 com.zaxxer:HikariCP:${hikari}
+org.jetbrains.exposed:exposed-jdbc:${exposed}
+org.postgresql:postgresql:${postgresql}
 org.xerial:sqlite-jdbc:${sqlite}
 org.mariadb.jdbc:mariadb-java-client:${mariadb}

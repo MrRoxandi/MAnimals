@@ -7,31 +7,53 @@ import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.testcontainers.containers.MariaDBContainer
-import org.testcontainers.junit.jupiter.Container
+import org.testcontainers.containers.PostgreSQLContainer
 import org.testcontainers.junit.jupiter.Testcontainers
 import java.nio.file.Path
 import java.util.UUID
 
-// MariaDB runs in Testcontainers with the `db` tag (TESTING.md 3); it is skipped where no Docker is present.
 @Tag("db")
 @Testcontainers(disabledWithoutDocker = true)
-class MariaDbDatabaseTest {
+class ServerDatabaseTest {
     @TempDir
     lateinit var folder: Path
 
     @Test
     fun `migrations and the pedigree work on MariaDB`() {
-        val settings =
-            DatabaseSettings(
-                type = DatabaseType.MARIADB,
-                host = mariadb.host,
-                port = mariadb.getMappedPort(3306),
-                name = mariadb.databaseName,
-                user = mariadb.username,
-                password = mariadb.password,
-                pool = 2,
+        MariaDBContainer<Nothing>("mariadb:11.4").use { server ->
+            server.start()
+            verify(
+                DatabaseSettings(
+                    type = DatabaseType.MARIADB,
+                    host = server.host,
+                    port = server.firstMappedPort,
+                    name = server.databaseName,
+                    user = server.username,
+                    password = server.password,
+                ),
             )
-        val database = checkNotNull(Database.open(settings, folder)) { "MariaDB did not open" }
+        }
+    }
+
+    @Test
+    fun `migrations and the pedigree work on PostgreSQL`() {
+        PostgreSQLContainer<Nothing>("postgres:16").use { server ->
+            server.start()
+            verify(
+                DatabaseSettings(
+                    type = DatabaseType.POSTGRESQL,
+                    host = server.host,
+                    port = server.firstMappedPort,
+                    name = server.databaseName,
+                    user = server.username,
+                    password = server.password,
+                ),
+            )
+        }
+    }
+
+    private fun verify(settings: DatabaseSettings) {
+        val database = checkNotNull(Database.open(settings, folder))
         val pedigree = SqlPedigree(database)
         val s = UUID.randomUUID()
         val d = UUID.randomUUID()
@@ -42,18 +64,11 @@ class MariaDbDatabaseTest {
         pedigree.note(child, tick = 4, JournalKind.NOTE, "first")
         // Opening again applies no migration twice and keeps the rows.
         database.close()
-        val reopened = checkNotNull(Database.open(settings, folder)) { "MariaDB did not reopen" }
+        val reopened = checkNotNull(Database.open(settings, folder))
         val again = SqlPedigree(reopened)
         assertEquals(s to d, again.parents(child)?.let { it.sire to it.dam })
         assertEquals(listOf(JournalKind.BIRTH, JournalKind.NOTE), again.journal(child).map { it.kind })
         assertEquals(0.0, again.inbreeding(s, d), 0.0)
         reopened.close()
-    }
-
-    private companion object {
-        @Container
-        @JvmStatic
-        val mariadb: MariaDBContainer<*> =
-            MariaDBContainer<Nothing>("mariadb:11.4").withDatabaseName("manimals")
     }
 }

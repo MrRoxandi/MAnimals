@@ -25,6 +25,8 @@ dependencies {
     testImplementation(libs.mockbukkit)
     // The plugin classes open the database through the runtime libraries.
     testImplementation(libs.hikari)
+    testImplementation(libs.exposed.jdbc)
+    testImplementation(libs.postgresql.jdbc)
     testImplementation(libs.sqlite.jdbc)
     testImplementation(libs.mariadb.jdbc)
     // The bridges talk to the optional plugins; the test that compares them needs those APIs.
@@ -60,6 +62,8 @@ tasks.processResources {
             "version" to project.version.toString(),
             "kotlin" to libs.versions.kotlin.get(),
             "hikari" to libs.versions.hikari.get(),
+            "exposed" to libs.versions.exposed.get(),
+            "postgresql" to libs.versions.postgresql.get(),
             "sqlite" to libs.versions.sqlite.get(),
             "mariadb" to libs.versions.mariadb.get(),
         )

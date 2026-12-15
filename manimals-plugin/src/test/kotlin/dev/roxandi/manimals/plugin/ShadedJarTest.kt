@@ -128,6 +128,8 @@ class ShadedJarTest {
         assertTrue("com.zaxxer:HikariCP:" in libraries, libraries)
         assertTrue("org.xerial:sqlite-jdbc:" in libraries, libraries)
         assertTrue("org.mariadb.jdbc:mariadb-java-client:" in libraries, libraries)
+        assertTrue("org.postgresql:postgresql:" in libraries, libraries)
+        assertTrue("org.jetbrains.exposed:exposed-jdbc:" in libraries, libraries)
     }
 
     @Test
