@@ -1,7 +1,6 @@
 # What a farm bird does beyond grazing: it takes a dust bath on bare ground, sits in a nest and roosts in a coop at
 # night; without a nest or a coop the step is given up and the bird goes on (the cooldown keeps it from trying again
-# at once). A bird that lays an egg flaps and clucks. Brooding is only the sitting here: the incubation of eggs comes
-# with the reproduction of v0.3.
+# at once). A bird that lays an egg flaps and clucks. Sitting also warms nearby fertile eggs of the same species.
 id: farm_bird
 abstract: true
 params:

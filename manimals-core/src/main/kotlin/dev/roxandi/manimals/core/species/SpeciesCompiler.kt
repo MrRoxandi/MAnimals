@@ -132,6 +132,10 @@ private class SpeciesBuilder(
             growth = growth(),
             aging = aging(),
             traits = traits(),
+            reproduction = reproductionSpec(tree, diagnostics),
+            hybrids = hybridSpecs(tree["hybrids"] as? MapNode, diagnostics),
+            sterile = tree.text("sterile") == "true",
+            imprinting = "imprinting" in strings(tree["taming"]),
         )
     }
 

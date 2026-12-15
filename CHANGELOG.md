@@ -8,6 +8,8 @@ All notable changes to MAnimals are documented here. The format follows
 
 ### Added
 
+- Added breeding, pregnancy, fertile eggs, incubation, imprinting and configured hybrids. Breed and birth events
+  let addons deny pairing or customise inherited genes; births populate the pedigree and journal.
 - SQLite (default), MariaDB, or PostgreSQL stores the pedigree and life journal. Choose the backend with `db.type` in `config.yml`.
   Schema migrations run on enable, every write goes through one queued database thread and finishes on disable; the
   tables are `pedigree`, `owners_index` (empty until ownership arrives) and `life_journal`.

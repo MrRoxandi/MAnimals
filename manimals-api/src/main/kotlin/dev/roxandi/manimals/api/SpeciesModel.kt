@@ -149,4 +149,12 @@ public data class CompiledSpecies(
     public val aging: AgingSpec = AgingSpec(),
     /** The `traits:` of the species by id, with the chance of each at birth (R-GEN-04). */
     public val traits: Map<String, TraitSpec> = emptyMap(),
+    /** Null when the species has no configured reproduction. */
+    public val reproduction: ReproductionSpec? = null,
+    /** Other parent species to offspring species, for configured hybrids. */
+    public val hybrids: Map<NamespacedId, NamespacedId> = emptyMap(),
+    /** True when animals of the species cannot breed. */
+    public val sterile: Boolean = false,
+    /** Whether hatching may assign an owner via imprinting. */
+    public val imprinting: Boolean = false,
 )

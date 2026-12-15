@@ -44,8 +44,18 @@ species/chicken:
   name: <white>Курица
   model:
     stages:
+      baby:
+        model: chicken
+        scale: 0.6
+        duration: 2gd
       adult:
         model: chicken
+  reproduction:
+    type: eggs
+    cooldown: 1gd
+    incubation:
+      days: 3
+      needs_warmth: true
   breeds:
     leghorn:
       name: Leghorn

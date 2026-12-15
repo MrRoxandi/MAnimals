@@ -1,5 +1,7 @@
 package dev.roxandi.manimals.api
 
+import org.bukkit.Location
+import org.bukkit.entity.Mob
 import org.bukkit.entity.Player
 
 /** A kind of need an animal may have, such as `manimals:hunger` (R-NEED). */
@@ -69,7 +71,33 @@ public data class NeedSpec(
  * What a module may do to a live animal: read and change the needs and the weight, send a behavior event and hurt
  * the body. Call every method on the thread of the animal.
  */
+@Suppress("TooManyFunctions")
 public interface AnimalControl {
+    /** The loaded body of [animal]. Use it only on the owning entity thread. */
+    public fun body(animal: Animal): Mob? = null
+
+    /** The type of a station at [location], on the owning region. */
+    public fun stationAt(location: Location): NamespacedId? = null
+
+    /** Whether the animal's behavior is in the named full state path, such as `activity/brood/sit`. */
+    public fun inState(
+        animal: Animal,
+        path: String,
+    ): Boolean = false
+
+    /** Reads [codec]'s section of the latest live data. An unsupported or invalid section throws. */
+    public fun <T : Any> readData(
+        animal: Animal,
+        codec: ModuleDataCodec<T>,
+    ): T? = null
+
+    /** Replaces [codec]'s section without changing other modules' data. Returns false if the animal is unloaded. */
+    public fun <T : Any> writeData(
+        animal: Animal,
+        codec: ModuleDataCodec<T>,
+        value: T,
+    ): Boolean = false
+
     /** The satisfaction of each need of [animal] in 0…100, as it was last stored; empty before a needs module ran. */
     public fun needs(animal: Animal): Map<NamespacedId, Double>
 

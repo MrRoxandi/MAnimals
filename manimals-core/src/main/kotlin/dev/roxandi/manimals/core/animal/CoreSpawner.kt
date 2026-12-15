@@ -5,6 +5,7 @@ import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.Gene
 import dev.roxandi.manimals.api.GeneSpec
 import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.api.Offspring
 import dev.roxandi.manimals.api.Spawner
 import dev.roxandi.manimals.api.Species
 import dev.roxandi.manimals.engine.emotion.MoodSettings
@@ -55,6 +56,33 @@ public class CoreSpawner(
     private val onSpawned: (Entity) -> Unit = {},
     private val log: (String) -> Unit,
 ) : Spawner {
+    @Suppress("ReturnCount")
+    public override fun spawnOffspring(
+        species: NamespacedId,
+        location: Location,
+        offspring: Offspring,
+        breed: String?,
+    ): Individual? {
+        val spec = this.species.get(species) ?: return refuse("there is no species $species")
+        if (breed != null && breed !in spec.breeds) return refuse("the species $species has no breed $breed")
+        if (offspring.genes.any { (name, value) -> !validGene(spec.genes[name], value) } ||
+            offspring.personality.values.any { it !in 0.0..1.0 } || !spec.traits.keys.containsAll(offspring.traits)
+        ) {
+            return refuse("invalid inherited data for $species")
+        }
+        val wild = roll(spec, breed)
+        val newborn =
+            wild.copy(
+                stage =
+                    spec.stages.firstOrNull { it.name == "baby" }?.name
+                        ?: spec.stages.firstOrNull { it.name != "egg" && it.name != "fetus" }?.name,
+                genes = wild.genes + offspring.genes,
+                personality = wild.personality + offspring.personality,
+                traits = offspring.traits.toSet(),
+            )
+        return spawn(newborn, spec.body, bodyClass(spec.body), location)?.animal
+    }
+
     public override fun spawn(
         species: NamespacedId,
         location: Location,
@@ -145,6 +173,16 @@ public class CoreSpawner(
         ).withPersonality(spec, settings().personalitySpread, axes())
     }
 }
+
+private fun validGene(
+    spec: GeneSpec?,
+    gene: Gene,
+): Boolean =
+    when (spec) {
+        is GeneSpec.Range -> gene is Gene.Number && gene.value in spec.min..spec.max
+        is GeneSpec.Alleles -> gene is Gene.Alleles && gene.first in spec.alleles && gene.second in spec.alleles
+        null -> false
+    }
 
 private fun roll(
     spec: GeneSpec,

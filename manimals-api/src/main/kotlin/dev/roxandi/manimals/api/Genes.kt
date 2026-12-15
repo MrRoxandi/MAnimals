@@ -38,4 +38,12 @@ public interface Genetics : RegistryEntry {
         father: Animal,
         seed: Long,
     ): Offspring
+
+    /** Crosses parents for a specified offspring species, which may be a hybrid. */
+    public fun offspring(
+        species: NamespacedId,
+        mother: Animal,
+        father: Animal,
+        seed: Long,
+    ): Offspring? = if (species == mother.species) offspring(mother, father, seed) else null
 }

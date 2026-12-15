@@ -265,6 +265,7 @@ public class MAnimalsCore(
             behaviors,
             { animal -> (animal as? Individual)?.let(::moodOf) ?: CALM },
             ProductDelivery(binder, registries.itemProviders, stations, log),
+            { location -> stations.stationAt(location.block)?.type?.id },
         )
 
     /** The text of `lang/` for the card and for anything else a module shows (R-CFG-14). */
@@ -477,6 +478,11 @@ public class MAnimalsCore(
     public override fun texts(): Texts = texts
 
     public override fun card(): CardSettings = cardSettings()
+
+    public override fun gameTick(): Long = gameClock.tick
+
+    public override fun reproduction(): dev.roxandi.manimals.api.Reproduction? =
+        modules.get(NamespacedId.of("reproduction")) as? dev.roxandi.manimals.api.Reproduction
 
     public override fun genetics(): Genetics? = registries.genetics.all().lastOrNull()
 

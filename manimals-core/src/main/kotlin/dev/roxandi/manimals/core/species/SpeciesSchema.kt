@@ -1,3 +1,5 @@
+@file:Suppress("TooManyFunctions")
+
 package dev.roxandi.manimals.core.species
 
 import dev.roxandi.manimals.api.MovementClass
@@ -11,14 +13,11 @@ private val UNCHECKED =
         "abilities",
         "behavior",
         "colony",
-        "hybrids",
         "predator_of",
-        "reproduction",
         "riding",
         "simulation",
         "skins",
         "social",
-        "sterile",
         "taming",
         "worldguard",
     )
@@ -115,6 +114,7 @@ internal fun SchemaRegistry.registerSpecies() {
         key("tags", list(tag()))
         registerGeneticsSections()
         registerLifeSections()
+        registerReproductionSections()
         key("personality", map(decimal()))
         key("needs", map(need()))
         key(
@@ -132,6 +132,53 @@ internal fun SchemaRegistry.registerSpecies() {
         registerDeathSections()
         key("products", map(product()))
         UNCHECKED.forEach { key(it, any()) }
+    }
+}
+
+private fun SchemaScope.registerReproductionSections() {
+    key("sterile", bool())
+    key("hybrids", map(text()))
+    key("reproduction") {
+        key("type", choice("live", "eggs"), required = true)
+        key("min_hunger", decimal())
+        key(
+            "gestation",
+            anyOf(
+                duration(),
+                section {
+                    key("duration", duration(), required = true)
+                    key("hunger_mult", decimal())
+                },
+            ),
+        )
+        key(
+            "cooldown",
+            anyOf(
+                duration(),
+                section {
+                    key("female", duration())
+                    key("male", duration())
+                },
+            ),
+        )
+        key("seasons", list(text()))
+        key("clutch", int())
+        key("pairing_item", id())
+        key("castration_item", id())
+        key("pairing_radius", decimal())
+        key("inbreeding_penalty", decimal())
+        key("incubation") {
+            key("duration", duration())
+            key("days", int())
+            key("cold_limit", duration())
+            key("needs_warmth", bool())
+            key("warmth", list(id()))
+            key("egg", id())
+        }
+        key("imprinting") {
+            key("radius", decimal())
+            key("trust", decimal())
+        }
     }
 }
 

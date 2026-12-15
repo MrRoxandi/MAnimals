@@ -33,6 +33,9 @@ dependencies:
       load: BEFORE
       required: false
 permissions:
+  manimals.breed:
+    description: Use the configured reproduction selector and castration item
+    default: op
   manimals.admin:
     description: Use every MAnimals command
     default: op
