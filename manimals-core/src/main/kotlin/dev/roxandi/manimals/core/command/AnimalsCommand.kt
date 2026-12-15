@@ -1,0 +1,176 @@
+package dev.roxandi.manimals.core.command
+
+import dev.roxandi.manimals.api.AccessRights
+import dev.roxandi.manimals.api.Animal
+import dev.roxandi.manimals.api.MAnimals
+import dev.roxandi.manimals.api.OwnedAnimal
+import dev.roxandi.manimals.api.Ownership
+import dev.roxandi.manimals.core.i18n.Localization
+import org.bukkit.Server
+import org.bukkit.command.CommandSender
+import org.bukkit.entity.Player
+
+/**
+ * `/animals` for players: the list of their animals and `name`, `access`, `release` and `whistle` of one of them
+ * (R-OWN-01, R-OWN-04). An animal is picked by its number in the list or by its name.
+ */
+internal class AnimalsCommand(
+    private val core: MAnimals,
+    private val server: Server,
+    private val lang: () -> Localization,
+) {
+    private fun text(
+        key: String,
+        sender: CommandSender,
+        vararg values: Pair<String, String>,
+    ): List<String> = listOf(lang().line(key, sender, values.toMap()))
+
+    fun handle(
+        sender: CommandSender,
+        args: List<String>,
+    ): List<String> {
+        val ownership = core.ownership()
+        return when {
+            sender !is Player -> text("animals.playerOnly", sender)
+            ownership == null -> text("animals.off", sender)
+            args.isEmpty() || args[0].equals("list", ignoreCase = true) -> list(sender, ownership)
+            else -> one(sender, ownership, args)
+        }
+    }
+
+    private fun list(
+        sender: Player,
+        ownership: Ownership,
+    ): List<String> {
+        val owned = ownership.owned(sender.uniqueId)
+        if (owned.isEmpty()) return text("animals.empty", sender)
+        return owned.mapIndexed { index, entry ->
+            lang().line(
+                "animals.line",
+                sender,
+                mapOf(
+                    "number" to (index + 1).toString(),
+                    "name" to label(entry),
+                    "x" to entry.x.toInt().toString(),
+                    "y" to entry.y.toInt().toString(),
+                    "z" to entry.z.toInt().toString(),
+                ),
+            )
+        }
+    }
+
+    @Suppress("CyclomaticComplexMethod", "ReturnCount")
+    private fun one(
+        sender: Player,
+        ownership: Ownership,
+        args: List<String>,
+    ): List<String> {
+        val sub = args[0].lowercase()
+        if (sub !in SUBS || args.size < 2) return text("animals.usage", sender)
+        val entry = pick(ownership.owned(sender.uniqueId), args[1]) ?: return text("animals.notOwned", sender)
+        val name = label(entry)
+        if (sub == "whistle") {
+            ownership.summon(entry.id, sender) { ok ->
+                sender.sendMessage(
+                    net.kyori.adventure.text.minimessage.MiniMessage.miniMessage().deserialize(
+                        lang().line(if (ok) "animals.called" else "animals.callFailed", sender, mapOf("name" to name)),
+                    ),
+                )
+            }
+            return emptyList()
+        }
+        val animal = server.getEntity(entry.id)?.let(core.animals()::get) ?: return text("animals.notLoaded", sender)
+        val rest = args.drop(2)
+        return when (sub) {
+            "release" -> {
+                text(
+                    if (ownership.release(animal)) "animals.released" else "animals.failed",
+                    sender,
+                    "name" to name,
+                )
+            }
+
+            "name" -> {
+                rename(sender, ownership, animal, rest, name)
+            }
+
+            else -> {
+                access(sender, ownership, animal, rest, name)
+            }
+        }
+    }
+
+    private fun rename(
+        sender: Player,
+        ownership: Ownership,
+        animal: Animal,
+        rest: List<String>,
+        name: String,
+    ): List<String> {
+        val ok = ownership.rename(animal, rest.joinToString(" ").ifBlank { null })
+        return text(if (ok) "animals.renamed" else "animals.failed", sender, "name" to name)
+    }
+
+    @Suppress("ReturnCount")
+    private fun access(
+        sender: Player,
+        ownership: Ownership,
+        animal: Animal,
+        rest: List<String>,
+        name: String,
+    ): List<String> {
+        when (rest.firstOrNull()?.lowercase()) {
+            null, "list" -> {
+                return ownership
+                    .access(animal)
+                    .map { (player, rights) ->
+                        lang().line(
+                            "animals.accessLine",
+                            sender,
+                            mapOf(
+                                "player" to (server.getOfflinePlayer(player).name ?: player.toString()),
+                                "rights" to rights.joinToString(),
+                            ),
+                        )
+                    }.ifEmpty { text("animals.noAccess", sender, "name" to name) }
+            }
+
+            "add" -> {
+                val target =
+                    rest.getOrNull(1)?.let { server.getOfflinePlayerIfCached(it) }
+                        ?: return text("animals.noPlayer", sender)
+                val rights = rest.drop(2).toSet().ifEmpty { setOf(AccessRights.FEED) }
+                return text(
+                    if (ownership.grant(animal, target.uniqueId, rights)) "animals.granted" else "animals.failed",
+                    sender,
+                    "name" to name,
+                )
+            }
+
+            "remove" -> {
+                val target =
+                    rest.getOrNull(1)?.let { server.getOfflinePlayerIfCached(it) }
+                        ?: return text("animals.noPlayer", sender)
+                return text(
+                    if (ownership.revoke(animal, target.uniqueId)) "animals.revoked" else "animals.failed",
+                    sender,
+                    "name" to name,
+                )
+            }
+        }
+        return text("animals.usage", sender)
+    }
+
+    private fun pick(
+        owned: List<OwnedAnimal>,
+        key: String,
+    ): OwnedAnimal? =
+        key.toIntOrNull()?.let { owned.getOrNull(it - 1) }
+            ?: owned.firstOrNull { it.name.equals(key, ignoreCase = true) }
+
+    private fun label(entry: OwnedAnimal): String = entry.name ?: entry.species.path
+
+    private companion object {
+        val SUBS = setOf("name", "access", "release", "whistle")
+    }
+}

@@ -12,6 +12,9 @@ All notable changes to MAnimals are documented here. The format follows
 
 ### Added
 
+- Ownership: access rights per player, limits per player (`manimals.limit.<n>`) and per chunk, releasing, the owners
+  index with last positions, `/animals` (list, name, access, release, whistle). API: `Ownership`, `OwnerIndex`,
+  `AccessGroupProvider`. The database gets migration V2 for the index columns.
 - Taming and trust: feeding, breaking in, imprinting, capture and purchase methods, a trust scale that grows with care
   and falls with hunger, blows and long absence, and running away. API: `Taming`, `AnimalTameEvent`,
   `AnimalBondChangeEvent`, `CompiledSpecies.taming`.

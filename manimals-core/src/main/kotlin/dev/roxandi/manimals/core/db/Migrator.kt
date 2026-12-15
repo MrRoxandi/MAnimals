@@ -15,7 +15,11 @@ public data class Migration(
 
 /** The schema steps of the plugin, applied in version order on open (P3-03). */
 public object Migrator {
-    public val ALL: List<Migration> = listOf(Migration(1, "init", "db/V1__init.sql"))
+    public val ALL: List<Migration> =
+        listOf(
+            Migration(1, "init", "db/V1__init.sql"),
+            Migration(2, "owners_position", "db/V2__owners_position.sql"),
+        )
 
     /**
      * Applies every migration of [migrations] that the database does not have yet, each in its own transaction, and

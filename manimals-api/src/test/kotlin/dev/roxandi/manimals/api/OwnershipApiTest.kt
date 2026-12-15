@@ -1,0 +1,60 @@
+package dev.roxandi.manimals.api
+
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotEquals
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import java.util.UUID
+
+class OwnershipApiTest {
+    private val entry =
+        OwnedAnimal(UUID(1, 1), UUID(2, 2), NamespacedId.of("horse"), "Bella", UUID(3, 3), 1.0, 2.0, 3.0, 4)
+
+    @Test
+    fun `an index entry compares by value`() {
+        assertEquals(entry, entry.copy())
+        assertEquals(entry.hashCode(), entry.copy().hashCode())
+        assertNotEquals(entry, entry.copy(name = null))
+        assertTrue(entry.toString().contains("Bella"))
+        assertEquals(3.0, entry.z)
+        assertEquals(4L, entry.component9())
+    }
+
+    @Test
+    fun `the rights are the six of the rules`() {
+        assertEquals(
+            listOf("feed", "ride", "milk", "breed", "slaughter", "manage"),
+            AccessRights.ALL.toList(),
+        )
+        assertEquals("feed", AccessRights.FEED)
+        assertEquals("ride", AccessRights.RIDE)
+        assertEquals("milk", AccessRights.MILK)
+        assertEquals("breed", AccessRights.BREED)
+        assertEquals("slaughter", AccessRights.SLAUGHTER)
+        assertEquals("manage", AccessRights.MANAGE)
+    }
+
+    @Test
+    fun `services have neither ownership nor an index by default`() {
+        val services =
+            object : MAnimals {
+                override fun animals(): Animals = error("not used")
+
+                override fun species(): Species = error("not used")
+
+                override fun spawner(): Spawner = error("not used")
+
+                override fun modules(): Modules = error("not used")
+
+                override fun control(): AnimalControl = error("not used")
+
+                override fun texts(): Texts = error("not used")
+
+                override fun card(): CardSettings = error("not used")
+            }
+        assertNull(services.ownership())
+        assertNull(services.ownerIndex())
+        assertEquals("released", BondReasons.RELEASED)
+    }
+}

@@ -58,9 +58,11 @@ class DatabaseTest {
         val data = dataSource("upgrade.db")
         Migrator.migrate(data, Migrator.ALL, appliedAt = 10)
         data.connection.use { connection ->
-            connection.createStatement().use { it.executeUpdate("INSERT INTO owners_index VALUES ('a', 'o', 1)") }
+            connection.createStatement().use {
+                it.executeUpdate("INSERT INTO owners_index (animal, owner, since_tick) VALUES ('a', 'o', 1)")
+            }
         }
-        val second = Migration(2, "test", "db/test/V2__test.sql")
+        val second = Migration(3, "test", "db/test/V2__test.sql")
         Migrator.migrate(data, Migrator.ALL + second, appliedAt = 20)
         // Running it again does nothing.
         Migrator.migrate(data, Migrator.ALL + second, appliedAt = 30)
@@ -77,7 +79,7 @@ class DatabaseTest {
                 statement.executeQuery("SELECT version, applied_at FROM schema_version ORDER BY version").use { rows ->
                     val applied = ArrayList<Pair<Int, Long>>()
                     while (rows.next()) applied += rows.getInt(1) to rows.getLong(2)
-                    assertEquals(listOf(1 to 10L, 2 to 20L), applied)
+                    assertEquals(listOf(1 to 10L, 2 to 10L, 3 to 20L), applied)
                 }
             }
         }
@@ -87,7 +89,7 @@ class DatabaseTest {
     @Test
     fun `a broken migration rolls back and reports the failure`() {
         val data = dataSource("broken.db")
-        val broken = Migration(2, "broken", "db/test/V2__none.sql")
+        val broken = Migration(3, "broken", "db/test/V2__none.sql")
         val error = runCatching { Migrator.migrate(data, Migrator.ALL + broken) }.exceptionOrNull()
         assertNotNull(error)
         data.close()

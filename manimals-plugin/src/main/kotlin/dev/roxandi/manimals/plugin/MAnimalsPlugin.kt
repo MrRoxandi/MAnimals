@@ -29,6 +29,7 @@ open class MAnimalsPlugin : JavaPlugin() {
                 reproductionModule(this, core) +
                 healthModule(this, core) +
                 tamingModule(this, core) +
+                ownershipModule(this, core) +
                 cardModule(this, core),
         )
         MaRuntime.commands = MaCommands(core, server)

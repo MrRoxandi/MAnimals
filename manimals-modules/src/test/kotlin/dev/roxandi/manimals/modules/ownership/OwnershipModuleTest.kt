@@ -1,0 +1,455 @@
+package dev.roxandi.manimals.modules.ownership
+
+import dev.roxandi.manimals.api.AccessGroupProvider
+import dev.roxandi.manimals.api.AccessRights
+import dev.roxandi.manimals.api.Animal
+import dev.roxandi.manimals.api.AnimalBirthEvent
+import dev.roxandi.manimals.api.AnimalBondChangeEvent
+import dev.roxandi.manimals.api.AnimalControl
+import dev.roxandi.manimals.api.AnimalTameEvent
+import dev.roxandi.manimals.api.Animals
+import dev.roxandi.manimals.api.BondReasons
+import dev.roxandi.manimals.api.CardSettings
+import dev.roxandi.manimals.api.ContentSnapshot
+import dev.roxandi.manimals.api.Lod
+import dev.roxandi.manimals.api.MAnimals
+import dev.roxandi.manimals.api.ModuleDataCodec
+import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.api.Offspring
+import dev.roxandi.manimals.api.OwnedAnimal
+import dev.roxandi.manimals.api.OwnerIndex
+import dev.roxandi.manimals.api.Parents
+import dev.roxandi.manimals.api.SimulationTurn
+import dev.roxandi.manimals.api.Species
+import dev.roxandi.manimals.api.Taming
+import dev.roxandi.manimals.api.Texts
+import dev.roxandi.manimals.core.registry.CoreRegistries
+import dev.roxandi.manimals.modules.ownership.domain.OwnershipState
+import org.bukkit.Location
+import org.bukkit.Material
+import org.bukkit.entity.Entity
+import org.bukkit.entity.Mob
+import org.bukkit.entity.Player
+import org.bukkit.event.player.PlayerInteractEntityEvent
+import org.bukkit.inventory.EquipmentSlot
+import org.bukkit.inventory.ItemStack
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Tag
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import org.mockbukkit.mockbukkit.MockBukkit
+import org.mockbukkit.mockbukkit.entity.HorseMock
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.UUID
+
+private val HORSE = NamespacedId.of("horse")
+
+// MockBukkit has no asynchronous chunk loading or teleporting; these two do the same at once.
+private class QuietWorld : org.mockbukkit.mockbukkit.world.WorldMock() {
+    override fun getChunkAtAsync(
+        x: Int,
+        z: Int,
+        gen: Boolean,
+        urgent: Boolean,
+    ): java.util.concurrent.CompletableFuture<org.bukkit.Chunk> =
+        java.util.concurrent.CompletableFuture
+            .completedFuture(getChunkAt(x, z))
+}
+
+private class QuietHorse(
+    server: org.mockbukkit.mockbukkit.ServerMock,
+    id: UUID,
+) : HorseMock(server, id) {
+    override fun teleportAsync(
+        location: Location,
+        cause: org.bukkit.event.player.PlayerTeleportEvent.TeleportCause,
+        vararg teleportFlags: io.papermc.paper.entity.TeleportFlag,
+    ): java.util.concurrent.CompletableFuture<Boolean> {
+        teleport(location)
+        return java.util.concurrent.CompletableFuture
+            .completedFuture(true)
+    }
+}
+
+private class Pony(
+    override val id: UUID,
+) : Animal {
+    override val species = HORSE
+}
+
+private class Index : OwnerIndex {
+    val entries = linkedMapOf<UUID, OwnedAnimal>()
+
+    override fun put(entry: OwnedAnimal) {
+        entries[entry.id] = entry
+    }
+
+    override fun remove(animal: UUID) {
+        entries.remove(animal)
+    }
+
+    override fun of(owner: UUID) = entries.values.filter { it.owner == owner }
+
+    override fun get(animal: UUID) = entries[animal]
+}
+
+private class FakeTaming(
+    val rig: Rig,
+) : Taming {
+    val owners = mutableMapOf<UUID, UUID>()
+    var trust = 100.0
+
+    override fun owner(animal: Animal) = owners[animal.id]
+
+    override fun trust(animal: Animal) = trust
+
+    override fun tame(
+        animal: Animal,
+        player: UUID,
+        method: String,
+        trust: Double,
+    ): Boolean {
+        if (!AnimalTameEvent(animal, player, method).callEvent()) return false
+        owners[animal.id] = player
+        AnimalBondChangeEvent(animal, 0.0, trust, BondReasons.TAMED).callEvent()
+        return true
+    }
+
+    override fun capture(
+        animal: Animal,
+        player: Player,
+        base: Double,
+        healthShare: Double,
+    ) = false
+
+    override fun addTrust(
+        animal: Animal,
+        delta: Double,
+        reason: String,
+    ) = trust
+
+    override fun abandon(
+        animal: Animal,
+        reason: String,
+    ): Boolean {
+        owners.remove(animal.id) ?: return false
+        AnimalBondChangeEvent(animal, 1.0, 0.0, reason).callEvent()
+        return true
+    }
+}
+
+private class Rig :
+    MAnimals,
+    AnimalControl,
+    Animals {
+    val server = MockBukkit.mock()
+    val world = QuietWorld().also { server.addWorld(it) }
+    val index = Index()
+    val taming = FakeTaming(this)
+    val animals = mutableMapOf<UUID, Pair<Pony, QuietHorse>>()
+    val data = mutableMapOf<UUID, Any>()
+    var now = 0L
+
+    fun add(
+        n: Long,
+        at: Double = 0.0,
+    ): Pony {
+        val id = UUID(1, n)
+        val body = QuietHorse(server, id).apply { location = Location(world, at, 100.0, 0.0) }
+        server.registerEntity(body)
+        return Pony(id).also { animals[id] = it to body }
+    }
+
+    override fun gameTick() = now
+
+    override fun animals(): Animals = this
+
+    override fun control(): AnimalControl = this
+
+    override fun taming(): Taming = taming
+
+    override fun ownerIndex(): OwnerIndex = index
+
+    override fun species(): Species = error("not used")
+
+    override fun spawner() = error("not used")
+
+    override fun modules() = error("not used")
+
+    override fun texts(): Texts =
+        object : Texts {
+            override fun line(
+                key: String,
+                player: Player?,
+                values: Map<String, String>,
+            ) = key
+        }
+
+    override fun card() = CardSettings()
+
+    override fun get(entity: Entity): Animal? = animals[entity.uniqueId]?.first
+
+    override fun body(animal: Animal): Mob? = animals[animal.id]?.second
+
+    override fun needs(animal: Animal) = emptyMap<NamespacedId, Double>()
+
+    override fun setNeeds(
+        animal: Animal,
+        values: Map<NamespacedId, Double>,
+    ) = Unit
+
+    override fun weight(animal: Animal) = 1.0
+
+    override fun setWeight(
+        animal: Animal,
+        value: Double,
+    ) = Unit
+
+    override fun emit(
+        animal: Animal,
+        event: String,
+        args: Map<String, Any>,
+    ) = Unit
+
+    override fun damage(
+        animal: Animal,
+        amount: Double,
+        cause: String,
+    ) = Unit
+
+    @Suppress("UNCHECKED_CAST")
+    override fun <T : Any> readData(
+        animal: Animal,
+        codec: ModuleDataCodec<T>,
+    ): T? = data[animal.id] as T?
+
+    override fun <T : Any> writeData(
+        animal: Animal,
+        codec: ModuleDataCodec<T>,
+        value: T,
+    ): Boolean {
+        data[animal.id] = value
+        return true
+    }
+}
+
+class OwnershipModuleTest {
+    @TempDir
+    lateinit var folder: Path
+
+    @AfterEach
+    fun stop() {
+        MockBukkit.unmock()
+    }
+
+    private fun module(
+        rig: Rig,
+        config: String = "limits: { default: 2 }",
+        schedule: (Location, () -> Unit) -> Unit = { _, task -> task() },
+    ): OwnershipModule {
+        Files.writeString(folder.resolve("config.yml"), config)
+        val module = OwnershipModule(rig, MockBukkit.createMockPlugin(), folder, {}, schedule)
+        module.onLoad(CoreRegistries())
+        module.onEnable(
+            object : ContentSnapshot {
+                override val revision = 1L
+            },
+        )
+        return module
+    }
+
+    @Test
+    @Tag("R-OWN-02")
+    fun `taming stops at the limit of the player and the index follows`() {
+        val rig = Rig()
+        val module = module(rig)
+        val player = rig.server.addPlayer()
+        val one = rig.add(1)
+        val two = rig.add(2)
+        val three = rig.add(3)
+        assertTrue(rig.taming.tame(one, player.uniqueId, "feeding", 10.0))
+        assertTrue(rig.taming.tame(two, player.uniqueId, "feeding", 10.0))
+        assertFalse(rig.taming.tame(three, player.uniqueId, "feeding", 10.0))
+        assertEquals(setOf(one.id, two.id), module.owned(player.uniqueId).map { it.id }.toSet())
+        assertEquals(2, module.limit(player))
+        player.addAttachment(MockBukkit.createMockPlugin(), "manimals.limit.5", true)
+        assertEquals(5, module.limit(player))
+        assertTrue(rig.taming.tame(three, player.uniqueId, "feeding", 10.0))
+        // An offline buyer has the default limit.
+        assertFalse(rig.taming.tame(rig.add(4), UUID(7, 7), "purchase", 0.0).not())
+    }
+
+    @Test
+    @Tag("R-SIM-09")
+    fun `a full chunk takes no new tame animal and no newborn`() {
+        val rig = Rig()
+        val module = module(rig, "limits: { default: 9, per_chunk: 2 }")
+        val player = rig.server.addPlayer()
+        rig.add(1)
+        rig.add(2)
+        assertFalse(rig.taming.tame(rig.add(3), player.uniqueId, "feeding", 10.0))
+        val birth =
+            AnimalBirthEvent.Pre(
+                HORSE,
+                Parents(null, null),
+                Location(rig.world, 0.0, 100.0, 0.0),
+                Offspring(emptyMap(), emptySet(), emptyMap()),
+            )
+        module.birth(birth)
+        assertTrue(birth.isCancelled)
+        val far =
+            AnimalBirthEvent.Pre(
+                HORSE,
+                Parents(null, null),
+                Location(rig.world, 500.0, 100.0, 0.0),
+                Offspring(emptyMap(), emptySet(), emptyMap()),
+            )
+        module.birth(far)
+        assertFalse(far.isCancelled)
+    }
+
+    @Test
+    @Tag("R-OWN-01")
+    fun `the owner grants rights and a family group shares the feed right`() {
+        val rig = Rig()
+        val module = module(rig)
+        val owner = rig.server.addPlayer()
+        val friend = rig.server.addPlayer()
+        val relative = rig.server.addPlayer()
+        val pony = rig.add(1)
+        assertFalse(module.grant(pony, friend.uniqueId, setOf(AccessRights.FEED)))
+        rig.taming.tame(pony, owner.uniqueId, "feeding", 10.0)
+        assertFalse(module.grant(pony, friend.uniqueId, setOf("fly")))
+        assertFalse(module.grant(pony, owner.uniqueId, setOf(AccessRights.FEED)))
+        assertTrue(module.grant(pony, friend.uniqueId, setOf(AccessRights.FEED)))
+        assertEquals(mapOf(friend.uniqueId to setOf(AccessRights.FEED)), module.access(pony))
+        assertTrue(module.can(pony, friend.uniqueId, AccessRights.FEED))
+        assertFalse(module.can(pony, friend.uniqueId, AccessRights.RIDE))
+        assertFalse(module.can(pony, relative.uniqueId, AccessRights.FEED))
+        module.addGroups(
+            object : AccessGroupProvider {
+                override val id = NamespacedId.of("family")
+
+                override fun members(owner: UUID) = setOf(relative.uniqueId)
+            },
+        )
+        assertTrue(module.can(pony, relative.uniqueId, AccessRights.FEED))
+        assertTrue(module.revoke(pony, friend.uniqueId))
+        assertFalse(module.revoke(pony, friend.uniqueId))
+    }
+
+    @Test
+    @Tag("R-OWN-04")
+    fun `releasing makes the animal wild and clears its owner, access and name`() {
+        val rig = Rig()
+        val module = module(rig)
+        val owner = rig.server.addPlayer()
+        val pony = rig.add(1)
+        assertFalse(module.release(pony))
+        assertFalse(module.rename(pony, "Bella"))
+        rig.taming.tame(pony, owner.uniqueId, "feeding", 10.0)
+        assertTrue(module.rename(pony, "  Bella "))
+        assertEquals("Bella", module.owned(owner.uniqueId).single().name)
+        assertEquals("Bella", (rig.data[pony.id] as OwnershipState).name)
+        module.grant(pony, UUID(5, 5), setOf(AccessRights.FEED))
+        assertTrue(module.release(pony))
+        assertNull(rig.taming.owner(pony))
+        assertEquals(emptyList<OwnedAnimal>(), module.owned(owner.uniqueId))
+        assertEquals(OwnershipState(), rig.data[pony.id])
+    }
+
+    @Test
+    @Tag("R-OWN-01")
+    fun `a stranger cannot use an animal that belongs to someone else`() {
+        val rig = Rig()
+        val module = module(rig)
+        val owner = rig.server.addPlayer()
+        val stranger = rig.server.addPlayer()
+        val pony = rig.add(1)
+        val wild = rig.add(2)
+        rig.taming.tame(pony, owner.uniqueId, "feeding", 10.0)
+
+        fun click(
+            who: Player,
+            target: Entity,
+        ) = PlayerInteractEntityEvent(who, target, EquipmentSlot.HAND).also(module::interacted)
+        assertFalse(click(owner, rig.animals.getValue(pony.id).second).isCancelled)
+        assertTrue(click(stranger, rig.animals.getValue(pony.id).second).isCancelled)
+        assertFalse(click(stranger, rig.animals.getValue(wild.id).second).isCancelled)
+        module.grant(pony, stranger.uniqueId, setOf(AccessRights.FEED))
+        assertFalse(click(stranger, rig.animals.getValue(pony.id).second).isCancelled)
+        stranger.inventory.setItemInMainHand(ItemStack(Material.BUCKET))
+        assertTrue(click(stranger, rig.animals.getValue(pony.id).second).isCancelled)
+        module.grant(pony, stranger.uniqueId, setOf(AccessRights.MILK))
+        assertFalse(click(stranger, rig.animals.getValue(pony.id).second).isCancelled)
+        stranger.inventory.setItemInMainHand(ItemStack(Material.GLASS_BOTTLE))
+        stranger.addAttachment(MockBukkit.createMockPlugin(), "manimals.ownership.bypass", true)
+        module.revoke(pony, stranger.uniqueId)
+        assertFalse(click(stranger, rig.animals.getValue(pony.id).second).isCancelled)
+    }
+
+    @Test
+    @Tag("R-OWN-05")
+    fun `the position of an owned animal is written again after the flush interval`() {
+        val rig = Rig()
+        val module = module(rig, "owners_index: { flush: 1 }")
+        val owner = rig.server.addPlayer()
+        val pony = rig.add(1)
+        rig.taming.tame(pony, owner.uniqueId, "feeding", 10.0)
+        rig.animals
+            .getValue(pony.id)
+            .second
+            .teleport(Location(rig.world, 40.0, 100.0, 0.0))
+        module.onSimulate(SimulationTurn(pony, Lod.FULL, 1))
+        assertEquals(40.0, rig.index.get(pony.id)?.x)
+        rig.animals
+            .getValue(pony.id)
+            .second
+            .teleport(Location(rig.world, 50.0, 100.0, 0.0))
+        module.onSimulate(SimulationTurn(pony, Lod.FULL, 1))
+        assertEquals(40.0, rig.index.get(pony.id)?.x)
+        rig.now = 1_200
+        module.onSimulate(SimulationTurn(pony, Lod.FULL, 1))
+        assertEquals(50.0, rig.index.get(pony.id)?.x)
+        module.onForget(pony)
+        module.onSimulate(SimulationTurn(rig.add(2), Lod.FULL, 1))
+        module.onReload(
+            object : ContentSnapshot {
+                override val revision = 2L
+            },
+        )
+        module.onDisable()
+    }
+
+    @Test
+    fun `the whistle calls an owned animal by the index when the trust is high enough`() {
+        val rig = Rig()
+        val module = module(rig, "whistle: { trust: 50 }")
+        val owner = rig.server.addPlayer().apply { teleport(Location(rig.world, 10.0, 100.0, 10.0)) }
+        val stranger = rig.server.addPlayer()
+        val pony = rig.add(1, at = 100.0)
+        val results = mutableListOf<Boolean>()
+        module.summon(pony.id, owner) { results += it }
+        assertEquals(listOf(false), results)
+        rig.taming.tame(pony, owner.uniqueId, "feeding", 10.0)
+        rig.taming.trust = 10.0
+        module.summon(pony.id, owner) { results += it }
+        assertEquals(false, results.last())
+        rig.taming.trust = 90.0
+        module.summon(pony.id, stranger) { results += it }
+        assertEquals(false, results.last())
+        module.summon(pony.id, owner) { results += it }
+        assertEquals(true, results.last())
+        assertEquals(
+            10.0,
+            rig.animals
+                .getValue(pony.id)
+                .second.location.x,
+        )
+    }
+}

@@ -10,6 +10,7 @@ import dev.roxandi.manimals.bridge.realisticseasons.RealisticSeasonsBridge
 import dev.roxandi.manimals.bridge.roseloot.RoseLootBridge
 import dev.roxandi.manimals.core.MAnimalsCore
 import dev.roxandi.manimals.modules.health.HealthModule
+import dev.roxandi.manimals.modules.ownership.OwnershipModule
 import dev.roxandi.manimals.modules.reproduction.ReproductionModule
 import dev.roxandi.manimals.modules.taming.TamingModule
 import org.bukkit.plugin.Plugin
@@ -23,6 +24,14 @@ internal fun tamingModule(
     plugin: Plugin,
     core: MAnimalsCore,
 ): AnimalModule = TamingModule(core, plugin, plugin.dataFolder.toPath(), plugin.logger::warning)
+
+internal fun ownershipModule(
+    plugin: Plugin,
+    core: MAnimalsCore,
+): AnimalModule =
+    OwnershipModule(core, plugin, plugin.dataFolder.toPath(), plugin.logger::warning) { place, task ->
+        core.scheduler.runAtRegion(place, task)
+    }
 
 internal fun healthModule(
     plugin: Plugin,
