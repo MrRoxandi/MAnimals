@@ -6,6 +6,14 @@ All notable changes to MAnimals are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- SQLite (default), MariaDB, or PostgreSQL stores the pedigree and life journal. Choose the backend with `db.type` in `config.yml`.
+  Schema migrations run on enable, every write goes through one queued database thread and finishes on disable; the
+  tables are `pedigree`, `owners_index` (empty until ownership arrives) and `life_journal`.
+- API: `Pedigree` and `MAnimals.pedigree()` store the parents of a newborn, keep the life journal of an animal and
+  compute Wright's coefficient of inbreeding over a number of generations (R-GEN-03).
+
 ### Changed
 
 - Configuration, expressions and action strings now use Quill `0.4.0` from JitPack: the YAML loader, node

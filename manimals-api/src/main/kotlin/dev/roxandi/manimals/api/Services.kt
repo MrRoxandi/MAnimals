@@ -29,6 +29,9 @@ public interface MAnimals {
 
     /** The crossing of two animals into a newborn (P3-02), or null without the genetics module. */
     public fun genetics(): Genetics? = null
+
+    /** The stored pedigree and life journal, or null when the database is off (P3-03). */
+    public fun pedigree(): Pedigree? = null
 }
 
 /** Reading live animals. */

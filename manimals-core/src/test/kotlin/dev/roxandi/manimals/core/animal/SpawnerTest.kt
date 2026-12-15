@@ -51,6 +51,7 @@ class SpawnerTest {
     private lateinit var core: MAnimalsCore
     private lateinit var location: Location
     private val logs = mutableListOf<String>()
+    private val cores = mutableListOf<MAnimalsCore>()
     private val horse = NamespacedId.of("horse")
     private val individualKey = NamespacedKey("manimals", "individual")
 
@@ -65,13 +66,15 @@ class SpawnerTest {
         root.resolve("species/drake.yml").writeText(
             "body: { type: carrier, hitbox: { width: 3, height: 2 }, movement: flying }",
         )
-        core = MAnimalsCore(plugin, root, SeededRandom(1), { _, _ -> }) { logs += it }
+        core = MAnimalsCore(plugin, root, SeededRandom(1), { _, _ -> }) { logs += it }.also { cores += it }
         core.onLoad(emptyList())
         core.onEnable()
     }
 
     @AfterEach
     fun tearDown() {
+        cores.forEach { it.onDisable() }
+        cores.clear()
         MockBukkit.unmock()
     }
 
@@ -254,7 +257,7 @@ class SpawnerTest {
         assertEquals(1_500, core.clock.tick)
         core.onDisable()
 
-        val restarted = MAnimalsCore(plugin, root, goals = { _, _ -> }) { logs += it }
+        val restarted = MAnimalsCore(plugin, root, goals = { _, _ -> }) { logs += it }.also { cores += it }
         restarted.onLoad(emptyList())
         restarted.onEnable()
         assertEquals(1_500, restarted.clock.tick)
