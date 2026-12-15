@@ -136,6 +136,7 @@ private class SpeciesBuilder(
             hybrids = hybridSpecs(tree["hybrids"] as? MapNode, diagnostics),
             sterile = tree.text("sterile") == "true",
             imprinting = "imprinting" in strings(tree["taming"]),
+            taming = strings(tree["taming"]).toSet(),
             diseases = compileDiseases(tree["diseases"] as? MapNode, diagnostics),
         )
     }

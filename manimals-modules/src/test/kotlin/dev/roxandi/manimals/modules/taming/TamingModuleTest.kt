@@ -1,0 +1,411 @@
+package dev.roxandi.manimals.modules.taming
+
+import dev.roxandi.manimals.api.AgingSpec
+import dev.roxandi.manimals.api.Animal
+import dev.roxandi.manimals.api.AnimalBondChangeEvent
+import dev.roxandi.manimals.api.AnimalControl
+import dev.roxandi.manimals.api.AnimalTameEvent
+import dev.roxandi.manimals.api.Animals
+import dev.roxandi.manimals.api.BodySpec
+import dev.roxandi.manimals.api.BondReasons
+import dev.roxandi.manimals.api.CardSettings
+import dev.roxandi.manimals.api.CompiledSpecies
+import dev.roxandi.manimals.api.ContentSnapshot
+import dev.roxandi.manimals.api.Imprint
+import dev.roxandi.manimals.api.Lod
+import dev.roxandi.manimals.api.MAnimals
+import dev.roxandi.manimals.api.ModuleDataCodec
+import dev.roxandi.manimals.api.MovementClass
+import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.api.NeedSpec
+import dev.roxandi.manimals.api.Reproduction
+import dev.roxandi.manimals.api.SimulationTurn
+import dev.roxandi.manimals.api.Species
+import dev.roxandi.manimals.api.TamingMethods
+import dev.roxandi.manimals.api.Texts
+import dev.roxandi.manimals.core.registry.CoreRegistries
+import dev.roxandi.manimals.modules.taming.domain.DAY
+import dev.roxandi.manimals.modules.taming.domain.TamingState
+import org.bukkit.Location
+import org.bukkit.Material
+import org.bukkit.entity.Entity
+import org.bukkit.entity.EntityType
+import org.bukkit.entity.Mob
+import org.bukkit.entity.Player
+import org.bukkit.event.EventHandler
+import org.bukkit.event.Listener
+import org.bukkit.event.entity.EntityDamageByEntityEvent
+import org.bukkit.event.entity.EntityDamageEvent
+import org.bukkit.inventory.ItemStack
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Tag
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import org.mockbukkit.mockbukkit.MockBukkit
+import org.mockbukkit.mockbukkit.entity.HorseMock
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.UUID
+
+private val HORSE = NamespacedId.of("horse")
+private val HUNGER = NamespacedId.of("hunger")
+private val ID = UUID(0, 1)
+
+private class Pet : Animal {
+    override val id: UUID = ID
+    override val species = HORSE
+    override val personality = mapOf("docility" to 0.5)
+}
+
+private class Rig(
+    methods: Set<String>,
+) : MAnimals,
+    AnimalControl,
+    Species,
+    Animals,
+    Reproduction {
+    val server = MockBukkit.mock()
+    val world = server.addSimpleWorld("farm")
+    val body = HorseMock(server, ID).apply { location = Location(world, 0.0, 100.0, 0.0) }
+    var data: Any? = null
+    var now = 0L
+    var hunger = 50.0
+    var imprint: Imprint? = null
+    var broken = false
+    var spec =
+        CompiledSpecies(
+            id = HORSE,
+            name = "Horse",
+            body = BodySpec.Vanilla(EntityType.HORSE),
+            movement = MovementClass.GROUND,
+            stages = emptyList(),
+            modules = emptyList(),
+            animations = emptyMap(),
+            animationFallback = emptyMap(),
+            tags = emptySet(),
+            genes = emptyMap(),
+            personality = emptyMap(),
+            breeds = emptyMap(),
+            cosmeticSlots = emptyMap(),
+            maxAttached = null,
+            removedGoals = emptySet(),
+            aging = AgingSpec(),
+            needs = mapOf(HUNGER to NeedSpec(favorite = "minecraft:wheat")),
+            taming = methods,
+        )
+
+    init {
+        server.registerEntity(body)
+    }
+
+    val state get() = data as? TamingState
+    val animal = Pet()
+
+    override fun gameTick() = now
+
+    override fun species(): Species = this
+
+    override fun control(): AnimalControl = this
+
+    override fun animals(): Animals = this
+
+    override fun reproduction(): Reproduction = this
+
+    override fun spawner() = error("not used")
+
+    override fun modules() = error("not used")
+
+    override fun texts(): Texts =
+        object : Texts {
+            override fun line(
+                key: String,
+                player: Player?,
+                values: Map<String, String>,
+            ): String = key
+        }
+
+    override fun card() = CardSettings()
+
+    override fun get(entity: Entity): Animal? = animal.takeIf { entity.uniqueId == ID }
+
+    override fun get(id: NamespacedId): CompiledSpecies? = spec.takeIf { it.id == id }
+
+    override fun all() = listOf(spec)
+
+    override fun body(animal: Animal): Mob = body
+
+    override fun needs(animal: Animal): Map<NamespacedId, Double> = mapOf(HUNGER to hunger)
+
+    override fun setNeeds(
+        animal: Animal,
+        values: Map<NamespacedId, Double>,
+    ) = Unit
+
+    override fun weight(animal: Animal) = 1.0
+
+    override fun setWeight(
+        animal: Animal,
+        value: Double,
+    ) = Unit
+
+    override fun emit(
+        animal: Animal,
+        event: String,
+        args: Map<String, Any>,
+    ) = Unit
+
+    override fun damage(
+        animal: Animal,
+        amount: Double,
+        cause: String,
+    ) = Unit
+
+    @Suppress("UNCHECKED_CAST")
+    override fun <T : Any> readData(
+        animal: Animal,
+        codec: ModuleDataCodec<T>,
+    ): T? = if (broken) throw IllegalArgumentException("broken") else data as T?
+
+    override fun <T : Any> writeData(
+        animal: Animal,
+        codec: ModuleDataCodec<T>,
+        value: T,
+    ): Boolean {
+        data = value
+        return true
+    }
+
+    override fun breed(
+        first: Animal,
+        second: Animal,
+        result: (Boolean) -> Unit,
+    ) = Unit
+
+    override fun castrate(animal: Animal) = false
+
+    override fun imprint(animal: Animal) = imprint
+
+    override fun hungerMultiplier(animal: Animal) = 1.0
+}
+
+@Suppress("DEPRECATION")
+private fun blow(
+    attacker: Player,
+    target: Entity,
+) = EntityDamageByEntityEvent(
+    attacker,
+    target,
+    EntityDamageEvent.DamageCause.ENTITY_ATTACK,
+    org.bukkit.damage.DamageSource
+        .builder(org.bukkit.damage.DamageType.PLAYER_ATTACK)
+        .withCausingEntity(attacker)
+        .withDirectEntity(attacker)
+        .build(),
+    1.0,
+)
+
+private class Bond : Listener {
+    val changes = mutableListOf<Pair<Double, String>>()
+    var veto = false
+
+    @EventHandler
+    fun changed(event: AnimalBondChangeEvent) {
+        changes += event.after to event.reason
+    }
+
+    @EventHandler
+    fun tame(event: AnimalTameEvent) {
+        if (veto) event.isCancelled = true
+    }
+}
+
+class TamingModuleTest {
+    @TempDir
+    lateinit var folder: Path
+
+    @AfterEach
+    fun stop() {
+        MockBukkit.unmock()
+    }
+
+    private fun module(
+        rig: Rig,
+        config: String? = "taming: { feeding: { base: 1, max: 1 }, breaking: { difficulty: 2 } }",
+    ): Pair<TamingModule, Bond> {
+        config?.let { Files.writeString(folder.resolve("config.yml"), it) }
+        val warnings = mutableListOf<String>()
+        val module = TamingModule(rig, MockBukkit.createMockPlugin(), folder) { warnings += it }
+        module.onLoad(CoreRegistries())
+        module.onEnable(
+            object : ContentSnapshot {
+                override val revision = 1L
+            },
+        )
+        val bond = Bond()
+        rig.server.pluginManager.registerEvents(bond, MockBukkit.createMockPlugin())
+        return module to bond
+    }
+
+    @Test
+    @Tag("R-TAME-02")
+    fun `feeding the favourite food can tame and other food cannot`() {
+        val rig = Rig(setOf(TamingMethods.FEEDING))
+        val (module, bond) = module(rig)
+        val player = rig.server.addPlayer()
+        assertFalse(module.onInteract(rig.animal, player, ItemStack(Material.APPLE)))
+        assertNull(module.owner(rig.animal))
+        assertFalse(module.onInteract(rig.animal, player, ItemStack(Material.WHEAT)))
+        assertEquals(player.uniqueId, module.owner(rig.animal))
+        assertEquals(10.0, module.trust(rig.animal))
+        assertEquals(listOf(10.0 to BondReasons.TAMED), bond.changes)
+    }
+
+    @Test
+    fun `a handler may veto taming and a species must allow the method`() {
+        val rig = Rig(setOf(TamingMethods.FEEDING))
+        val (module, bond) = module(rig)
+        val id = UUID(5, 5)
+        bond.veto = true
+        assertFalse(module.tame(rig.animal, id, TamingMethods.FEEDING))
+        bond.veto = false
+        assertFalse(module.tame(rig.animal, id, TamingMethods.PURCHASE))
+        assertTrue(module.tame(rig.animal, id, TamingMethods.FEEDING, 500.0))
+        assertEquals(100.0, module.trust(rig.animal))
+        assertFalse(module.tame(rig.animal, UUID(6, 6), TamingMethods.FEEDING))
+        rig.broken = true
+        assertFalse(module.tame(rig.animal, id, TamingMethods.FEEDING))
+        assertEquals(0.0, module.trust(rig.animal))
+        assertNull(module.owner(rig.animal))
+    }
+
+    @Test
+    @Tag("R-TAME-03")
+    fun `breaking needs repeated empty-handed holds`() {
+        val rig = Rig(setOf(TamingMethods.BREAKING))
+        val (module, _) = module(rig)
+        val player = rig.server.addPlayer()
+        assertFalse(module.onInteract(rig.animal, player, ItemStack(Material.APPLE)))
+        assertTrue(module.onInteract(rig.animal, player, ItemStack(Material.AIR)))
+        assertNull(module.owner(rig.animal))
+        rig.now = 10
+        assertTrue(module.onInteract(rig.animal, player, ItemStack(Material.AIR)))
+        assertEquals(player.uniqueId, module.owner(rig.animal))
+    }
+
+    @Test
+    @Tag("R-TAME-04")
+    fun `capture follows the chance of the tool`() {
+        val rig = Rig(setOf(TamingMethods.CAPTURE))
+        val (module, _) = module(rig)
+        val player = rig.server.addPlayer()
+        assertFalse(module.capture(rig.animal, player, 1.0, 1.0))
+        assertTrue(module.capture(rig.animal, player, 1.0, 0.0))
+        assertEquals(player.uniqueId, module.owner(rig.animal))
+        module.abandon(rig.animal)
+        rig.spec = rig.spec.copy(taming = emptySet())
+        assertFalse(module.capture(rig.animal, player, 1.0, 0.0))
+    }
+
+    @Test
+    @Tag("R-TAME-05")
+    fun `an owner's treat adds trust once per cooldown and a blow takes it away`() {
+        val rig = Rig(setOf(TamingMethods.FEEDING))
+        val (module, bond) = module(rig)
+        val player = rig.server.addPlayer()
+        assertEquals(0.0, module.addTrust(rig.animal, 5.0))
+        module.tame(rig.animal, player.uniqueId, TamingMethods.FEEDING, 20.0)
+        rig.now = 100
+        module.onInteract(rig.animal, player, ItemStack(Material.WHEAT))
+        assertEquals(22.0, module.trust(rig.animal))
+        module.onInteract(rig.animal, player, ItemStack(Material.WHEAT))
+        assertEquals(22.0, module.trust(rig.animal))
+        // A stranger's treat does nothing.
+        module.onInteract(rig.animal, rig.server.addPlayer(), ItemStack(Material.WHEAT))
+        assertEquals(22.0, module.trust(rig.animal))
+        assertEquals(30.0, module.addTrust(rig.animal, 8.0))
+        module.struck(blow(player, rig.body))
+        assertEquals(20.0, module.trust(rig.animal))
+        module.struck(
+            blow(rig.server.addPlayer(), rig.body),
+        )
+        assertEquals(20.0, module.trust(rig.animal))
+        assertEquals(BondReasons.HIT, bond.changes.last().second)
+    }
+
+    @Test
+    @Tag("R-TAME-05")
+    fun `trust falls while the owner is away and a hungry one runs away`() {
+        val rig = Rig(setOf(TamingMethods.FEEDING))
+        val (module, bond) = module(rig, "taming: { trust: { flee_chance: 0 } }")
+        module.tame(rig.animal, UUID(9, 9), TamingMethods.FEEDING, 50.0)
+        rig.hunger = 100.0
+        rig.now = 6 * DAY
+        module.onSimulate(SimulationTurn(rig.animal, Lod.FULL, 1))
+        assertEquals(BondReasons.ABSENCE, bond.changes.last().second)
+        assertEquals(35.0, module.trust(rig.animal), 1e-9)
+        assertEquals(35.0, module.trust(rig.animal))
+        module.addTrust(rig.animal, -30.0)
+        rig.hunger = 0.0
+        rig.now = 9 * DAY
+        module.onSimulate(SimulationTurn(rig.animal, Lod.FULL, 1))
+        assertEquals(0.0, module.trust(rig.animal))
+        assertEquals(BondReasons.ABSENCE, bond.changes.last().second)
+    }
+
+    @Test
+    @Tag("R-TAME-07")
+    fun `a fleeing animal becomes wild and keeps being the same animal`() {
+        val rig = Rig(setOf(TamingMethods.FEEDING))
+        val (module, bond) = module(rig, "taming: { trust: { flee_chance: 1 } }")
+        module.tame(rig.animal, UUID(9, 9), TamingMethods.FEEDING, 0.0)
+        rig.hunger = 0.0
+        rig.now = DAY
+        module.onSimulate(SimulationTurn(rig.animal, Lod.FULL, 1))
+        assertNull(module.owner(rig.animal))
+        assertEquals(BondReasons.FLED, bond.changes.last().second)
+        assertFalse(module.abandon(rig.animal))
+    }
+
+    @Test
+    @Tag("R-TAME-01")
+    fun `an imprinted hatchling gets its owner once`() {
+        val rig = Rig(setOf(TamingMethods.IMPRINTING))
+        rig.imprint = Imprint(UUID(4, 4), 80.0, true)
+        val (module, _) = module(rig)
+        module.onSimulate(SimulationTurn(rig.animal, Lod.FULL, 1))
+        assertEquals(UUID(4, 4), module.owner(rig.animal))
+        assertEquals(80.0, module.trust(rig.animal))
+        assertTrue(module.abandon(rig.animal))
+        module.onSimulate(SimulationTurn(rig.animal, Lod.FULL, 1))
+        assertNull(module.owner(rig.animal))
+        module.abandon(rig.animal)
+        rig.data = TamingState()
+        rig.imprint = Imprint(UUID(4, 4), 80.0, false)
+        module.onSimulate(SimulationTurn(rig.animal, Lod.FULL, 1))
+        assertNull(module.owner(rig.animal))
+    }
+
+    @Test
+    fun `a species that cannot be tamed and broken data are ignored`() {
+        val rig = Rig(emptySet())
+        val (module, _) = module(rig, null)
+        val player = rig.server.addPlayer()
+        assertFalse(module.onInteract(rig.animal, player, ItemStack(Material.WHEAT)))
+        module.onSimulate(SimulationTurn(rig.animal, Lod.FULL, 1))
+        rig.spec = rig.spec.copy(taming = setOf(TamingMethods.FEEDING))
+        Files.writeString(folder.resolve("config.yml"), "taming: { feeding: { base: -1 } }")
+        module.onReload(
+            object : ContentSnapshot {
+                override val revision = 2L
+            },
+        )
+        rig.broken = true
+        assertFalse(module.onInteract(rig.animal, player, ItemStack(Material.WHEAT)))
+        module.onSimulate(SimulationTurn(rig.animal, Lod.FULL, 1))
+        module.onDisable()
+    }
+}

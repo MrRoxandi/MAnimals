@@ -11,12 +11,18 @@ import dev.roxandi.manimals.bridge.roseloot.RoseLootBridge
 import dev.roxandi.manimals.core.MAnimalsCore
 import dev.roxandi.manimals.modules.health.HealthModule
 import dev.roxandi.manimals.modules.reproduction.ReproductionModule
+import dev.roxandi.manimals.modules.taming.TamingModule
 import org.bukkit.plugin.Plugin
 
 internal fun reproductionModule(
     plugin: Plugin,
     core: MAnimalsCore,
 ): AnimalModule = ReproductionModule(core, plugin, core.scheduler::runAsync, core.scheduler::runOnEntityLater)
+
+internal fun tamingModule(
+    plugin: Plugin,
+    core: MAnimalsCore,
+): AnimalModule = TamingModule(core, plugin, plugin.dataFolder.toPath(), plugin.logger::warning)
 
 internal fun healthModule(
     plugin: Plugin,
