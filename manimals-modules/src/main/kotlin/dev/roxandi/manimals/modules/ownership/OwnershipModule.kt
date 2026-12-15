@@ -1,0 +1,295 @@
+package dev.roxandi.manimals.modules.ownership
+
+import dev.roxandi.manimals.api.AccessGroupProvider
+import dev.roxandi.manimals.api.AccessRights
+import dev.roxandi.manimals.api.Animal
+import dev.roxandi.manimals.api.AnimalBirthEvent
+import dev.roxandi.manimals.api.AnimalBondChangeEvent
+import dev.roxandi.manimals.api.AnimalModule
+import dev.roxandi.manimals.api.AnimalTameEvent
+import dev.roxandi.manimals.api.BondReasons
+import dev.roxandi.manimals.api.ContentSnapshot
+import dev.roxandi.manimals.api.MAnimals
+import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.api.OwnedAnimal
+import dev.roxandi.manimals.api.Ownership
+import dev.roxandi.manimals.api.Registries
+import dev.roxandi.manimals.api.SimulationTurn
+import dev.roxandi.manimals.modules.ownership.config.ownershipRules
+import dev.roxandi.manimals.modules.ownership.domain.OwnershipRules
+import dev.roxandi.manimals.modules.ownership.domain.OwnershipState
+import dev.roxandi.manimals.modules.ownership.domain.allowed
+import dev.roxandi.manimals.modules.ownership.domain.chunkFull
+import dev.roxandi.manimals.modules.ownership.domain.cleanName
+import dev.roxandi.manimals.modules.ownership.domain.flushDue
+import dev.roxandi.manimals.modules.ownership.domain.grant
+import dev.roxandi.manimals.modules.ownership.domain.knownRights
+import dev.roxandi.manimals.modules.ownership.domain.limitOf
+import dev.roxandi.manimals.modules.ownership.domain.overLimit
+import dev.roxandi.manimals.modules.ownership.domain.revoke
+import dev.roxandi.quill.core.MapNode
+import dev.roxandi.quill.core.YamlLoader
+import net.kyori.adventure.text.Component
+import net.kyori.adventure.text.minimessage.MiniMessage
+import org.bukkit.Chunk
+import org.bukkit.Location
+import org.bukkit.Material
+import org.bukkit.entity.Player
+import org.bukkit.event.EventHandler
+import org.bukkit.event.EventPriority
+import org.bukkit.event.HandlerList
+import org.bukkit.event.Listener
+import org.bukkit.event.player.PlayerInteractEntityEvent
+import org.bukkit.plugin.Plugin
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
+
+/** Access, limits, release, the owners index and the whistle (R-OWN-01, R-OWN-02, R-OWN-04, R-OWN-05, R-SIM-09). */
+@Suppress("TooManyFunctions", "ReturnCount")
+public class OwnershipModule(
+    private val services: MAnimals,
+    private val plugin: Plugin,
+    private val dataFolder: Path? = null,
+    private val log: (String) -> Unit = {},
+    private val schedule: (Location, () -> Unit) -> Unit = { _, task -> task() },
+) : AnimalModule,
+    Ownership,
+    Listener {
+    override val id: NamespacedId = NamespacedId.of("ownership")
+    override val requires: Set<NamespacedId> = setOf(NamespacedId.of("taming"))
+
+    @Volatile
+    private var rules = OwnershipRules()
+    private val groups = CopyOnWriteArrayList<AccessGroupProvider>()
+    private val counts = ConcurrentHashMap<UUID, Int>()
+    private val flushed = ConcurrentHashMap<UUID, Long>()
+    private val control get() = services.control()
+
+    override fun onLoad(registries: Registries) {
+        registries.moduleData.register(OwnershipData)
+    }
+
+    override fun onEnable(snapshot: ContentSnapshot) {
+        readRules()
+        plugin.server.pluginManager.registerEvents(this, plugin)
+    }
+
+    override fun onReload(snapshot: ContentSnapshot) = readRules()
+
+    override fun onDisable() {
+        HandlerList.unregisterAll(this as Listener)
+        counts.clear()
+        flushed.clear()
+    }
+
+    override fun onForget(animal: Animal) {
+        flushed.remove(animal.id)
+    }
+
+    override fun addGroups(provider: AccessGroupProvider) {
+        groups += provider
+    }
+
+    override fun can(
+        animal: Animal,
+        player: UUID,
+        right: String,
+    ): Boolean {
+        val owner = services.taming()?.owner(animal)
+        val members = if (owner == null) emptySet() else groups.flatMapTo(hashSetOf()) { it.members(owner) }
+        return allowed(owner, state(animal) ?: OwnershipState(), player, right, members)
+    }
+
+    override fun access(animal: Animal): Map<UUID, Set<String>> = state(animal)?.access.orEmpty()
+
+    override fun grant(
+        animal: Animal,
+        player: UUID,
+        rights: Set<String>,
+    ): Boolean {
+        val known = knownRights(rights)
+        val current = state(animal)
+        val owner = owner(animal)
+        if (known.isEmpty() || current == null) return false
+        if (owner == null || owner == player) return false
+        return control.writeData(animal, OwnershipData, current.grant(player, known))
+    }
+
+    override fun revoke(
+        animal: Animal,
+        player: UUID,
+    ): Boolean {
+        val current = state(animal)?.takeIf { player in it.access } ?: return false
+        return control.writeData(animal, OwnershipData, current.revoke(player))
+    }
+
+    override fun release(animal: Animal): Boolean = services.taming()?.abandon(animal, BondReasons.RELEASED) == true
+
+    override fun rename(
+        animal: Animal,
+        name: String?,
+    ): Boolean {
+        val owner = owner(animal) ?: return false
+        val current = state(animal) ?: return false
+        val clean = cleanName(name, rules.nameLength)
+        if (!control.writeData(animal, OwnershipData, current.copy(name = clean))) return false
+        control.body(animal)?.customName(clean?.let(Component::text))
+        store(animal, owner, clean)
+        return true
+    }
+
+    override fun owned(player: UUID): List<OwnedAnimal> = services.ownerIndex()?.of(player).orEmpty()
+
+    override fun limit(player: Player): Int =
+        limitOf(player.effectivePermissions.filter { it.value }.map { it.permission }, rules.defaultLimit)
+
+    override fun summon(
+        animal: UUID,
+        player: Player,
+        done: (Boolean) -> Unit,
+    ) {
+        val entry = services.ownerIndex()?.get(animal)
+        val world = entry?.world?.let(plugin.server::getWorld)
+        if (entry == null || world == null) return done(false)
+        val place = Location(world, entry.x, entry.y, entry.z)
+        world.getChunkAtAsync(place).thenAccept {
+            schedule(place) {
+                val body = plugin.server.getEntity(animal)
+                val found = body?.let(services.animals()::get)
+                val calls = found != null && can(found, player.uniqueId, AccessRights.MANAGE) && whistles(found)
+                if (calls) {
+                    body.teleportAsync(player.location).thenAccept { done(true) }
+                } else {
+                    done(false)
+                }
+            }
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public fun taming(event: AnimalTameEvent) {
+        val player = plugin.server.getPlayer(event.player)
+        val limit = player?.let(::limit) ?: rules.defaultLimit
+        val body = control.body(event.animal)
+        val reason =
+            when {
+                overLimit(countOf(event.player), limit) -> "ownership.limit"
+                body != null && chunkFull(animalsIn(body.chunk), rules.perChunk) -> "ownership.chunk"
+                else -> null
+            }
+        if (reason != null) {
+            event.isCancelled = true
+            player?.let { say(it, reason, mapOf("limit" to limit.toString())) }
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public fun birth(event: AnimalBirthEvent.Pre) {
+        if (chunkFull(animalsIn(event.location.chunk), rules.perChunk)) event.isCancelled = true
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public fun bond(event: AnimalBondChangeEvent) {
+        val animal = event.animal
+        when (event.reason) {
+            BondReasons.TAMED -> {
+                val owner = owner(animal) ?: return
+                control.writeData(animal, OwnershipData, OwnershipState())
+                store(animal, owner, null)
+                counts.computeIfPresent(owner) { _, count -> count + 1 }
+            }
+
+            BondReasons.FLED, BondReasons.RELEASED -> {
+                val entry = services.ownerIndex()?.get(animal.id)
+                services.ownerIndex()?.remove(animal.id)
+                entry?.let { counts.remove(it.owner) }
+                control.writeData(animal, OwnershipData, OwnershipState())
+                control.body(animal)?.customName(null)
+                flushed.remove(animal.id)
+            }
+        }
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public fun interacted(event: PlayerInteractEntityEvent) {
+        val animal = services.animals().get(event.rightClicked) ?: return
+        val player = event.player
+        if (services.taming()?.owner(animal) == null || player.hasPermission(BYPASS)) return
+        val held = player.inventory.itemInMainHand.type
+        val right =
+            if (held == Material.BUCKET ||
+                held == Material.GLASS_BOTTLE
+            ) {
+                AccessRights.MILK
+            } else {
+                AccessRights.FEED
+            }
+        if (!can(animal, player.uniqueId, right)) {
+            event.isCancelled = true
+            say(player, "ownership.denied", emptyMap())
+        }
+    }
+
+    override fun onSimulate(turn: SimulationTurn) {
+        val animal = turn.animal
+        val owner = services.taming()?.owner(animal) ?: return
+        val now = services.gameTick()
+        if (!flushDue(flushed[animal.id], now, rules.flushTicks)) return
+        flushed[animal.id] = now
+        store(animal, owner, state(animal)?.name)
+    }
+
+    private fun store(
+        animal: Animal,
+        owner: UUID,
+        name: String?,
+    ) {
+        val index = services.ownerIndex() ?: return
+        val where = control.body(animal)?.location
+        val since = index.get(animal.id)?.since ?: services.gameTick()
+        index.put(
+            OwnedAnimal(
+                animal.id,
+                owner,
+                animal.species,
+                name,
+                where?.world?.uid,
+                where?.x ?: 0.0,
+                where?.y ?: 0.0,
+                where?.z ?: 0.0,
+                since,
+            ),
+        )
+    }
+
+    private fun whistles(animal: Animal): Boolean = (services.taming()?.trust(animal) ?: 0.0) >= rules.whistleTrust
+
+    private fun owner(animal: Animal): UUID? = services.taming()?.owner(animal)
+
+    private fun countOf(owner: UUID): Int = counts.getOrPut(owner) { services.ownerIndex()?.of(owner)?.size ?: 0 }
+
+    private fun animalsIn(chunk: Chunk): Int = chunk.entities.count { services.animals().get(it) != null }
+
+    private fun say(
+        player: Player,
+        key: String,
+        values: Map<String, String>,
+    ) = player.sendMessage(MiniMessage.miniMessage().deserialize(services.texts().line(key, player, values)))
+
+    private fun state(animal: Animal): OwnershipState? =
+        try {
+            control.readData(animal, OwnershipData) ?: OwnershipState()
+        } catch (_: IllegalArgumentException) {
+            null
+        }
+
+    private fun readRules() {
+        val text = dataFolder?.resolve("config.yml")?.takeIf(Files::isRegularFile)?.let(Files::readString)
+        rules = ownershipRules(text?.let { YamlLoader.load("config.yml", it).root as? MapNode }, log)
+    }
+}
+
+private const val BYPASS = "manimals.ownership.bypass"

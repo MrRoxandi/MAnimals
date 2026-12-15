@@ -15,6 +15,7 @@
 - [Feeding](features/feeding.md)
 - [Genetics and traits](features/genetics.md)
 - [Taming and trust](features/taming.md)
+- [Owners, access and limits](features/ownership.md)
 - [Crops and CustomCrops](features/crops.md)
 - [Stations](features/stations.md)
 - [Products](features/products.md)

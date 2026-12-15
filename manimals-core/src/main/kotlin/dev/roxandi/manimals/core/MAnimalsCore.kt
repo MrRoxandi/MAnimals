@@ -49,6 +49,7 @@ import dev.roxandi.manimals.core.content.LoadReport
 import dev.roxandi.manimals.core.content.Tags
 import dev.roxandi.manimals.core.db.Database
 import dev.roxandi.manimals.core.db.DatabaseSettings
+import dev.roxandi.manimals.core.db.SqlOwnerIndex
 import dev.roxandi.manimals.core.db.SqlPedigree
 import dev.roxandi.manimals.core.feeding.Feeding
 import dev.roxandi.manimals.core.feeding.FeedingSettings
@@ -193,6 +194,7 @@ public class MAnimalsCore(
 
     @Volatile
     private var pedigreeValue: Pedigree? = null
+    private var ownerIndexValue: dev.roxandi.manimals.api.OwnerIndex? = null
 
     /** R-STN-01…03: the stations of the world by chunk, their inventories being read on the thread of the animal. */
     private val stations: Stations =
@@ -451,6 +453,7 @@ public class MAnimalsCore(
         if (clockLoaded) clockFile.save(gameClock.tick)
         // Every queued write is finished before the pool closes.
         pedigreeValue = null
+        ownerIndexValue = null
         databaseValue?.close()
         databaseValue = null
     }
@@ -460,9 +463,11 @@ public class MAnimalsCore(
         databaseValue?.close()
         databaseValue = null
         pedigreeValue = null
+        ownerIndexValue = null
         val database = Database.open(settings, contentRoot, gameClock.tick, log) ?: return
         databaseValue = database
         pedigreeValue = SqlPedigree(database)
+        ownerIndexValue = SqlOwnerIndex(database)
     }
 
     public override fun animals(): Animals = binder
@@ -500,6 +505,11 @@ public class MAnimalsCore(
     public override fun genetics(): Genetics? = registries.genetics.all().lastOrNull()
 
     public override fun pedigree(): Pedigree? = pedigreeValue
+
+    public override fun ownerIndex(): dev.roxandi.manimals.api.OwnerIndex? = ownerIndexValue
+
+    public override fun ownership(): dev.roxandi.manimals.api.Ownership? =
+        modules.get(NamespacedId.of("ownership")) as? dev.roxandi.manimals.api.Ownership
 
     /** The behavior of [entity], or null when it has none; `/ma behavior` uses it. */
     internal fun brainOf(entity: Entity): Brain? = behaviors.brain(entity)

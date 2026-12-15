@@ -30,6 +30,12 @@ dependencies:
       load: BEFORE
       required: false
 permissions:
+  manimals.animals:
+    description: List and manage your own animals with /animals
+    default: true
+  manimals.ownership.bypass:
+    description: Use animals that belong to other players
+    default: op
   manimals.breed:
     description: Use the configured reproduction selector and castration item
     default: op

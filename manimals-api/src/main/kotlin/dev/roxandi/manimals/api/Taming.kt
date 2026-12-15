@@ -24,6 +24,7 @@ public object BondReasons {
     public const val HUNGER: String = "hunger"
     public const val ABSENCE: String = "absence"
     public const val FLED: String = "fled"
+    public const val RELEASED: String = "released"
     public const val ADDON: String = "addon"
 }
 

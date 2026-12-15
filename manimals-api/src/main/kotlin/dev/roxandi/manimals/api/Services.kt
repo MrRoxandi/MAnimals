@@ -37,6 +37,12 @@ public interface MAnimals {
     /** The configured reproduction module, if enabled. */
     public fun reproduction(): Reproduction? = null
 
+    /** The configured ownership module, if enabled. */
+    public fun ownership(): Ownership? = null
+
+    /** The stored index of owned animals; null when the database is off. */
+    public fun ownerIndex(): OwnerIndex? = null
+
     /** The configured taming module, if enabled. */
     public fun taming(): Taming? = null
 

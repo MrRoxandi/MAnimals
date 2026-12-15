@@ -40,6 +40,14 @@ internal fun <C : Any> registerRoutes(
     commands: () -> MaCommands?,
     sender: (C) -> CommandSender,
 ) {
+    val animals = manager.commandBuilder("animals").permission(Permission.of("manimals.animals"))
+    manager.command(
+        animals.optional("args", StringParser.greedyStringParser<C>()).handler { command ->
+            val who = sender(command.sender())
+            val lines = commands()?.animals(who, split(optionalOf(command, "args").orEmpty()))
+            lines.orEmpty().forEach { who.sendMessage(MiniMessage.miniMessage().deserialize(it)) }
+        },
+    )
     val root = manager.commandBuilder("ma")
     manager.command(root.handler { command -> send(commands(), sender(command.sender()), listOf("help")) })
     manager.command(
