@@ -29,6 +29,10 @@ internal class CoreControl(
 ) : AnimalControl {
     override fun body(animal: Animal) = animals.bodyOf(animal)
 
+    override fun tracker(animal: Animal) = animals.trackerOf(animal)
+
+    override fun modelOf(animal: Animal) = animals.modelOf(animal)
+
     override fun stationAt(location: Location): NamespacedId? = station(location)
 
     override fun inState(

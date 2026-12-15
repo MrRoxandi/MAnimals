@@ -161,6 +161,8 @@ public data class CompiledSpecies(
     public val imprinting: Boolean = false,
     /** The taming methods of the species, names of [TamingMethods]; empty when the species cannot be tamed. */
     public val taming: Set<String> = emptySet(),
+    /** The templates the species extends, the nearest first, for the render lookup of cosmetics (R-COS-04). */
+    public val templates: List<String> = emptyList(),
     /** The disease definitions available to this species. */
     public val diseases: Map<String, DiseaseSpec> = emptyMap(),
 )

@@ -66,7 +66,7 @@ public class Appearance(
                     settings,
                     SeededRandom(seed).stream(ANIMATION_STREAM),
                 )
-            Animator(models, it, body, spec.movement, player, settings, now, look.scale)
+            Animator(models, it, checkNotNull(id), body, spec.movement, player, settings, now, look.scale)
         }
     }
 

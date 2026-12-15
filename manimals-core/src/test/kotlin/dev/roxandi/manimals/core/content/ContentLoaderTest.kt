@@ -223,7 +223,7 @@ class ContentLoaderTest {
 
     @Test
     fun `every category is a part of the snapshot`() {
-        file("cosmetics/saddle.yml", "items: [minecraft:saddle]\nrender: { horse: ~ }")
+        file("cosmetics/saddle.yml", "slot: saddle\nrender: { horse: ~, default: { mode: part, part: a/b } }")
         file("behaviors/base.yml", "id: base")
         val report = loader().reload()
         assertNotNull(report.snapshot)

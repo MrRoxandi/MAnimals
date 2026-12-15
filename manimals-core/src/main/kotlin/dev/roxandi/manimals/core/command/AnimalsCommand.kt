@@ -82,6 +82,22 @@ internal class AnimalsCommand(
         val animal = server.getEntity(entry.id)?.let(core.animals()::get) ?: return text("animals.notLoaded", sender)
         val rest = args.drop(2)
         return when (sub) {
+            "equip" -> {
+                equip(sender, animal, name)
+            }
+
+            "unequip" -> {
+                text(
+                    if (core.cosmetics()?.unequip(animal, sender, rest.firstOrNull().orEmpty()) == true) {
+                        "animals.unequipped"
+                    } else {
+                        "animals.failed"
+                    },
+                    sender,
+                    "name" to name,
+                )
+            }
+
             "command" -> {
                 order(sender, animal, rest.firstOrNull().orEmpty(), name)
             }
@@ -109,6 +125,20 @@ internal class AnimalsCommand(
             else -> {
                 access(sender, ownership, animal, rest, name)
             }
+        }
+    }
+
+    private fun equip(
+        sender: Player,
+        animal: Animal,
+        name: String,
+    ): List<String> {
+        val cosmetics = core.cosmetics() ?: return text("animals.off", sender)
+        val reason = cosmetics.equip(animal, sender, sender.inventory.itemInMainHand)
+        return if (reason == null) {
+            text("animals.equipped", sender, "name" to name)
+        } else {
+            text("animals.cosmetic.$reason", sender, "name" to name)
         }
     }
 
@@ -202,6 +232,6 @@ internal class AnimalsCommand(
     private fun label(entry: OwnedAnimal): String = entry.name ?: entry.species.path
 
     private companion object {
-        val SUBS = setOf("name", "access", "release", "whistle", "store", "command")
+        val SUBS = setOf("name", "access", "release", "whistle", "store", "command", "equip", "unequip")
     }
 }

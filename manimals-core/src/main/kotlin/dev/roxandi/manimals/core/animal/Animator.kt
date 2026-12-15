@@ -1,6 +1,7 @@
 package dev.roxandi.manimals.core.animal
 
 import dev.roxandi.manimals.api.MovementClass
+import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.providers.AnimationMode
 import dev.roxandi.manimals.api.providers.ModelBackend
 import dev.roxandi.manimals.api.providers.ModelTracker
@@ -22,7 +23,9 @@ private const val SCALE_STEP = 0.005
  */
 internal class Animator(
     private val models: ModelBackend,
-    private val tracker: ModelTracker,
+    internal val tracker: ModelTracker,
+    /** The model that is drawn. */
+    internal val model: NamespacedId,
     private val body: Entity,
     movement: MovementClass,
     private val player: AnimationPlayer,

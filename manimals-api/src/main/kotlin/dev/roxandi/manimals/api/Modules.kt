@@ -116,6 +116,12 @@ public interface AnimalControl {
         value: Double,
     )
 
+    /** The tracker of the model drawn on [animal], or null when it has none. */
+    public fun tracker(animal: Animal): dev.roxandi.manimals.api.providers.ModelTracker? = null
+
+    /** The model that is drawn on [animal], or null when it has none. */
+    public fun modelOf(animal: Animal): NamespacedId? = null
+
     /** Sends [event] to the behavior of [animal], as `on: <event>` receives it (R-BHV-06). */
     public fun emit(
         animal: Animal,

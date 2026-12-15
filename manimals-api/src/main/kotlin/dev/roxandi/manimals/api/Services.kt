@@ -43,6 +43,15 @@ public interface MAnimals {
     /** The stored index of owned animals; null when the database is off. */
     public fun ownerIndex(): OwnerIndex? = null
 
+    /** The configured cosmetics module, if enabled. */
+    public fun cosmetics(): Cosmetics? = null
+
+    /** The cosmetics of the current content by id; empty without content. */
+    public fun cosmeticCatalog(): Map<String, Cosmetic> = emptyMap()
+
+    /** The backend that draws the models, or null without a model plugin. */
+    public fun models(): dev.roxandi.manimals.api.providers.ModelBackend? = null
+
     /** The configured pet commands module, if enabled. */
     public fun pet(): Pet? = null
 

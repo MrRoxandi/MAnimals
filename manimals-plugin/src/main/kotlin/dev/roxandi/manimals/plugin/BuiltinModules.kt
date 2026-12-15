@@ -9,6 +9,7 @@ import dev.roxandi.manimals.bridge.placeholderapi.PlaceholderApiBridge
 import dev.roxandi.manimals.bridge.realisticseasons.RealisticSeasonsBridge
 import dev.roxandi.manimals.bridge.roseloot.RoseLootBridge
 import dev.roxandi.manimals.core.MAnimalsCore
+import dev.roxandi.manimals.modules.cosmetics.CosmeticsModule
 import dev.roxandi.manimals.modules.health.HealthModule
 import dev.roxandi.manimals.modules.ownership.OwnershipModule
 import dev.roxandi.manimals.modules.pet.PetModule
@@ -26,6 +27,8 @@ internal fun tamingModule(
     plugin: Plugin,
     core: MAnimalsCore,
 ): AnimalModule = TamingModule(core, plugin, plugin.dataFolder.toPath(), plugin.logger::warning)
+
+internal fun cosmeticsModule(core: MAnimalsCore): AnimalModule = CosmeticsModule(core)
 
 internal fun petModule(
     plugin: Plugin,
