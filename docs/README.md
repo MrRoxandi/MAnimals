@@ -16,6 +16,7 @@
 - [Genetics and traits](features/genetics.md)
 - [Taming and trust](features/taming.md)
 - [Owners, access and limits](features/ownership.md)
+- [Keeping an animal in an item](features/storage.md)
 - [Crops and CustomCrops](features/crops.md)
 - [Stations](features/stations.md)
 - [Products](features/products.md)

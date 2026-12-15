@@ -82,6 +82,14 @@ internal class AnimalsCommand(
         val animal = server.getEntity(entry.id)?.let(core.animals()::get) ?: return text("animals.notLoaded", sender)
         val rest = args.drop(2)
         return when (sub) {
+            "store" -> {
+                text(
+                    if (core.storage()?.store(animal, sender) != null) "animals.stored" else "animals.failed",
+                    sender,
+                    "name" to name,
+                )
+            }
+
             "release" -> {
                 text(
                     if (ownership.release(animal)) "animals.released" else "animals.failed",
@@ -171,6 +179,6 @@ internal class AnimalsCommand(
     private fun label(entry: OwnedAnimal): String = entry.name ?: entry.species.path
 
     private companion object {
-        val SUBS = setOf("name", "access", "release", "whistle")
+        val SUBS = setOf("name", "access", "release", "whistle", "store")
     }
 }

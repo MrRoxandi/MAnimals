@@ -19,6 +19,7 @@ public object Migrator {
         listOf(
             Migration(1, "init", "db/V1__init.sql"),
             Migration(2, "owners_position", "db/V2__owners_position.sql"),
+            Migration(3, "stored_animals", "db/V3__stored_animals.sql"),
         )
 
     /**
