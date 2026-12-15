@@ -10,6 +10,7 @@ import dev.roxandi.manimals.api.GeneSpec
 import dev.roxandi.manimals.api.GrowthSpec
 import dev.roxandi.manimals.api.MovementClass
 import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.api.RidingSpec
 import dev.roxandi.manimals.api.StageAppearance
 import dev.roxandi.manimals.api.providers.ItemRef
 import dev.roxandi.manimals.core.content.ContentFile
@@ -625,5 +626,33 @@ class SpeciesCompilerTest {
                 "y",
             )
         assertEquals(listOf("a", "b"), listed.skins.keys.toList())
+    }
+
+    @Test
+    @Tag("R-RIDE-03")
+    fun `riding is read with its gaits, requirements and controllers`() {
+        val text =
+            """
+            body: { type: HORSE, movement: ground }
+            riding:
+              controllers: { ground: ground, harness: harness }
+              input: { gallop: SPRINT }
+              gaits: { walk: 0.3, gallop: 1.2 }
+              requires: saddle
+              min_trust: 60
+              seats: [seat#rider]
+            """.trimIndent()
+        val riding = checkNotNull(species(load(mapOf("species/x.yml" to text)), "x").riding)
+        assertEquals(setOf("saddle"), riding.requires)
+        assertEquals(mapOf("walk" to 0.3, "trot" to 0.7, "gallop" to 1.2), riding.gaits)
+        assertEquals(mapOf("gallop" to "SPRINT"), riding.input)
+        assertEquals(mapOf("ground" to "ground", "harness" to "harness"), riding.controllers)
+        assertEquals(60.0, riding.minTrust)
+        val list = "body: { type: HORSE, movement: ground }\nriding: { requires: [saddle, bridle] }"
+        val plain = checkNotNull(species(load(mapOf("species/y.yml" to list)), "y").riding)
+        assertEquals(setOf("saddle", "bridle"), plain.requires)
+        assertEquals(RidingSpec.DEFAULT_GAITS, plain.gaits)
+        assertEquals(RidingSpec.DEFAULT_MIN_TRUST, plain.minTrust)
+        assertNull(species(load(mapOf("species/z.yml" to "body: { type: HORSE, movement: ground }")), "z").riding)
     }
 }

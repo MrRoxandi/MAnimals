@@ -178,3 +178,11 @@ animals:
     not_allowed: "<red>Вы не можете менять то, что носит {name}.</red>"
   called: "<green>{name} бежит к вам.</green>"
   callFailed: "<red>{name} не приходит.</red>"
+riding:
+  not_rideable: "<red>На этом животном нельзя ездить.</red>"
+  too_young: "<red>Оно ещё слишком молодо для езды.</red>"
+  not_allowed: "<red>Вам нельзя ездить на этом животном.</red>"
+  no_trust: "<red>Оно ещё недостаточно вам доверяет.</red>"
+  no_saddle: "<red>Сначала нужно седло.</red>"
+  full: "<red>Свободных мест нет.</red>"
+  cancelled: "<red>Сейчас сесть нельзя.</red>"

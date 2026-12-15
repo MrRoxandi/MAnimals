@@ -25,6 +25,7 @@ species/sheep:
       -: prey
       -: grazer
       -: pet
+      -: mount
   name: <white>Овца
   model:
     stages:

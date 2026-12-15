@@ -88,7 +88,6 @@ internal val FUTURE_MECHANICS: List<BehaviorWord> =
             optional("level", ValueType.INT)
         },
         word("chat_emote") { optional("text", TEXT) },
-        word("throw_rider") { optional("chance", ValueType.CHANCE) },
         word("notify_owner") { optional("text", TEXT) },
     )
 

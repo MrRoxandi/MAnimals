@@ -25,6 +25,7 @@ species/goat:
       -: prey
       -: grazer
       -: pet
+      -: mount
   name: <white>Коза
   model:
     stages:

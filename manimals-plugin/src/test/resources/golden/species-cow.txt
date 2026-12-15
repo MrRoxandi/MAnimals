@@ -25,6 +25,7 @@ species/cow:
       -: prey
       -: grazer
       -: pet
+      -: mount
   name: <white>Корова
   model:
     stages:

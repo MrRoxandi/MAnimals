@@ -137,6 +137,12 @@ internal open class ModuleRig :
     var maxAttached: Int? = null
     var skins: Map<String, dev.roxandi.manimals.api.CompiledSkin> = emptyMap()
     val skinned = mutableListOf<String?>()
+    var bodyOf: Mob? = null
+    var stages: List<dev.roxandi.manimals.api.StageSpec> = emptyList()
+    val emitted = mutableListOf<String>()
+    var riding: dev.roxandi.manimals.api.RidingSpec? = null
+    var trust = 0.0
+    var wornIds: List<String> = emptyList()
 
     init {
         server.registerEntity(HorseMock(server, pony.id))
@@ -158,7 +164,74 @@ internal open class ModuleRig :
 
     override fun modules() = error("not used")
 
-    override fun texts() = error("not used")
+    override fun texts() =
+        object : dev.roxandi.manimals.api.Texts {
+            override fun line(
+                key: String,
+                player: Player?,
+                values: Map<String, String>,
+            ) = key
+        }
+
+    override fun taming() =
+        object : dev.roxandi.manimals.api.Taming {
+            override fun owner(animal: Animal): UUID? = null
+
+            override fun trust(animal: Animal) = trust
+
+            override fun tame(
+                animal: Animal,
+                player: UUID,
+                method: String,
+                trust: Double,
+            ) = false
+
+            override fun capture(
+                animal: Animal,
+                player: Player,
+                base: Double,
+                healthShare: Double,
+            ) = false
+
+            override fun addTrust(
+                animal: Animal,
+                delta: Double,
+                reason: String,
+            ) = 0.0
+
+            override fun abandon(
+                animal: Animal,
+                reason: String,
+            ) = false
+        }
+
+    override fun cosmetics() =
+        object : dev.roxandi.manimals.api.Cosmetics {
+            override fun catalog() = emptyMap<String, Cosmetic>()
+
+            override fun worn(animal: Animal) = mapOf("saddle" to wornIds)
+
+            override fun enabled(animal: Animal) = emptySet<String>()
+
+            override fun of(item: ItemStack): Cosmetic? = null
+
+            override fun check(
+                animal: Animal,
+                item: ItemStack,
+            ): String? = null
+
+            override fun equip(
+                animal: Animal,
+                player: Player,
+                item: ItemStack,
+            ): String? = null
+
+            override fun unequip(
+                animal: Animal,
+                player: Player,
+                slot: String,
+            ) = false
+        }
 
     override fun card() = CardSettings()
 
@@ -170,7 +243,7 @@ internal open class ModuleRig :
             name = "Horse",
             body = BodySpec.Vanilla(EntityType.HORSE),
             movement = MovementClass.GROUND,
-            stages = emptyList(),
+            stages = stages,
             modules = emptyList(),
             animations = emptyMap(),
             animationFallback = emptyMap(),
@@ -183,6 +256,7 @@ internal open class ModuleRig :
             removedGoals = emptySet(),
             templates = listOf("ungulate"),
             skins = skins,
+            riding = riding,
         )
 
     override fun all(): Collection<CompiledSpecies> = listOfNotNull(get(HORSE))
@@ -200,7 +274,7 @@ internal open class ModuleRig :
 
     override fun modelOf(animal: Animal) = MODEL
 
-    override fun body(animal: Animal): Mob? = null
+    override fun body(animal: Animal): Mob? = bodyOf
 
     override fun needs(animal: Animal) = emptyMap<NamespacedId, Double>()
 
@@ -220,7 +294,9 @@ internal open class ModuleRig :
         animal: Animal,
         event: String,
         args: Map<String, Any>,
-    ) = Unit
+    ) {
+        emitted += event
+    }
 
     override fun damage(
         animal: Animal,

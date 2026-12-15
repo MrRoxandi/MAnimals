@@ -43,6 +43,9 @@ public interface MAnimals {
     /** The stored index of owned animals; null when the database is off. */
     public fun ownerIndex(): OwnerIndex? = null
 
+    /** The configured riding module, if enabled. */
+    public fun riding(): Riding? = null
+
     /** The configured skins module, if enabled. */
     public fun skins(): Skins? = null
 

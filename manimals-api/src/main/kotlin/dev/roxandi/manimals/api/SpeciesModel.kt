@@ -94,6 +94,25 @@ public data class CompiledSkin(
     public val gene: String? = null,
 )
 
+/** The `riding:` section of a species (R-RIDE-02, R-RIDE-03, R-RIDE-05). */
+public data class RidingSpec(
+    /** The cosmetics that must be worn to sit on the animal, usually a saddle. */
+    public val requires: Set<String> = emptySet(),
+    /** The share of the top speed of each gait: `walk`, `trot` and `gallop`. */
+    public val gaits: Map<String, Double> = RidingSpec.DEFAULT_GAITS,
+    /** The key of the rider to the action it does, such as `gallop` to `SPRINT`. */
+    public val input: Map<String, String> = emptyMap(),
+    /** The controller of each situation, such as `ground`, `harness` or `leash` (R-RIDE-02). */
+    public val controllers: Map<String, String> = emptyMap(),
+    /** The trust that riding needs (R-TAME-06). */
+    public val minTrust: Double = RidingSpec.DEFAULT_MIN_TRUST,
+) {
+    public companion object {
+        public val DEFAULT_GAITS: Map<String, Double> = mapOf("walk" to 0.4, "trot" to 0.7, "gallop" to 1.0)
+        public const val DEFAULT_MIN_TRUST: Double = 50.0
+    }
+}
+
 /** What a breed changes in its species: the display name, the mean of some genes and its own look. */
 public data class CompiledBreed(
     public val id: String,
@@ -178,6 +197,8 @@ public data class CompiledSpecies(
     public val taming: Set<String> = emptySet(),
     /** The templates the species extends, the nearest first, for the render lookup of cosmetics (R-COS-04). */
     public val templates: List<String> = emptyList(),
+    /** The `riding:` section; null for an animal that cannot be ridden. */
+    public val riding: RidingSpec? = null,
     /** The `skins:` of the species by id (R-SKIN-01). */
     public val skins: Map<String, CompiledSkin> = emptyMap(),
     /** The disease definitions available to this species. */

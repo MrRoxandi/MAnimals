@@ -20,6 +20,7 @@
 - [Commands to a tame animal](features/pet-commands.md)
 - [Cosmetics](features/cosmetics.md)
 - [Skins](features/skins.md)
+- [Riding](features/riding.md)
 - [Crops and CustomCrops](features/crops.md)
 - [Stations](features/stations.md)
 - [Products](features/products.md)
