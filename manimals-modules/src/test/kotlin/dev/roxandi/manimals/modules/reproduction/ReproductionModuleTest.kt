@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 import org.mockbukkit.mockbukkit.MockBukkit
 import java.util.UUID
 
@@ -68,5 +69,60 @@ class ReproductionModuleTest {
         val container = ItemStack(Material.EGG).itemMeta.persistentDataContainer
         ReproductionData.encode(saved, container)
         assertEquals(saved, ReproductionData.decode(1, container))
+    }
+
+    @Test
+    fun `broken egg data is refused`() {
+        val egg = FertileEgg(UUID(0, 3), horse, horse, UUID(0, 1), UUID(0, 2), genes, Incubation(1, 2))
+        val stack = ItemStack(Material.EGG)
+        stack.editMeta { it.persistentDataContainer.writeEgg(egg) }
+        val container = stack.itemMeta.persistentDataContainer
+        val section =
+            container.get(
+                org.bukkit.NamespacedKey("manimals", "fertile_egg"),
+                org.bukkit.persistence.PersistentDataType.TAG_CONTAINER,
+            )!!
+        section.set(org.bukkit.NamespacedKey("manimals", "version"), org.bukkit.persistence.PersistentDataType.LONG, 9L)
+        container.set(
+            org.bukkit.NamespacedKey("manimals", "fertile_egg"),
+            org.bukkit.persistence.PersistentDataType.TAG_CONTAINER,
+            section,
+        )
+        assertThrows<IllegalArgumentException> { container.egg() }
+        section.set(org.bukkit.NamespacedKey("manimals", "version"), org.bukkit.persistence.PersistentDataType.LONG, 1L)
+        section.remove(org.bukkit.NamespacedKey("manimals", "dam"))
+        container.set(
+            org.bukkit.NamespacedKey("manimals", "fertile_egg"),
+            org.bukkit.persistence.PersistentDataType.TAG_CONTAINER,
+            section,
+        )
+        assertThrows<IllegalArgumentException> { container.egg() }
+        val genes =
+            section.get(
+                org.bukkit.NamespacedKey("manimals", "genes"),
+                org.bukkit.persistence.PersistentDataType.TAG_CONTAINER,
+            )!!
+        genes.set(
+            org.bukkit.NamespacedKey("manimals", "color"),
+            org.bukkit.persistence.PersistentDataType.LIST
+                .strings(),
+            listOf("B"),
+        )
+        section.set(
+            org.bukkit.NamespacedKey("manimals", "genes"),
+            org.bukkit.persistence.PersistentDataType.TAG_CONTAINER,
+            genes,
+        )
+        section.set(
+            org.bukkit.NamespacedKey("manimals", "dam"),
+            org.bukkit.persistence.PersistentDataType.STRING,
+            UUID(0, 2).toString(),
+        )
+        container.set(
+            org.bukkit.NamespacedKey("manimals", "fertile_egg"),
+            org.bukkit.persistence.PersistentDataType.TAG_CONTAINER,
+            section,
+        )
+        assertThrows<IllegalArgumentException> { container.egg() }
     }
 }
