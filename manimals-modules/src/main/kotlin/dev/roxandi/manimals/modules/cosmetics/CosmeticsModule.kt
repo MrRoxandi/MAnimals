@@ -142,7 +142,12 @@ public class CosmeticsModule(
         cosmetic: Cosmetic,
     ): Lookup {
         val species = services.species().get(animal.species)
-        return lookup(cosmetic, animal.species.path, species?.templates.orEmpty())
+        val skin =
+            animal.skin
+                ?.let { species?.skins?.get(it) }
+                ?.cosmetics
+                .orEmpty()
+        return lookup(cosmetic, animal.species.path, species?.templates.orEmpty(), skin)
     }
 
     // Everything R-COS-05 asks about; null when the species or the cosmetic cannot be looked at.

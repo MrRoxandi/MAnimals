@@ -19,6 +19,7 @@
 - [Keeping an animal in an item](features/storage.md)
 - [Commands to a tame animal](features/pet-commands.md)
 - [Cosmetics](features/cosmetics.md)
+- [Skins](features/skins.md)
 - [Crops and CustomCrops](features/crops.md)
 - [Stations](features/stations.md)
 - [Products](features/products.md)

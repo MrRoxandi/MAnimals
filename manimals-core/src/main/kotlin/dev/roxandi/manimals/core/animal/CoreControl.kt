@@ -29,6 +29,11 @@ internal class CoreControl(
 ) : AnimalControl {
     override fun body(animal: Animal) = animals.bodyOf(animal)
 
+    override fun setSkin(
+        animal: Animal,
+        skin: String?,
+    ) = animals.setSkin(animal, skin)
+
     override fun tracker(animal: Animal) = animals.trackerOf(animal)
 
     override fun modelOf(animal: Animal) = animals.modelOf(animal)

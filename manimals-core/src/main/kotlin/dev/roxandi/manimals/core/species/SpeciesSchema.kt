@@ -16,7 +16,6 @@ private val UNCHECKED =
         "predator_of",
         "riding",
         "simulation",
-        "skins",
         "social",
         "taming",
         "worldguard",
@@ -130,9 +129,39 @@ internal fun SchemaRegistry.registerSpecies() {
             ),
         )
         key("max_attached", decimal())
+        registerSkins()
         registerDeathSections()
         key("products", map(product()))
         UNCHECKED.forEach { key(it, any()) }
+    }
+}
+
+private fun SchemaScope.registerSkins() {
+    key("skins") {
+        key("default", text())
+        key("owner_bound", bool())
+        key(
+            "available",
+            anyOf(
+                list(text()),
+                map(
+                    section {
+                        key("name", text())
+                        key("stages", map(stage()))
+                        key("cosmetics", map(any()))
+                    },
+                ),
+            ),
+        )
+        key(
+            "rare",
+            map(
+                section {
+                    key("gene", text())
+                    key("chance", decimal())
+                },
+            ),
+        )
     }
 }
 

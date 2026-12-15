@@ -1,0 +1,283 @@
+package dev.roxandi.manimals.modules.shared
+
+import dev.roxandi.manimals.api.AccessGroupProvider
+import dev.roxandi.manimals.api.Animal
+import dev.roxandi.manimals.api.AnimalControl
+import dev.roxandi.manimals.api.Animals
+import dev.roxandi.manimals.api.BodySpec
+import dev.roxandi.manimals.api.CardSettings
+import dev.roxandi.manimals.api.CompiledSpecies
+import dev.roxandi.manimals.api.Cosmetic
+import dev.roxandi.manimals.api.CosmeticReasons
+import dev.roxandi.manimals.api.CosmeticRender
+import dev.roxandi.manimals.api.CosmeticSlotSpec
+import dev.roxandi.manimals.api.Lod
+import dev.roxandi.manimals.api.MAnimals
+import dev.roxandi.manimals.api.ModuleDataCodec
+import dev.roxandi.manimals.api.MovementClass
+import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.api.OwnedAnimal
+import dev.roxandi.manimals.api.Ownership
+import dev.roxandi.manimals.api.SimulationTurn
+import dev.roxandi.manimals.api.Species
+import dev.roxandi.manimals.api.providers.AnimationMode
+import dev.roxandi.manimals.api.providers.ModelBackend
+import dev.roxandi.manimals.api.providers.ModelTracker
+import dev.roxandi.manimals.api.providers.ModelTransform
+import dev.roxandi.manimals.core.registry.CoreRegistries
+import org.bukkit.Color
+import org.bukkit.Material
+import org.bukkit.entity.Entity
+import org.bukkit.entity.EntityType
+import org.bukkit.entity.Mob
+import org.bukkit.entity.Player
+import org.bukkit.inventory.ItemStack
+import org.bukkit.inventory.meta.LeatherArmorMeta
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Tag
+import org.junit.jupiter.api.Test
+import org.mockbukkit.mockbukkit.MockBukkit
+import org.mockbukkit.mockbukkit.entity.HorseMock
+import java.util.UUID
+
+internal val HORSE = NamespacedId.of("horse")
+internal val MODEL = NamespacedId.of("horse_model")
+
+internal class Pony(
+    override val id: UUID,
+    override val stage: String? = "adult",
+) : Animal {
+    override var skin: String? = null
+    override val species = HORSE
+}
+
+internal class Tracker : ModelTracker
+
+internal class FakeBackend(
+    val bones: MutableMap<NamespacedId, Set<String>>,
+) : ModelBackend {
+    val journal = mutableListOf<String>()
+
+    override fun spawnTracker(
+        entity: Entity,
+        model: NamespacedId,
+    ): ModelTracker? = null
+
+    override fun removeTracker(entity: Entity) = Unit
+
+    override fun playAnimation(
+        tracker: ModelTracker,
+        name: String,
+        mode: AnimationMode,
+    ) = Unit
+
+    override fun stopAnimation(tracker: ModelTracker) = Unit
+
+    override fun setTint(
+        tracker: ModelTracker,
+        bone: String,
+        color: Color?,
+    ) {
+        journal += "tint $bone ${color?.asRGB()}"
+    }
+
+    override fun setPartVisible(
+        tracker: ModelTracker,
+        bone: String,
+        visible: Boolean,
+    ) {
+        journal += "visible $bone $visible"
+    }
+
+    override fun boneWorldTransform(
+        tracker: ModelTracker,
+        bone: String,
+    ): ModelTransform? = null
+
+    override fun attach(
+        tracker: ModelTracker,
+        boneTag: String,
+        model: NamespacedId,
+        fit: ModelTransform,
+    ) {
+        journal += "attach $boneTag ${model.path}"
+    }
+
+    override fun detach(
+        tracker: ModelTracker,
+        boneTag: String,
+    ) {
+        journal += "detach $boneTag"
+    }
+
+    override fun listBones(model: NamespacedId): Set<String> = bones[model].orEmpty()
+
+    override fun listAnimations(model: NamespacedId): Map<String, Long> = emptyMap()
+}
+
+internal open class ModuleRig :
+    MAnimals,
+    AnimalControl,
+    Animals,
+    Species,
+    Ownership {
+    val server = MockBukkit.mock()
+    val world = server.addSimpleWorld("farm")
+    val backend = FakeBackend(mutableMapOf(MODEL to emptySet()))
+    val data = mutableMapOf<UUID, Any>()
+    val pony = Pony(UUID(1, 1))
+    var tracker: ModelTracker? = Tracker()
+    var mayManage = true
+    var catalog: Map<String, Cosmetic> = emptyMap()
+    var slots: Map<String, CosmeticSlotSpec> = emptyMap()
+    var maxAttached: Int? = null
+    var skins: Map<String, dev.roxandi.manimals.api.CompiledSkin> = emptyMap()
+    val skinned = mutableListOf<String?>()
+
+    init {
+        server.registerEntity(HorseMock(server, pony.id))
+    }
+
+    override fun animals(): Animals = this
+
+    override fun control(): AnimalControl = this
+
+    override fun species(): Species = this
+
+    override fun ownership(): Ownership = this
+
+    override fun models(): ModelBackend = backend
+
+    override fun cosmeticCatalog() = catalog
+
+    override fun spawner() = error("not used")
+
+    override fun modules() = error("not used")
+
+    override fun texts() = error("not used")
+
+    override fun card() = CardSettings()
+
+    override fun get(entity: Entity): Animal? = pony
+
+    override fun get(id: NamespacedId): CompiledSpecies? =
+        CompiledSpecies(
+            id = HORSE,
+            name = "Horse",
+            body = BodySpec.Vanilla(EntityType.HORSE),
+            movement = MovementClass.GROUND,
+            stages = emptyList(),
+            modules = emptyList(),
+            animations = emptyMap(),
+            animationFallback = emptyMap(),
+            tags = emptySet(),
+            genes = emptyMap(),
+            personality = emptyMap(),
+            breeds = emptyMap(),
+            cosmeticSlots = slots,
+            maxAttached = maxAttached,
+            removedGoals = emptySet(),
+            templates = listOf("ungulate"),
+            skins = skins,
+        )
+
+    override fun all(): Collection<CompiledSpecies> = listOfNotNull(get(HORSE))
+
+    override fun tracker(animal: Animal) = tracker
+
+    override fun setSkin(
+        animal: Animal,
+        skin: String?,
+    ): Boolean {
+        skinned += skin
+        (animal as? Pony)?.skin = skin
+        return true
+    }
+
+    override fun modelOf(animal: Animal) = MODEL
+
+    override fun body(animal: Animal): Mob? = null
+
+    override fun needs(animal: Animal) = emptyMap<NamespacedId, Double>()
+
+    override fun setNeeds(
+        animal: Animal,
+        values: Map<NamespacedId, Double>,
+    ) = Unit
+
+    override fun weight(animal: Animal) = 1.0
+
+    override fun setWeight(
+        animal: Animal,
+        value: Double,
+    ) = Unit
+
+    override fun emit(
+        animal: Animal,
+        event: String,
+        args: Map<String, Any>,
+    ) = Unit
+
+    override fun damage(
+        animal: Animal,
+        amount: Double,
+        cause: String,
+    ) = Unit
+
+    @Suppress("UNCHECKED_CAST")
+    override fun <T : Any> readData(
+        animal: Animal,
+        codec: ModuleDataCodec<T>,
+    ): T? = data[animal.id] as T?
+
+    override fun <T : Any> writeData(
+        animal: Animal,
+        codec: ModuleDataCodec<T>,
+        value: T,
+    ): Boolean {
+        data[animal.id] = value
+        return true
+    }
+
+    override fun can(
+        animal: Animal,
+        player: UUID,
+        right: String,
+    ) = mayManage
+
+    override fun access(animal: Animal) = emptyMap<UUID, Set<String>>()
+
+    override fun grant(
+        animal: Animal,
+        player: UUID,
+        rights: Set<String>,
+    ) = false
+
+    override fun revoke(
+        animal: Animal,
+        player: UUID,
+    ) = false
+
+    override fun release(animal: Animal) = false
+
+    override fun rename(
+        animal: Animal,
+        name: String?,
+    ) = false
+
+    override fun owned(player: UUID) = emptyList<OwnedAnimal>()
+
+    override fun limit(player: Player) = 1
+
+    override fun addGroups(provider: AccessGroupProvider) = Unit
+
+    override fun summon(
+        animal: UUID,
+        player: Player,
+        done: (Boolean) -> Unit,
+    ) = done(false)
+}

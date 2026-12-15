@@ -85,7 +85,10 @@ private class ServicesStub(
     val petService: dev.roxandi.manimals.api.Pet? = null,
     val storageService: dev.roxandi.manimals.api.Storage? = null,
     val cosmeticsService: dev.roxandi.manimals.api.Cosmetics? = null,
+    val skinsService: dev.roxandi.manimals.api.Skins? = null,
 ) : MAnimals {
+    override fun skins() = skinsService
+
     override fun cosmetics() = cosmeticsService
 
     override fun pet() = petService
@@ -130,6 +133,7 @@ class AnimalsCommandTest {
         petService: dev.roxandi.manimals.api.Pet? = null,
         storageService: dev.roxandi.manimals.api.Storage? = null,
         cosmeticsService: dev.roxandi.manimals.api.Cosmetics? = null,
+        skinsService: dev.roxandi.manimals.api.Skins? = null,
         load: Boolean = true,
     ): Triple<AnimalsCommand, Player, FakeOwnership?> {
         val server = MockBukkit.getMock() ?: MockBukkit.mock()
@@ -137,7 +141,10 @@ class AnimalsCommandTest {
         if (load && server.getEntity(PET_ID) == null) server.registerEntity(HorseMock(server, PET_ID))
         val player = server.addPlayer()
         return Triple(
-            AnimalsCommand(ServicesStub(ownership, OwnedPet(), petService, storageService, cosmeticsService), server) {
+            AnimalsCommand(
+                ServicesStub(ownership, OwnedPet(), petService, storageService, cosmeticsService, skinsService),
+                server,
+            ) {
                 lang
             },
             player,
@@ -307,5 +314,46 @@ class AnimalsCommandTest {
         val (off, third, _) = setup(owned())
         assertTrue(off.handle(third, listOf("equip", "1")).single().isNotBlank())
         assertTrue(off.handle(third, listOf("unequip", "1", "saddle")).single().isNotBlank())
+    }
+
+    private class FakeSkins(
+        val reason: String?,
+    ) : dev.roxandi.manimals.api.Skins {
+        override fun available(
+            animal: Animal,
+            player: Player,
+        ) = setOf("black", "pinto")
+
+        override fun set(
+            animal: Animal,
+            player: Player,
+            skin: String?,
+        ) = reason
+
+        override fun grant(
+            player: Player,
+            species: dev.roxandi.manimals.api.NamespacedId,
+            skin: String,
+        ) = true
+
+        override fun grant(
+            animal: Animal,
+            skin: String,
+        ) = true
+
+        override fun addProvider(provider: dev.roxandi.manimals.api.SkinProvider) = Unit
+    }
+
+    @Test
+    fun `skins are listed, put on and refused with a reason`() {
+        val owned = { FakeOwnership(mutableListOf(entry("Bella"))) }
+        val (works, player, _) = setup(owned(), skinsService = FakeSkins(null))
+        assertTrue(works.handle(player, listOf("skin", "1")).single().isNotBlank())
+        assertTrue(works.handle(player, listOf("skin", "1", "black")).single().isNotBlank())
+        assertTrue(works.handle(player, listOf("skin", "1", "none")).single().isNotBlank())
+        val (refuses, other, _) = setup(owned(), skinsService = FakeSkins("tags"))
+        assertTrue(refuses.handle(other, listOf("skin", "1", "black")).single().isNotBlank())
+        val (off, third, _) = setup(owned())
+        assertTrue(off.handle(third, listOf("skin", "1", "black")).single().isNotBlank())
     }
 }

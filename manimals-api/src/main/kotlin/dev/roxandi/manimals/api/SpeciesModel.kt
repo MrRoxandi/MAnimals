@@ -79,6 +79,21 @@ public data class CosmeticSlotSpec(
     public val max: Int,
 )
 
+/**
+ * A skin of a species (R-SKIN-01): another look for the whole animal, as a model per stage, and its own renders for
+ * cosmetics (R-COS-04). Genes and character do not change. [rarity] is the chance that a newborn has it, 0 for none.
+ */
+public data class CompiledSkin(
+    public val id: String,
+    public val name: String? = null,
+    public val stages: Map<String, StageAppearance> = emptyMap(),
+    /** A cosmetic id to its render in this skin; a null render forbids the cosmetic. */
+    public val cosmetics: Map<String, CosmeticRender?> = emptyMap(),
+    public val rarity: Double = 0.0,
+    /** A gene condition such as `color=cc`: only a newborn whose gene shows these alleles can have the skin. */
+    public val gene: String? = null,
+)
+
 /** What a breed changes in its species: the display name, the mean of some genes and its own look. */
 public data class CompiledBreed(
     public val id: String,
@@ -163,6 +178,8 @@ public data class CompiledSpecies(
     public val taming: Set<String> = emptySet(),
     /** The templates the species extends, the nearest first, for the render lookup of cosmetics (R-COS-04). */
     public val templates: List<String> = emptyList(),
+    /** The `skins:` of the species by id (R-SKIN-01). */
+    public val skins: Map<String, CompiledSkin> = emptyMap(),
     /** The disease definitions available to this species. */
     public val diseases: Map<String, DiseaseSpec> = emptyMap(),
 )

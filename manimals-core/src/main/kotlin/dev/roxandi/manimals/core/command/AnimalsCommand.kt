@@ -98,6 +98,10 @@ internal class AnimalsCommand(
                 )
             }
 
+            "skin" -> {
+                skin(sender, animal, rest.firstOrNull(), name)
+            }
+
             "command" -> {
                 order(sender, animal, rest.firstOrNull().orEmpty(), name)
             }
@@ -139,6 +143,30 @@ internal class AnimalsCommand(
             text("animals.equipped", sender, "name" to name)
         } else {
             text("animals.cosmetic.$reason", sender, "name" to name)
+        }
+    }
+
+    @Suppress("ReturnCount")
+    private fun skin(
+        sender: Player,
+        animal: Animal,
+        skin: String?,
+        name: String,
+    ): List<String> {
+        val skins = core.skins() ?: return text("animals.off", sender)
+        if (skin == null) {
+            return text(
+                "animals.skins",
+                sender,
+                "name" to name,
+                "list" to skins.available(animal, sender).joinToString(),
+            )
+        }
+        val reason = skins.set(animal, sender, skin.takeUnless { it == "none" })
+        return if (reason == null) {
+            text("animals.skinned", sender, "name" to name)
+        } else {
+            text("animals.skin.$reason", sender, "name" to name)
         }
     }
 
@@ -232,6 +260,6 @@ internal class AnimalsCommand(
     private fun label(entry: OwnedAnimal): String = entry.name ?: entry.species.path
 
     private companion object {
-        val SUBS = setOf("name", "access", "release", "whistle", "store", "command", "equip", "unequip")
+        val SUBS = setOf("name", "access", "release", "whistle", "store", "command", "equip", "unequip", "skin")
     }
 }

@@ -14,6 +14,7 @@ import dev.roxandi.manimals.modules.health.HealthModule
 import dev.roxandi.manimals.modules.ownership.OwnershipModule
 import dev.roxandi.manimals.modules.pet.PetModule
 import dev.roxandi.manimals.modules.reproduction.ReproductionModule
+import dev.roxandi.manimals.modules.skins.SkinsModule
 import dev.roxandi.manimals.modules.storage.StorageModule
 import dev.roxandi.manimals.modules.taming.TamingModule
 import org.bukkit.plugin.Plugin
@@ -29,6 +30,8 @@ internal fun tamingModule(
 ): AnimalModule = TamingModule(core, plugin, plugin.dataFolder.toPath(), plugin.logger::warning)
 
 internal fun cosmeticsModule(core: MAnimalsCore): AnimalModule = CosmeticsModule(core)
+
+internal fun skinsModule(core: MAnimalsCore): AnimalModule = SkinsModule(core)
 
 internal fun petModule(
     plugin: Plugin,

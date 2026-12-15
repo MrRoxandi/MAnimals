@@ -3,6 +3,7 @@ package dev.roxandi.manimals.core.species
 import dev.roxandi.manimals.api.AgingSpec
 import dev.roxandi.manimals.api.BodySpec
 import dev.roxandi.manimals.api.CompiledBreed
+import dev.roxandi.manimals.api.CompiledSkin
 import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.CosmeticSlotSpec
 import dev.roxandi.manimals.api.DropSpec
@@ -19,6 +20,7 @@ import dev.roxandi.manimals.api.TraitSpec
 import dev.roxandi.manimals.api.providers.ItemRef
 import dev.roxandi.manimals.api.providers.Seasons
 import dev.roxandi.manimals.core.content.ContentCompiler
+import dev.roxandi.manimals.core.content.renders
 import dev.roxandi.manimals.engine.config.Diagnostic
 import dev.roxandi.manimals.engine.config.DiagnosticCode
 import dev.roxandi.manimals.engine.config.GAME_VALUES
@@ -137,6 +139,7 @@ private class SpeciesBuilder(
             sterile = tree.text("sterile") == "true",
             imprinting = "imprinting" in strings(tree["taming"]),
             taming = strings(tree["taming"]).toSet(),
+            skins = skins(),
             diseases = compileDiseases(tree["diseases"] as? MapNode, diagnostics),
         )
     }
@@ -438,6 +441,33 @@ private class SpeciesBuilder(
     }
 
     // Q-250: a breed may change the model, the item and the scale of a stage of its species.
+    private fun skins(): Map<String, CompiledSkin> {
+        val section = tree["skins"] as? MapNode ?: return emptyMap()
+        val found = LinkedHashMap<String, CompiledSkin>()
+        when (val available = section["available"]) {
+            is ListNode -> {
+                strings(available).forEach { found[it] = CompiledSkin(it) }
+            }
+
+            is MapNode -> {
+                available.entries.forEach { (id, entry) ->
+                    val skin = entry.value as MapNode
+                    found[id] = CompiledSkin(id, skin.text("name"), looks(skin), renders(skin["cosmetics"]))
+                }
+            }
+
+            else -> {}
+        }
+        (section["rare"] as? MapNode)?.entries.orEmpty().forEach { (id, entry) ->
+            val rare = entry.value as MapNode
+            val chance = rare.text("chance")?.toDoubleOrNull()?.coerceIn(0.0, 1.0)
+            val gene = rare.text("gene")
+            found[id] =
+                (found[id] ?: CompiledSkin(id)).copy(gene = gene, rarity = chance ?: if (gene == null) 0.0 else 1.0)
+        }
+        return found
+    }
+
     private fun looks(model: MapNode?): Map<String, StageAppearance> =
         (model?.get("stages") as? MapNode)?.entries.orEmpty().mapValues { (_, entry) ->
             val look = entry.value as MapNode

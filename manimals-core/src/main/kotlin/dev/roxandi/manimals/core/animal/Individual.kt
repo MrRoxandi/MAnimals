@@ -50,6 +50,8 @@ public data class Individual(
     public val bonusGiven: Long = 0,
     /** The traits of the animal by id (R-GEN-04); empty until one is inherited at birth. */
     public override val traits: Set<String> = emptySet(),
+    /** The skin of the animal (R-SKIN-01); null for the plain look of its species. */
+    public override val skin: String? = null,
 ) : Animal {
     override val livedTicks: Long get() = loadedTicks
 

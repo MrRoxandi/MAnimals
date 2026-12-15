@@ -142,7 +142,7 @@ animals:
   off: "<red>Ownership is off.</red>"
   empty: "<gray>You have no animals.</gray>"
   line: "<gray>{number}.</gray> <white>{name}</white> <gray>at {x} {y} {z}</gray>"
-  usage: "<gray>/animals [list]; /animals name|access|release|whistle|store|command|equip|unequip <number or name> ...</gray>"
+  usage: "<gray>/animals [list]; /animals name|access|release|whistle|store|command|equip|unequip|skin <number or name> ...</gray>"
   notOwned: "<red>You have no such animal.</red>"
   notLoaded: "<red>The animal is not nearby. Call it with /animals whistle.</red>"
   failed: "<red>That did not work.</red>"
@@ -159,6 +159,13 @@ animals:
   notObeyed: "<red>{name} does not obey {command} yet.</red>"
   equipped: "<green>{name} wears it now.</green>"
   unequipped: "<yellow>{name}: the item is back in your inventory.</yellow>"
+  skins: "<gray>{name} can wear: {list}</gray>"
+  skinned: "<green>{name} has a new look.</green>"
+  skin:
+    unknown: "<red>No such skin.</red>"
+    not_owned: "<red>You do not have that skin.</red>"
+    tags: "<red>{name} would lose the bones for cosmetics or seats in that skin.</red>"
+    not_allowed: "<red>You cannot change that.</red>"
   cosmetic:
     not_a_cosmetic: "<red>That item is not for animals.</red>"
     no_render: "<red>{name} cannot wear that.</red>"

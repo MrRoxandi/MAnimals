@@ -16,6 +16,7 @@ private val VERSION = key("version")
 private val ID = key("id")
 private val SPECIES = key("species")
 private val BREED = key("breed")
+private val SKIN = key("skin")
 private val SEED = key("seed")
 private val GENES = key("genes")
 private val PERSONALITY = key("personality")
@@ -74,6 +75,7 @@ public class IndividualCodec(
     public val version: Int = migrations.size + 1
 
     /** Replaces the individual saved in [holder]. */
+    @Suppress("CyclomaticComplexMethod")
     public fun write(
         holder: PersistentDataContainer,
         individual: Individual,
@@ -84,6 +86,7 @@ public class IndividualCodec(
         data.set(ID, PersistentDataType.STRING, individual.id.toString())
         data.set(SPECIES, PersistentDataType.STRING, individual.species.value)
         individual.breed?.let { data.set(BREED, PersistentDataType.STRING, it) }
+        individual.skin?.let { data.set(SKIN, PersistentDataType.STRING, it) }
         data.set(SEED, PersistentDataType.LONG, individual.seed)
         val genes = context.newPersistentDataContainer()
         individual.genes.forEach { (name, gene) ->
@@ -143,6 +146,7 @@ public class IndividualCodec(
             id = UUID.fromString(data.required(ID, PersistentDataType.STRING)),
             species = requireNotNull(NamespacedId.parse(species)) { "not a species id: $species" },
             breed = data.get(BREED, PersistentDataType.STRING),
+            skin = data.get(SKIN, PersistentDataType.STRING),
             seed = data.required(SEED, PersistentDataType.LONG),
             genes = genes.keys.associate { it.key to gene(genes, it) },
             personality = data.get(PERSONALITY, PersistentDataType.TAG_CONTAINER)?.doubles().orEmpty(),

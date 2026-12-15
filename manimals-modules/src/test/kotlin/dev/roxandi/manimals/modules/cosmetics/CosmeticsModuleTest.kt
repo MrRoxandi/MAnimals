@@ -25,6 +25,11 @@ import dev.roxandi.manimals.api.providers.ModelBackend
 import dev.roxandi.manimals.api.providers.ModelTracker
 import dev.roxandi.manimals.api.providers.ModelTransform
 import dev.roxandi.manimals.core.registry.CoreRegistries
+import dev.roxandi.manimals.modules.shared.FakeBackend
+import dev.roxandi.manimals.modules.shared.MODEL
+import dev.roxandi.manimals.modules.shared.ModuleRig
+import dev.roxandi.manimals.modules.shared.Pony
+import dev.roxandi.manimals.modules.shared.Tracker
 import org.bukkit.Color
 import org.bukkit.Material
 import org.bukkit.entity.Entity
@@ -44,81 +49,7 @@ import org.mockbukkit.mockbukkit.MockBukkit
 import org.mockbukkit.mockbukkit.entity.HorseMock
 import java.util.UUID
 
-private val HORSE = NamespacedId.of("horse")
-private val MODEL = NamespacedId.of("horse_model")
-
-private class Pony(
-    override val id: UUID,
-    override val stage: String? = "adult",
-) : Animal {
-    override val species = HORSE
-}
-
-private class Tracker : ModelTracker
-
-private class FakeBackend(
-    val bones: Map<NamespacedId, Set<String>>,
-) : ModelBackend {
-    val journal = mutableListOf<String>()
-
-    override fun spawnTracker(
-        entity: Entity,
-        model: NamespacedId,
-    ): ModelTracker? = null
-
-    override fun removeTracker(entity: Entity) = Unit
-
-    override fun playAnimation(
-        tracker: ModelTracker,
-        name: String,
-        mode: AnimationMode,
-    ) = Unit
-
-    override fun stopAnimation(tracker: ModelTracker) = Unit
-
-    override fun setTint(
-        tracker: ModelTracker,
-        bone: String,
-        color: Color?,
-    ) {
-        journal += "tint $bone ${color?.asRGB()}"
-    }
-
-    override fun setPartVisible(
-        tracker: ModelTracker,
-        bone: String,
-        visible: Boolean,
-    ) {
-        journal += "visible $bone $visible"
-    }
-
-    override fun boneWorldTransform(
-        tracker: ModelTracker,
-        bone: String,
-    ): ModelTransform? = null
-
-    override fun attach(
-        tracker: ModelTracker,
-        boneTag: String,
-        model: NamespacedId,
-        fit: ModelTransform,
-    ) {
-        journal += "attach $boneTag ${model.path}"
-    }
-
-    override fun detach(
-        tracker: ModelTracker,
-        boneTag: String,
-    ) {
-        journal += "detach $boneTag"
-    }
-
-    override fun listBones(model: NamespacedId): Set<String> = bones[model].orEmpty()
-
-    override fun listAnimations(model: NamespacedId): Map<String, Long> = emptyMap()
-}
-
-private val SADDLE =
+internal val SADDLE =
     Cosmetic(
         id = "saddle",
         items = mapOf("minecraft:saddle" to null, "minecraft:leather_horse_armor" to "color"),
@@ -133,7 +64,7 @@ private val SADDLE =
         requiresStage = "adult",
     )
 
-private val BOW =
+internal val BOW =
     Cosmetic(
         id = "bow",
         items = mapOf("minecraft:name_tag" to null),
@@ -144,7 +75,7 @@ private val BOW =
         default = null,
     )
 
-private val ARMOR =
+internal val ARMOR =
     Cosmetic(
         id = "armor",
         items = mapOf("minecraft:iron_horse_armor" to null),
@@ -156,7 +87,7 @@ private val ARMOR =
         conflicts = listOf("saddle"),
     )
 
-private val CAP =
+internal val CAP =
     Cosmetic(
         id = "cap",
         items = mapOf("minecraft:leather_helmet" to null),
@@ -167,170 +98,22 @@ private val CAP =
         default = null,
     )
 
-private class Rig :
-    MAnimals,
-    AnimalControl,
-    Animals,
-    Species,
-    Ownership {
-    val server = MockBukkit.mock()
-    val world = server.addSimpleWorld("farm")
-    val backend =
-        FakeBackend(
-            mapOf(
-                MODEL to
-                    setOf("part#saddle/leather", "part#armor/iron", "hide#mane", "strap", "cos#head@large", "cos#ear"),
-                NamespacedId.of("cosmetics/bow_small") to setOf("a"),
-                NamespacedId.of("cosmetics/bow_medium") to setOf("a"),
-                NamespacedId.of("cosmetics/cap") to setOf("a"),
-            ),
-        )
-    val data = mutableMapOf<UUID, Any>()
-    val pony = Pony(UUID(1, 1))
-    var tracker: ModelTracker? = Tracker()
-    var mayManage = true
-    var catalog = listOf(SADDLE, BOW, ARMOR, CAP).associateBy { it.id }
-    var slots =
-        mapOf(
-            "saddle" to CosmeticSlotSpec(2, emptyList(), 1),
-            "armor" to CosmeticSlotSpec(1, emptyList(), 1),
-            "bows" to CosmeticSlotSpec(3, listOf("cos#head"), 2),
-            "head" to CosmeticSlotSpec(4, listOf("cos#head"), 1),
-        )
-    var maxAttached: Int? = null
-
+private class Rig : ModuleRig() {
     init {
-        server.registerEntity(HorseMock(server, pony.id))
+        catalog = listOf(SADDLE, BOW, ARMOR, CAP).associateBy { it.id }
+        slots =
+            mapOf(
+                "saddle" to CosmeticSlotSpec(2, emptyList(), 1),
+                "armor" to CosmeticSlotSpec(1, emptyList(), 1),
+                "bows" to CosmeticSlotSpec(3, listOf("cos#head"), 2),
+                "head" to CosmeticSlotSpec(4, listOf("cos#head"), 1),
+            )
+        backend.bones[MODEL] =
+            setOf("part#saddle/leather", "part#armor/iron", "hide#mane", "strap", "cos#head@large", "cos#ear")
+        backend.bones[NamespacedId.of("cosmetics/bow_small")] = setOf("a")
+        backend.bones[NamespacedId.of("cosmetics/bow_medium")] = setOf("a")
+        backend.bones[NamespacedId.of("cosmetics/cap")] = setOf("a")
     }
-
-    override fun animals(): Animals = this
-
-    override fun control(): AnimalControl = this
-
-    override fun species(): Species = this
-
-    override fun ownership(): Ownership = this
-
-    override fun models(): ModelBackend = backend
-
-    override fun cosmeticCatalog() = catalog
-
-    override fun spawner() = error("not used")
-
-    override fun modules() = error("not used")
-
-    override fun texts() = error("not used")
-
-    override fun card() = CardSettings()
-
-    override fun get(entity: Entity): Animal? = pony
-
-    override fun get(id: NamespacedId): CompiledSpecies? =
-        CompiledSpecies(
-            id = HORSE,
-            name = "Horse",
-            body = BodySpec.Vanilla(EntityType.HORSE),
-            movement = MovementClass.GROUND,
-            stages = emptyList(),
-            modules = emptyList(),
-            animations = emptyMap(),
-            animationFallback = emptyMap(),
-            tags = emptySet(),
-            genes = emptyMap(),
-            personality = emptyMap(),
-            breeds = emptyMap(),
-            cosmeticSlots = slots,
-            maxAttached = maxAttached,
-            removedGoals = emptySet(),
-            templates = listOf("ungulate"),
-        )
-
-    override fun all(): Collection<CompiledSpecies> = listOfNotNull(get(HORSE))
-
-    override fun tracker(animal: Animal) = tracker
-
-    override fun modelOf(animal: Animal) = MODEL
-
-    override fun body(animal: Animal): Mob? = null
-
-    override fun needs(animal: Animal) = emptyMap<NamespacedId, Double>()
-
-    override fun setNeeds(
-        animal: Animal,
-        values: Map<NamespacedId, Double>,
-    ) = Unit
-
-    override fun weight(animal: Animal) = 1.0
-
-    override fun setWeight(
-        animal: Animal,
-        value: Double,
-    ) = Unit
-
-    override fun emit(
-        animal: Animal,
-        event: String,
-        args: Map<String, Any>,
-    ) = Unit
-
-    override fun damage(
-        animal: Animal,
-        amount: Double,
-        cause: String,
-    ) = Unit
-
-    @Suppress("UNCHECKED_CAST")
-    override fun <T : Any> readData(
-        animal: Animal,
-        codec: ModuleDataCodec<T>,
-    ): T? = data[animal.id] as T?
-
-    override fun <T : Any> writeData(
-        animal: Animal,
-        codec: ModuleDataCodec<T>,
-        value: T,
-    ): Boolean {
-        data[animal.id] = value
-        return true
-    }
-
-    override fun can(
-        animal: Animal,
-        player: UUID,
-        right: String,
-    ) = mayManage
-
-    override fun access(animal: Animal) = emptyMap<UUID, Set<String>>()
-
-    override fun grant(
-        animal: Animal,
-        player: UUID,
-        rights: Set<String>,
-    ) = false
-
-    override fun revoke(
-        animal: Animal,
-        player: UUID,
-    ) = false
-
-    override fun release(animal: Animal) = false
-
-    override fun rename(
-        animal: Animal,
-        name: String?,
-    ) = false
-
-    override fun owned(player: UUID) = emptyList<OwnedAnimal>()
-
-    override fun limit(player: Player) = 1
-
-    override fun addGroups(provider: AccessGroupProvider) = Unit
-
-    override fun summon(
-        animal: UUID,
-        player: Player,
-        done: (Boolean) -> Unit,
-    ) = done(false)
 }
 
 class CosmeticsModuleTest {
@@ -360,6 +143,33 @@ class CosmeticsModuleTest {
         assertEquals(mapOf("saddle" to listOf("saddle")), module.worn(rig.pony))
         assertEquals(setOf("riding"), module.enabled(rig.pony))
         assertEquals(CosmeticReasons.SLOT_FULL, module.check(rig.pony, saddle()))
+    }
+
+    @Test
+    @Tag("R-SKIN-03")
+    fun `a skin draws a saddle its own way or forbids it`() {
+        val rig = Rig()
+        rig.skins =
+            mapOf(
+                "black" to
+                    dev.roxandi.manimals.api.CompiledSkin(
+                        "black",
+                        null,
+                        cosmetics =
+                            mapOf("saddle" to CosmeticRender.Part("saddle/black")),
+                    ),
+                "bare" to
+                    dev.roxandi.manimals.api
+                        .CompiledSkin("bare", null, cosmetics = mapOf("saddle" to null)),
+            )
+        val module = module(rig)
+        val player = rig.server.addPlayer()
+        rig.pony.skin = "bare"
+        assertEquals(CosmeticReasons.NO_RENDER, module.check(rig.pony, saddle()))
+        rig.pony.skin = "black"
+        rig.backend.bones[MODEL] = rig.backend.bones.getValue(MODEL) + "part#saddle/black"
+        assertNull(module.equip(rig.pony, player, saddle()))
+        assertTrue("visible part#saddle/black true" in rig.backend.journal)
     }
 
     @Test
@@ -423,7 +233,7 @@ class CosmeticsModuleTest {
         private val rig: Rig,
         bones: Set<String>,
     ) : MAnimals by rig {
-        private val backend = FakeBackend(mapOf(MODEL to bones))
+        private val backend = FakeBackend(mutableMapOf(MODEL to bones))
 
         override fun models(): ModelBackend = backend
     }

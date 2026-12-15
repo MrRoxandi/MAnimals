@@ -1,6 +1,7 @@
 package dev.roxandi.manimals.core.animal
 
 import dev.roxandi.manimals.api.CompiledBreed
+import dev.roxandi.manimals.api.CompiledSkin
 import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.Gene
 import dev.roxandi.manimals.api.StageSpec
@@ -50,9 +51,11 @@ internal fun CompiledSpecies.look(
     breed: CompiledBreed?,
     age: StageAge?,
     scale: Double,
+    skin: CompiledSkin? = null,
 ): Look {
     val stage = age?.let(::stageOf)
-    val own = stage?.let { breed?.stages?.get(it.name) }
+    // R-SKIN-01: the skin changes the look as a whole, so it comes before the breed.
+    val own = stage?.let { skin?.stages?.get(it.name) ?: breed?.stages?.get(it.name) }
     return Look(
         model = own?.model ?: stage?.model,
         animations = animations + breed?.animations.orEmpty(),

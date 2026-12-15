@@ -1,0 +1,143 @@
+package dev.roxandi.manimals.modules.skins
+
+import dev.roxandi.manimals.api.CompiledSkin
+import dev.roxandi.manimals.api.Lod
+import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.api.SimulationTurn
+import dev.roxandi.manimals.api.SkinProvider
+import dev.roxandi.manimals.api.SkinReasons
+import dev.roxandi.manimals.api.StageAppearance
+import dev.roxandi.manimals.core.registry.CoreRegistries
+import dev.roxandi.manimals.modules.shared.HORSE
+import dev.roxandi.manimals.modules.shared.MODEL
+import dev.roxandi.manimals.modules.shared.ModuleRig
+import dev.roxandi.manimals.modules.shared.Pony
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Tag
+import org.junit.jupiter.api.Test
+import org.mockbukkit.mockbukkit.MockBukkit
+import java.util.UUID
+
+class SkinsModuleTest {
+    @AfterEach
+    fun stop() {
+        MockBukkit.unmock()
+    }
+
+    private fun rig(vararg skins: CompiledSkin): ModuleRig =
+        ModuleRig().also { rig ->
+            rig.skins = skins.associateBy { it.id }
+            rig.backend.bones[MODEL] =
+                setOf("part#saddle/leather", "part#armor/iron", "cos#head@large", "cos#ear", "hide#mane")
+        }
+
+    private fun module(rig: ModuleRig): SkinsModule = SkinsModule(rig).also { it.onLoad(CoreRegistries()) }
+
+    private fun turn(animal: Pony) = SimulationTurn(animal, Lod.FULL, 1)
+
+    private val black = CompiledSkin("black", "Black")
+    private val pinto = CompiledSkin("pinto", null)
+
+    @Test
+    @Tag("R-SKIN-02")
+    fun `a skin of the player works on any animal of the species`() {
+        val rig = rig(black, pinto)
+        val module = module(rig)
+        val player = rig.server.addPlayer()
+        assertEquals(SkinReasons.NOT_OWNED, module.set(rig.pony, player, "black"))
+        assertTrue(module.grant(player, HORSE, "black"))
+        assertEquals(setOf("black"), module.available(rig.pony, player))
+        assertEquals(setOf("black"), module.available(Pony(UUID(9, 9)), player))
+        assertNull(module.set(rig.pony, player, "black"))
+        assertEquals(listOf<String?>("black"), rig.skinned)
+        assertFalse(module.grant(player, HORSE, "red"))
+    }
+
+    @Test
+    @Tag("R-SKIN-02")
+    fun `a skin of the animal stays with it for whoever owns it`() {
+        val rig = rig(black, pinto)
+        val module = module(rig)
+        val buyer = rig.server.addPlayer("buyer")
+        assertTrue(module.grant(rig.pony, "pinto"))
+        assertFalse(module.grant(rig.pony, "red"))
+        assertEquals(setOf("pinto"), module.available(rig.pony, buyer))
+        assertNull(module.set(rig.pony, buyer, "pinto"))
+        assertNull(module.set(rig.pony, buyer, null))
+        assertEquals(listOf("pinto", null), rig.skinned)
+    }
+
+    @Test
+    @Tag("R-SKIN-02")
+    fun `a provider adds skins from outside`() {
+        val rig = rig(black, pinto)
+        val module = module(rig)
+        val player = rig.server.addPlayer()
+        module.addProvider(SkinProvider { _, species -> if (species == HORSE) setOf("pinto") else emptySet() })
+        assertEquals(setOf("pinto"), module.available(rig.pony, player))
+    }
+
+    @Test
+    @Tag("R-SKIN-03")
+    fun `a skin and a person who may not manage are refused`() {
+        val rig = rig(black)
+        val module = module(rig)
+        val player = rig.server.addPlayer()
+        module.grant(player, HORSE, "black")
+        assertEquals(SkinReasons.UNKNOWN, module.set(rig.pony, player, "red"))
+        rig.mayManage = false
+        assertEquals(SkinReasons.NOT_ALLOWED, module.set(rig.pony, player, "black"))
+        assertTrue(rig.skinned.isEmpty())
+    }
+
+    @Test
+    @Tag("R-SKIN-03")
+    fun `a skin model without the tag bones of the base model is refused`() {
+        val own = CompiledSkin("ghost", null, stages = mapOf("adult" to StageAppearance(model = "ghost_horse")))
+        val rig = rig(own)
+        val module = module(rig)
+        val player = rig.server.addPlayer()
+        module.grant(player, HORSE, "ghost")
+        val ghost = NamespacedId.of("ghost_horse")
+        assertEquals(SkinReasons.TAGS, module.set(rig.pony, player, "ghost"))
+        rig.backend.bones[ghost] = setOf("part#saddle/leather", "part#armor/iron", "cos#head", "cos#ear", "hide#mane")
+        assertNull(module.set(rig.pony, player, "ghost"))
+        rig.backend.bones[ghost] = setOf("body")
+        assertEquals(SkinReasons.TAGS, module.set(rig.pony, player, "ghost"))
+        // Without a stage there is no model to compare, so nothing is lost.
+        assertNull(module.set(Pony(UUID(3, 3), stage = null), player, "ghost"))
+    }
+
+    @Test
+    @Tag("R-SKIN-01")
+    fun `the rare colour is rolled once and goes to the owned skins`() {
+        val sure = CompiledSkin("albino", null, rarity = 1.0)
+        val rig = rig(sure)
+        val module = module(rig)
+        module.onSimulate(turn(rig.pony))
+        assertEquals(listOf<String?>("albino"), rig.skinned)
+        assertEquals(SkinState(setOf("albino"), true), rig.data[rig.pony.id])
+        module.onSimulate(turn(rig.pony))
+        assertEquals(1, rig.skinned.size)
+    }
+
+    @Test
+    @Tag("R-SKIN-01")
+    fun `an animal that was not lucky or has a skin already keeps its look`() {
+        val never = CompiledSkin("albino", null, rarity = 0.0)
+        val rig = rig(never)
+        val module = module(rig)
+        module.onSimulate(turn(rig.pony))
+        assertEquals(SkinState(emptySet(), true), rig.data[rig.pony.id])
+        assertTrue(rig.skinned.isEmpty())
+        val own = Pony(UUID(2, 2)).also { it.skin = "black" }
+        rig.skins = mapOf("albino" to CompiledSkin("albino", null, rarity = 1.0))
+        module.onSimulate(turn(own))
+        assertTrue(rig.skinned.isEmpty())
+        assertEquals(SkinState(setOf("albino"), true), rig.data[own.id])
+    }
+}
