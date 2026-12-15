@@ -12,6 +12,7 @@ public object RideReasons {
     public const val NO_TRUST: String = "no_trust"
     public const val NO_SADDLE: String = "no_saddle"
     public const val FULL: String = "full"
+    public const val REGION: String = "region"
     public const val CANCELLED: String = "cancelled"
 }
 

@@ -1,6 +1,8 @@
 package dev.roxandi.manimals.core.behavior
 
 import dev.roxandi.manimals.api.CompiledSpecies
+import dev.roxandi.manimals.api.providers.ProtectionFlags
+import dev.roxandi.manimals.api.providers.ProtectionProvider
 import dev.roxandi.manimals.api.providers.SeasonProvider
 import dev.roxandi.manimals.core.time.dayTime
 import dev.roxandi.manimals.engine.behavior.BehaviorEvent
@@ -75,6 +77,10 @@ internal class WorldSnapshot(
     val ownerDistance: Double? = null,
     /** The trust in the owner, 0 for a wild animal. */
     val trust: Double = 0.0,
+    /** The regions that cover the animal (`region()`); empty without a protection bridge (R-BRG-04). */
+    val regions: Set<String> = emptySet(),
+    /** The flags of [ProtectionFlags] that do not allow what they guard where the animal is (`region_flag()`). */
+    val deniedFlags: Set<String> = emptySet(),
 ) {
     val night: Boolean get() = time in NIGHT
 }
@@ -88,6 +94,8 @@ internal class WorldSnapshotCollector(
     private val seasons: () -> SeasonProvider? = { null },
     /** The owner and the trust of an animal; null for a wild one. */
     private val bond: (Entity) -> Bond? = { null },
+    /** What the regions allow; null without a protection bridge (R-BRG-04). */
+    private val protection: () -> ProtectionProvider? = { null },
 ) {
     /** Call it on the thread of [body]; entities further than [radius] are not looked for. */
     fun collect(
@@ -102,6 +110,7 @@ internal class WorldSnapshotCollector(
         val rider = body.passengers.filterIsInstance<Player>().firstOrNull()
         val season = seasons()
         val bonded = bond(body)
+        val guard = protection()
         val owner = bonded?.let { body.server.getPlayer(it.owner) }
         return WorldSnapshot(
             world = world.uid,
@@ -131,6 +140,12 @@ internal class WorldSnapshotCollector(
             owner = owner,
             ownerDistance = owner?.takeIf { it.world == world }?.location?.distance(location),
             trust = bonded?.trust ?: 0.0,
+            regions = guard?.regions(location).orEmpty(),
+            deniedFlags =
+                guard
+                    ?.let { g ->
+                        ProtectionFlags.ALL.filterNotTo(hashSetOf()) { g.allowed(it, location) }
+                    }.orEmpty(),
         )
     }
 

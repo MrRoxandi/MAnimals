@@ -181,6 +181,26 @@ class ShadedJarTest {
     }
 
     @Test
+    fun `the API of WorldGuard is compiled against but not packed into the jar`() {
+        URLClassLoader(arrayOf(jar.toURI().toURL()), null).use { loader ->
+            assertThrows(ClassNotFoundException::class.java) {
+                loader.loadClass("com.sk89q.worldguard.WorldGuard")
+            }
+            loader.loadClass("dev.roxandi.manimals.bridge.worldguard.WorldGuardBridge")
+        }
+        ZipFile(jar).use { zip ->
+            val foreign =
+                zip
+                    .entries()
+                    .asSequence()
+                    .map { it.name }
+                    .filter { it.startsWith("com/sk89q/") }
+                    .toList()
+            assertEquals(emptyList<String>(), foreign)
+        }
+    }
+
+    @Test
     fun `nothing of RealisticSeasons is packed into the jar`() {
         // The plugin publishes no artifact, so the bridge reaches it reflectively by the name of its API class.
         URLClassLoader(arrayOf(jar.toURI().toURL()), null).use { loader ->

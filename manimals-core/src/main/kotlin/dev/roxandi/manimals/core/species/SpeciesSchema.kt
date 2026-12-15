@@ -17,7 +17,6 @@ private val UNCHECKED =
         "simulation",
         "social",
         "taming",
-        "worldguard",
     )
 
 // The plugin whose tables `death_loot:` names (R-BRG-06); the provider word stays known without the plugin.
@@ -130,6 +129,10 @@ internal fun SchemaRegistry.registerSpecies() {
         key("max_attached", decimal())
         registerSkins()
         registerRiding()
+        key("worldguard") {
+            key("dismount_on_damage", bool())
+            key("require_flag", text())
+        }
         registerDeathSections()
         key("products", map(product()))
         UNCHECKED.forEach { key(it, any()) }

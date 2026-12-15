@@ -7,6 +7,7 @@ import dev.roxandi.manimals.api.Registry
 import dev.roxandi.manimals.api.providers.CropProvider
 import dev.roxandi.manimals.api.providers.ItemProviders
 import dev.roxandi.manimals.api.providers.PlaceholderProvider
+import dev.roxandi.manimals.api.providers.ProtectionProvider
 import dev.roxandi.manimals.api.providers.SeasonProvider
 import dev.roxandi.manimals.core.animal.Individual
 import dev.roxandi.manimals.core.content.Tags
@@ -47,6 +48,8 @@ public class Behaviors(
     private val stations: () -> Stations? = { null },
     /** The season and the temperature of a world; null without a `SeasonProvider` (R-BRG-02). */
     private val seasons: () -> SeasonProvider? = { null },
+    /** What the regions allow; null without a protection bridge (R-BRG-04). */
+    private val protection: () -> ProtectionProvider? = { null },
     /** The plantings of the crop bridge (R-BRG-05); null without the bridge. */
     private val crops: () -> CropProvider? = { null },
     /** The owner and the trust of an animal (R-TAME-06); null for a wild one. */
@@ -67,6 +70,7 @@ public class Behaviors(
             { items().refOf(it)?.toString() },
             seasons,
             bond,
+            protection,
         )
 
     private val applier =

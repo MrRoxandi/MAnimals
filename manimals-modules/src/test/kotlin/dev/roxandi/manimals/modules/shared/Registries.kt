@@ -17,6 +17,7 @@ import dev.roxandi.manimals.api.providers.CropProvider
 import dev.roxandi.manimals.api.providers.ItemProviders
 import dev.roxandi.manimals.api.providers.LootProvider
 import dev.roxandi.manimals.api.providers.PlaceholderProvider
+import dev.roxandi.manimals.api.providers.ProtectionProvider
 import dev.roxandi.manimals.api.providers.SeasonProvider
 
 /** A registry that only remembers what was registered; enough to check the built-in modules. */
@@ -53,6 +54,7 @@ internal class FakeRegistries : Registries {
     override val placeholderProviders: Registry<PlaceholderProvider> = ListRegistry()
     override val lootProviders: Registry<LootProvider> = ListRegistry()
     override val seasonProviders: Registry<SeasonProvider> = ListRegistry()
+    override val protectionProviders: Registry<ProtectionProvider> = ListRegistry()
     override val guiTabs: Registry<GuiTab> = ListRegistry()
     override val stations: Registry<StationType> = ListRegistry()
     override val cropProviders: Registry<CropProvider> = ListRegistry()

@@ -46,6 +46,15 @@ class BuiltinModulesTest {
     }
 
     @Test
+    @Tag("R-BRG-04")
+    fun `the WorldGuard bridge is added only when its plugin is installed and the bridge is on`() {
+        val guard = NamespacedId.of("bridge/worldguard")
+        assertEquals(listOf(guard), builtinModules({ it == "WorldGuard" }, { true }).map { it.id })
+        assertTrue(builtinModules({ it == "WorldGuard" }, { false }).isEmpty())
+        assertTrue(builtinModules({ false }, { true }).isEmpty())
+    }
+
+    @Test
     fun `the CustomCrops bridge is added only when its plugin is installed and the bridge is on`() {
         val customCrops = NamespacedId.of("bridge/customcrops")
         assertEquals(listOf(customCrops), builtinModules({ it == "CustomCrops" }, { true }).map { it.id })

@@ -142,6 +142,9 @@ private fun builtIns(): List<FunctionSignature> {
             function("max", ExprType.NUMBER, number, number),
             // R-EXP-02: the bridge of PlaceholderAPI answers it; without that plugin it is off (R-CFG-11).
             FunctionSignature("papi", listOf(ArgType.Text), ExprType.ANY, plugin = PLACEHOLDER_API),
+            // R-BRG-04: the regions of WorldGuard; without the plugin both are off (R-CFG-11).
+            FunctionSignature("region", listOf(ArgType.Name("region")), ExprType.BOOL, plugin = WORLD_GUARD),
+            FunctionSignature("region_flag", listOf(ArgType.Name("flag")), ExprType.BOOL, plugin = WORLD_GUARD),
             // R-BRG-02: the season of a world and its temperature come from RealisticSeasons and are off without it.
             FunctionSignature("season", emptyList(), ExprType.TEXT, plugin = REALISTIC_SEASONS),
             FunctionSignature("temperature", emptyList(), ExprType.NUMBER, plugin = REALISTIC_SEASONS),
@@ -150,6 +153,9 @@ private fun builtIns(): List<FunctionSignature> {
 
 /** The plugin whose placeholders `papi()` reads. */
 const val PLACEHOLDER_API: String = "PlaceholderAPI"
+
+/** The plugin whose regions `region()` and `region_flag()` read (R-BRG-04). */
+const val WORLD_GUARD: String = "WorldGuard"
 
 /** The plugin whose calendar `season`, `temperature` and `season_change` read (R-BRG-02). */
 const val REALISTIC_SEASONS: String = "RealisticSeasons"

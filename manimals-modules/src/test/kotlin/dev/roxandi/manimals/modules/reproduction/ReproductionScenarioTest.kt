@@ -27,9 +27,12 @@ import dev.roxandi.manimals.api.Spawner
 import dev.roxandi.manimals.api.Species
 import dev.roxandi.manimals.api.Texts
 import dev.roxandi.manimals.api.providers.ItemRef
+import dev.roxandi.manimals.api.providers.ProtectionFlags
+import dev.roxandi.manimals.api.providers.ProtectionProvider
 import dev.roxandi.manimals.api.providers.SeasonProvider
 import dev.roxandi.manimals.core.registry.CoreRegistries
 import dev.roxandi.manimals.engine.random.SeededRandom
+import dev.roxandi.manimals.modules.shared.Guard
 import org.bukkit.Location
 import org.bukkit.Material
 import org.bukkit.entity.Entity
@@ -168,6 +171,10 @@ private class Rig :
     }
 
     override fun gameTick() = now
+
+    var guard: ProtectionProvider? = null
+
+    override fun protection() = guard
 
     override fun species(): Species = this
 
@@ -321,6 +328,22 @@ class ReproductionScenarioTest {
         assertEquals(setOf("calm"), rig.spawned.single().traits)
         assertEquals(1.0, module.hungerMultiplier(dam))
         assertNull(module.imprint(dam))
+    }
+
+    @Test
+    @Tag("R-BRG-04")
+    fun `a region that denies breeding stops it`() {
+        val rig = Rig()
+        val dam = rig.add(DAM, HORSE, 0.0)
+        val sire = rig.add(SIRE, HORSE, 2.0)
+        val module = rig.module()
+        val guard = Guard(mutableSetOf(ProtectionFlags.BREED))
+        rig.guard = guard
+        module.breed(dam, sire) { assertFalse(it) }
+        guard.denied.clear()
+        var result = false
+        module.breed(dam, sire) { result = it }
+        assertTrue(result)
     }
 
     @Test

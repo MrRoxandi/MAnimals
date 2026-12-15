@@ -8,6 +8,7 @@ import dev.roxandi.manimals.bridge.miniplaceholders.MiniPlaceholdersBridge
 import dev.roxandi.manimals.bridge.placeholderapi.PlaceholderApiBridge
 import dev.roxandi.manimals.bridge.realisticseasons.RealisticSeasonsBridge
 import dev.roxandi.manimals.bridge.roseloot.RoseLootBridge
+import dev.roxandi.manimals.bridge.worldguard.WorldGuardBridge
 import dev.roxandi.manimals.core.MAnimalsCore
 import dev.roxandi.manimals.modules.cosmetics.CosmeticsModule
 import dev.roxandi.manimals.modules.health.HealthModule
@@ -75,6 +76,7 @@ internal fun builtinModules(
         if (hasPlugin(CRAFT_ENGINE) && enabled(CRAFT_ENGINE_CONFIG)) add(CraftEngineBridge())
         if (hasPlugin(CUSTOM_CROPS) && enabled(CUSTOM_CROPS_CONFIG)) add(CustomCropsBridge())
         if (hasPlugin(ROSE_LOOT) && enabled(ROSE_LOOT_CONFIG)) add(RoseLootBridge())
+        if (hasPlugin(WORLD_GUARD) && enabled(WORLD_GUARD_CONFIG)) add(WorldGuardBridge())
         if (hasPlugin(REALISTIC_SEASONS) && enabled(REALISTIC_SEASONS_CONFIG)) add(RealisticSeasonsBridge())
         if (hasPlugin(PLACEHOLDER_API)) add(PlaceholderApiBridge(version))
         if (hasPlugin(MINI_PLACEHOLDERS)) add(MiniPlaceholdersBridge(version))
@@ -95,6 +97,8 @@ private const val CUSTOM_CROPS = "CustomCrops"
 private const val CUSTOM_CROPS_CONFIG = "customcrops"
 private const val ROSE_LOOT = "RoseLoot"
 private const val ROSE_LOOT_CONFIG = "roseloot"
+private const val WORLD_GUARD = "WorldGuard"
+private const val WORLD_GUARD_CONFIG = "worldguard"
 private const val REALISTIC_SEASONS = "RealisticSeasons"
 private const val REALISTIC_SEASONS_CONFIG = "realisticseasons"
 private const val PLACEHOLDER_API = "PlaceholderAPI"

@@ -4,6 +4,7 @@ import dev.roxandi.manimals.api.providers.CropProvider
 import dev.roxandi.manimals.api.providers.ItemProviders
 import dev.roxandi.manimals.api.providers.LootProvider
 import dev.roxandi.manimals.api.providers.PlaceholderProvider
+import dev.roxandi.manimals.api.providers.ProtectionProvider
 import dev.roxandi.manimals.api.providers.SeasonProvider
 
 /** A type that a registry holds: a need, a gene, a mechanic, a movement controller and so on. */
@@ -84,6 +85,9 @@ public interface Registries {
      * one the core reports no season, and the season words of the content are off.
      */
     public val seasonProviders: Registry<SeasonProvider>
+
+    /** The protection plugin that tells what regions allow (R-BRG-04). A bridge registers its provider in `onLoad`. */
+    public val protectionProviders: Registry<ProtectionProvider>
 
     /**
      * The loot plugins whose tables a species may name in `death_loot:` (R-BRG-06). A table of a provider that is

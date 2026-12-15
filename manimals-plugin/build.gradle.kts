@@ -15,6 +15,7 @@ dependencies {
     implementation(project(":manimals-bridge-craftengine"))
     implementation(project(":manimals-bridge-customcrops"))
     implementation(project(":manimals-bridge-roseloot"))
+    implementation(project(":manimals-bridge-worldguard"))
     implementation(project(":manimals-bridge-placeholderapi"))
     implementation(project(":manimals-bridge-miniplaceholders"))
     implementation(project(":manimals-bridge-realisticseasons"))

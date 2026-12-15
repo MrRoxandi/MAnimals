@@ -20,6 +20,9 @@ dependencies:
     RoseLoot:
       load: BEFORE
       required: false
+    WorldGuard:
+      load: BEFORE
+      required: false
     PlaceholderAPI:
       load: BEFORE
       required: false

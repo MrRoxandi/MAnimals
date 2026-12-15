@@ -17,6 +17,7 @@ import dev.roxandi.manimals.api.providers.CropProvider
 import dev.roxandi.manimals.api.providers.ItemProviders
 import dev.roxandi.manimals.api.providers.LootProvider
 import dev.roxandi.manimals.api.providers.PlaceholderProvider
+import dev.roxandi.manimals.api.providers.ProtectionProvider
 import dev.roxandi.manimals.api.providers.SeasonProvider
 
 /** The registries of a module test: a module registers into them and reads them back, without the plugin. */
@@ -27,6 +28,7 @@ public class FakeRegistries : Registries {
     override val placeholderProviders: Registry<PlaceholderProvider> = FakeRegistry()
     override val lootProviders: Registry<LootProvider> = FakeRegistry()
     override val seasonProviders: Registry<SeasonProvider> = FakeRegistry()
+    override val protectionProviders: Registry<ProtectionProvider> = FakeRegistry()
     override val guiTabs: Registry<GuiTab> = FakeRegistry()
     override val needs: Registry<NeedType> = FakeRegistry()
     override val personalityAxes: Registry<PersonalityAxis> = FakeRegistry()

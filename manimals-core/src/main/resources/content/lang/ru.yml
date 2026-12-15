@@ -186,3 +186,4 @@ riding:
   no_saddle: "<red>Сначала нужно седло.</red>"
   full: "<red>Свободных мест нет.</red>"
   cancelled: "<red>Сейчас сесть нельзя.</red>"
+  region: "<red>Здесь ездить нельзя.</red>"

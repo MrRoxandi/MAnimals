@@ -1,5 +1,6 @@
 package dev.roxandi.manimals.api
 
+import dev.roxandi.manimals.api.providers.ProtectionProvider
 import org.bukkit.Location
 import org.bukkit.entity.Entity
 import org.bukkit.entity.Player
@@ -42,6 +43,9 @@ public interface MAnimals {
 
     /** The stored index of owned animals; null when the database is off. */
     public fun ownerIndex(): OwnerIndex? = null
+
+    /** What the regions of the protection bridge allow; null without a bridge: everything is allowed (R-BRG-04). */
+    public fun protection(): ProtectionProvider? = null
 
     /** The configured riding module, if enabled. */
     public fun riding(): Riding? = null

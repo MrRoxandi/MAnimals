@@ -12,15 +12,20 @@ import dev.roxandi.manimals.api.RideReasons
 import dev.roxandi.manimals.api.RidingSpec
 import dev.roxandi.manimals.api.SimulationTurn
 import dev.roxandi.manimals.api.StageSpec
+import dev.roxandi.manimals.api.providers.ProtectionFlags
+import dev.roxandi.manimals.modules.shared.Guard
 import dev.roxandi.manimals.modules.shared.HORSE
 import dev.roxandi.manimals.modules.shared.MODEL
 import dev.roxandi.manimals.modules.shared.ModuleRig
 import dev.roxandi.manimals.modules.shared.Pony
 import org.bukkit.Input
 import org.bukkit.Material
+import org.bukkit.damage.DamageSource
+import org.bukkit.damage.DamageType
 import org.bukkit.entity.Entity
 import org.bukkit.event.EventHandler
 import org.bukkit.event.Listener
+import org.bukkit.event.entity.EntityDamageEvent
 import org.bukkit.event.entity.EntityDismountEvent
 import org.bukkit.event.player.PlayerInputEvent
 import org.bukkit.inventory.ItemStack
@@ -490,5 +495,63 @@ class RidingModuleTest {
         rig.riding = null
         module.onSimulate(turn(rig))
         assertNull(module.controllerOf(rig.pony))
+    }
+
+    @Test
+    @Tag("R-BRG-04")
+    fun `a region that denies riding keeps the player off and throws the rider out`() {
+        val rig = rig()
+        val module = module(rig)
+        val player = rig.server.addPlayer()
+        assertNull(module.mount(rig.pony, player))
+        module.dismount(rig.pony)
+        val guard = Guard(mutableSetOf(ProtectionFlags.RIDE))
+        rig.guard = guard
+        assertEquals(RideReasons.REGION, module.mount(rig.pony, player))
+        guard.denied.clear()
+        assertNull(module.mount(rig.pony, player))
+        guard.denied.add(ProtectionFlags.RIDE)
+        module.onSimulate(turn(rig))
+        assertTrue(module.riders(rig.pony).isEmpty())
+        assertEquals(listOf("mount", "dismount", "mount", "dismount"), rig.emitted)
+    }
+
+    @Test
+    @Tag("R-BRG-04")
+    fun `a species may ask for one more flag, and no provider allows everything`() {
+        val rig = rig(RidingSpec(requires = setOf("saddle"), requireFlag = ProtectionFlags.FLY))
+        val module = module(rig)
+        val player = rig.server.addPlayer()
+        assertNull(module.check(rig.pony, player))
+        val guard = Guard(mutableSetOf(ProtectionFlags.FLY))
+        rig.guard = guard
+        assertEquals(RideReasons.REGION, module.check(rig.pony, player))
+        guard.denied.clear()
+        assertNull(module.check(rig.pony, player))
+    }
+
+    @Test
+    @Tag("R-RIDE-10")
+    fun `damage throws the rider off only when the species says so`() {
+        val rig = rig(RidingSpec(requires = setOf("saddle"), dismountOnDamage = true))
+        val module = module(rig)
+        val player = rig.server.addPlayer()
+        val hit = {
+            EntityDamageEvent(
+                rig.bodyOf!!,
+                EntityDamageEvent.DamageCause.FALL,
+                DamageSource.builder(DamageType.FALL).build(),
+                1.0,
+            )
+        }
+        module.hurt(hit())
+        module.mount(rig.pony, player)
+        module.hurt(hit())
+        assertTrue(module.riders(rig.pony).isEmpty())
+
+        rig.riding = RidingSpec(requires = setOf("saddle"))
+        module.mount(rig.pony, player)
+        module.hurt(hit())
+        assertEquals(listOf(player.uniqueId), module.riders(rig.pony))
     }
 }

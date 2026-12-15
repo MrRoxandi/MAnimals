@@ -460,6 +460,8 @@ private class SpeciesBuilder(
             input = table("input"),
             controllers = table("controllers"),
             minTrust = section.text("min_trust")?.toDoubleOrNull() ?: RidingSpec.DEFAULT_MIN_TRUST,
+            requireFlag = (tree["worldguard"] as? MapNode)?.text("require_flag"),
+            dismountOnDamage = (tree["worldguard"] as? MapNode)?.text("dismount_on_damage") == "true",
         )
     }
 
