@@ -29,7 +29,44 @@ public data class RideInput(
     }
 }
 
-/** Riding of animals (R-RIDE-03 … R-RIDE-07). Call it on the thread of the animal. */
+/** How a mount moves: its speed in blocks per tick (negative backwards) and the heading in degrees. */
+public data class RideState(
+    public val speed: Double = 0.0,
+    public val yaw: Double = 0.0,
+)
+
+/** What a controller knows in one tick (R-RIDE-01, R-RIDE-11). */
+public data class RideContext(
+    /** The top speed, the gene `speed`, in blocks per tick. */
+    public val top: Double,
+    /** The share of the top speed of each gait. */
+    public val gaits: Map<String, Double>,
+    /** The gait the input asks for now, or null to stand. */
+    public val gait: String?,
+    public val backwards: Boolean,
+    /** How much the speed grows and shrinks in one tick. */
+    public val accel: Double,
+    public val brake: Double,
+    /** The most the heading changes in one tick, in degrees. */
+    public val turnRate: Double,
+    /** The weight a harness pulls; 0 for none. */
+    public val load: Double = 0.0,
+    /** The gene `draft`: the strength of the pull. */
+    public val draft: Double = 1.0,
+    /** The heading a leash pulls to, in degrees, or null. */
+    public val aim: Double? = null,
+)
+
+/** One way to move a mount: from its state, what the rider asks for and the context it gives the next state. */
+public fun interface MovementController {
+    public fun step(
+        state: RideState,
+        input: RideInput,
+        context: RideContext,
+    ): RideState
+}
+
+/** Riding of animals (R-RIDE-02 … R-RIDE-07, R-RIDE-11). Call it on the thread of the animal. */
 public interface Riding {
     /** The player who steers [animal], or null. */
     public fun driver(animal: Animal): UUID?
@@ -54,6 +91,52 @@ public interface Riding {
 
     /** Takes everyone off [animal]. */
     public fun dismount(animal: Animal)
+
+    /** Adds the controller [id]; a controller of the same id is replaced. */
+    public fun register(
+        id: String,
+        controller: MovementController,
+    )
+
+    /**
+     * Wraps the controller [id], whatever it is when it runs, like middleware: [decorator] gets the current one and
+     * returns the one that replaces it. Lower [priority] wraps first, so the greater one has the last word.
+     */
+    public fun decorate(
+        id: String,
+        priority: Int = 0,
+        decorator: (MovementController) -> MovementController,
+    )
+
+    /** The id of the controller that moves [animal] now, by the chain of R-RIDE-02; null when it is not moved. */
+    public fun controllerOf(animal: Animal): String?
+
+    /** The weight that the harness of [animal] pulls (R-RIDE-11). */
+    public fun setLoad(
+        animal: Animal,
+        load: Double,
+    )
+}
+
+/**
+ * The controller of [animal] is about to be chosen, the first step of R-RIDE-02: a handler sets [controller] and the
+ * chain stops there. [situation] is `ground`, `air`, `water`, `harness` or `leash`; [player] is the rider, if any.
+ */
+public class ControllerResolveEvent(
+    animal: Animal,
+    public val player: Player?,
+    public val situation: String,
+    public var controller: String? = null,
+) : AnimalPostEvent(animal) {
+    override fun getHandlers(): HandlerList = HANDLER_LIST
+
+    public companion object {
+        @JvmField
+        public val HANDLER_LIST: HandlerList = HandlerList()
+
+        @JvmStatic
+        public fun getHandlerList(): HandlerList = HANDLER_LIST
+    }
 }
 
 /** [player] is about to sit on [animal] (R-RIDE-03). Cancel to keep them off. */

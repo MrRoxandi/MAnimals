@@ -7,25 +7,34 @@ import dev.roxandi.manimals.api.AnimalInputEvent
 import dev.roxandi.manimals.api.AnimalModule
 import dev.roxandi.manimals.api.AnimalMountEvent
 import dev.roxandi.manimals.api.ContentSnapshot
+import dev.roxandi.manimals.api.ControllerResolveEvent
 import dev.roxandi.manimals.api.MAnimals
+import dev.roxandi.manimals.api.MovementController
 import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.api.RideContext
 import dev.roxandi.manimals.api.RideInput
 import dev.roxandi.manimals.api.RideReasons
+import dev.roxandi.manimals.api.RideState
 import dev.roxandi.manimals.api.Riding
 import dev.roxandi.manimals.api.RidingSpec
 import dev.roxandi.manimals.api.SimulationTurn
 import dev.roxandi.manimals.engine.life.canRide
+import dev.roxandi.manimals.modules.riding.domain.GROUND
+import dev.roxandi.manimals.modules.riding.domain.GroundController
+import dev.roxandi.manimals.modules.riding.domain.HARNESS
+import dev.roxandi.manimals.modules.riding.domain.HarnessController
+import dev.roxandi.manimals.modules.riding.domain.LEASH
+import dev.roxandi.manimals.modules.riding.domain.LeashController
 import dev.roxandi.manimals.modules.riding.domain.MountCheck
 import dev.roxandi.manimals.modules.riding.domain.Stamina
+import dev.roxandi.manimals.modules.riding.domain.WALK
 import dev.roxandi.manimals.modules.riding.domain.gaitOf
 import dev.roxandi.manimals.modules.riding.domain.heading
 import dev.roxandi.manimals.modules.riding.domain.jumpPower
 import dev.roxandi.manimals.modules.riding.domain.refusal
+import dev.roxandi.manimals.modules.riding.domain.resolve
 import dev.roxandi.manimals.modules.riding.domain.saddled
-import dev.roxandi.manimals.modules.riding.domain.stepSpeed
 import dev.roxandi.manimals.modules.riding.domain.stepStamina
-import dev.roxandi.manimals.modules.riding.domain.stepYaw
-import dev.roxandi.manimals.modules.riding.domain.targetSpeed
 import net.kyori.adventure.text.minimessage.MiniMessage
 import org.bukkit.entity.Mob
 import org.bukkit.entity.Player
@@ -39,6 +48,9 @@ import org.bukkit.plugin.Plugin
 import org.bukkit.util.Vector
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.math.atan2
+import kotlin.math.hypot
 
 // How a mount feels; the numbers are blocks per tick, degrees per tick and points of stamina per tick.
 private const val ACCEL = 0.02
@@ -50,6 +62,10 @@ private const val DRAIN = 1.0
 private const val RECOVER = 0.3
 private const val REST = 2.0
 private const val RESUME = 0.3
+private const val RESOLVE_EVERY = 20
+private const val LEASH_SLACK = 3.0
+private const val CONTROLLER = "controller:"
+private const val DEFAULT = "default"
 
 /** Sitting on animals, steering them on the ground and their stamina (R-RIDE-01, R-RIDE-03 … R-RIDE-07). */
 @Suppress("TooManyFunctions", "ReturnCount")
@@ -69,11 +85,25 @@ public class RidingModule(
         var speed: Double,
         var yaw: Double,
         var stamina: Stamina,
+        var controller: String = GROUND,
+        var age: Int = 0,
     )
 
     private val rides = ConcurrentHashMap<UUID, Ride>()
     private val inputs = ConcurrentHashMap<UUID, RideInput>()
+
+    // A leashed animal walks after the player who holds the lead; its state is kept like that of a mount.
+    private val leashed = ConcurrentHashMap<UUID, RideState>()
+    private val loads = ConcurrentHashMap<UUID, Double>()
+    private val controllers = ConcurrentHashMap<String, MovementController>()
+    private val decorators = CopyOnWriteArrayList<Triple<String, Int, (MovementController) -> MovementController>>()
     private val control get() = services.control()
+
+    init {
+        register(GROUND, GroundController)
+        register(HARNESS, HarnessController)
+        register(LEASH, LeashController)
+    }
 
     override fun onEnable(snapshot: ContentSnapshot) {
         plugin.server.pluginManager.registerEvents(this, plugin)
@@ -83,10 +113,14 @@ public class RidingModule(
         HandlerList.unregisterAll(this as Listener)
         rides.clear()
         inputs.clear()
+        leashed.clear()
+        loads.clear()
     }
 
     override fun onForget(animal: Animal) {
         rides.remove(animal.id)
+        leashed.remove(animal.id)
+        loads.remove(animal.id)
     }
 
     override fun driver(animal: Animal): UUID? = rides[animal.id]?.driver
@@ -185,23 +219,150 @@ public class RidingModule(
         if (rides[animal.id]?.driver == player.uniqueId) AnimalInputEvent(animal, player, input).callEvent()
     }
 
+    override fun register(
+        id: String,
+        controller: MovementController,
+    ) {
+        controllers[id] = controller
+    }
+
+    override fun decorate(
+        id: String,
+        priority: Int,
+        decorator: (MovementController) -> MovementController,
+    ) {
+        decorators += Triple(id, priority, decorator)
+    }
+
+    override fun setLoad(
+        animal: Animal,
+        load: Double,
+    ) {
+        loads[animal.id] = load
+    }
+
+    override fun controllerOf(animal: Animal): String? =
+        rides[animal.id]?.controller ?: if (leashed.containsKey(animal.id)) LEASH else null
+
     override fun onSimulate(turn: SimulationTurn) {
         val animal = turn.animal
-        val ride = rides[animal.id] ?: return
         val body = control.body(animal) ?: return
+        val ride = rides[animal.id]
+        if (ride != null) rideTurn(animal, body, ride) else leashTurn(animal, body)
+    }
+
+    private fun rideTurn(
+        animal: Animal,
+        body: Mob,
+        ride: Ride,
+    ) {
         val input = inputs[ride.driver] ?: RideInput.NONE
         val spec = services.species().get(animal.species)?.riding ?: RidingSpec()
         val gait = gaitOf(input, ride.stamina.exhausted)
         ride.stamina = stepStamina(ride.stamina, maxStamina(animal), gait, DRAIN, RECOVER, REST, RESUME)
-        val top = animal.geneNumbers["speed"] ?: DEFAULT_SPEED
-        ride.speed = stepSpeed(ride.speed, targetSpeed(top, spec.gaits, gait, input.forward < 0.0), ACCEL, BRAKE)
-        ride.yaw = stepYaw(ride.yaw, input.strafe, TURN_RATE)
-        val (x, z) = heading(ride.yaw, ride.speed)
-        val jumps = input.jump && body.isOnGround
-        val up = if (jumps) jumpPower(animal.geneNumbers["jump"] ?: 0.0) else body.velocity.y
-        body.setRotation(ride.yaw.toFloat(), 0f)
+        if (ride.age++ % RESOLVE_EVERY == 0) {
+            ride.controller = chosen(animal, plugin.server.getPlayer(ride.driver), situationOf(animal, body), spec)
+        }
+        val context = context(animal, spec, gait, input.forward < 0.0, null)
+        val next = controller(ride.controller).step(RideState(ride.speed, ride.yaw), input, context)
+        ride.speed = next.speed
+        ride.yaw = next.yaw
+        move(animal, body, next, input.jump)
+    }
+
+    // R-RIDE-02: a leashed animal that could be ridden goes after the holder, at a walk, until it is close.
+    private fun leashTurn(
+        animal: Animal,
+        body: Mob,
+    ) {
+        val holder = (if (body.isLeashed) body.leashHolder else null) as? Player
+        val spec = services.species().get(animal.species)?.riding
+        if (holder == null || spec == null) {
+            leashed.remove(animal.id)
+            return
+        }
+        val dx = holder.location.x - body.location.x
+        val dz = holder.location.z - body.location.z
+        val aim = Math.toDegrees(-atan2(dx, dz))
+        val gait = if (hypot(dx, dz) > LEASH_SLACK) WALK else null
+        val state = leashed[animal.id] ?: RideState(0.0, body.location.yaw.toDouble())
+        val next = controller(LEASH).step(state, RideInput.NONE, context(animal, spec, gait, false, aim))
+        leashed[animal.id] = next
+        move(animal, body, next, false)
+    }
+
+    private fun context(
+        animal: Animal,
+        spec: RidingSpec,
+        gait: String?,
+        backwards: Boolean,
+        aim: Double?,
+    ) = RideContext(
+        top = animal.geneNumbers["speed"] ?: DEFAULT_SPEED,
+        gaits = spec.gaits,
+        gait = gait,
+        backwards = backwards,
+        accel = ACCEL,
+        brake = BRAKE,
+        turnRate = TURN_RATE,
+        load = loads[animal.id] ?: 0.0,
+        draft = animal.geneNumbers["draft"] ?: 1.0,
+        aim = aim,
+    )
+
+    private fun move(
+        animal: Animal,
+        body: Mob,
+        state: RideState,
+        jump: Boolean,
+    ) {
+        val (x, z) = heading(state.yaw, state.speed)
+        val up = if (jump && body.isOnGround) jumpPower(animal.geneNumbers["jump"] ?: 0.0) else body.velocity.y
+        body.setRotation(state.yaw.toFloat(), 0f)
         body.velocity = Vector(x, up, z)
     }
+
+    // R-RIDE-02: the first step that names a controller wins.
+    private fun chosen(
+        animal: Animal,
+        rider: Player?,
+        situation: String,
+        spec: RidingSpec,
+    ): String {
+        val event = ControllerResolveEvent(animal, rider, situation).also { it.callEvent() }.controller
+        val own =
+            services
+                .cosmetics()
+                ?.enabled(animal)
+                .orEmpty()
+                .firstOrNull { it.startsWith(CONTROLLER) }
+        return resolve(
+            event = event,
+            individual = own?.removePrefix(CONTROLLER),
+            situation = spec.controllers[situation],
+            breed = null,
+            species = spec.controllers[DEFAULT],
+            // Nothing names one: the situation uses the controller of its own name, when there is one.
+            global = situation.takeIf(controllers::containsKey) ?: GROUND,
+        )
+    }
+
+    private fun situationOf(
+        animal: Animal,
+        body: Mob,
+    ): String =
+        when {
+            HARNESS in services.cosmetics()?.enabled(animal).orEmpty() -> HARNESS
+            body.isInWater -> "water"
+            else -> GROUND
+        }
+
+    // An id nobody registered, or one a decorator wraps, still gives a controller: the ground one is the way out.
+    private fun controller(id: String): MovementController =
+        decorators
+            .filter { it.first == id }
+            .sortedBy { it.second }
+            .fold(controllers[id] ?: GroundController) { current, wrap -> wrap.third(current) }
 
     private fun left(
         animal: Animal,

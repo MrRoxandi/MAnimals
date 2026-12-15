@@ -22,6 +22,8 @@ All notable changes to MAnimals are documented here. The format follows
   stamina, seats from `seat#` bones, the `mount` behavior template and `throw_rider`. API: `Riding`, `RidingSpec`,
   `RideInput`, `RideReasons`, `AnimalMountEvent`, `AnimalDismountEvent`, `AnimalInputEvent`, `CompiledSpecies.riding`,
   `MAnimals.riding()`.
+- Controllers: the choice chain of R-RIDE-02, `ControllerResolveEvent`, the `harness` and `leash` controllers, `Riding.register`,
+  `decorate`, `controllerOf` and `setLoad`, `MovementController`, `RideState` and `RideContext`.
 - Pet commands: `/animals command` (follow, stay, sit, home, guard) by trust, `owner_join` and `owner_leave` events, the
   behavior template `pet`; behaviors read `trust`, `owner_online`, `owner_near` and `@owner`. API: `Pet`, `PetCommands`.
 - Storage: `/animals store` keeps an animal in an item that lets it out once (table `stored_animals`, migration V3).

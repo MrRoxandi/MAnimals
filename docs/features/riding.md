@@ -25,3 +25,23 @@ the events are `AnimalMountEvent` (cancellable), `AnimalDismountEvent` and `Anim
 
 Not done yet: the other controllers (flight, swimming), the F key traits, the player's own key layout, `PoseDriver`,
 the region flag, stamina from food and a stamina bar.
+
+## Controllers
+
+A controller turns the input of the rider into the next speed and heading of the mount. The ground one is the default;
+`harness` (a cart: the load of `Riding.setLoad` against the gene `draft` slows the start, curves are wide) is used
+while a cosmetic that `enables: [harness]` is worn, and `leash` walks a leashed animal after the player who holds the
+lead. Which one moves an animal is chosen every second by the first that names one (R-RIDE-02):
+
+1. a handler of `ControllerResolveEvent` that sets `controller`;
+2. the animal itself: a worn cosmetic that enables `controller:<id>`;
+3. the situation (`ground`, `water`, `harness`) in `riding.controllers`;
+4. the species default, `riding.controllers.default`;
+5. the controller named like the situation, else `ground`.
+
+An addon adds a controller with `Riding.register(id, controller)` and changes one with `Riding.decorate(id, priority)
+{ inner -> ... }`; a decorator runs from the lowest priority to the highest, so the greater has the last word (a floor
+of ice that lowers the brake, for example). An id nobody registered runs as `ground`.
+
+Not done yet: the breed step of the chain (breeds have no riding section), flying and swimming controllers, the load
+from the weight of a cargo.

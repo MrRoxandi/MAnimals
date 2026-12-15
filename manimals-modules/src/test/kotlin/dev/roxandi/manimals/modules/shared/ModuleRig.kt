@@ -138,6 +138,7 @@ internal open class ModuleRig :
     var skins: Map<String, dev.roxandi.manimals.api.CompiledSkin> = emptyMap()
     val skinned = mutableListOf<String?>()
     var bodyOf: Mob? = null
+    var enabledIds: Set<String> = emptySet()
     var stages: List<dev.roxandi.manimals.api.StageSpec> = emptyList()
     val emitted = mutableListOf<String>()
     var riding: dev.roxandi.manimals.api.RidingSpec? = null
@@ -211,7 +212,7 @@ internal open class ModuleRig :
 
             override fun worn(animal: Animal) = mapOf("saddle" to wornIds)
 
-            override fun enabled(animal: Animal) = emptySet<String>()
+            override fun enabled(animal: Animal) = enabledIds
 
             override fun of(item: ItemStack): Cosmetic? = null
 
