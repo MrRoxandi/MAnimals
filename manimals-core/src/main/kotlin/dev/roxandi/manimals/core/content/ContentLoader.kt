@@ -34,6 +34,7 @@ import dev.roxandi.manimals.engine.expr.readCurves
 import dev.roxandi.manimals.engine.model.AnimationSettings
 import dev.roxandi.quill.core.DiagnosticSink
 import dev.roxandi.quill.core.LayerStack
+import dev.roxandi.quill.core.ListNode
 import dev.roxandi.quill.core.MapNode
 import dev.roxandi.quill.core.MergeRules
 import dev.roxandi.quill.core.PatchApplier
@@ -102,6 +103,8 @@ public class CoreSnapshot(
     public val stageBehaviors: Map<NamespacedId, Map<String, CompiledBehavior>> = emptyMap(),
     /** `db` of `config.yml`: the database the pedigree and the journal are stored in (P3-03). */
     public val db: DatabaseSettings = DatabaseSettings(),
+    /** The cosmetics of `cosmetics/` by id (P4-05). */
+    public val cosmetics: Map<String, dev.roxandi.manimals.api.Cosmetic> = emptyMap(),
 ) : ContentSnapshot {
     public companion object {
         /** The snapshot before any content was loaded; a failed first load still gives modules something. */
@@ -185,7 +188,8 @@ public class ContentLoader(
             val broken = diagnostics.drop(before).any { it.severity == Severity.ERROR }
             if (!abstract && !broken) compilable[key] = tree
         }
-        val species = compiler.compile(compilable, diagnostics)
+        val species = withTemplates(compiler.compile(compilable, diagnostics), templates)
+        val cosmetics = compileCosmetics(compilable, diagnostics)
         val behaviorContent = BehaviorSources(behaviorFiles(parsed), curves, constants, patches)
         val compiled = compileBehaviors(behaviorContent, species.values, compilable, params, diagnostics)
         val errors = diagnostics.any { it.severity == Severity.ERROR }
@@ -209,11 +213,32 @@ public class ContentLoader(
                     stations,
                     compiled.stages,
                     db,
+                    cosmetics,
                 ).also { published = it }
             } else {
                 null
             }
         return finish(diagnostics, snapshot)
+    }
+
+    // The templates each species extends, the nearest first (R-COS-04); the last of `extends` wins.
+    private fun withTemplates(
+        species: Map<NamespacedId, CompiledSpecies>,
+        templates: Map<String, MapNode>,
+    ): Map<NamespacedId, CompiledSpecies> {
+        fun chain(
+            name: String,
+            seen: MutableSet<String>,
+        ): List<String> =
+            (templates[name]?.get("extends") as? ListNode)
+                ?.items
+                .orEmpty()
+                .filterIsInstance<ScalarNode>()
+                .map { it.value }
+                .reversed()
+                .filter { seen.add(it) }
+                .flatMap { listOf(it) + chain(it, seen) }
+        return species.mapValues { (id, spec) -> spec.copy(templates = chain(id.path, linkedSetOf())) }
     }
 
     private fun compileBehaviors(

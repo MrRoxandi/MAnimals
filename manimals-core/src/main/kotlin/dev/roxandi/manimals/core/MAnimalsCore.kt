@@ -531,6 +531,14 @@ public class MAnimalsCore(
     public override fun pet(): dev.roxandi.manimals.api.Pet? =
         modules.get(NamespacedId.of("pet")) as? dev.roxandi.manimals.api.Pet
 
+    public override fun cosmetics(): dev.roxandi.manimals.api.Cosmetics? =
+        modules.get(NamespacedId.of("cosmetics")) as? dev.roxandi.manimals.api.Cosmetics
+
+    public override fun cosmeticCatalog(): Map<String, dev.roxandi.manimals.api.Cosmetic> =
+        snapshot()?.cosmetics.orEmpty()
+
+    public override fun models(): ModelBackend? = models
+
     public override fun ownership(): dev.roxandi.manimals.api.Ownership? =
         modules.get(NamespacedId.of("ownership")) as? dev.roxandi.manimals.api.Ownership
 

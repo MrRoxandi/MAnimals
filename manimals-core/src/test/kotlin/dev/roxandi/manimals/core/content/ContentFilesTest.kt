@@ -41,7 +41,7 @@ class ContentFilesTest {
         file("species/animal.yml", "abstract: true")
         file("species/horse.yml", "extends: base\nname: horse")
         file("behaviors/grazer.yml", "regions: {}")
-        file("cosmetics/saddle.yml", "slot: saddle")
+        file("cosmetics/saddle.yml", "slot: saddle\nrender: { default: { mode: part, part: a/b } }")
         val report = loader(nameSchema()).reload()
         assertEquals(emptyList<String>(), report.found())
     }

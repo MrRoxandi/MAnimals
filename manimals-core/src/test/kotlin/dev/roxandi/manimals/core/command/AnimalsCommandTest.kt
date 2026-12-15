@@ -84,7 +84,10 @@ private class ServicesStub(
     val pet: Animal,
     val petService: dev.roxandi.manimals.api.Pet? = null,
     val storageService: dev.roxandi.manimals.api.Storage? = null,
+    val cosmeticsService: dev.roxandi.manimals.api.Cosmetics? = null,
 ) : MAnimals {
+    override fun cosmetics() = cosmeticsService
+
     override fun pet() = petService
 
     override fun storage() = storageService
@@ -126,6 +129,7 @@ class AnimalsCommandTest {
         ownership: FakeOwnership?,
         petService: dev.roxandi.manimals.api.Pet? = null,
         storageService: dev.roxandi.manimals.api.Storage? = null,
+        cosmeticsService: dev.roxandi.manimals.api.Cosmetics? = null,
         load: Boolean = true,
     ): Triple<AnimalsCommand, Player, FakeOwnership?> {
         val server = MockBukkit.getMock() ?: MockBukkit.mock()
@@ -133,7 +137,7 @@ class AnimalsCommandTest {
         if (load && server.getEntity(PET_ID) == null) server.registerEntity(HorseMock(server, PET_ID))
         val player = server.addPlayer()
         return Triple(
-            AnimalsCommand(ServicesStub(ownership, OwnedPet(), petService, storageService), server) {
+            AnimalsCommand(ServicesStub(ownership, OwnedPet(), petService, storageService, cosmeticsService), server) {
                 lang
             },
             player,
@@ -259,5 +263,49 @@ class AnimalsCommandTest {
         assertTrue(failing.handle(other, listOf("store", "1")).single().isNotBlank())
         val (none, third, _) = setup(FakeOwnership(mutableListOf(entry("Bella"))))
         assertTrue(none.handle(third, listOf("store", "1")).single().isNotBlank())
+    }
+
+    private class FakeCosmetics(
+        val reason: String?,
+        val takesOff: Boolean,
+    ) : dev.roxandi.manimals.api.Cosmetics {
+        override fun catalog() = emptyMap<String, dev.roxandi.manimals.api.Cosmetic>()
+
+        override fun worn(animal: Animal) = emptyMap<String, List<String>>()
+
+        override fun enabled(animal: Animal) = emptySet<String>()
+
+        override fun of(item: org.bukkit.inventory.ItemStack): dev.roxandi.manimals.api.Cosmetic? = null
+
+        override fun check(
+            animal: Animal,
+            item: org.bukkit.inventory.ItemStack,
+        ) = reason
+
+        override fun equip(
+            animal: Animal,
+            player: Player,
+            item: org.bukkit.inventory.ItemStack,
+        ) = reason
+
+        override fun unequip(
+            animal: Animal,
+            player: Player,
+            slot: String,
+        ) = takesOff
+    }
+
+    @Test
+    fun `equipping and unequipping tell what happened`() {
+        val owned = { FakeOwnership(mutableListOf(entry("Bella"))) }
+        val (works, player, _) = setup(owned(), cosmeticsService = FakeCosmetics(null, true))
+        assertTrue(works.handle(player, listOf("equip", "1")).single().isNotBlank())
+        assertTrue(works.handle(player, listOf("unequip", "1", "saddle")).single().isNotBlank())
+        val (refuses, other, _) = setup(owned(), cosmeticsService = FakeCosmetics("no_render", false))
+        assertTrue(refuses.handle(other, listOf("equip", "1")).single().isNotBlank())
+        assertTrue(refuses.handle(other, listOf("unequip", "1", "saddle")).single().isNotBlank())
+        val (off, third, _) = setup(owned())
+        assertTrue(off.handle(third, listOf("equip", "1")).single().isNotBlank())
+        assertTrue(off.handle(third, listOf("unequip", "1", "saddle")).single().isNotBlank())
     }
 }

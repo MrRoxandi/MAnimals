@@ -9,6 +9,7 @@ import dev.roxandi.manimals.api.Lod
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.SimulationTurn
 import dev.roxandi.manimals.api.Species
+import dev.roxandi.manimals.api.providers.ModelTracker
 import dev.roxandi.manimals.core.behavior.Behaviors
 import dev.roxandi.manimals.core.behavior.Brain
 import dev.roxandi.manimals.core.scheduler.AnimalScheduler
@@ -449,6 +450,10 @@ public class AnimalBinder(
     }
 
     /** The body of the loaded [animal], or null when it is not loaded now. */
+    internal fun modelOf(animal: Animal): NamespacedId? = byId[animal.id]?.animator?.model
+
+    internal fun trackerOf(animal: Animal): ModelTracker? = byId[animal.id]?.animator?.tracker
+
     internal fun bodyOf(animal: Animal): Mob? = byId[animal.id]?.body as? Mob
 
     internal fun individualOf(animal: Animal): Individual? = byId[animal.id]?.data
