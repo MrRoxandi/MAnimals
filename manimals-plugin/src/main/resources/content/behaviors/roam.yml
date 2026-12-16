@@ -1,0 +1,15 @@
+id: roam
+abstract: true
+extends: [base/animal]
+regions:
+  activity:
+    states:
+      idle:
+        animation: idle
+        choose:
+          options:
+            - seek_food: need(hunger)
+            - seek_water: need(thirst)
+            - sleep: 1.0 ?night & need(energy) > 0.6
+            - wander: 0.15 + 0.2 * curiosity
+            - flee: 2.0 ?mood=fear

@@ -116,6 +116,7 @@ public data class RidingSpec(
     public val dismountOnDamage: Boolean = false,
     /** A flag of `ProtectionFlags` that must allow riding too, such as `manimals-fly`. */
     public val requireFlag: String? = null,
+    public val flight: FlightSpec = FlightSpec(),
 ) {
     public companion object {
         public val DEFAULT_GAITS: Map<String, Double> = mapOf("walk" to 0.4, "trot" to 0.7, "gallop" to 1.0)

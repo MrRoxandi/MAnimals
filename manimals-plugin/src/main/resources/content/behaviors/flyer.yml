@@ -1,0 +1,11 @@
+id: flyer
+abstract: true
+regions:
+  activity:
+    states:
+      follow_owner:
+        animation: fly
+        goal: follow{target=owner}
+      go_home:
+        animation: fly
+        goal: move_to{target=home}

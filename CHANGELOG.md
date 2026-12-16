@@ -6,6 +6,10 @@ All notable changes to MAnimals are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Flight, hovering and swimming controllers, the `flyer` and `swimmer` templates and a rideable adult
+  drake. Unmounted carriers can route around obstacles using a replaceable navigator.
+
 ### Fixed
 - PostgreSQL can create and upgrade item storage. Interrupted MariaDB position upgrades resume on startup.
 - Storage flushes recent changes and keeps a pending snapshot until the released animal is bound.

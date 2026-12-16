@@ -197,7 +197,12 @@ private fun SchemaScope.registerRiding() {
         key("requires", anyOf(text(), list(text())))
         key("min_trust", decimal())
         key("seats", list(text()))
-        key("flight", any())
+        key("flight") {
+            key("max_height", int())
+            key("stamina_drain", rate())
+            key("glide", bool())
+            key("dive", bool())
+        }
     }
 }
 

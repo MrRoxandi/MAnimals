@@ -36,7 +36,7 @@ class BuiltinContentTest {
         }
     }
 
-    private val species = listOf("chicken", "cow", "duck", "goat", "horse", "sheep")
+    private val species = listOf("chicken", "cow", "drake", "duck", "goat", "horse", "sheep")
 
     private fun withContent(body: (CoreSnapshot) -> Unit) {
         MockBukkit.mock()

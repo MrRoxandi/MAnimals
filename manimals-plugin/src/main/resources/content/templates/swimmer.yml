@@ -1,0 +1,5 @@
+abstract: true
+body: { movement: water }
+behavior: { extends: [roam, pet, mount, swimmer] }
+riding:
+  controllers: { water: swimming, ground: ground }

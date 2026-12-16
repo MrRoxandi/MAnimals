@@ -9,6 +9,45 @@ internal const val GROUND = "ground"
 internal const val HARNESS = "harness"
 internal const val LEASH = "leash"
 
+/** Vertical velocity is positive upwards; Paper pitch is positive downwards. */
+internal enum class SpatialController : MovementController {
+    FLYING,
+    HOVER,
+    SWIMMING,
+    ;
+
+    override fun step(
+        state: RideState,
+        input: RideInput,
+        context: RideContext,
+    ): RideState {
+        val next = GroundController.step(state, input, context)
+        val glide = this == FLYING && context.flight.glide && !context.grounded && input.forward == 0.0
+        val up = vertical(state, input, context)
+        return next.copy(
+            speed = if (glide) state.speed else next.speed,
+            vertical = if (this == SWIMMING) up else minOf(up, context.clearance.coerceAtLeast(-context.brake)),
+        )
+    }
+
+    private fun vertical(
+        state: RideState,
+        input: RideInput,
+        ctx: RideContext,
+    ): Double {
+        val climb = -kotlin.math.sin(Math.toRadians(ctx.pitch)) * ctx.top
+        return when {
+            this != SWIMMING && ctx.landing -> -ctx.brake
+            input.jump -> ctx.top
+            this == SWIMMING -> climb * input.forward
+            ctx.grounded -> if (input.sprint && state.speed >= ctx.top) ctx.top else 0.0
+            input.forward > 0 && (climb >= 0 || ctx.flight.dive) -> climb
+            this == HOVER -> 0.0
+            else -> -ctx.brake
+        }
+    }
+}
+
 /** The share of the turn a harness keeps: a cart takes a wide curve (R-RIDE-11). */
 private const val WIDE_TURN = 0.4
 

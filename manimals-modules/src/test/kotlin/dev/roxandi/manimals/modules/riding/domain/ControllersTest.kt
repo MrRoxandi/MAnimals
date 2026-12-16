@@ -8,6 +8,33 @@ import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 
 class ControllersTest {
+    @Test
+    @Tag("R-RIDE-08")
+    fun `jump runway glide dive ceiling and forced landing`() {
+        val air = context().copy(clearance = 10.0)
+        val run = RideInput(forward = 1.0, sprint = true)
+        val fly = SpatialController.FLYING
+        val moving = RideState(speed = air.top)
+        val ground = air.copy(grounded = true)
+        assertEquals(0.0, fly.step(RideState(), run, ground).vertical)
+        assertEquals(air.top, fly.step(moving, run, ground).vertical)
+        val jump = fly.step(RideState(), run.copy(jump = true, strafe = 1.0), ground)
+        assertEquals(air.top, jump.vertical)
+        assertEquals(-air.turnRate, jump.yaw)
+        assertEquals(air.accel, jump.speed)
+        val glide = fly.step(moving, RideInput.NONE, air)
+        assertEquals(-air.brake, glide.vertical)
+        assertEquals(air.top, glide.speed)
+        assertEquals(0.0, fly.step(moving, run.copy(jump = true), air.copy(clearance = 0.0)).vertical)
+        assertEquals(-air.top, fly.step(moving, run, air.copy(pitch = 90.0)).vertical)
+        assertEquals(-air.brake, fly.step(moving, run.copy(jump = true), air.copy(landing = true)).vertical)
+        val limited = air.copy(pitch = 90.0, flight = air.flight.copy(glide = false, dive = false))
+        assertEquals(-air.brake, fly.step(moving, run, limited).vertical)
+        assertEquals(0.0, SpatialController.HOVER.step(moving, RideInput.NONE, air).vertical)
+        assertEquals(-air.top, SpatialController.SWIMMING.step(moving, run, limited).vertical)
+        assertEquals(air.top, SpatialController.SWIMMING.step(moving, run.copy(jump = true), limited).vertical)
+    }
+
     private val gaits = mapOf(WALK to 0.4, TROT to 0.7, GALLOP to 1.0)
 
     private fun context(

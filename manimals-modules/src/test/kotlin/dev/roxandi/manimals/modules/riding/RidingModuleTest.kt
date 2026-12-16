@@ -107,6 +107,33 @@ class RidingModuleTest {
     private fun turn(rig: ModuleRig) = SimulationTurn(rig.pony, Lod.FULL, 1)
 
     @Test
+    @Tag("R-RIDE-08")
+    fun `a flying mount takes off glides and lands when permission is lost`() {
+        val rig = rig(RidingSpec(controllers = mapOf("air" to "flying", "water" to "swimming")))
+        val module = module(rig)
+        val player = rig.server.addPlayer()
+        val body = rig.bodyOf as Mount
+        assertNull(module.mount(rig.pony, player))
+        module.steer(player, RideInput(forward = 1.0, jump = true))
+        module.onSimulate(turn(rig))
+        assertTrue(body.velocityNow.y > 0)
+        assertTrue(module.stamina(rig.pony) < 1.0)
+        body.grounded = false
+        module.steer(player, RideInput.NONE)
+        module.onSimulate(turn(rig))
+        assertTrue(body.velocityNow.y < 0 && body.velocityNow.z > 0)
+        rig.guard = Guard(mutableSetOf(ProtectionFlags.FLY))
+        module.steer(player, RideInput(forward = 1.0, jump = true))
+        module.onSimulate(turn(rig))
+        assertTrue(body.velocityNow.y < 0)
+        assertEquals(0.0, body.velocityNow.z)
+        body.wet = true
+        module.onSimulate(turn(rig))
+        assertEquals("swimming", module.controllerOf(rig.pony))
+        assertTrue(body.velocityNow.y > 0)
+    }
+
+    @Test
     @Tag("R-RIDE-03")
     fun `a player with the right, the trust and a saddle sits on the animal`() {
         val rig = rig()
@@ -574,15 +601,14 @@ class RidingModuleTest {
 
     @Test
     @Tag("R-RIDE-02")
-    fun `amphibious mounts use swimming in water and a missing controller defaults to ground`() {
+    fun `aquatic and amphibious mounts use swimming in water`() {
         val rig = rig()
         val module = module(rig)
         val body = rig.bodyOf as Mount
         rig.movement = dev.roxandi.manimals.api.MovementClass.WATER
         module.mount(rig.pony, rig.server.addPlayer())
         module.onSimulate(turn(rig))
-        assertEquals("ground", module.controllerOf(rig.pony))
-        module.register("swimming", dev.roxandi.manimals.modules.riding.domain.GroundController)
+        assertEquals("swimming", module.controllerOf(rig.pony))
         rig.movement = dev.roxandi.manimals.api.MovementClass.AMPHIBIOUS
         body.wet = true
         repeat(20) { module.onSimulate(turn(rig)) }
