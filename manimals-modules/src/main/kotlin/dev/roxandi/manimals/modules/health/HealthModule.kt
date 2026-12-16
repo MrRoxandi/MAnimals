@@ -229,7 +229,7 @@ public class HealthModule(
                 .sorted()
                 .firstOrNull { diseases[it]?.cure?.item == held } ?: return false
         val cure = checkNotNull(diseases[diagnosis]?.cure)
-        val vet = player.hasPermission(VETERINARIAN)
+        val vet = player.hasPermission(VETERINARIAN) || player.hasPermission("manimals.profession.vet")
         val works = random(animal, diagnosis, health.treatments) < cureChance(cure.chance, vet, cure.vetMultiplier)
         val remaining = if (works) health.illnesses - diagnosis else health.illnesses
         if (save(animal, health.copy(illnesses = remaining, treatments = health.treatments + 1))) {
@@ -276,6 +276,7 @@ public class HealthModule(
         detail: String,
     ) {
         services.pedigree()?.note(animal.id, services.gameTick(), kind, detail)
+        services.lifeJournal()?.record(animal, "$kind $detail")
     }
 
     private fun nearby(

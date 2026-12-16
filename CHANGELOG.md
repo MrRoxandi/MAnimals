@@ -9,12 +9,17 @@ All notable changes to MAnimals are documented here. The format follows
 ### Added
 - [Content packs](docs/configuration/packs.md) from folders or ZIPs, with dependencies, namespaced
   content, priority patches, create-only model and item imports, and `/ma pack` management.
+- Animal passports, owner brands and a portable life journal. Presenting the original passport
+  transfers ownership; the opt-in `manimals-theft` flag allows leading an animal without taking title.
 - Natural, gene-filtered colour variants under species and breeds, breed-specific cosmetic skins,
   and animation profiles with transitions, bone layers and timed behavior events. Includes a
   pigeon with two breeds and four [example models](docs/models/).
 - Animals remember individual players, share a cooldown across care gestures and can keep
   visible scars. Added localized nearby emotes, hit zones and the `AnimalMemory` module API.
 - Herd leaders, shared danger alerts and defense, plus a `predator` template that hunts listed prey.
+- [Profession permissions and configurable care bonuses](docs/features/workers.md), persistent
+  horse bags, single-file caravans and working dogs that gather livestock or bark at monsters.
+  Horses, sheep and dogs can be tamed with repeated empty-hand clicks.
 - Flight, hovering and swimming controllers, the `flyer` and `swimmer` templates and a rideable adult
   drake. Unmounted carriers can route around obstacles using a replaceable navigator.
 

@@ -148,6 +148,7 @@ card:
       full: "\u2588"
       empty: "\u2591"
 rp:
+  bags: "<gray>Ячейки сумок: {items}</gray>"
   pet: "<gray>* {player} гладит животное ({zone}).</gray>"
   brush: "<gray>* {player} чистит животное ({zone}).</gray>"
   treat: "<gray>* {player} даёт лакомство.</gray>"

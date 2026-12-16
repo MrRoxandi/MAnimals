@@ -148,6 +148,7 @@ card:
       full: "\u2588"
       empty: "\u2591"
 rp:
+  bags: "<gray>Bag slots: {items}</gray>"
   pet: "<gray>* {player} pets the animal ({zone}).</gray>"
   brush: "<gray>* {player} brushes the animal ({zone}).</gray>"
   treat: "<gray>* {player} offers a treat.</gray>"

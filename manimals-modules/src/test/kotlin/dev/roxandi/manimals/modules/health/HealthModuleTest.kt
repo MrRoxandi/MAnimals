@@ -118,6 +118,12 @@ class HealthModuleTest {
         assertEquals(0, medicine.amount)
         assertEquals(emptyMap<String, Illness>(), services.data?.illnesses)
         assertEquals(listOf("cured"), services.signals)
+
+        services.data = ill
+        val professional = server.addPlayer()
+        professional.addAttachment(plugin, "manimals.profession.vet", true)
+        assertTrue(module.onInteract(animal, professional, ItemStack(Material.HONEY_BOTTLE)))
+        assertEquals(emptyMap<String, Illness>(), services.data?.illnesses)
     }
 
     @Test
