@@ -560,6 +560,9 @@ public class MAnimalsCore(
 
     public override fun pedigree(): Pedigree? = pedigreeValue
 
+    public override fun lifeJournal(): dev.roxandi.manimals.api.LifeJournal? =
+        modules.get(NamespacedId.of("rp-documents")) as? dev.roxandi.manimals.api.LifeJournal
+
     public override fun ownerIndex(): dev.roxandi.manimals.api.OwnerIndex? = ownerIndexValue
 
     public override fun storedAnimals(): dev.roxandi.manimals.api.StoredAnimals? = storedValue

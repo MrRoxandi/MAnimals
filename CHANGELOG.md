@@ -7,6 +7,8 @@ All notable changes to MAnimals are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Animal passports, owner brands and a portable life journal. Presenting the original passport
+  transfers ownership; the opt-in `manimals-theft` flag allows leading an animal without taking title.
 - Natural, gene-filtered colour variants under species and breeds, breed-specific cosmetic skins,
   and animation profiles with transitions, bone layers and timed behavior events. Includes a
   pigeon with two breeds and four [example models](docs/models/).

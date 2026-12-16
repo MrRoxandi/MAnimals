@@ -79,6 +79,17 @@ public interface MAnimals {
 
     /** The stored pedigree and life journal, or null when the database is off (P3-03). */
     public fun pedigree(): Pedigree? = null
+
+    /** The journal travelling with an animal, even on servers without a database. */
+    public fun lifeJournal(): LifeJournal? = null
+}
+
+/** Records a dated entry on the animal's scheduler. */
+public fun interface LifeJournal {
+    public fun record(
+        animal: Animal,
+        detail: String,
+    )
 }
 
 /** Reading live animals. */

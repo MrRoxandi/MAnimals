@@ -27,7 +27,14 @@ class WorldGuardBridgeTest {
 
         verify(exactly = 1) { glue.registerFlags(ProtectionFlags.ALL) }
         assertEquals(
-            listOf("manimals-ride", "manimals-fly", "manimals-breed", "manimals-wild-spawn", "manimals-damage"),
+            listOf(
+                "manimals-ride",
+                "manimals-fly",
+                "manimals-breed",
+                "manimals-wild-spawn",
+                "manimals-damage",
+                "manimals-theft",
+            ),
             ProtectionFlags.ALL,
         )
         assertEquals(
