@@ -37,6 +37,7 @@ public interface Animal {
 
     /** The skin of this animal (R-SKIN-01), or null for its own look. */
     public val skin: String? get() = null
+    public val variant: String? get() = null
 
     /** The life stage of this animal (R-LIFE-01), such as `adult`; null before the core has aged it once. */
     public val stage: String? get() = null

@@ -17,6 +17,7 @@ private val ID = key("id")
 private val SPECIES = key("species")
 private val BREED = key("breed")
 private val SKIN = key("skin")
+private val VARIANT = key("variant")
 private val SEED = key("seed")
 private val GENES = key("genes")
 private val PERSONALITY = key("personality")
@@ -45,7 +46,7 @@ public typealias IndividualMigration = (PersistentDataContainer) -> Unit
 /**
  * The migrations of the plugin. Version 2 added the time of the animal, version 3 its behavior, version 4 its
  * character and emotions, version 5 its needs and weight, version 6 the cause of its death, version 7 its stage,
- * version 8 its traits.
+ * version 8 its traits, version 9 its natural colour.
  */
 internal val INDIVIDUAL_MIGRATIONS: List<IndividualMigration> =
     listOf(
@@ -61,6 +62,8 @@ internal val INDIVIDUAL_MIGRATIONS: List<IndividualMigration> =
         // An older animal has no stage yet; it starts in the stage its species starts in (R-LIFE-01).
         { },
         // An older animal has no traits; only a newborn inherits them (R-GEN-04).
+        { },
+        // Keep the original appearance of existing animals; never reroll on load.
         { },
     )
 
@@ -87,6 +90,7 @@ public class IndividualCodec(
         data.set(SPECIES, PersistentDataType.STRING, individual.species.value)
         individual.breed?.let { data.set(BREED, PersistentDataType.STRING, it) }
         individual.skin?.let { data.set(SKIN, PersistentDataType.STRING, it) }
+        individual.variant?.let { data.set(VARIANT, PersistentDataType.STRING, it) }
         data.set(SEED, PersistentDataType.LONG, individual.seed)
         val genes = context.newPersistentDataContainer()
         individual.genes.forEach { (name, gene) ->
@@ -147,6 +151,7 @@ public class IndividualCodec(
             species = requireNotNull(NamespacedId.parse(species)) { "not a species id: $species" },
             breed = data.get(BREED, PersistentDataType.STRING),
             skin = data.get(SKIN, PersistentDataType.STRING),
+            variant = data.get(VARIANT, PersistentDataType.STRING),
             seed = data.required(SEED, PersistentDataType.LONG),
             genes = genes.keys.associate { it.key to gene(genes, it) },
             personality = data.get(PERSONALITY, PersistentDataType.TAG_CONTAINER)?.doubles().orEmpty(),

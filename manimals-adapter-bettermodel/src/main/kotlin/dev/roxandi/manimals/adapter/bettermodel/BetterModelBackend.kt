@@ -3,6 +3,7 @@ package dev.roxandi.manimals.adapter.bettermodel
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.providers.AnimationMode
 import dev.roxandi.manimals.api.providers.ModelBackend
+import dev.roxandi.manimals.api.providers.ModelClip
 import dev.roxandi.manimals.api.providers.ModelTracker
 import dev.roxandi.manimals.api.providers.ModelTransform
 import dev.roxandi.manimals.api.providers.Vec3
@@ -12,6 +13,7 @@ import kr.toxicity.model.api.animation.AnimationModifier
 import kr.toxicity.model.api.bone.RenderedBone
 import kr.toxicity.model.api.bukkit.BetterModelBukkit
 import kr.toxicity.model.api.bukkit.platform.BukkitAdapter
+import kr.toxicity.model.api.data.blueprint.BlueprintAnimation
 import kr.toxicity.model.api.event.PluginEndReloadEvent
 import kr.toxicity.model.api.tracker.EntityTracker
 import kr.toxicity.model.api.tracker.ModelScaler
@@ -47,6 +49,7 @@ private class Handle(
     val model: String,
 ) : ModelTracker {
     var animation: String? = null
+    val channels = mutableMapOf<String, String>()
     var tilted: EntityTracker? = null
 
     @Volatile
@@ -108,8 +111,47 @@ public class BetterModelBackend internal constructor(
         handle.animation = name
     }
 
+    public override fun channel(
+        tracker: ModelTracker,
+        layer: String,
+        clip: ModelClip?,
+    ) {
+        val handle = tracker as Handle
+        val target = find(handle) ?: return
+        handle.channels.remove(layer)?.let(target::stopAnimation)
+        val raw = clip?.let { target.renderer().animations()[it.name] } ?: return
+        val name = "manimals:$layer:${clip.name}"
+        val animation =
+            BlueprintAnimation(
+                name,
+                raw.loop(),
+                raw.length(),
+                raw.override(),
+                raw.animator(),
+                raw.script(),
+                raw.emptyAnimator(),
+            )
+        val type = if (clip.once) AnimationIterator.Type.PLAY_ONCE else AnimationIterator.Type.LOOP
+        val modifier =
+            AnimationModifier
+                .builder()
+                .type(type)
+                .start(clip.blend)
+                .priority(clip.priority)
+                .speed { clip.speed() }
+                .build()
+        target.animate(animation, modifier)
+        if (clip.bones.isNotEmpty()) {
+            target.stopAnimation({ it.name().rawName() !in clip.bones }, name)
+        }
+        handle.channels[layer] = name
+    }
+
     public override fun stopAnimation(tracker: ModelTracker) {
         val handle = tracker as Handle
+        handle.channels.keys
+            .toList()
+            .forEach { channel(tracker, it, null) }
         val name = handle.animation ?: return
         find(handle)?.stopAnimation(name)
         handle.animation = null

@@ -31,6 +31,83 @@ import org.junit.jupiter.api.Test
 
 private const val GROUND = "body: { type: HORSE, movement: ground }\n"
 
+class VariantsTest {
+    @Test
+    fun `motion profile validates timings rates masks and marker payloads`() {
+        fun loadProfile(text: String) =
+            load(
+                mapOf(
+                    "species/bird.yml" to GROUND + "model: { profile: birds/dove }",
+                    "animations/birds/dove.yml" to text,
+                ),
+            )
+
+        val report =
+            loadProfile(
+                """
+                speeds: { ground.walk: 2 }
+                layers: { blink: { clip: blink, bones: [eye], priority: 3, interval: 3s } }
+                transitions:
+                  ground -> air: { animation: lift, duration: 1s, blend_in: 3t, blend_out: 4t }
+                  default: { blend: 2t }
+                markers:
+                  lift:
+                    7t: { event: up }
+                    2t: { event: dust, particle: CLOUD, sound: bird }
+                """.trimIndent(),
+            )
+        val profile = checkNotNull(species(report, "bird").profile)
+        assertEquals(60, profile.layers.getValue("blink").interval)
+        assertEquals(20, profile.transitions.getValue("ground -> air").duration)
+        assertEquals(listOf("dust", "up"), profile.markers.getValue("lift").map { it.event })
+        listOf(
+            "speeds: { ground.walk: 0 }",
+            "transitions: { default: { animation: forever } }",
+            "transitions: { broken: { blend: 3t } }",
+            "markers: { lift: { bad: { event: up } } }",
+            "markers: { lift: { 3t: { event: up, particle: DUST } } }",
+            "extends: missing",
+        ).forEach { assertTrue(loadProfile(it).failed, it) }
+    }
+
+    @Test
+    fun `profiles inherit clips by role and reject recursive parents and invalid masks`() {
+        val files =
+            mapOf(
+                "species/bird.yml" to GROUND + "model: { profile: dove }",
+                "animations/flight.yml" to "contexts: { air: { move: flap, idle: hover } }",
+                "animations/dove.yml" to "extends: flight\ncontexts: { air: { idle: float } }",
+            )
+        val profile = checkNotNull(species(load(files), "bird").profile)
+        assertEquals(mapOf("air.move" to "flap", "air.idle" to "float"), profile.roles)
+        assertTrue(load(files + ("animations/flight.yml" to "extends: dove")).failed)
+        assertTrue(load(files + ("animations/dove.yml" to "layers: { blink: { clip: blink, bones: [] } }")).failed)
+    }
+
+    @Test
+    fun `common and breed variants can be inline or separate`() {
+        val files =
+            mapOf(
+                "species/bird.yml" to
+                    GROUND +
+                    "variants: { gray: { weight: 3 } }\n" +
+                    "breeds: { fan: { variants: { white: { weight: 2 } } } }",
+                "variants/bird/black.yml" to "textures: ink",
+                "variants/bird/fan/white.yml" to "stages: { adult: { model: dove } }",
+            )
+        val bird = species(load(files), "bird")
+        assertEquals(setOf("gray", "black"), bird.variants.keys)
+        val white =
+            bird.breeds
+                .getValue("fan")
+                .variants
+                .getValue("white")
+        assertEquals(2.0, white.weight)
+        assertEquals("dove", white.stages.getValue("adult").model)
+        assertTrue(load(files + ("variants/bird/black.yml" to "weight: -1")).failed)
+    }
+}
+
 class SpeciesTagsTest {
     @Test
     fun `version two removes inherited legacy tags and rejects new bare tags`() {

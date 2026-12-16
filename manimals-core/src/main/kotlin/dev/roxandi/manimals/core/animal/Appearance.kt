@@ -70,9 +70,35 @@ public class Appearance(
                     settings,
                     SeededRandom(seed).stream(ANIMATION_STREAM),
                 )
-            Animator(models, it, checkNotNull(id), body, spec.movement, player, settings, now, look.scale)
+            Animator(
+                models,
+                it,
+                checkNotNull(id),
+                body,
+                spec.movement,
+                player,
+                settings,
+                now,
+                look.scale,
+                look.pinned,
+                animations,
+            )
         }
     }
+
+    internal fun profile(
+        body: Entity,
+        spec: CompiledSpecies,
+        look: Look,
+        animator: Animator?,
+        seed: Long,
+        now: Long,
+        emit: (String) -> Unit,
+    ): ProfilePlayer? =
+        spec.profile?.let {
+            val roles = look.playableRoles(animator?.lengths.orEmpty().keys)
+            ProfilePlayer(body, spec.movement, it.copy(roles = roles), animator, settings, seed, now, emit)
+        }
 
     /** Takes the model off [body]; call it on the thread of the entity. */
     internal fun strip(body: Entity) {

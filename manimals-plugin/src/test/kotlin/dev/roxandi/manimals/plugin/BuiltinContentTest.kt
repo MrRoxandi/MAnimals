@@ -36,7 +36,28 @@ class BuiltinContentTest {
         }
     }
 
-    private val species = listOf("chicken", "cow", "drake", "duck", "goat", "horse", "sheep")
+    private val species = listOf("chicken", "cow", "drake", "duck", "goat", "horse", "pigeon", "sheep")
+
+    @Test
+    fun `a startled pigeon lifts on the wing beat or on timeout without a model`() {
+        withContent { snapshot ->
+            val bird = snapshot.species.getValue(NamespacedId.of("pigeon"))
+            assertEquals(setOf("rock", "fantail"), bird.breeds.keys)
+            val beat = checkNotNull(bird.profile).markers.getValue("launch").single()
+            val world = SimWorld(seed = 15)
+            val flock =
+                listOf(
+                    "gray",
+                    "white",
+                ).associateWith { world.add(it, behavior(snapshot, "pigeon"), animalValues()) }
+            world.tick(flock.mapValues { listOf(BehaviorEvent("damaged")) })
+            assertEquals("activity/launch", flock.getValue("gray").runtime.activePath("activity"))
+            world.tick(mapOf("gray" to listOf(BehaviorEvent("marker", mapOf("name" to beat.event)))))
+            assertEquals("activity/flee", flock.getValue("gray").runtime.activePath("activity"))
+            world.ticks(12)
+            assertEquals("activity/flee", flock.getValue("white").runtime.activePath("activity"))
+        }
+    }
 
     private fun withContent(body: (CoreSnapshot) -> Unit) {
         MockBukkit.mock()

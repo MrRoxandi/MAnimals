@@ -36,6 +36,9 @@ public data class StageSpec(
     public val rideable: Boolean?,
     /** The behavior templates this stage adds after `extends`, from `stages.<stage>.behavior` (R-BHV, P3-01). */
     public val behaviorTemplates: List<String> = emptyList(),
+    public val textures: String? = null,
+    public val roles: Map<String, String> = emptyMap(),
+    public val fallback: Map<String, String> = emptyMap(),
 )
 
 /** What a breed changes in one stage of its species; a null keeps the value of the species (Q-250). */
@@ -45,6 +48,8 @@ public data class StageAppearance(
     public val scale: Double? = null,
     /** A pre-baked texture set with the same bone names as the base model. */
     public val textures: String? = null,
+    public val roles: Map<String, String> = emptyMap(),
+    public val fallback: Map<String, String> = emptyMap(),
 )
 
 /** The bounds a species sets for one gene; an animal keeps its own value inside them. */
@@ -98,7 +103,11 @@ public data class CompiledSkin(
     public val rarity: Double = 0.0,
     /** A gene condition such as `color=cc`: only a newborn whose gene shows these alleles can have the skin. */
     public val gene: String? = null,
-)
+    public val weight: Double = 1.0,
+    public val breeds: Set<String> = emptySet(),
+) {
+    public fun allows(breed: String?): Boolean = breeds.isEmpty() || breed in breeds
+}
 
 /** The `riding:` section of a species (R-RIDE-02, R-RIDE-03, R-RIDE-05). */
 public data class RidingSpec(
@@ -136,6 +145,8 @@ public data class CompiledBreed(
     /** The fallbacks the breed adds to those of the species, replacing the ones of the same name. */
     public val animationFallback: Map<String, String> = emptyMap(),
     public val controller: String? = null,
+    public val variants: Map<String, CompiledSkin> = emptyMap(),
+    public val roles: Map<String, String> = emptyMap(),
 )
 
 /**
@@ -213,9 +224,11 @@ public data class CompiledSpecies(
     public val riding: RidingSpec? = null,
     /** The `skins:` of the species by id (R-SKIN-01). */
     public val skins: Map<String, CompiledSkin> = emptyMap(),
+    public val variants: Map<String, CompiledSkin> = emptyMap(),
     /** The disease definitions available to this species. */
     public val diseases: Map<String, DiseaseSpec> = emptyMap(),
     public val defaultSkin: String? = null,
     public val ownerBound: Boolean = false,
+    public val profile: AnimationProfile? = null,
     public val predatorOf: Set<NamespacedId> = emptySet(),
 )

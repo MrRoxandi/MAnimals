@@ -235,6 +235,24 @@ class FeedingTest {
 
     @Test
     @Tag("R-PRD-01")
+    fun `a bite waits for contact even without a model and never consumes twice`() {
+        val rig = open(EAT.replace("r=4", "r=4, bite=peck, contact=6"))
+        val body = rig.spawn("cow")
+        val animal = checkNotNull(rig.binder.get(body))
+        rig.control().setNeeds(animal, mapOf(HUNGER to 10.0))
+        val item = rig.world.dropItem(body.location, ItemStack(Material.WHEAT, 2))
+        rig.run()
+        rig.effects.tickGoals()
+        rig.clock.advanceTicks(5)
+        rig.effects.tickGoals()
+        assertEquals(2, item.itemStack.amount)
+        rig.clock.advanceTicks(1)
+        repeat(2) { rig.effects.tickGoals() }
+        assertEquals(1, item.itemStack.amount)
+        assertEquals(30.0, hunger(rig, body), 1e-9)
+    }
+
+    @Test
     fun `a dropped food is eaten with the eat goal`() {
         val rig = open(EAT)
         val body = rig.spawn("cow")

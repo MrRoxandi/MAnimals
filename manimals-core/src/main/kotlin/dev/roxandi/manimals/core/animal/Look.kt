@@ -4,6 +4,7 @@ import dev.roxandi.manimals.api.CompiledBreed
 import dev.roxandi.manimals.api.CompiledSkin
 import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.Gene
+import dev.roxandi.manimals.api.StageAppearance
 import dev.roxandi.manimals.api.StageSpec
 import dev.roxandi.manimals.engine.life.ADULT
 import dev.roxandi.manimals.engine.life.Growth
@@ -25,7 +26,52 @@ internal data class Look(
     val fallback: Map<String, String>,
     val scale: Double,
     val textures: String? = null,
+    val roles: Map<String, String> = emptyMap(),
+    val pinned: Boolean = false,
 )
+
+internal fun Look.playableRoles(available: Set<String>): Map<String, String> =
+    roles.mapValues { (role, clip) ->
+        val seen = mutableSetOf<String>()
+        generateSequence(role) { fallback[it] }
+            .takeWhile(seen::add)
+            .map { roles[it] ?: it }
+            .firstOrNull(available::contains) ?: clip
+    }
+
+internal fun CompiledSpecies.variantFor(
+    breed: String?,
+    genes: Map<String, Gene>,
+    roll: Double,
+): String? {
+    val choices =
+        (variants + breeds[breed]?.variants.orEmpty()).values.filter { variant ->
+            val rule = variant.gene ?: return@filter true
+            val pair = genes[rule.substringBefore('=')] as? Gene.Alleles ?: return@filter false
+            val wanted = rule.substringAfter('=')
+            wanted == pair.first + pair.second || wanted == pair.second + pair.first
+        }
+    var left = roll * choices.sumOf { it.weight }
+    return choices
+        .firstOrNull {
+            left -= it.weight
+            left < 0
+        }?.id
+}
+
+private fun Look.overlay(layer: StageAppearance?): Look =
+    if (layer == null) {
+        this
+    } else {
+        copy(
+            model = layer.model ?: model,
+            textures = layer.textures ?: textures,
+            scale = layer.scale ?: scale,
+            pinned = pinned || layer.scale != null,
+            roles = roles + layer.roles,
+            fallback = fallback + layer.fallback,
+        )
+    }
 
 /** The stages of [this] species, as the engine ages an animal through them (R-LIFE-01); null without stages. */
 internal fun CompiledSpecies.growth(): Growth? =
@@ -53,16 +99,21 @@ internal fun CompiledSpecies.look(
     age: StageAge?,
     scale: Double,
     skin: CompiledSkin? = null,
+    variant: String? = null,
 ): Look {
     val stage = age?.let(::stageOf)
-    // R-SKIN-01: the skin changes the look as a whole, so it comes before the breed.
-    val own = stage?.let { skin?.stages?.get(it.name) }
-    val inherited = stage?.let { breed?.stages?.get(it.name) }
+    val natural = breed?.variants?.get(variant) ?: variants[variant]
+    val worn = skin?.takeIf { it.allows(breed?.id) }
     return Look(
-        model = own?.model ?: inherited?.model ?: stage?.model,
+        model = stage?.model,
         animations = animations + breed?.animations.orEmpty(),
-        fallback = animationFallback + breed?.animationFallback.orEmpty(),
-        scale = own?.scale ?: inherited?.scale ?: scale,
-        textures = own?.textures,
-    )
+        fallback = animationFallback + stage?.fallback.orEmpty() + breed?.animationFallback.orEmpty(),
+        scale = scale,
+        textures = stage?.textures,
+        roles = profile?.roles.orEmpty() + stage?.roles.orEmpty() + breed?.roles.orEmpty(),
+    ).overlay(breed?.stages?.get(stage?.name))
+        .overlay(natural?.stages?.get("*"))
+        .overlay(natural?.stages?.get(stage?.name))
+        .overlay(worn?.stages?.get("*"))
+        .overlay(worn?.stages?.get(stage?.name))
 }

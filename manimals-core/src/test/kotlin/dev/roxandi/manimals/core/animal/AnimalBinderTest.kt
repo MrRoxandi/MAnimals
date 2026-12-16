@@ -408,6 +408,43 @@ class AnimalBinderTest {
     private fun played() = models.journal.filter { it.startsWith("play") || it.startsWith("stop") }
 
     @Test
+    fun `profiles follow movement and keep playing after a skin change`() {
+        draw(HORSE, stage("adult", "test_bird"))
+        content[HORSE] =
+            content.getValue(HORSE).copy(
+                profile =
+                    dev.roxandi.manimals.api.AnimationProfile(
+                        mapOf("ground.idle" to "idle", "ground.move" to "walk", "ground.ride_walk" to "walk"),
+                    ),
+                skins =
+                    mapOf(
+                        "rest" to
+                            CompiledSkin(
+                                "rest",
+                                stages = mapOf("adult" to StageAppearance(roles = mapOf("ground.move" to "idle"))),
+                            ),
+                    ),
+            )
+        val body = spawn()
+        move(body, 0.0)
+        move(body, 0.1)
+        move(body, 0.1)
+        assertTrue(binder.setSkin(checkNotNull(binder.get(body)), "rest"))
+        move(body, 0.1)
+        checkNotNull(binder.animatorOf(checkNotNull(binder.get(body)))).ride("ride_walk", 0.0, 0.0)
+        move(body, 0.0)
+        assertEquals(
+            listOf(
+                "play test_bird idle LOOP",
+                "play test_bird walk LOOP",
+                "play test_bird idle LOOP",
+                "play test_bird walk LOOP",
+            ),
+            played().filter { it.startsWith("play") },
+        )
+    }
+
+    @Test
     fun `the mounted gait overrides body motion until the driver leaves`() {
         draw(HORSE, stage("adult", "test_bird"))
         val body = spawn()

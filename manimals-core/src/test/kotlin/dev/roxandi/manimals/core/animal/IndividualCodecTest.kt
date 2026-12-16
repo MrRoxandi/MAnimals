@@ -113,6 +113,7 @@ class IndividualCodecTest {
                 bonusGiven = if (random.nextInt(2) == 0) 0 else random.nextInt(100_000).toLong(),
                 traits = traits(random),
                 skin = if (random.nextInt(2) == 0) null else "skin${random.nextInt(9)}",
+                variant = "gray",
             )
         if (random.nextInt(2) == 0) return individual
         return individual.with(CounterCodec(2), random.nextInt(100), holder().adapterContext)
@@ -191,7 +192,7 @@ class IndividualCodecTest {
         val saved = holder()
         codec.write(saved, read)
         val written = checkNotNull(saved.get(key("individual"), PersistentDataType.TAG_CONTAINER))
-        assertEquals(8, written.get(key("version"), PersistentDataType.INTEGER))
+        assertEquals(9, written.get(key("version"), PersistentDataType.INTEGER))
     }
 
     @Test
@@ -261,7 +262,7 @@ class IndividualCodecTest {
                         data.set(key("seed"), PersistentDataType.LONG, seed + 1)
                     },
             )
-        assertEquals(9, third.version)
+        assertEquals(10, third.version)
         val holder = versionOne()
         val read = checkNotNull(third.read(holder))
         assertEquals(43L, read.seed)

@@ -4,6 +4,7 @@ import dev.roxandi.manimals.api.MovementClass
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.providers.AnimationMode
 import dev.roxandi.manimals.api.providers.ModelBackend
+import dev.roxandi.manimals.api.providers.ModelClip
 import dev.roxandi.manimals.api.providers.ModelTracker
 import dev.roxandi.manimals.engine.model.AnimationCommand
 import dev.roxandi.manimals.engine.model.AnimationPlayer
@@ -32,7 +33,19 @@ internal class Animator(
     private val settings: () -> AnimationSettings,
     private var seenAt: Long,
     scale: Double,
+    private val pinned: Boolean = false,
+    val lengths: Map<String, Long> = emptyMap(),
 ) {
+    fun channel(
+        layer: String,
+        clip: ModelClip?,
+    ) = models.channel(tracker, layer, clip)
+
+    fun state(default: String): String {
+        val name = riding ?: default
+        return equipment.asReversed().firstNotNullOfOrNull { it.animations[name] } ?: name
+    }
+
     /** What the behavior says about the animation; empty without one, then the movement alone picks it. */
     @Volatile
     var pose: Pose = Pose()
@@ -103,7 +116,7 @@ internal class Animator(
      * the model of a body that barely grew.
      */
     fun scale(value: Double) {
-        if (abs(value - drawnScale) < SCALE_STEP) return
+        if (pinned || abs(value - drawnScale) < SCALE_STEP) return
         drawnScale = value
         models.setScale(tracker, value)
     }
