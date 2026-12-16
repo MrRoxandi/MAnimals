@@ -41,3 +41,7 @@ species/horse:
     cooldown:
       female: 3gd
       male: 0
+  cosmetic_slots:
+    bags:
+  taming:
+    -: breaking

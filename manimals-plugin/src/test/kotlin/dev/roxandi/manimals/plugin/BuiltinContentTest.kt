@@ -36,7 +36,20 @@ class BuiltinContentTest {
         }
     }
 
-    private val species = listOf("chicken", "cow", "drake", "duck", "goat", "horse", "pigeon", "sheep")
+    private val species = listOf("chicken", "cow", "dog", "drake", "duck", "goat", "horse", "pigeon", "sheep")
+
+    @Test
+    fun `working dogs switch from gathering to guarding and can stand down`() {
+        withContent { snapshot ->
+            val world = SimWorld(seed = 7)
+            val dog = world.add("dog", behavior(snapshot, "dog"), animalValues())
+            for ((command, state) in mapOf("follow" to "gather", "guard" to "watch", "stay" to "stay")) {
+                world.tick(mapOf("dog" to listOf(BehaviorEvent("command", mapOf("name" to command)))))
+                world.ticks(2)
+                assertEquals("activity/$state", dog.runtime.activePath("activity"))
+            }
+        }
+    }
 
     @Test
     fun `a startled pigeon lifts on the wing beat or on timeout without a model`() {

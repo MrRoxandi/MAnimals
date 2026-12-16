@@ -142,6 +142,7 @@ internal open class ModuleRig :
     val pony = Pony(UUID(1, 1))
     var tracker: ModelTracker? = Tracker()
     var mayManage = true
+    var speciesTags: Set<String> = emptySet()
     var catalog: Map<String, Cosmetic> = emptyMap()
     var slots: Map<String, CosmeticSlotSpec> = emptyMap()
     var maxAttached: Int? = null
@@ -217,7 +218,10 @@ internal open class ModuleRig :
                 animal: Animal,
                 delta: Double,
                 reason: String,
-            ) = 0.0
+            ): Double {
+                trust += delta
+                return trust
+            }
 
             override fun abandon(
                 animal: Animal,
@@ -267,7 +271,7 @@ internal open class ModuleRig :
             modules = emptyList(),
             animations = emptyMap(),
             animationFallback = emptyMap(),
-            tags = emptySet(),
+            tags = speciesTags,
             genes = emptyMap(),
             personality = emptyMap(),
             breeds = breeds,
