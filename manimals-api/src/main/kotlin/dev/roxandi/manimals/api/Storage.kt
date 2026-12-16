@@ -13,10 +13,24 @@ public class StoredAnimal(
     public val name: String?,
     public val data: ByteArray,
     public val tick: Long,
+    public val pending: String? = null,
 )
 
 /** The table of stored animals. An animal leaves it once only, whichever copy of the item is used. */
 public interface StoredAnimals {
+    /** Atomically reserve a spawn, keeping the snapshot until confirmation. */
+    public fun claim(
+        token: UUID,
+        expected: String?,
+        pending: String?,
+    ): Boolean
+
+    /** Delete only the snapshot reserved by this attempt. */
+    public fun confirm(
+        token: UUID,
+        pending: String,
+    ): Boolean
+
     /** Saves [entry]; false when the token is taken or the database refused it. */
     public fun put(entry: StoredAnimal): Boolean
 

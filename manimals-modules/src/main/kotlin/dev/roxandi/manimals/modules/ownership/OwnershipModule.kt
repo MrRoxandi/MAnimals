@@ -39,6 +39,7 @@ import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
 import org.bukkit.event.HandlerList
 import org.bukkit.event.Listener
+import org.bukkit.event.entity.EntityDamageEvent
 import org.bukkit.event.player.PlayerInteractEntityEvent
 import org.bukkit.plugin.Plugin
 import java.nio.file.Files
@@ -68,7 +69,10 @@ public class OwnershipModule(
     private val flushed = ConcurrentHashMap<UUID, Long>()
     private val control get() = services.control()
 
+    private lateinit var registries: Registries
+
     override fun onLoad(registries: Registries) {
+        this.registries = registries
         registries.moduleData.register(OwnershipData)
     }
 
@@ -87,6 +91,9 @@ public class OwnershipModule(
 
     override fun onForget(animal: Animal) {
         flushed.remove(animal.id)
+        services.ownerIndex()?.remove(animal.id)
+        val owner = owner(animal)
+        if (owner == null) counts.clear() else counts.remove(owner)
     }
 
     override fun addGroups(provider: AccessGroupProvider) {
@@ -156,13 +163,16 @@ public class OwnershipModule(
         val world = entry?.world?.let(plugin.server::getWorld)
         if (entry == null || world == null) return done(false)
         val place = Location(world, entry.x, entry.y, entry.z)
-        world.getChunkAtAsync(place).thenAccept {
+        world.getChunkAtAsync(place).thenAccept { chunk ->
             schedule(place) {
-                val body = plugin.server.getEntity(animal)
-                val found = body?.let(services.animals()::get)
-                val calls = found != null && can(found, player.uniqueId, AccessRights.MANAGE) && whistles(found)
-                if (calls) {
-                    body.teleportAsync(player.location).thenAccept { done(true) }
+                val animals = services.animals()
+                val found =
+                    animals.loaded(animal) ?: chunk.entities.firstNotNullOfOrNull {
+                        animals.get(it)?.takeIf { candidate -> candidate.id == animal }
+                    }
+                val body = found?.let(control::body)
+                if (body != null && can(found, player.uniqueId, AccessRights.MANAGE) && whistles(found)) {
+                    body.teleportAsync(player.location).whenComplete { ok, _ -> done(ok == true) }
                 } else {
                     done(false)
                 }
@@ -199,7 +209,7 @@ public class OwnershipModule(
             BondReasons.TAMED -> {
                 val owner = owner(animal) ?: return
                 control.writeData(animal, OwnershipData, OwnershipState())
-                store(animal, owner, null)
+                store(animal, owner, null, newOwner = true)
                 counts.computeIfPresent(owner) { _, count -> count + 1 }
             }
 
@@ -215,23 +225,42 @@ public class OwnershipModule(
     }
 
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public fun damaged(event: EntityDamageEvent) {
+        val player = event.damageSource.causingEntity as? Player ?: return
+        val animal = services.animals().get(event.entity) ?: return
+        if (!player.hasPermission(BYPASS) && !can(animal, player.uniqueId, AccessRights.SLAUGHTER)) {
+            event.isCancelled = true
+        }
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
     public fun interacted(event: PlayerInteractEntityEvent) {
         val animal = services.animals().get(event.rightClicked) ?: return
         val player = event.player
         if (services.taming()?.owner(animal) == null || player.hasPermission(BYPASS)) return
         val held = player.inventory.itemInMainHand.type
-        val right =
-            if (held == Material.BUCKET ||
-                held == Material.GLASS_BOTTLE
-            ) {
-                AccessRights.MILK
-            } else {
-                AccessRights.FEED
-            }
+        if (held.isAir) return
+        val right = interactionRight(animal, player, held)
         if (!can(animal, player.uniqueId, right)) {
             event.isCancelled = true
             say(player, "ownership.denied", emptyMap())
         }
+    }
+
+    private fun interactionRight(
+        animal: Animal,
+        player: Player,
+        held: Material,
+    ): String {
+        if (player.isSneaking) {
+            val spec = services.species().get(animal.species)?.reproduction
+            val item = registries.itemProviders.refOf(player.inventory.itemInMainHand)
+            if (spec != null && item != null) {
+                if (item == spec.castrationItem) return AccessRights.MANAGE
+                if (item == spec.pairingItem) return AccessRights.BREED
+            }
+        }
+        return if (held == Material.BUCKET || held == Material.GLASS_BOTTLE) AccessRights.MILK else AccessRights.FEED
     }
 
     override fun onSimulate(turn: SimulationTurn) {
@@ -247,11 +276,11 @@ public class OwnershipModule(
         animal: Animal,
         owner: UUID,
         name: String?,
+        newOwner: Boolean = false,
     ) {
         val index = services.ownerIndex() ?: return
         val where = control.body(animal)?.location
-        val since = index.get(animal.id)?.since ?: services.gameTick()
-        index.put(
+        val entry =
             OwnedAnimal(
                 animal.id,
                 owner,
@@ -261,9 +290,9 @@ public class OwnershipModule(
                 where?.x ?: 0.0,
                 where?.y ?: 0.0,
                 where?.z ?: 0.0,
-                since,
-            ),
-        )
+                services.gameTick(),
+            )
+        if (newOwner) index.put(entry) else index.position(entry)
     }
 
     private fun whistles(animal: Animal): Boolean = (services.taming()?.trust(animal) ?: 0.0) >= rules.whistleTrust

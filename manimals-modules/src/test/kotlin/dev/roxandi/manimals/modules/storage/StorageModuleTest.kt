@@ -51,7 +51,31 @@ private class Table : StoredAnimals {
 
     override fun take(token: UUID) = rows.remove(token)
 
-    override fun get(token: UUID) = rows[token]
+    val pending = mutableMapOf<UUID, String?>()
+    var outage = false
+
+    override fun claim(
+        token: UUID,
+        expected: String?,
+        pending: String?,
+    ): Boolean {
+        if (this.pending[token] != expected) return false
+        this.pending[token] = pending
+        return true
+    }
+
+    override fun confirm(
+        token: UUID,
+        pending: String,
+    ): Boolean {
+        check(!outage)
+        return rows.remove(token) != null
+    }
+
+    override fun get(token: UUID) =
+        rows[token]?.let {
+            StoredAnimal(it.token, it.owner, it.species, it.name, it.data, it.tick, pending[token])
+        }
 
     override fun of(owner: UUID) = rows.values.filter { it.owner == owner }
 }
@@ -62,6 +86,7 @@ private class Rig :
     Animals,
     Ownership {
     val server = MockBukkit.mock()
+    val plugin = MockBukkit.createMockPlugin()
     val world = server.addSimpleWorld("farm")
     val table = Table()
     val bodies = mutableMapOf<UUID, HorseMock>()
@@ -97,6 +122,13 @@ private class Rig :
     override fun get(entity: Entity): Animal? = bodies[entity.uniqueId]?.let { Pony(entity.uniqueId) }
 
     override fun body(animal: Animal): Mob? = bodies[animal.id]
+
+    var latest: Byte = 9
+    var saved: Byte = 0
+
+    override fun save(animal: Animal) {
+        saved = latest
+    }
 
     override fun needs(animal: Animal) = emptyMap<NamespacedId, Double>()
 
@@ -191,16 +223,20 @@ class StorageModuleTest {
         val module =
             StorageModule(
                 rig,
-                MockBukkit.createMockPlugin(),
+                rig.plugin,
                 Material.SADDLE,
-                { byteArrayOf(9) },
-                { _, at ->
-                    if (!spawns) {
-                        null
-                    } else {
+                { byteArrayOf(rig.saved) },
+                { bytes, at ->
+                    rig.latest = bytes.single()
+                    HorseMock(rig.server, UUID(2, 100L + spawned)).apply { location = at }
+                },
+                { body, _ ->
+                    if (spawns) {
                         spawned++
-                        rig.add(100L + spawned).let { rig.bodies.getValue(it.id).apply { teleport(at) } }
+                        rig.server.registerEntity(body as HorseMock)
+                        rig.bodies[body.uniqueId] = body
                     }
+                    spawns
                 },
             )
         module.onEnable(
@@ -258,6 +294,36 @@ class StorageModuleTest {
         assertNull(module.store(pony, player))
         assertNull(module.store(Pony(UUID(7, 7)), player))
         assertFalse(rig.bodies.getValue(pony.id).isDead)
+    }
+
+    @Test
+    fun `latest changes survive immediate storage and a failed confirmation never duplicates the body`() {
+        val rig = Rig()
+        val module = module(rig)
+        rig.latest = 42
+        val item = checkNotNull(module.store(rig.add(1), rig.server.addPlayer()))
+        rig.latest = 0
+        val at = Location(rig.world, 1.0, 100.0, 1.0)
+        rig.table.outage = true
+        assertNull(module.release(item, at))
+        assertEquals(42.toByte(), rig.latest)
+        assertEquals(1, rig.table.rows.size)
+        rig.table.outage = false
+        assertNotNull(module(rig).release(item, at))
+        assertEquals(1, spawned)
+        assertTrue(rig.table.rows.isEmpty())
+    }
+
+    @Test
+    fun `restart after reservation but before spawning retries the saved snapshot`() {
+        val rig = Rig()
+        val module = module(rig)
+        val item = checkNotNull(module.store(rig.add(1), rig.server.addPlayer()))
+        val token = checkNotNull(module.token(item))
+        assertTrue(rig.table.claim(token, null, "${UUID(8, 8)}:${rig.world.uid}:0:0"))
+        assertNotNull(module(rig).release(item, Location(rig.world, 1.0, 100.0, 1.0)))
+        assertEquals(1, spawned)
+        assertTrue(rig.table.rows.isEmpty())
     }
 
     @Test

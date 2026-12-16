@@ -5,10 +5,13 @@ import dev.roxandi.manimals.api.StoredAnimal
 import dev.roxandi.manimals.api.StoredAnimals
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.Table
+import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.isNull
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.select
+import org.jetbrains.exposed.v1.jdbc.update
 import java.util.UUID
 
 private const val MAX_NAME = 64
@@ -18,7 +21,8 @@ private object Stored : Table("stored_animals") {
     val owner = varchar("owner", 36)
     val species = varchar("species", 128)
     val name = varchar("name", MAX_NAME).nullable()
-    val data = blob("data")
+    val data = binary("data")
+    val pending = varchar("pending", 160).nullable()
     val tick = long("tick")
     override val primaryKey = PrimaryKey(token)
 }
@@ -35,13 +39,31 @@ public class SqlStoredAnimals(
                     it[owner] = entry.owner.toString()
                     it[species] = entry.species.value
                     it[name] = entry.name?.take(MAX_NAME)
-                    it[data] =
-                        org.jetbrains.exposed.v1.core.statements.api
-                            .ExposedBlob(entry.data)
+                    it[data] = entry.data
+                    it[pending] = entry.pending
                     it[tick] = entry.tick
                 }
             }
         }.isSuccess
+
+    override fun claim(
+        token: UUID,
+        expected: String?,
+        pending: String?,
+    ): Boolean =
+        database.read {
+            Stored.update({ (Stored.token eq token.toString()) and (Stored.pending eq expected) }) {
+                it[Stored.pending] = pending
+            } == 1
+        }
+
+    override fun confirm(
+        token: UUID,
+        pending: String,
+    ): Boolean =
+        database.read {
+            Stored.deleteWhere { (Stored.token eq token.toString()) and (Stored.pending eq pending) } == 1
+        }
 
     override fun take(token: UUID): StoredAnimal? =
         database.read {
@@ -52,7 +74,7 @@ public class SqlStoredAnimals(
                     ).where { Stored.token eq token.toString() }
                     .mapNotNull(::entry)
                     .firstOrNull()
-            val removed = Stored.deleteWhere { Stored.token eq token.toString() }
+            val removed = Stored.deleteWhere { (Stored.token eq token.toString()) and Stored.pending.isNull() }
             found.takeIf { removed == 1 }
         }
 
@@ -82,8 +104,9 @@ public class SqlStoredAnimals(
                 UUID.fromString(row[Stored.owner]),
                 checkNotNull(NamespacedId.parse(row[Stored.species])),
                 row[Stored.name],
-                row[Stored.data].bytes,
+                row[Stored.data],
                 row[Stored.tick],
+                row[Stored.pending],
             )
         }.getOrNull()
 }

@@ -4,8 +4,8 @@
 entity, with its genes, needs and owner, is saved in the database table `stored_animals` under a token that the item
 carries. Right-click a block with the item to let the animal out next to it; the item is used up.
 
-An animal can be let out only once. A copy of the item, a second copy used at the same moment and a server restart
-in between never give a second animal: the row is removed in the one database writer, and the first caller gets it.
-If the server refuses the spawn, the row is put back and the item keeps working.
+The database keeps the snapshot until the animal has spawned and been recognized. If a release is interrupted,
+use the item again after the database and original world are available. The plugin checks the saved entity ID
+and release chunk before retrying. Once confirmed, copies of the item no longer work.
 
 Needs the right `manage` on the animal (the owner has it) and the database. The item is a saddle.

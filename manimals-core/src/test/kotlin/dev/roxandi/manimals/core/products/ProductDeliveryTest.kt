@@ -226,14 +226,14 @@ class ProductDeliveryTest {
 
     @Test
     @Tag("R-PRD-03")
-    fun `only a tool in the main hand on an animal is offered to the modules`() {
+    fun `the empty main hand reaches modules unless an earlier listener consumed the click`() {
         val rig = open()
         val body = rig.spawn("cow")
         val vanilla = rig.world.spawnEntity(body.location, org.bukkit.entity.EntityType.PIG)
         val offered = mutableListOf<ItemStack>()
         rig.offer = { _, _, item ->
             offered += item
-            false
+            item.type.isAir
         }
         val player = rig.mock.addPlayer()
         player.inventory.setItemInMainHand(ItemStack(Material.BUCKET))
@@ -241,8 +241,15 @@ class ProductDeliveryTest {
         rig.mock.pluginManager.callEvent(PlayerInteractEntityEvent(player, body, EquipmentSlot.OFF_HAND))
         rig.mock.pluginManager.callEvent(PlayerInteractEntityEvent(player, vanilla, EquipmentSlot.HAND))
         player.inventory.setItemInMainHand(ItemStack(Material.AIR))
-        rig.mock.pluginManager.callEvent(PlayerInteractEntityEvent(player, body, EquipmentSlot.HAND))
+        val consumed = PlayerInteractEntityEvent(player, body, EquipmentSlot.HAND)
+        consumed.isCancelled = true
+        rig.mock.pluginManager.callEvent(consumed)
         assertTrue(offered.isEmpty())
+        val empty = PlayerInteractEntityEvent(player, body, EquipmentSlot.HAND)
+        rig.mock.pluginManager.callEvent(empty)
+        assertTrue(empty.isCancelled)
+        assertTrue(offered.single().type.isAir)
+        offered.clear()
 
         player.inventory.setItemInMainHand(ItemStack(Material.BUCKET))
         rig.mock.pluginManager.callEvent(PlayerInteractEntityEvent(player, body, EquipmentSlot.HAND))

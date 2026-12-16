@@ -32,6 +32,9 @@ private val FLOWS = listOf("sequence", "random", "chance", "repeat", "if")
 // `repeat` is unrolled at load, so it has a limit.
 private const val MAX_REPEAT = 100
 
+private val PAPI = Regex("""'(?:\\.|[^'\\]++)*+'|\bpapi\s*\(\s*'((?:\\.|[^'\\]++)*+)'""")
+private val ESCAPE = Regex("""\\(.)""")
+
 /** Reads action lines (DSL §6) and the words inside them with the lexer of quill-actions. */
 @Suppress("ReturnCount", "TooManyFunctions", "CyclomaticComplexMethod")
 internal class ActionParser(
@@ -84,15 +87,26 @@ internal class ActionParser(
         return parsed.first
     }
 
+    val placeholders = mutableSetOf<String>()
+
+    private fun <T : Any> capture(expression: CompiledExpr<T>?): CompiledExpr<T>? {
+        if (expression != null) {
+            PAPI.findAll(expression.jexl).forEach {
+                it.groups[1]?.let { literal -> placeholders += ESCAPE.replace(literal.value, "$1") }
+            }
+        }
+        return expression
+    }
+
     fun condition(
         text: String,
         at: SourcePos,
-    ): CompiledExpr<Boolean>? = expressions.condition(text, at, diagnostics)
+    ): CompiledExpr<Boolean>? = capture(expressions.condition(text, at, diagnostics))
 
     fun formula(
         text: String,
         at: SourcePos,
-    ): CompiledExpr<Double>? = expressions.formula(text, at, diagnostics)
+    ): CompiledExpr<Double>? = capture(expressions.formula(text, at, diagnostics))
 
     fun duration(node: RawNode): Ticks? = values.duration(node)
 

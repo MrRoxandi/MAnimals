@@ -48,6 +48,25 @@ class SqlOwnerIndexTest {
     }
 
     @Test
+    fun `position batches queue behind a blocked writer and retain the ownership date`() {
+        val index = index()
+        val row = entry(1)
+        index.put(row)
+        val gate = java.util.concurrent.CountDownLatch(1)
+        checkNotNull(database).write { gate.await(10, java.util.concurrent.TimeUnit.SECONDS) }
+        try {
+            val saves =
+                java.util.concurrent.CompletableFuture.runAsync {
+                    repeat(100) { index.position(row.copy(x = it.toDouble(), since = 999)) }
+                }
+            saves.get(2, java.util.concurrent.TimeUnit.SECONDS)
+        } finally {
+            gate.countDown()
+        }
+        assertEquals(row.copy(x = 99.0), index.get(row.id))
+    }
+
+    @Test
     fun `putting an animal again replaces its entry and removing forgets it`() {
         val index = index()
         index.put(entry(1))

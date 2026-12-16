@@ -15,6 +15,7 @@ class StorageApiTest {
         assertEquals("Bella", entry.name)
         assertEquals(7, entry.data.single())
         assertEquals(5L, entry.tick)
+        assertNull(entry.pending)
     }
 
     @Test
@@ -145,6 +146,12 @@ class ControlDefaultsTest {
                 override val id = UUID(1, 1)
                 override val species = NamespacedId.of("horse")
             }
+        control.save(animal)
+        val animals =
+            object : Animals {
+                override fun get(entity: org.bukkit.entity.Entity): Animal? = null
+            }
+        assertNull(animals.loaded(animal.id))
         assertNull(control.tracker(animal))
         assertNull(control.modelOf(animal))
         assertNull(control.body(animal))

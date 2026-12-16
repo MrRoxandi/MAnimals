@@ -72,9 +72,9 @@ public class PetModule(
         event: String,
     ) {
         services.ownerIndex()?.of(owner)?.forEach { entry ->
-            plugin.server
-                .getEntity(entry.id)
-                ?.let(services.animals()::get)
+            services
+                .animals()
+                .loaded(entry.id)
                 ?.let { services.control().emit(it, event) }
         }
     }

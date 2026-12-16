@@ -20,6 +20,7 @@ public object Migrator {
             Migration(1, "init", "db/V1__init.sql"),
             Migration(2, "owners_position", "db/V2__owners_position.sql"),
             Migration(3, "stored_animals", "db/V3__stored_animals.sql"),
+            Migration(4, "pending_release", "db/V4__pending_release.sql"),
         )
 
     /**
@@ -80,7 +81,19 @@ public object Migrator {
         connection.autoCommit = false
         try {
             connection.createStatement().use { statement ->
-                for (sql in statements(script)) statement.executeUpdate(sql)
+                val dialect = connection.metaData.databaseProductName
+                for (sql in statements(script)) {
+                    val ddl =
+                        when (dialect) {
+                            "PostgreSQL" -> sql.replace("data BLOB", "data BYTEA")
+
+                            // MariaDB implicitly commits each ALTER, even if a later statement fails.
+                            "MariaDB" -> sql.replace("ADD COLUMN ", "ADD COLUMN IF NOT EXISTS ")
+
+                            else -> sql
+                        }
+                    statement.executeUpdate(ddl)
+                }
             }
             connection
                 .prepareStatement("INSERT INTO schema_version (version, name, applied_at) VALUES (?, ?, ?)")

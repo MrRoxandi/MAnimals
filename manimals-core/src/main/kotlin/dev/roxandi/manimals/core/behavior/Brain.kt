@@ -29,6 +29,7 @@ import dev.roxandi.manimals.engine.random.SeededRandom
 import dev.roxandi.manimals.engine.time.GameClock
 import org.bukkit.entity.Entity
 import org.bukkit.entity.Mob
+import org.bukkit.entity.Player
 import org.bukkit.inventory.ItemStack
 import java.util.concurrent.ConcurrentLinkedQueue
 
@@ -124,6 +125,12 @@ internal class Brain(
     @Volatile
     var deciding = false
 
+    @Volatile
+    var revision = 0L
+
+    var awake = true
+    private var replacements = emptyMap<String, String>()
+
     var decideAt = 0L
 
     // The next tick at which the `when` conditions of a full-detail animal may be looked at (R-SIM-01).
@@ -161,6 +168,7 @@ internal class Brain(
 
     fun rebind(behavior: CompiledBehavior) {
         synchronized(lock) {
+            revision++
             if (runtime.behavior === behavior) return
             runtime.rebind(behavior)
             subscribed = behavior.events()
@@ -174,6 +182,12 @@ internal class Brain(
     fun perceive(collector: WorldSnapshotCollector): List<BehaviorEvent> {
         val previous = world
         val current = collector.collect(body, radius)
+        val keys = behavior.placeholders
+        if (keys.isNotEmpty()) {
+            val rider = body.passengers.filterIsInstance<Player>().firstOrNull()
+            val provider = placeholders()
+            replacements = keys.associateWith { provider.replace(it, rider) }
+        }
         world = current
         val events = ArrayList<BehaviorEvent>()
         while (true) events += inbox.poll() ?: break
@@ -185,8 +199,10 @@ internal class Brain(
     fun decide(
         events: List<BehaviorEvent>,
         checkConditions: Boolean,
+        expected: Long = revision,
     ): Pair<List<Intent>, Map<String, List<State>>> =
         synchronized(lock) {
+            if (revision != expected) return emptyList<Intent>() to emptyMap()
             if (runtime.behavior.regions.any { it.name == MOOD }) {
                 val leading = leading()
                 if (leading != mood) {
@@ -281,7 +297,7 @@ internal class Brain(
     ): Any? =
         when {
             // The placeholders of another plugin (R-EXP-02); they see the rider of the animal, or no player.
-            name == "papi" -> (args.firstOrNull() as? String)?.let { placeholders().replace(it, world?.rider) }
+            name == "papi" -> (args.firstOrNull() as? String)?.let { replacements[it] ?: it }
 
             else -> world?.let { read(it, name, args) }
         }

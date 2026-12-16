@@ -1,5 +1,6 @@
 package dev.roxandi.manimals.modules.reproduction
 
+import dev.roxandi.manimals.api.AccessRights
 import dev.roxandi.manimals.api.Animal
 import dev.roxandi.manimals.api.AnimalBirthEvent
 import dev.roxandi.manimals.api.AnimalBreedEvent
@@ -82,15 +83,33 @@ public class ReproductionModule(
         val used = registries.itemProviders.refOf(item) ?: return false
         // TODO(Q-264): leave player interactions opt-in and do not consume the selector.
         return when (used) {
-            config.castrationItem -> castrate(animal)
-            config.pairingItem -> selectPartner(animal, config.pairingRadius)
-            else -> false
+            config.castrationItem -> {
+                allowed(animal, player, AccessRights.MANAGE) && castrate(animal)
+            }
+
+            config.pairingItem -> {
+                allowed(animal, player, AccessRights.BREED) &&
+                    selectPartner(animal, config.pairingRadius, player)
+            }
+
+            else -> {
+                false
+            }
         }
     }
+
+    private fun allowed(
+        animal: Animal,
+        player: Player,
+        right: String,
+    ): Boolean =
+        player.hasPermission("manimals.ownership.bypass") ||
+            services.ownership()?.can(animal, player.uniqueId, right) != false
 
     private fun selectPartner(
         animal: Animal,
         radius: Double,
+        player: Player,
     ): Boolean {
         val body = control.body(animal) ?: return false
         if (radius <= 0) return false
@@ -103,8 +122,8 @@ public class ReproductionModule(
                 .sortedBy { it.location.distanceSquared(where) }
                 .asSequence()
                 .mapNotNull { services.animals().get(it) }
-                .firstOrNull { pairing(animal, it) != null } ?: return false
-        breed(animal, match)
+                .firstOrNull { pairing(animal, it) != null && allowed(it, player, AccessRights.BREED) } ?: return false
+        breed(animal, match, player.uniqueId) {}
         return true
     }
 
@@ -112,11 +131,28 @@ public class ReproductionModule(
         first: Animal,
         second: Animal,
         result: (Boolean) -> Unit,
+    ): Unit = breed(first, second, null, result)
+
+    private fun permitted(
+        pair: Pairing,
+        actor: UUID?,
+    ): Boolean {
+        if (services.protection()?.allowed(ProtectionFlags.BREED, pair.dam.body.location) == false) return false
+        if (actor == null) return true
+        val player = plugin.server.getPlayer(actor) ?: return false
+        return player.hasPermission("manimals.breed") &&
+            allowed(pair.dam.animal, player, AccessRights.BREED) &&
+            allowed(pair.sire.animal, player, AccessRights.BREED)
+    }
+
+    private fun breed(
+        first: Animal,
+        second: Animal,
+        actor: UUID?,
+        result: (Boolean) -> Unit,
     ) {
         val pair = pairing(first, second)
-        // R-BRG-04: a region may forbid breeding where the dam stands.
-        val closed = pair?.let { services.protection()?.allowed(ProtectionFlags.BREED, it.dam.body.location) } == false
-        if (pair == null || closed) {
+        if (pair == null || !permitted(pair, actor)) {
             result(false)
             return
         }
@@ -134,7 +170,9 @@ public class ReproductionModule(
                     }
                 nextTick(pair.dam.body, 1) {
                     val current = pairing(first, second)
-                    result(current != null && kinship != null && conceive(current, kinship))
+                    result(
+                        current != null && kinship != null && permitted(current, actor) && conceive(current, kinship),
+                    )
                 }
             }
         }

@@ -11,8 +11,8 @@ import dev.roxandi.manimals.api.Species
 import dev.roxandi.manimals.core.scheduler.AnimalScheduler
 import dev.roxandi.manimals.core.simulation.SimulationSettings
 import dev.roxandi.manimals.core.time.NanoClock
+import dev.roxandi.manimals.core.time.ServerGameClock
 import dev.roxandi.manimals.testkit.SeededRandom
-import dev.roxandi.manimals.testkit.VirtualClock
 import org.bukkit.Location
 import org.bukkit.entity.Entity
 import org.bukkit.entity.EntityType
@@ -82,7 +82,7 @@ class LodTest {
 
             override fun all(): Collection<CompiledSpecies> = listOf(horse)
         }
-    private val clock = VirtualClock(1_000)
+    private val clock = ServerGameClock().apply { advance(1_000) }
     private val codec = IndividualCodec()
     private var settings = SimulationSettings()
 
@@ -197,11 +197,30 @@ class LodTest {
     }
 
     @Test
+    fun `game speed controls elapsed time without slowing the turn queue`() {
+        val body = spawn()
+        mock.addPlayer().teleport(body.location)
+        var tick = 0L
+        for (scale in listOf(0.0, 0.5, 2.0)) {
+            clock.timeScale(scale)
+            repeat(2) {
+                clock.advance()
+                binder.think(++tick)
+            }
+        }
+        assertEquals(listOf(0L, 0L, 0L, 1L, 2L, 2L), steps)
+        assertEquals(5L, binder.get(body)?.loadedTicks)
+    }
+
+    @Test
     @Tag("R-SIM-03")
     fun `a sleeping animal counts the whole gap between its turns`() {
         spawn()
         mock.addPlayer().teleport(Location(world, FAR, 5.0, FAR))
-        for (tick in 1L..1_300L) binder.think(tick)
+        for (tick in 1L..1_300L) {
+            clock.advance()
+            binder.think(tick)
+        }
         // The first turn is a tick, the second covers the minute the sleeping animal is left alone.
         assertEquals(listOf(1L, 1_200L), steps)
     }
@@ -225,13 +244,13 @@ class LodTest {
     fun `a load calls the catch-up of the modules with the time it was not loaded, within the limit`() {
         val body = spawn()
         binder.release(body)
-        clock.advanceTicks(100)
+        clock.advance(100)
         binder.bind(body)
         assertEquals(listOf(100L), catchUps)
 
         settings = SimulationSettings(catchUpMax = 50)
         binder.release(body)
-        clock.advanceTicks(100)
+        clock.advance(100)
         binder.bind(body)
         assertEquals(listOf(100L, 50L), catchUps)
     }

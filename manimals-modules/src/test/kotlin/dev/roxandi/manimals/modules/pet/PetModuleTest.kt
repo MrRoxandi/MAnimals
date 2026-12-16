@@ -55,7 +55,7 @@ private class Rig :
     val pony = Pony(UUID(1, 1))
 
     init {
-        server.registerEntity(HorseMock(server, pony.id).apply { location = Location(world, 0.0, 100.0, 0.0) })
+        server.registerEntity(HorseMock(server, UUID(2, 1)).apply { location = Location(world, 0.0, 100.0, 0.0) })
     }
 
     override fun animals(): Animals = this
@@ -78,7 +78,9 @@ private class Rig :
 
     override fun card() = CardSettings()
 
-    override fun get(entity: Entity): Animal? = pony.takeIf { it.id == entity.uniqueId }
+    override fun get(entity: Entity): Animal? = pony.takeIf { entity.uniqueId == UUID(2, 1) }
+
+    override fun loaded(id: UUID): Animal? = pony.takeIf { it.id == id }
 
     override fun emit(
         animal: Animal,

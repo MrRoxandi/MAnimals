@@ -44,6 +44,24 @@ class SqlStoredAnimalsTest {
     ) = StoredAnimal(UUID(1, n), owner, NamespacedId.of("horse"), name, byteArrayOf(1, 2, n.toByte()), n)
 
     @Test
+    fun `a pending spawn survives restart and only one caller can reclaim it`() {
+        val first = table()
+        val animal = entry(1)
+        first.put(animal)
+        assertTrue(first.claim(animal.token, null, "first"))
+        assertFalse(first.claim(animal.token, null, "copy"))
+        assertNull(first.take(animal.token))
+        database?.close()
+        val second = table()
+        assertEquals("first", second.get(animal.token)?.pending)
+        assertTrue(second.claim(animal.token, "first", "retry"))
+        assertFalse(second.confirm(animal.token, "first"))
+        assertArrayEquals(animal.data, second.get(animal.token)?.data)
+        assertTrue(second.confirm(animal.token, "retry"))
+        assertNull(second.get(animal.token))
+    }
+
+    @Test
     fun `an entry keeps its bytes and is listed by owner`() {
         val table = table()
         assertTrue(table.put(entry(2, "Bella")))

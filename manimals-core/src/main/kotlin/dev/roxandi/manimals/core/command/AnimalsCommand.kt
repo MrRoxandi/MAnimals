@@ -79,7 +79,7 @@ internal class AnimalsCommand(
             }
             return emptyList()
         }
-        val animal = server.getEntity(entry.id)?.let(core.animals()::get) ?: return text("animals.notLoaded", sender)
+        val animal = core.animals().loaded(entry.id) ?: return text("animals.notLoaded", sender)
         val rest = args.drop(2)
         return when (sub) {
             "equip" -> {

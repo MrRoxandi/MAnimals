@@ -35,13 +35,15 @@ private const val NANOS_PER_MILLI = 1_000_000.0
 
 // The behavior event of R-LIFE-01 when an animal moves to its next stage.
 private const val STAGE_CHANGE = "stage_change"
+private const val SAVES_PER_TICK = 8
 
 /** One loaded entity with an individual. */
 private class LiveAnimal(
     val body: Entity,
     /** As saved: numbers are not limited to the bounds of the species. */
     var data: Individual,
-    var savedAt: Long,
+    var simulatedAt: Long,
+    var flushedAt: Long,
 ) {
     /** The tick from which the loaded time is not yet in [data]; null while the animal is frozen. */
     var since: Long? = null
@@ -86,7 +88,6 @@ private class LiveAnimal(
         if (since == null) return
         data = at(tick).copy(seenAt = tick, behavior = brain?.snapshot() ?: data.behavior)
         since = tick
-        savedAt = tick
         codec.write(body.persistentDataContainer, data)
     }
 }
@@ -124,7 +125,7 @@ private class AnimalReader(
 
 /**
  * Keeps the loaded animals in memory: [bind] reads one from its entity, [release] saves and forgets it, and
- * [flushDue] saves those not saved for [flushPeriod] ticks. An entity without the saved data is not an animal. An
+ * [think] spreads periodic saves across budgeted turns. An entity without the saved data is not an animal. An
  * animal whose species left the content is frozen: the data stays, its time stops, a warning is logged once, and it
  * lives again when the species returns. A kept animal wears the model of its species.
  */
@@ -172,6 +173,11 @@ public class AnimalBinder(
         // An entity that is not in the world is read, but not kept.
         val animal = find(entity) ?: if (entity.isValid) track(entity) else null
         val data = animal?.at(clock.tick) ?: reader.read(entity) ?: return null
+        return reader.spec(data)?.let(data::within)
+    }
+
+    override fun loaded(id: UUID): Individual? {
+        val data = byId[id]?.takeIf { it.since != null }?.at(clock.tick) ?: return null
         return reader.spec(data)?.let(data::within)
     }
 
@@ -232,16 +238,8 @@ public class AnimalBinder(
         live.values.forEach { animal -> onBody(animal) { apply(animal) } }
     }
 
-    /** Saves the animals that were not saved for [flushPeriod] ticks. */
-    public fun flushDue() {
-        val now = clock.tick
-        val period = flushPeriod()
-        // ponytail: looks at every animal each tick; the tick queue of the simulation can take this over.
-        live.values.filter { it.since != null && now - it.savedAt >= period }.forEach { animal ->
-            animal.savedAt = now
-            onBody(animal) { animal.save(codec, clock.tick) }
-        }
-    }
+    @Volatile
+    private var serverTick = 0L
 
     /** Changes the animation of every drawn animal whose movement or state asks for another one. */
     public fun animate() {
@@ -256,10 +254,20 @@ public class AnimalBinder(
      * tick. Each turn runs on the thread of its animal and looks at the players near it first.
      */
     public fun think(now: Long) {
+        serverTick = now
+        val period = flushPeriod()
+        var remaining = SAVES_PER_TICK
         val settings = simulation()
         lastServed =
             queue.tick(now, settings.budget, { id -> live[id]?.let { settings.lod.every(it.lod) } ?: 1L }) { id ->
-                live[id]?.let { animal -> onBody(animal) { turn(animal, now, settings) } }
+                live[id]?.let { animal ->
+                    val flush = remaining > 0 && now - animal.flushedAt >= period
+                    if (flush) {
+                        remaining--
+                        animal.flushedAt = now
+                    }
+                    onBody(animal) { turn(animal, now, settings, flush) }
+                }
             }
     }
 
@@ -267,12 +275,14 @@ public class AnimalBinder(
         animal: LiveAnimal,
         now: Long,
         settings: SimulationSettings,
+        flush: Boolean,
     ) {
         if (animal.since == null) return
         // The scheduler runs this task later than think, so the queue learns the cost from here.
         val started = nanos.nanos()
         try {
             work(animal, now, settings)
+            if (flush) animal.save(codec, clock.tick)
         } finally {
             queue.record(nanos.nanos() - started)
         }
@@ -291,6 +301,7 @@ public class AnimalBinder(
             } else {
                 levelOf(animal.body, settings.lod).also { animal.lookedAt = now }
             }
+        animal.brain?.let { behaviors?.awake(it, lod != Lod.SLEEPING) }
         animal.lod = lod
         if (skipsTurn(animal, lod, now, settings)) return
         val (elapsed, speed) = progress(animal, now)
@@ -366,7 +377,9 @@ public class AnimalBinder(
         val speed = animal.lastX?.let { x -> hypot(where.x - x, where.z - animal.lastZ) / elapsed } ?: 0.0
         animal.lastX = where.x
         animal.lastZ = where.z
-        return elapsed to speed
+        val gameTicks = clock.tick - animal.simulatedAt
+        animal.simulatedAt = clock.tick
+        return gameTicks to speed
     }
 
     private fun levelOf(
@@ -430,7 +443,7 @@ public class AnimalBinder(
 
     private fun track(entity: Entity): LiveAnimal? {
         val data = reader.read(entity) ?: return null
-        val animal = LiveAnimal(entity, data, clock.tick)
+        val animal = LiveAnimal(entity, data, clock.tick, serverTick)
         live[entity.uniqueId] = animal
         byId[data.id] = animal
         queue.add(entity.uniqueId)
@@ -557,7 +570,10 @@ public class AnimalBinder(
             appearance.strip(animal.body)
             return
         }
-        if (animal.since == null) animal.since = clock.tick
+        if (animal.since == null) {
+            animal.since = clock.tick
+            animal.simulatedAt = clock.tick
+        }
         animal.growth = spec.growth()
         val body = animal.body
         if (body is Mob) {
