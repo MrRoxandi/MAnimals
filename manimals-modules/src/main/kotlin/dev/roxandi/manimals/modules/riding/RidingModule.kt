@@ -9,6 +9,7 @@ import dev.roxandi.manimals.api.AnimalMountEvent
 import dev.roxandi.manimals.api.ContentSnapshot
 import dev.roxandi.manimals.api.ControllerResolveEvent
 import dev.roxandi.manimals.api.MAnimals
+import dev.roxandi.manimals.api.MovementClass
 import dev.roxandi.manimals.api.MovementController
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.RideContext
@@ -43,6 +44,7 @@ import org.bukkit.attribute.Attribute
 import org.bukkit.attribute.AttributeModifier
 import org.bukkit.entity.Mob
 import org.bukkit.entity.Player
+import org.bukkit.entity.minecart.StorageMinecart
 import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
 import org.bukkit.event.HandlerList
@@ -113,7 +115,14 @@ public class RidingModule(
     private val inputs = ConcurrentHashMap<UUID, RideInput>()
 
     // A leashed animal walks after the player who holds the lead; its state is kept like that of a mount.
-    private val leashed = ConcurrentHashMap<UUID, RideState>()
+    private class Lead(
+        var state: RideState,
+        var controller: String = LEASH,
+        var age: Int = 0,
+    )
+
+    private val leashed = ConcurrentHashMap<UUID, Lead>()
+    private val trailers = Trailers(plugin.server)
     private val loads = ConcurrentHashMap<UUID, Double>()
     private val controllers = ConcurrentHashMap<String, MovementController>()
     private val decorators = CopyOnWriteArrayList<Triple<String, Int, (MovementController) -> MovementController>>()
@@ -136,6 +145,7 @@ public class RidingModule(
         rides.clear()
         inputs.clear()
         leashed.clear()
+        trailers.clear()
         loads.clear()
     }
 
@@ -149,6 +159,7 @@ public class RidingModule(
         }
         reserves.remove(animal.id)
         leashed.remove(animal.id)
+        trailers.detach(animal.id)
         loads.remove(animal.id)
     }
 
@@ -210,6 +221,7 @@ public class RidingModule(
                 Ride(player.uniqueId, mutableListOf(), 0.0, body.location.yaw.toDouble(), energy)
             }
         ride.seated += player.uniqueId
+        leashed.remove(animal.id)
         mounts[player.uniqueId] = body.uniqueId
         if (ride.seated.size == 1) control.emit(animal, "mount")
         return null
@@ -318,11 +330,25 @@ public class RidingModule(
         animal: Animal,
         load: Double,
     ) {
+        require(load.isFinite() && load >= 0)
         loads[animal.id] = load
     }
 
-    override fun controllerOf(animal: Animal): String? =
-        rides[animal.id]?.controller ?: if (leashed.containsKey(animal.id)) LEASH else null
+    override fun hitch(
+        animal: Animal,
+        cart: StorageMinecart?,
+        stackWeight: Double,
+    ): Boolean {
+        if (cart == null) {
+            trailers.detach(animal.id)
+            return true
+        }
+        require(stackWeight.isFinite() && stackWeight >= 0)
+        val body = control.body(animal) ?: return false
+        return harnessed(animal) && trailers.attach(animal.id, body, cart, stackWeight)
+    }
+
+    override fun controllerOf(animal: Animal): String? = rides[animal.id]?.controller ?: leashed[animal.id]?.controller
 
     override fun onSimulate(turn: SimulationTurn) {
         val animal = turn.animal
@@ -357,7 +383,8 @@ public class RidingModule(
         if (ride.age++ % RESOLVE_EVERY == 0) {
             ride.controller = chosen(animal, plugin.server.getPlayer(ride.driver), situationOf(animal, body), spec)
         }
-        val context = context(animal, spec, gait, input.forward < 0.0, null)
+        val cargo = trailers.pull(animal.id, body, harnessed(animal), kotlin.math.abs(ride.speed))
+        val context = context(animal, spec, gait, input.forward < 0.0, null, cargo)
         val next = controller(ride.controller).step(RideState(ride.speed, ride.yaw), input, context)
         val turn = Math.IEEEremainder(next.yaw - ride.yaw, FULL_TURN).coerceIn(-TURN_RATE, TURN_RATE)
         val drift = if (gait == GALLOP) turn * DRIFT_SHARE else 0.0
@@ -375,7 +402,7 @@ public class RidingModule(
     ) {
         val holder = (if (body.isLeashed) body.leashHolder else null) as? Player
         val spec = services.species().get(animal.species)?.riding
-        if (holder == null || spec == null) {
+        if (holder == null || spec == null || !plugin.server.isOwnedByCurrentRegion(holder)) {
             leashed.remove(animal.id)
             return
         }
@@ -383,9 +410,10 @@ public class RidingModule(
         val dz = holder.location.z - body.location.z
         val aim = Math.toDegrees(-atan2(dx, dz))
         val gait = if (hypot(dx, dz) > LEASH_SLACK) WALK else null
-        val state = leashed[animal.id] ?: RideState(0.0, body.location.yaw.toDouble())
-        val next = controller(LEASH).step(state, RideInput.NONE, context(animal, spec, gait, false, aim))
-        leashed[animal.id] = next
+        val lead = leashed.getOrPut(animal.id) { Lead(RideState(0.0, body.location.yaw.toDouble())) }
+        if (lead.age++ % RESOLVE_EVERY == 0) lead.controller = chosen(animal, null, LEASH, spec)
+        val next = controller(lead.controller).step(lead.state, RideInput.NONE, context(animal, spec, gait, false, aim))
+        lead.state = next
         move(animal, body, next, false)
     }
 
@@ -395,6 +423,7 @@ public class RidingModule(
         gait: String?,
         backwards: Boolean,
         aim: Double?,
+        cargo: Double = 0.0,
     ) = RideContext(
         top = animal.geneNumbers["speed"] ?: DEFAULT_SPEED,
         gaits = spec.gaits,
@@ -403,7 +432,7 @@ public class RidingModule(
         accel = ACCEL,
         brake = BRAKE,
         turnRate = TURN_RATE,
-        load = loads[animal.id] ?: 0.0,
+        load = (loads[animal.id] ?: 0.0) + cargo,
         draft = animal.geneNumbers["draft"] ?: 1.0,
         aim = aim,
     )
@@ -429,6 +458,17 @@ public class RidingModule(
         spec: RidingSpec,
     ): String {
         val event = ControllerResolveEvent(animal, rider, situation).also { it.callEvent() }.controller
+        val species = services.species().get(animal.species)
+        val trait =
+            species?.traits?.values?.firstNotNullOfOrNull {
+                if (it.id in
+                    animal.traits
+                ) {
+                    it.controller
+                } else {
+                    null
+                }
+            }
         val own =
             services
                 .cosmetics()
@@ -437,22 +477,38 @@ public class RidingModule(
                 .firstOrNull { it.startsWith(CONTROLLER) }
         return resolve(
             event = event,
-            individual = own?.removePrefix(CONTROLLER),
+            individual = own?.removePrefix(CONTROLLER) ?: trait,
             situation = spec.controllers[situation],
-            breed = null,
+            breed = animal.breed?.let { species?.breeds?.get(it)?.controller },
             species = spec.controllers[DEFAULT],
-            // Nothing names one: the situation uses the controller of its own name, when there is one.
-            global = situation.takeIf(controllers::containsKey) ?: GROUND,
+            global = fallback(situation, species?.movement),
         )
     }
+
+    private fun fallback(
+        situation: String,
+        movement: MovementClass?,
+    ): String {
+        val id =
+            when {
+                situation == LEASH || situation == HARNESS -> situation
+                movement == MovementClass.WATER -> "swimming"
+                movement == MovementClass.AMPHIBIOUS -> if (situation == "water") "swimming" else GROUND
+                else -> movement?.name?.lowercase()
+            }
+        return id?.takeIf(controllers::containsKey) ?: GROUND
+    }
+
+    private fun harnessed(animal: Animal) = HARNESS in services.cosmetics()?.enabled(animal).orEmpty()
 
     private fun situationOf(
         animal: Animal,
         body: Mob,
     ): String =
         when {
-            HARNESS in services.cosmetics()?.enabled(animal).orEmpty() -> HARNESS
+            harnessed(animal) -> HARNESS
             body.isInWater -> "water"
+            !body.isOnGround -> "air"
             else -> GROUND
         }
 

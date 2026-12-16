@@ -262,6 +262,7 @@ private class SpeciesBuilder(
                         section.text("active") == "true",
                         cost,
                         section["cooldown"]?.let { values.duration(it) }?.ticks ?: 0L,
+                        section.text("controller"),
                     )
             }
         }
@@ -449,6 +450,7 @@ private class SpeciesBuilder(
                 stages = looks(breed["model"] as? MapNode),
                 animations = texts(animations(breed, "animations"), skip = "fallback"),
                 animationFallback = texts(animations(breed, "animations")?.get("fallback") as? MapNode),
+                controller = breed.text("controller"),
             )
         }
     }

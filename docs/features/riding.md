@@ -52,14 +52,22 @@ while a cosmetic that `enables: [harness]` is worn, and `leash` walks a leashed 
 lead. Which one moves an animal is chosen every second by the first that names one:
 
 1. a handler of `ControllerResolveEvent` that sets `controller`;
-2. the animal itself: a worn cosmetic that enables `controller:<id>`;
-3. the situation (`ground`, `water`, `harness`) in `riding.controllers`;
-4. the species default, `riding.controllers.default`;
-5. the controller named like the situation, else `ground`.
+2. a worn cosmetic that enables `controller:<id>`, then the first inherited trait with `controller` in file order;
+3. the situation (`ground`, `air`, `water`, `harness`, `leash`) in `riding.controllers`;
+4. `controller` in the breed, for example `breeds: { shire: { controller: heavy } }`;
+5. the species default, `riding.controllers.default`;
+6. `leash` or `harness` when applicable, otherwise the movement class (falling back to `ground`).
 
 An addon adds a controller with `Riding.register(id, controller)` and changes one with `Riding.decorate(id, priority)
 { inner -> ... }`; a decorator runs from the lowest priority to the highest, so the greater has the last word (a floor
 of ice that lowers the brake, for example). An id nobody registered runs as `ground`.
 
-Not done yet: the breed step of the chain (breeds have no riding section), flying and swimming controllers, the load
-from the weight of a cargo.
+## Trailers
+
+On the mount's thread an addon can call `riding.hitch(animal, cart, 2.0)` with a chest minecart within six
+blocks and a cosmetic enabling `harness`. Check the return value: a cart can only belong to one mount.
+In this example a full stack weighs 2 and half a stack weighs 1, in addition to `setLoad`. A higher `draft`
+gene reduces the slowdown. The cart follows the ridden mount with two blocks of slack.
+
+Call `riding.hitch(animal, null, 0.0)` to detach. Links are temporary and break when the mount unloads,
+the cart goes out of range or the two are in different regions during a ride. The cargo stays in the cart.

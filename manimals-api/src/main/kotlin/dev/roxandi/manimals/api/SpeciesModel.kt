@@ -75,6 +75,7 @@ public data class TraitSpec(
     public val active: Boolean = false,
     public val cost: Double = 0.0,
     public val cooldown: Long = 0,
+    public val controller: String? = null,
 )
 
 /** A place for cosmetics: its layer, the bones it attaches to and how many items it holds. */
@@ -133,6 +134,7 @@ public data class CompiledBreed(
     public val animations: Map<String, String> = emptyMap(),
     /** The fallbacks the breed adds to those of the species, replacing the ones of the same name. */
     public val animationFallback: Map<String, String> = emptyMap(),
+    public val controller: String? = null,
 )
 
 /**

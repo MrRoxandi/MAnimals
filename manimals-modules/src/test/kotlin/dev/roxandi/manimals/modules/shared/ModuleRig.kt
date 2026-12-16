@@ -50,7 +50,7 @@ internal val MODEL = NamespacedId.of("horse_model")
 internal class Pony(
     override val id: UUID,
     override val stage: String? = "adult",
-    override val breed: String? = null,
+    override var breed: String? = null,
 ) : Animal {
     override var skin: String? = null
     override var traits: Set<String> = emptySet()
@@ -127,7 +127,13 @@ internal open class ModuleRig :
     Animals,
     Species,
     Ownership {
-    val server = MockBukkit.mock()
+    var local = true
+    val server =
+        MockBukkit.mock(
+            object : org.mockbukkit.mockbukkit.ServerMock() {
+                override fun isOwnedByCurrentRegion(entity: Entity) = local
+            },
+        )
     val world = server.addSimpleWorld("farm")
     val backend = FakeBackend(mutableMapOf(MODEL to emptySet()))
     val data = mutableMapOf<UUID, Any>()
@@ -147,6 +153,8 @@ internal open class ModuleRig :
     var stages: List<dev.roxandi.manimals.api.StageSpec> = emptyList()
     val emitted = mutableListOf<String>()
     var riding: dev.roxandi.manimals.api.RidingSpec? = null
+    var breeds = emptyMap<String, dev.roxandi.manimals.api.CompiledBreed>()
+    var movement = MovementClass.GROUND
     var traits = emptyMap<String, dev.roxandi.manimals.api.TraitSpec>()
     var trust = 0.0
     var guard: dev.roxandi.manimals.api.providers.ProtectionProvider? = null
@@ -252,7 +260,7 @@ internal open class ModuleRig :
             id = HORSE,
             name = "Horse",
             body = BodySpec.Vanilla(EntityType.HORSE),
-            movement = MovementClass.GROUND,
+            movement = movement,
             stages = stages,
             modules = emptyList(),
             animations = emptyMap(),
@@ -260,7 +268,7 @@ internal open class ModuleRig :
             tags = emptySet(),
             genes = emptyMap(),
             personality = emptyMap(),
-            breeds = emptyMap(),
+            breeds = breeds,
             cosmeticSlots = slots,
             maxAttached = maxAttached,
             removedGoals = emptySet(),
