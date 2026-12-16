@@ -32,6 +32,10 @@ branch = 65
 line = 75
 branch = 65
 
+[modules."manimals-bridge-marriagemaster"]
+line = 75
+branch = 65
+
 [modules."manimals-bridge-worldguard"]
 line = 75
 branch = 65

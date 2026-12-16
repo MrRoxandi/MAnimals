@@ -29,7 +29,7 @@ open class MAnimalsPlugin : JavaPlugin() {
                 reproductionModule(this, core) +
                 healthModule(this, core) +
                 tamingModule(this, core) +
-                ownershipModule(this, core) +
+                ownershipModule(this, core, bridgeEnabled(config, "marriagemaster")) +
                 storageModule(this, core) +
                 petModule(this, core) +
                 cosmeticsModule(core) +

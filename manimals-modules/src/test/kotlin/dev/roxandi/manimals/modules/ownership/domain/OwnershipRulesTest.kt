@@ -18,18 +18,18 @@ class OwnershipRulesTest {
     @Tag("R-OWN-01")
     fun `the owner may do everything and a friend only what was granted`() {
         val state = OwnershipState().grant(friend, setOf(AccessRights.FEED, AccessRights.RIDE))
-        for (right in AccessRights.ALL) assertTrue(allowed(owner, state, owner, right, emptySet()))
-        assertTrue(allowed(owner, state, friend, AccessRights.RIDE, emptySet()))
-        assertFalse(allowed(owner, state, friend, AccessRights.SLAUGHTER, emptySet()))
-        assertFalse(allowed(owner, state, cousin, AccessRights.FEED, emptySet()))
-        assertTrue(allowed(null, state, cousin, AccessRights.MANAGE, emptySet()))
+        for (right in AccessRights.ALL) assertTrue(allowed(owner, state, owner, right))
+        assertTrue(allowed(owner, state, friend, AccessRights.RIDE))
+        assertFalse(allowed(owner, state, friend, AccessRights.SLAUGHTER))
+        assertFalse(allowed(owner, state, cousin, AccessRights.FEED))
+        assertTrue(allowed(null, state, cousin, AccessRights.MANAGE))
     }
 
     @Test
     @Tag("R-OWN-01")
     fun `a member of a family group may feed, milk and ride but not slaughter or manage`() {
         val state = OwnershipState()
-        val family = setOf(cousin)
+        val family = { id: UUID, player: UUID -> id == owner && player == cousin }
         for (right in FAMILY_RIGHTS) assertTrue(allowed(owner, state, cousin, right, family))
         assertFalse(allowed(owner, state, cousin, AccessRights.SLAUGHTER, family))
         assertFalse(allowed(owner, state, cousin, AccessRights.MANAGE, family))

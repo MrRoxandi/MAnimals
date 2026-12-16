@@ -6,6 +6,8 @@ All notable changes to MAnimals are documented here. The format follows
 
 ## [Unreleased]
 
+- MarriageMaster spouses can feed, milk and ride the owner's animals. Set `bridges.marriagemaster` to
+  `false` before startup to disable family access.
 - Traits and breeds can select movement controllers. Addons can couple a chest minecart to a harness;
   the weight of its contents affects acceleration and speed. Leashes now use the controller selection event.
 - Configure mounted controls and active traits. Mounts now lean in turns, use riding animations, slow to

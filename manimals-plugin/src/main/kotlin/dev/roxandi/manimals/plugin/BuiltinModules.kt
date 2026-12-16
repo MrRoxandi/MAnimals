@@ -4,6 +4,7 @@ import dev.roxandi.manimals.adapter.inventory.AnimalCard
 import dev.roxandi.manimals.api.AnimalModule
 import dev.roxandi.manimals.bridge.craftengine.CraftEngineBridge
 import dev.roxandi.manimals.bridge.customcrops.CustomCropsBridge
+import dev.roxandi.manimals.bridge.marriagemaster.MarriageMasterBridge
 import dev.roxandi.manimals.bridge.miniplaceholders.MiniPlaceholdersBridge
 import dev.roxandi.manimals.bridge.placeholderapi.PlaceholderApiBridge
 import dev.roxandi.manimals.bridge.realisticseasons.RealisticSeasonsBridge
@@ -53,9 +54,16 @@ internal fun storageModule(
 internal fun ownershipModule(
     plugin: Plugin,
     core: MAnimalsCore,
+    family: Boolean,
 ): AnimalModule =
     OwnershipModule(core, plugin, plugin.dataFolder.toPath(), plugin.logger::warning) { place, task ->
         core.scheduler.runAtRegion(place, task)
+    }.also { ownership ->
+        if (family) {
+            plugin.server.pluginManager.getPlugin("MarriageMaster")?.let {
+                ownership.addGroups(MarriageMasterBridge(it))
+            }
+        }
     }
 
 internal fun healthModule(

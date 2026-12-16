@@ -5,8 +5,12 @@ right: `feed`, `ride`, `milk`, `breed`, `slaughter` or `manage`. Right-clicking 
 cancelled unless you have the right (`milk` for a bucket or a bottle, `feed` otherwise). Players with
 `manimals.ownership.bypass` are not stopped.
 
-A bridge to a family plugin can add a group provider (`Ownership.addGroups`); members of the owner's group may feed,
-milk and ride without a personal grant.
+With MarriageMaster installed, the owner's current spouses may feed, milk and ride without a personal grant.
+Breeding, slaughter and management still need explicit permission. Divorce removes group access on the next
+check. If MarriageMaster is unavailable, only personal grants and ownership apply.
+
+To disable this integration, set `bridges: { marriagemaster: false }` in `config.yml` and restart the server.
+Addons can supply other groups through `Ownership.addGroups`.
 
 ## Commands
 

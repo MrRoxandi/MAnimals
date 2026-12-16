@@ -99,8 +99,9 @@ public class OwnershipModule(
         right: String,
     ): Boolean {
         val owner = services.taming()?.owner(animal)
-        val members = if (owner == null) emptySet() else groups.flatMapTo(hashSetOf()) { it.members(owner) }
-        return allowed(owner, state(animal) ?: OwnershipState(), player, right, members)
+        return allowed(owner, state(animal) ?: OwnershipState(), player, right) { id, member ->
+            groups.any { member in it.members(id) }
+        }
     }
 
     override fun access(animal: Animal): Map<UUID, Set<String>> = state(animal)?.access.orEmpty()

@@ -33,18 +33,18 @@ internal fun OwnershipState.revoke(player: UUID): OwnershipState = copy(access =
 
 /**
  * R-OWN-01: the owner may do everything; any other player needs the right for themselves, or through a member of a
- * group of the owner who has it ([groups] are the members the group providers give).
+ * group of the owner who has it. Only ask [inFamily] for rights shared by family members.
  */
 internal fun allowed(
     owner: UUID?,
     state: OwnershipState,
     player: UUID,
     right: String,
-    groups: Set<UUID>,
+    inFamily: (UUID, UUID) -> Boolean = { _, _ -> false },
 ): Boolean {
     if (owner == null || owner == player) return true
     val own = state.access[player].orEmpty()
-    return right in own || (player in groups && right in FAMILY_RIGHTS)
+    return right in own || (right in FAMILY_RIGHTS && inFamily(owner, player))
 }
 
 /** What a member of a family may do without a personal grant. */

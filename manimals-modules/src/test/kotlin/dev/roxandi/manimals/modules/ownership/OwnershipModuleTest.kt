@@ -331,14 +331,23 @@ class OwnershipModuleTest {
         assertTrue(module.can(pony, friend.uniqueId, AccessRights.FEED))
         assertFalse(module.can(pony, friend.uniqueId, AccessRights.RIDE))
         assertFalse(module.can(pony, relative.uniqueId, AccessRights.FEED))
+        var lookups = 0
         module.addGroups(
             object : AccessGroupProvider {
                 override val id = NamespacedId.of("family")
 
-                override fun members(owner: UUID) = setOf(relative.uniqueId)
+                override fun members(owner: UUID): Set<UUID> {
+                    lookups++
+                    return setOf(relative.uniqueId)
+                }
             },
         )
+        assertTrue(module.can(pony, owner.uniqueId, AccessRights.RIDE))
+        assertTrue(module.can(pony, friend.uniqueId, AccessRights.FEED))
+        assertFalse(module.can(pony, relative.uniqueId, AccessRights.MANAGE))
+        assertEquals(0, lookups)
         assertTrue(module.can(pony, relative.uniqueId, AccessRights.FEED))
+        assertEquals(1, lookups)
         assertTrue(module.revoke(pony, friend.uniqueId))
         assertFalse(module.revoke(pony, friend.uniqueId))
     }
