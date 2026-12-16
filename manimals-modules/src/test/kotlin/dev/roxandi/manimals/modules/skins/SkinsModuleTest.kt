@@ -54,7 +54,37 @@ class SkinsModuleTest {
         assertEquals(setOf("black"), module.available(Pony(UUID(9, 9)), player))
         assertNull(module.set(rig.pony, player, "black"))
         assertEquals(listOf<String?>("black"), rig.skinned)
+        assertTrue(module.grant(player, NamespacedId.of("pony"), "black"))
+        assertTrue(module.grant(player, HORSE, "pinto"))
+        assertEquals(setOf("black", "pinto"), module.available(rig.pony, player))
         assertFalse(module.grant(player, HORSE, "red"))
+    }
+
+    @Test
+    @Tag("R-SKIN-01")
+    fun `breed defaults apply only for matching skins`() {
+        val rig = rig(black)
+        rig.defaultSkin = "by_breed"
+        val module = module(rig)
+        module.onSimulate(turn(Pony(UUID(2, 1), breed = "other")))
+        module.onSimulate(turn(Pony(UUID(2, 2), breed = "black")))
+        assertEquals(listOf("black"), rig.skinned)
+    }
+
+    @Test
+    @Tag("R-SKIN-02")
+    fun `default belongs to the animal but only the owner may change a bound skin`() {
+        val rig = rig(black, pinto)
+        rig.defaultSkin = "black"
+        rig.ownerBound = true
+        val module = module(rig)
+        val player = rig.server.addPlayer()
+        module.onSimulate(turn(rig.pony))
+        assertEquals(listOf("black"), rig.skinned)
+        assertEquals(setOf("black"), module.available(rig.pony, player))
+        assertEquals(SkinReasons.NOT_ALLOWED, module.set(rig.pony, player, null))
+        rig.skinOwner = player.uniqueId
+        assertNull(module.set(rig.pony, player, null))
     }
 
     @Test

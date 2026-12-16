@@ -6,7 +6,11 @@ way (`cosmetics:`), which comes first in the render lookup of cosmetics.
 
 ```yaml
 skins:
+  default: by_breed
+  owner_bound: true
   available:                       # a list of ids, or a map with a look for each
+    winter:
+      stages: { adult: { textures: horse_winter } }
     ghost:
       name: Ghost
       stages: { adult: { model: horse_ghost, scale: 1.0 } }
@@ -23,6 +27,16 @@ off. A skin is yours when you own it for the species (any animal of it), when th
 animal when it is sold) or when a `SkinProvider` of another plugin says so. API: `MAnimals.skins()` gives `Skins` with
 `grant(player, species, skin)`, `grant(animal, skin)` and `addProvider`.
 
-A skin is refused when its model lacks a tag bone of the model the animal wears now (`MA-COS-020`).
+The **Skins** page in the animal card offers the same choices, including the original appearance.
+For an existing `menus/card/index.yml`, add `32: {item: LEATHER, title: "@gui.card.tab.skins", action: "open:card/skins"}`
+under `buttons` using a free slot.
 
-Not done yet: texture-only skins, `default`/`owner_bound` (read, not used), a change at a stable or in the card tab.
+`default` gives the animal a skin on its first roll if it did not get a rare one. Use a skin id or `by_breed`
+to match the breed id. Without a match it keeps its breed look. `owner_bound: true` restricts changes to the
+animal's owner, even when another player has management rights.
+
+For `textures`, export a copy of the stage model with different textures under a distinct BetterModel name.
+Keep the geometry and bone names identical. The adapter takes the baked items of matching bones from that
+copy and keeps the original skeleton and animations. Omitted bones keep their original items.
+With BetterModel loaded, `/ma validate` reports missing texture sets and missing cosmetic or seat tags as
+`MA-COS-020`. Switching to a model that lacks required tags is refused.

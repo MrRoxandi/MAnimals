@@ -601,7 +601,7 @@ class SpeciesCompilerTest {
               available:
                 black:
                   name: Black
-                  stages: { adult: { model: horse_black, scale: 1.1 } }
+                  stages: { adult: { model: horse_black, scale: 1.1 }, baby: { textures: foal_black } }
                   cosmetics:
                     saddle: { mode: part, part: saddle/black }
                     bow: ~
@@ -610,8 +610,12 @@ class SpeciesCompilerTest {
                 cremello: { gene: color=cc }
                 odd: { chance: 7 }
             """.trimIndent()
-        val skins = species(load(mapOf("species/x.yml" to text)), "x").skins
+        val spec = species(load(mapOf("species/x.yml" to text)), "x")
+        assertEquals("by_breed", spec.defaultSkin)
+        assertEquals(true, spec.ownerBound)
+        val skins = spec.skins
         val black = skins.getValue("black")
+        assertEquals("foal_black", black.stages.getValue("baby").textures)
         assertEquals("Black", black.name)
         assertEquals(0.05, black.rarity)
         assertEquals("horse_black", black.stages.getValue("adult").model)

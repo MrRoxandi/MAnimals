@@ -99,5 +99,10 @@ class LookTest {
         assertEquals(Look("ghost_hen", mapOf("peck" to "peck_feathers"), mapOf("run" to "trot"), 1.2), look)
         val other = CompiledSkin("plain", null)
         assertEquals("silkie", species.look(SILKIE, StageAge("adult"), 1.0, other).model)
+        val coat = other.copy(stages = mapOf("adult" to StageAppearance(textures = "winter")))
+        val winter = species.look(SILKIE, StageAge("adult"), 1.0, coat)
+        assertEquals("silkie", winter.model)
+        assertEquals(0.9, winter.scale)
+        assertEquals("winter", winter.textures)
     }
 }

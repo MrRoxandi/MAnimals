@@ -54,6 +54,7 @@ public class Appearance(
         } else {
             missing.remove(name)
             models.setScale(tracker, look.scale)
+            models.setTextures(tracker, look.textures?.let(::modelId))
             models.listBones(id).filter(BoneTagParser::isPart).forEach { models.setPartVisible(tracker, it, false) }
         }
         showCarrier(body, tracker != null)

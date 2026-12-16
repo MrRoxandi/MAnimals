@@ -30,6 +30,18 @@ class SpeciesModelTest {
                 removedGoals = emptySet(),
             )
         assertEquals(species, species.copy())
+        assertEquals(null, species.defaultSkin)
+        assertEquals(false, species.ownerBound)
+        val winter = StageAppearance(textures = "horse_winter")
+        val skin = CompiledSkin("winter", stages = mapOf("adult" to winter))
+        val dressed = species.copy(skins = mapOf(skin.id to skin), defaultSkin = skin.id, ownerBound = true)
+        val selected = dressed.skins.getValue(checkNotNull(dressed.defaultSkin))
+        val look = selected.stages.getValue(dressed.stages.single().name)
+        assertEquals("horse_winter", look.textures)
+        assertEquals(null, look.model)
+        assertEquals(null, look.item)
+        assertEquals(null, look.scale)
+        assertEquals(true, dressed.ownerBound)
         assertEquals(EntityType.HORSE, (species.body as BodySpec.Vanilla).type)
         assertEquals(BodySpec.Carrier(1.0, 2.0), BodySpec.Carrier(1.0, 2.0))
     }

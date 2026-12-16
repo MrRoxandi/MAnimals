@@ -47,6 +47,9 @@ private class Handle(
     val model: String,
 ) : ModelTracker {
     var animation: String? = null
+    var textures = emptyMap<String, TransformedItemStack>()
+
+    fun item(bone: RenderedBone): TransformedItemStack = textures[bone.name().rawName()] ?: bone.group.itemStack
 }
 
 /**
@@ -126,6 +129,25 @@ public class BetterModelBackend internal constructor(
         find(tracker as Handle)?.update(TrackerUpdateAction.tint(color?.asRGB() ?: NO_TINT), withChildren(bone))
     }
 
+    public override fun setTextures(
+        tracker: ModelTracker,
+        source: NamespacedId?,
+    ) {
+        val handle = tracker as Handle
+        val target = find(handle) ?: return
+        val renderer = source?.let { BetterModel.modelOrNull(it.fileName) }
+        if (source != null && renderer == null) warn("missing texture set $source")
+        handle.textures =
+            renderer
+                ?.flatten()
+                ?.toList()
+                .orEmpty()
+                .filterNot { it.itemStack.isAir }
+                .associate { it.name().rawName() to it.itemStack }
+        val action = TrackerUpdateAction.perBone { TrackerUpdateAction.itemStack(handle.item(it)) }
+        target.update(action, BonePredicate.from { true })
+    }
+
     public override fun setPartVisible(
         tracker: ModelTracker,
         bone: String,
@@ -134,7 +156,7 @@ public class BetterModelBackend internal constructor(
         // The item is swapped for air: BetterModel resets the invisibility of its displays to that of the entity.
         val action =
             TrackerUpdateAction.perBone { part ->
-                val item = part.group.itemStack
+                val item = (tracker as Handle).item(part)
                 TrackerUpdateAction.itemStack(if (visible) item else item.asAir())
             }
         find(tracker as Handle)?.update(action, withChildren(bone))
@@ -196,7 +218,7 @@ public class BetterModelBackend internal constructor(
         tracker: ModelTracker,
         boneTag: String,
     ) {
-        val action = TrackerUpdateAction.perBone { TrackerUpdateAction.itemStack(it.group.itemStack) }
+        val action = TrackerUpdateAction.perBone { TrackerUpdateAction.itemStack((tracker as Handle).item(it)) }
         find(tracker as Handle)?.update(action, exactly(boneTag))
     }
 

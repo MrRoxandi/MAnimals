@@ -7,6 +7,7 @@ import me.devnatan.inventoryframework.context.OpenContext
 import me.devnatan.inventoryframework.context.RenderContext
 import me.devnatan.inventoryframework.context.SlotClickContext
 import net.kyori.adventure.text.Component
+import org.bukkit.Bukkit
 import org.bukkit.Material
 import org.bukkit.entity.Player
 import org.bukkit.inventory.ItemStack
@@ -39,9 +40,11 @@ internal class CardView(
         val page = render.initialData as CardPage
         val layout = page.layout
         for ((slot, line) in layout.slots.zip(page.lines.drop(page.page * layout.slots.size))) {
-            render.slot(slot, item(layout.dataItem, localize(render.player, line, services)))
+            val icon = render.slot(slot, item(layout.dataItem, localize(render.player, line, services)))
+            if (layout.section == "skins") icon.onClick { click -> changeSkin(click.player, page.data, line) }
         }
         layout.buttons.forEach { (slot, button) ->
+            if (button.action == "open:card/skins" && services.skins() == null) return@forEach
             if (button.action == "cosmetics") {
                 val entity = page.data.entity ?: return@forEach
                 if (services.cosmetics() == null) return@forEach
@@ -66,6 +69,25 @@ internal class CardView(
                     button.lore.map { text(render.player, it, page.data.name) },
                 )
             render.slot(slot, stack).onClick { click -> apply(click, button.action, destination) }
+        }
+    }
+
+    private fun changeSkin(
+        player: Player,
+        data: CardData,
+        line: CardLine,
+    ) {
+        val current = player.openInventory.topInventory
+        nextTick(player) {
+            if (player.openInventory.topInventory != current || !services.card().gui) return@nextTick
+            val body = data.entity?.let(Bukkit::getEntity) ?: return@nextTick
+            if (!Bukkit.isOwnedByCurrentRegion(body) || body.world != player.world) return@nextTick
+            val animal = services.animals().get(body) ?: return@nextTick
+            val skins = services.skins() ?: return@nextTick
+            val reason = skins.set(animal, player, line.values["id"])
+            val key = if (reason == null) "animals.skinned" else "animals.skin.$reason"
+            player.sendMessage(localize(player, CardLine(key, mapOf("name" to data.name)), services))
+            if (reason == null) player.closeInventory()
         }
     }
 
