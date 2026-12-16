@@ -6,6 +6,12 @@ All notable changes to MAnimals are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-17
+
+Back up the world, plugin folder and database together before upgrading. Rebuild add-ons
+against the [API candidate](docs/api/README.md). See the [manual checklist](docs/release/v0.5.md)
+for required models, pack dependencies and checks before deployment.
+
 ### Added
 - Add-on API guide, a tested Truffles module example and a required JVM ABI comparison in CI.
 - Region-aware scheduling for animal turns, block work and display updates, plus
