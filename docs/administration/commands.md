@@ -2,7 +2,8 @@
 
 MAnimals registers `/ma` through Cloud on Paper 1.21.4 and newer. All commands need the permission
 `manimals.admin`, or the matching `manimals.admin.<command>` (`reload`, `validate`, `spawn`, `inspect`, `debug`,
-`behavior`, `time`, `pack`). `manimals.admin.*` grants all of them; the console always has every permission.
+`behavior`, `time`, `pack`, `schema`, `docs`, `new`, `lang`, `preview`). `manimals.admin.*` grants all of them;
+the console always has every permission.
 
 The arguments are plain text after `/ma`; a quoted piece stays together. A command that cannot do what it was asked
 says why instead of doing something else.
@@ -16,7 +17,34 @@ says why instead of doing something else.
 
 `reload` builds the content again and keeps the old content on an error. `validate` runs the same checks without
 publishing anything. Both list every error and warning with its file and line. With `species`, `validate` also says
-whether that species is in the published content.
+whether that species compiles from the files currently on disk.
+
+## Authoring content
+
+Paths below are relative to `plugins/MAnimals/`. For example, to start a new grazing animal:
+
+```text
+/ma new species farm/ox --from ungulate
+/ma validate farm/ox
+/ma preview farm/ox
+/ma reload
+```
+
+`new species <id> --from <template>` writes `species/<id>.yml` with an `extends` reference to a loaded template.
+It fills missing body settings with a starter mob and movement class. Edit those defaults before deploying.
+An existing file or loaded id is never replaced.
+
+`preview [species]` compiles the pending files and shows the body, movement, stages and inherited templates.
+`+` means new, `-` means removed, and `=` means the id also exists in the live content. Omit the id for all
+species. Like `validate`, this neither writes migrations nor spawns animals or publishes changes.
+
+| Command | Output |
+| --- | --- |
+| `/ma schema export` | Refreshes `.schema/{species,animations,cosmetics,breed,variant}.json` from the validation schemas. Pick the matching JSON Schema in your YAML editor. |
+| `/ma docs export` | Refreshes `docs/dsl.md` with registered mechanics, targeters, goals, events, states, needs and stations, including addon entries. `?` marks optional arguments. |
+| `/ma lang extract` | Moves literal display text into `lang/en.yml` and updates references. See [localization](../configuration/localization.md). |
+
+For automatic reloads while editing, see [dev-mode and backups](../configuration/config.md).
 
 ## Content packs
 

@@ -162,7 +162,7 @@ class AnimalCardTest {
         val player = server.addPlayer()
         player.isSneaking = true
         val standIn = server.addPlayer()
-        val services = CardServices()
+        val services = CardServices(equipment = CardCosmetics())
         val card = AnimalCard(plugin, services, { it() }, { _, show -> show() }, { error(it) })
         card.onLoad(CoreRegistries {})
         card.onEnable(
@@ -175,7 +175,9 @@ class AnimalCardTest {
         fun messages(): String = generateSequence(player::nextMessage).joinToString("\n")
 
         card.clicked(event)
-        assertTrue("gene.unknown" in messages())
+        val first = messages()
+        assertTrue("gene.unknown" in first)
+        assertTrue("Translated horse" in first)
         player.inventory.setItemInMainHand(ItemStack(Material.SPYGLASS))
         card.clicked(event)
         assertTrue("0.31" in messages())
@@ -457,7 +459,7 @@ private class CardServices(
                 equipment?.let {
                     CompiledSpecies(
                         id,
-                        "Horse",
+                        "species.horse.name",
                         BodySpec.Carrier(1.0, 1.0),
                         MovementClass.GROUND,
                         emptyList(),
@@ -489,7 +491,12 @@ private class CardServices(
                 key: String,
                 player: Player?,
                 values: Map<String, String>,
-            ): String = "$key ${values["value"].orEmpty()}"
+            ): String =
+                when (key) {
+                    "species.horse.name" -> "Translated horse"
+                    "gui.card.chat" -> values.getValue("name")
+                    else -> "$key ${values["value"].orEmpty()}"
+                }
         }
 
     override fun card(): CardSettings = settings

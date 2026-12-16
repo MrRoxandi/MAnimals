@@ -13,6 +13,8 @@ import org.bukkit.entity.Entity
 /** What the `/ma` commands do; [MaCommand] only parses and formats. */
 @Suppress("TooManyFunctions")
 internal interface MaActions {
+    val tools: MaTools? get() = null
+
     fun reload(): LoadReport
 
     fun validate(): LoadReport

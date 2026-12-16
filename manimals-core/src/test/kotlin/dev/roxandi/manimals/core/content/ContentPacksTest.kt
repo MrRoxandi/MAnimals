@@ -84,9 +84,11 @@ class ContentPacksTest {
         write("alpha/patches/base/templates/bird.yml", "weight: '*3'")
         write("alpha/patches/manimals/species/cow.yml", "name: changed")
         write("alpha/patches/manimals/species/cat.yml", "name: changed")
+        val cow = root.resolve("species").createDirectories().resolve("cow.yml")
+        cow.writeText("name: mine")
         val report =
             loader(
-                ContentFile("species", "cow", "name: mine", FileOrigin.SERVER),
+                ContentFile("species", "cow", cow.readText(), FileOrigin.SERVER),
                 ContentFile("species", "cat", "name: builtin", FileOrigin.BUILTIN),
             ).reload()
         val files = checkNotNull(report.snapshot) { report.diagnostics }.files
@@ -99,6 +101,9 @@ class ContentPacksTest {
         assertEquals("beta", field("base:duck", "name"))
         assertEquals(6.0, field("base:duck", "weight").toDouble())
         assertEquals("mine", field("cow", "name"))
+        assertTrue("config-version: 2" in cow.readText())
+        val source = root.resolve("packs/base/species/duck.yml")
+        assertEquals("extends: [bird]\nname: original", source.readText())
         assertEquals("changed", field("cat", "name"))
         assertEquals(1, report.diagnostics.count { it.code.id == "MA-CFG-041" })
     }

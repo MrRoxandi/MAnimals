@@ -69,7 +69,7 @@ internal class MaCommand(
             }
 
             2 -> {
-                secondArgument(args[0], args[1])
+                suggestArgument(args[0], args[1])
             }
 
             else -> {
@@ -82,13 +82,16 @@ internal class MaCommand(
         }
     }
 
-    private fun secondArgument(
+    private fun suggestArgument(
         sub: String,
         prefix: String,
     ): List<String> {
-        val choices =
+        val options =
             when (sub) {
-                "validate", "spawn" -> return targets.speciesIds(prefix)
+                "validate", "spawn", "preview" -> return targets.speciesIds(prefix)
+                "docs", "schema" -> listOf("export")
+                "lang" -> listOf("extract")
+                "new" -> listOf("species")
                 "cosmetic" -> listOf("tune")
                 "pack" -> packActions
                 "behavior" -> listOf("graph", "trace", "set", "emit")
@@ -96,7 +99,7 @@ internal class MaCommand(
                 "time" -> listOf("0", "1", "2", "10")
                 else -> emptyList()
             }
-        return choices.filter { it.startsWith(prefix) }
+        return options.filter { it.startsWith(prefix) }
     }
 
     private fun dispatch(
@@ -105,6 +108,7 @@ internal class MaCommand(
         sender: CommandSender,
     ): List<String> =
         when (sub) {
+            in TOOL_COMMANDS -> actions.tools?.run(sub, rest, sender) ?: replies.usage(sender)
             "reload" -> reload(sender)
             "validate" -> validate(rest, sender)
             "cosmetic" -> tune(rest, sender)
@@ -151,7 +155,7 @@ internal class MaCommand(
                     listOf(replies.line("command.validate.notSpecies", sender, "id" to asked))
                 }
 
-                actions.species().any { it.id == id } -> {
+                id in report.candidates -> {
                     listOf(replies.line("command.validate.compiled", sender, "id" to id.toString()))
                 }
 
@@ -178,6 +182,7 @@ internal class MaCommand(
     companion object {
         const val ROOT = "manimals.admin"
         val SUBCOMMANDS =
-            listOf("reload", "validate", "spawn", "inspect", "debug", "behavior", "time", "cosmetic", "pack")
+            listOf("reload", "validate", "spawn", "inspect", "debug", "behavior", "time", "cosmetic", "pack") +
+                TOOL_COMMANDS
     }
 }

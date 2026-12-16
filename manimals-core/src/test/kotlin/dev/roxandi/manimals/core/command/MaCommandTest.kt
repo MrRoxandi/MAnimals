@@ -72,7 +72,7 @@ internal class FakeActions(
 
     override fun reload(): LoadReport = LoadReport(emptyList(), CoreSnapshot(7, emptyMap(), emptyList()))
 
-    override fun validate(): LoadReport = LoadReport(emptyList(), null)
+    override fun validate(): LoadReport = LoadReport(emptyList(), null, candidates = species().associateBy { it.id })
 
     override fun revision(): Long = 7
 

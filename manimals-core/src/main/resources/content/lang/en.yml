@@ -8,12 +8,18 @@ command:
   noTarget: "MAnimals: point at an animal or give its entity id"
   noBehavior: "MAnimals: this animal has no behavior"
   usage: |-
-    MAnimals: /ma <reload|validate|spawn|inspect|debug|behavior|time|pack>
+    MAnimals: /ma <reload|validate|spawn|inspect|debug|behavior|time|pack|schema|docs|new|lang|preview>
     MAnimals: /ma spawn <species> [breed] [gene=value…] [--at world,x,y,z]
     MAnimals: /ma inspect [entity] [--source <path>]
     MAnimals: /ma debug <lod|tag>
     MAnimals: /ma behavior <trace|graph|set|emit>
     MAnimals: /ma time [multiplier]
+  tools:
+    usage: "MAnimals: /ma schema export, /ma docs export, /ma new species <id> --from <template>, /ma lang extract, /ma preview [species]"
+    saved: "MAnimals: saved {detail}"
+    extracted: "MAnimals: extracted {detail} texts into lang/en.yml. Run /ma reload."
+    failed: "MAnimals: could not update files: {detail}"
+    empty: "MAnimals: no matching species"
   reload:
     done: "content revision {revision} published"
     failed: "content is not reloaded; revision {revision} stays"

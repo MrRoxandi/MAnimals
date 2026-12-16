@@ -66,6 +66,7 @@ public class LoadReport(
     /** False while no section schema is registered, so a misspelled key goes unnoticed. */
     public val keysChecked: Boolean = true,
     public val matrix: List<String> = emptyList(),
+    public val candidates: Map<NamespacedId, CompiledSpecies> = emptyMap(),
 ) {
     /** True when at least one error keeps the content from being published. */
     public val failed: Boolean get() = diagnostics.any { it.severity == Severity.ERROR }
@@ -106,6 +107,7 @@ public class CoreSnapshot(
     public val db: DatabaseSettings = DatabaseSettings(),
     /** The cosmetics of `cosmetics/` by id (P4-05). */
     public val cosmetics: Map<String, dev.roxandi.manimals.api.Cosmetic> = emptyMap(),
+    public val devMode: Boolean = false,
 ) : ContentSnapshot {
     public companion object {
         /** The snapshot before any content was loaded; a failed first load still gives modules something. */
@@ -175,7 +177,12 @@ public class ContentLoader(
         batch: ContentPacks,
         diagnostics: MutableList<Diagnostic>,
     ): LoadReport {
-        val files = mergeSources() + batch.files
+        val edits = dataRoot?.let { ConfigFiles(it) }
+        val files =
+            mergeSources().map { source ->
+                val upgraded = edits?.plan(source) ?: source
+                if (publish) upgraded else source
+            } + batch.files
         val (curveFiles, categoryFiles) = files.partition { it.category.isEmpty() }
         val curves = curves(curveFiles, diagnostics)
         val parsed = parse(categoryFiles, diagnostics)
@@ -189,7 +196,8 @@ public class ContentLoader(
         val patches = PatchApplier(batch.targeted(parsed.mapValues { it.value.file }), patchSink, batch.info.keys)
         diagnostics += patchSink.diagnostics
         val templates = parsed.values.filter { it.file.category == "templates" }.associate { it.file.id to it.root }
-        val settings = settings(diagnostics)
+        val settings = settings(diagnostics, edits)
+        val devMode = devMode(settings, diagnostics)
         val constants = (settings?.get("constants") as? MapNode)?.entries?.mapValues { it.value.value }.orEmpty()
         val flushPeriod = flushPeriod(settings, diagnostics)
         val animation = animationSettings(settings, diagnostics)
@@ -229,6 +237,7 @@ public class ContentLoader(
         val errors = diagnostics.any { it.severity == Severity.ERROR }
         val snapshot =
             if (publish && !errors) {
+                edits?.save()
                 batch.install()
                 packs = batch.info
                 revision++
@@ -250,12 +259,13 @@ public class ContentLoader(
                     compiled.stages,
                     db,
                     cosmetics,
+                    devMode = devMode,
                 ).also { published = it }
             } else {
                 null
             }
         val report = finish(diagnostics, snapshot)
-        return LoadReport(report.diagnostics, snapshot, report.keysChecked, matrix)
+        return LoadReport(report.diagnostics, snapshot, report.keysChecked, matrix, species)
     }
 
     // The templates each species extends, the nearest first (R-COS-04); the last of `extends` wins.
@@ -377,7 +387,12 @@ public class ContentLoader(
             when {
                 root is MapNode -> {
                     if (!validId(file, root, diagnostics)) return@forEach
-                    val content = if (file.category in TEMPLATED) migrateSpecies(root) else root
+                    val content =
+                        if (file.category in TEMPLATED) {
+                            migrateSpecies(root)
+                        } else {
+                            root.copy(entries = root.entries - VERSION)
+                        }
                     result["${file.category}/${file.id}"] = Parsed(file, content)
                 }
 
@@ -450,10 +465,13 @@ public class ContentLoader(
     }
 
     /** The tree of `config.yml`; a broken config is a diagnostic like any other. */
-    private fun settings(diagnostics: MutableList<Diagnostic>): MapNode? {
+    private fun settings(
+        diagnostics: MutableList<Diagnostic>,
+        edits: ConfigFiles?,
+    ): MapNode? {
         val text =
             try {
-                config()
+                config()?.also { edits?.plan(ContentFile("", "config", it, FileOrigin.SERVER)) }
             } catch (e: IOException) {
                 diagnostics +=
                     Diagnostic(
@@ -497,6 +515,19 @@ public class ContentLoader(
     private companion object {
         // A behavior file is resolved by the behavior compiler, which has its own template registry.
         private val TEMPLATED: Set<String> = setOf("species", "templates")
+    }
+}
+
+private fun devMode(
+    settings: MapNode?,
+    diagnostics: MutableList<Diagnostic>,
+): Boolean {
+    val node = settings?.get("dev-mode") ?: return false
+    return if (node is ScalarNode && node.type == ScalarType.BOOL) {
+        node.value.toBoolean()
+    } else {
+        diagnostics.wrongValue(node, "dev-mode must be true or false")
+        false
     }
 }
 

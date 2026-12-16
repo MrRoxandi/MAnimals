@@ -29,6 +29,8 @@ import org.mockbukkit.mockbukkit.ServerMock
 import org.mockbukkit.mockbukkit.plugin.PluginMock
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
+import kotlin.io.path.exists
+import kotlin.io.path.readText
 import kotlin.io.path.writeText
 
 private val SPECIES =
@@ -49,6 +51,36 @@ private val SPECIES =
 
 class MaCommandCoreTest {
     @Test
+    fun `author commands validate the pending files without publishing or bypassing permissions`() {
+        val commands = MaCommands(core, server)
+        val sender = server.consoleSender
+        val player = server.addPlayer()
+        val revision = core.revision
+        root
+            .resolve("templates")
+            .createDirectories()
+            .resolve("herd.yml")
+            .writeText("abstract: true")
+        core.reload()
+        commands.handle(player, "schema export")
+        assertFalse(root.resolve(".schema").exists())
+        commands.handle(sender, "schema export")
+        assertTrue("movement" in root.resolve(".schema/species.json").readText())
+        commands.handle(sender, "docs export")
+        assertTrue(root.resolve("docs/dsl.md").exists())
+        commands.handle(sender, "new species ox --from herd")
+        assertTrue(root.resolve("species/ox.yml").exists())
+        assertFalse(core.validate().failed)
+        assertTrue(commands.handle(sender, "preview").any { "manimals:ox" in it })
+        assertEquals(revision + 1, core.revision)
+        assertEquals(null, core.species().get(NamespacedId.of("ox")))
+        commands.handle(sender, "lang extract")
+        assertTrue("species.ox.name" in root.resolve("lang/en.yml").readText())
+        assertTrue(commands.handle(sender, "new species ../bad --from herd").first().contains("MAnimals"))
+        assertTrue(commands.handle(sender, "docs wrong").first().contains("/ma"))
+    }
+
+    @Test
     fun `Cloud dispatches literals and completes only the remaining arguments`() {
         val manager =
             object : CommandManager<CommandSender>(
@@ -65,6 +97,8 @@ class MaCommandCoreTest {
         val sender = server.consoleSender
         val executor = manager.commandExecutor()
         executor.executeCommand(sender, "ma time 2").join()
+        executor.executeCommand(sender, "ma schema export").join()
+        assertTrue(root.resolve(".schema/species.json").exists())
         executor.executeCommand(sender, "ma time").join()
         assertEquals(2.0, core.timeScale)
         val suggestions = manager.suggestionFactory().suggestImmediately(sender, "ma debug ").list()
