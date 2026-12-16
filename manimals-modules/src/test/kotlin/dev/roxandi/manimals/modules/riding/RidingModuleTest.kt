@@ -12,6 +12,7 @@ import dev.roxandi.manimals.api.RideReasons
 import dev.roxandi.manimals.api.RidingSpec
 import dev.roxandi.manimals.api.SimulationTurn
 import dev.roxandi.manimals.api.StageSpec
+import dev.roxandi.manimals.api.TraitSpec
 import dev.roxandi.manimals.api.providers.ProtectionFlags
 import dev.roxandi.manimals.modules.shared.Guard
 import dev.roxandi.manimals.modules.shared.HORSE
@@ -28,6 +29,7 @@ import org.bukkit.event.Listener
 import org.bukkit.event.entity.EntityDamageEvent
 import org.bukkit.event.entity.EntityDismountEvent
 import org.bukkit.event.player.PlayerInputEvent
+import org.bukkit.event.player.PlayerSwapHandItemsEvent
 import org.bukkit.inventory.ItemStack
 import org.bukkit.util.Vector
 import org.junit.jupiter.api.AfterEach
@@ -222,19 +224,52 @@ class RidingModuleTest {
 
     @Test
     @Tag("R-RIDE-04")
-    fun `a long gallop wears the stamina down and the animal falls back to a trot`() {
+    fun `S-12 a long gallop wears the stamina down and the animal falls back to a walk`() {
         val rig = rig()
         val module = module(rig)
         val player = rig.server.addPlayer()
         module.mount(rig.pony, player)
         val body = rig.bodyOf as Mount
         module.steer(player, RideInput(forward = 1.0, sprint = true))
-        repeat(150) { module.onSimulate(turn(rig)) }
+        repeat(110) { module.onSimulate(turn(rig)) }
         assertTrue(module.stamina(rig.pony) < 0.2)
-        assertTrue(hypot(body.velocityNow.x, body.velocityNow.z) <= 0.2 * 0.7 + 1e-9)
+        assertEquals(0.08, hypot(body.velocityNow.x, body.velocityNow.z), 1e-9)
         module.steer(player, RideInput.NONE)
         repeat(100) { module.onSimulate(turn(rig)) }
         assertTrue(module.stamina(rig.pony) > 0.5)
+    }
+
+    @Test
+    @Tag("R-RIDE-07")
+    fun `only an inherited active trait fires and remounting keeps its cost and cooldown`() {
+        val rig = rig()
+        val module = module(rig)
+        val player = rig.server.addPlayer()
+        val horse = rig.pony
+        rig.traits = mapOf("dash" to TraitSpec("dash", 0.1, true, 50.0, 5))
+        module.mount(horse, player)
+        assertFalse(module.activate(horse, player))
+        horse.traits = setOf("dash")
+        assertFalse(module.activate(horse, rig.server.addPlayer("other")))
+        val swap = PlayerSwapHandItemsEvent(player, ItemStack(Material.AIR), ItemStack(Material.AIR))
+        module.swap(swap)
+        assertTrue(swap.isCancelled)
+        assertEquals(0.5, module.stamina(horse))
+        module.dismount(horse)
+        module.mount(horse, player)
+        assertTrue(module.activate(horse, player))
+        assertEquals(1, rig.emitted.count { it == "ability" })
+        repeat(5) { module.onSimulate(turn(rig)) }
+        assertTrue(module.activate(horse, player))
+        repeat(5) { module.onSimulate(turn(rig)) }
+        assertTrue(module.activate(horse, player))
+        assertEquals(2, rig.emitted.count { it == "ability" })
+        val before = module.stamina(horse)
+        module.fed(horse)
+        assertTrue(module.stamina(horse) > before)
+        module.dismount(horse)
+        repeat(200) { module.onSimulate(turn(rig)) }
+        assertEquals(1.0, module.stamina(horse))
     }
 
     @Test
@@ -287,6 +322,15 @@ class RidingModuleTest {
         module.onSimulate(turn(rig))
         assertEquals(0.02, hypot(body.velocityNow.x, body.velocityNow.z), 1e-9)
         assertEquals(6.0, body.yawNow.toDouble(), 1e-3)
+        assertEquals(4.8, Math.toDegrees(kotlin.math.atan2(-body.velocityNow.x, body.velocityNow.z)), 1e-6)
+        val layout = mapOf("jump" to "LEFT", "gallop" to "BACKWARD")
+        val default = InputMapper.map(player, keys, layout)
+        assertFalse(default.jump || default.sprint)
+        module.layout(player, "RIGHT", "FORWARD")
+        val custom = InputMapper.map(player, keys, layout)
+        assertTrue(custom.jump && custom.sprint)
+        module.layout(player, null, null)
+        assertEquals(default, InputMapper.map(player, keys, layout))
     }
 
     @Test

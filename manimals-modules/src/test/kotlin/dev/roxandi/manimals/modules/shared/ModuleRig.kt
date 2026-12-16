@@ -53,6 +53,7 @@ internal class Pony(
     override val breed: String? = null,
 ) : Animal {
     override var skin: String? = null
+    override var traits: Set<String> = emptySet()
     override val species = HORSE
 }
 
@@ -146,6 +147,7 @@ internal open class ModuleRig :
     var stages: List<dev.roxandi.manimals.api.StageSpec> = emptyList()
     val emitted = mutableListOf<String>()
     var riding: dev.roxandi.manimals.api.RidingSpec? = null
+    var traits = emptyMap<String, dev.roxandi.manimals.api.TraitSpec>()
     var trust = 0.0
     var guard: dev.roxandi.manimals.api.providers.ProtectionProvider? = null
     var wornIds: List<String> = emptyList()
@@ -267,6 +269,7 @@ internal open class ModuleRig :
             defaultSkin = defaultSkin,
             ownerBound = ownerBound,
             riding = riding,
+            traits = traits,
         )
 
     override fun all(): Collection<CompiledSpecies> = listOfNotNull(get(HORSE))

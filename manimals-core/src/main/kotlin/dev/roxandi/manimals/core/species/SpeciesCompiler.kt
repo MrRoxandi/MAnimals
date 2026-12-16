@@ -253,7 +253,16 @@ private class SpeciesBuilder(
             if (!NAME.matches(name)) {
                 diagnostics.wrong(entry.key, "a trait name uses only a-z, 0-9, _, - and .")
             } else if (chance != null) {
-                result[name] = TraitSpec(name, chance)
+                val cost = section.text("cost")?.toDoubleOrNull() ?: 0.0
+                if (!cost.isFinite() || cost < 0) diagnostics.wrong(entry.key, "trait cost must be non-negative")
+                result[name] =
+                    TraitSpec(
+                        name,
+                        chance,
+                        section.text("active") == "true",
+                        cost,
+                        section["cooldown"]?.let { values.duration(it) }?.ticks ?: 0L,
+                    )
             }
         }
         return result

@@ -303,7 +303,10 @@ public class MAnimalsCore(
             tags = { snapshot()?.tags ?: Tags() },
             settings = { snapshot()?.feeding ?: FeedingSettings() },
             control = { control },
-            grown = { animal, food -> binder.growOnFeed(animal, food.favorite) },
+            grown = { animal, food ->
+                binder.growOnFeed(animal, food.favorite)
+                riding()?.fed(animal)
+            },
         )
 
     private val deaths =

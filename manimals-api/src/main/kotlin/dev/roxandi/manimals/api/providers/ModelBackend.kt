@@ -41,6 +41,13 @@ public data class ModelTransform(
  */
 @Suppress("TooManyFunctions")
 public interface ModelBackend {
+    /** Tilt the model about its roots, in degrees. */
+    public fun tilt(
+        tracker: ModelTracker,
+        pitch: Double,
+        roll: Double,
+    ) {}
+
     /**
      * Draws [model] on [entity] in place of any model drawn on it by this backend before; a model that is drawn
      * already is kept. Null when the model is missing or the entity cannot carry it. Call it, like every method that

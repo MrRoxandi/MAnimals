@@ -47,6 +47,10 @@ private class Handle(
     val model: String,
 ) : ModelTracker {
     var animation: String? = null
+    var tilted: EntityTracker? = null
+
+    @Volatile
+    var angles = 0f to 0f
     var textures = emptyMap<String, TransformedItemStack>()
 
     fun item(bone: RenderedBone): TransformedItemStack = textures[bone.name().rawName()] ?: bone.group.itemStack
@@ -109,6 +113,23 @@ public class BetterModelBackend internal constructor(
         val name = handle.animation ?: return
         find(handle)?.stopAnimation(name)
         handle.animation = null
+    }
+
+    public override fun tilt(
+        tracker: ModelTracker,
+        pitch: Double,
+        roll: Double,
+    ) {
+        val target = find(tracker as Handle) ?: return
+        tracker.angles = Math.toRadians(pitch).toFloat() to Math.toRadians(roll).toFloat()
+        if (tracker.tilted === target) return
+        tracker.tilted = target
+        target.bones().filter { it.parent == null }.forEach { root ->
+            root.addLocalRotModifier({ it === root }) { rotation ->
+                val (x, z) = tracker.angles
+                rotation.rotateX(x).rotateZ(z)
+            }
+        }
     }
 
     public override fun setScale(

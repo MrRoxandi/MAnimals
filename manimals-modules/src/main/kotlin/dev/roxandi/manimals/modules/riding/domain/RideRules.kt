@@ -47,7 +47,8 @@ internal fun gaitOf(
     exhausted: Boolean,
 ): String? =
     when {
-        input.forward > 0.0 && input.sprint && !exhausted -> GALLOP
+        input.forward > 0.0 && exhausted -> WALK
+        input.forward > 0.0 && input.sprint -> GALLOP
         input.forward > 0.0 -> TROT
         input.forward < 0.0 || input.strafe != 0.0 -> WALK
         else -> null

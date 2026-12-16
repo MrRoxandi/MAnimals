@@ -176,6 +176,10 @@ class SpeciesCompilerTest {
     fun `the example horse and chicken compile as recorded`() {
         val report = load(examples())
         GoldenFile.assertMatches("species-horse.txt", dump(species(report, "horse")))
+        val dash = species(report, "horse").traits.getValue("dash")
+        assertTrue(dash.active)
+        assertEquals(30.0, dash.cost)
+        assertEquals(400L, dash.cooldown)
         GoldenFile.assertMatches("species-chicken.txt", dump(species(report, "chicken")))
     }
 

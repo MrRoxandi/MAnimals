@@ -68,7 +68,18 @@ public fun interface MovementController {
 }
 
 /** Riding of animals (R-RIDE-02 … R-RIDE-07, R-RIDE-11). Call it on the thread of the animal. */
+@Suppress("TooManyFunctions")
 public interface Riding {
+    /** Override the species jump and gallop keys for this player. Null restores the species layout. */
+    public fun layout(
+        player: Player,
+        gallop: String?,
+        jump: String?,
+    ) {}
+
+    /** A successful feeding restores stamina. */
+    public fun fed(animal: Animal) {}
+
     /** The player who steers [animal], or null. */
     public fun driver(animal: Animal): UUID?
 
