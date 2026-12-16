@@ -1,0 +1,11 @@
+id: swimmer
+abstract: true
+regions:
+  activity:
+    states:
+      follow_owner:
+        animation: swim
+        goal: follow{target=owner}
+      go_home:
+        animation: swim
+        goal: move_to{target=home}

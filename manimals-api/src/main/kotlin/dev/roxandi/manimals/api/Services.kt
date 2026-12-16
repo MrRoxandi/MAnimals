@@ -8,6 +8,9 @@ import org.bukkit.entity.Player
 /** The entry point of the plugin for addons: the services behind the loaded animals, species, spawner and modules. */
 @Suppress("TooManyFunctions")
 public interface MAnimals {
+    /** Replace the navigator of unmounted carriers. Null restores the built-in navigator. */
+    public fun navigator(navigator: Navigator?) {}
+
     /** The current tick of the persistent game clock, including the configured time scale. */
     public fun gameTick(): Long = 0L
 

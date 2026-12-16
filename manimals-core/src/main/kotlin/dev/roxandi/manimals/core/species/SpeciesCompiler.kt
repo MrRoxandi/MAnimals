@@ -8,6 +8,7 @@ import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.CosmeticSlotSpec
 import dev.roxandi.manimals.api.DropSpec
 import dev.roxandi.manimals.api.DropTable
+import dev.roxandi.manimals.api.FlightSpec
 import dev.roxandi.manimals.api.GeneSpec
 import dev.roxandi.manimals.api.GrowthSpec
 import dev.roxandi.manimals.api.MovementClass
@@ -468,6 +469,7 @@ private class SpeciesBuilder(
                 }.toMap()
         val requires = section["requires"]
         return RidingSpec(
+            flight = flight(section["flight"] as? MapNode),
             requires = ((requires as? ScalarNode)?.value?.let(::listOf) ?: strings(requires)).toSet(),
             gaits = RidingSpec.DEFAULT_GAITS + table("gaits").mapValues { it.value.toDoubleOrNull() ?: 0.0 },
             input = table("input"),
@@ -475,6 +477,19 @@ private class SpeciesBuilder(
             minTrust = section.text("min_trust")?.toDoubleOrNull() ?: RidingSpec.DEFAULT_MIN_TRUST,
             requireFlag = (tree["worldguard"] as? MapNode)?.text("require_flag"),
             dismountOnDamage = (tree["worldguard"] as? MapNode)?.text("dismount_on_damage") == "true",
+        )
+    }
+
+    private fun flight(section: MapNode?): FlightSpec {
+        val defaults = FlightSpec()
+        if (section == null) return defaults
+        val drain = section["stamina_drain"]?.let { values.rate(it)?.perTick } ?: defaults.staminaDrain
+        if (drain < 0 || !drain.isFinite()) diagnostics.wrong(section, "stamina_drain must be non-negative")
+        return defaults.copy(
+            maxHeight = section.text("max_height")?.toIntOrNull() ?: defaults.maxHeight,
+            staminaDrain = drain,
+            glide = section.text("glide")?.toBooleanStrictOrNull() ?: defaults.glide,
+            dive = section.text("dive")?.toBooleanStrictOrNull() ?: defaults.dive,
         )
     }
 

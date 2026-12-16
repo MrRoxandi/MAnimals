@@ -93,8 +93,6 @@ public interface BehaviorEffects {
     ): () -> Unit
 }
 
-// How high a body without AI hops over a block.
-private const val CARRIER_HOP = 0.42
 private const val HALF_TURN = 180.0
 
 /** [BehaviorEffects] of a Paper server. [text] turns a config text into the language of a player: a key of `lang/`. */
@@ -105,6 +103,8 @@ public class PaperEffects(
     private val settings: () -> BehaviorSettings = { BehaviorSettings() },
     private val localize: (String, Player?) -> String = { value, _ -> value },
 ) : BehaviorEffects {
+    internal var paths: CarrierPaths? = null
+
     public override fun sound(
         at: Location,
         sound: String,
@@ -168,18 +168,12 @@ public class PaperEffects(
             mob.pathfinder.moveTo(to, speed)
             return
         }
-        // ponytail: straight line and a hop at walls; the navigator of the movement controllers replaces it.
-        val way = to.toVector().subtract(mob.location.toVector()).setY(0)
-        if (way.lengthSquared() == 0.0) return
-        val step = way.normalize().multiply(settings().carrierSpeed * speed)
-        val up = if (mob.isOnGround && mob.velocity.lengthSquared() < STUCK) CARRIER_HOP else mob.velocity.y
-        mob.velocity = Vector(step.x, up, step.z)
-        mob.setRotation(yaw(way), 0f)
+        paths?.steer(mob, to, settings().carrierSpeed * speed)
     }
 
     public override fun halt(mob: Mob) {
         if (mob.isCarrier) {
-            mob.velocity = Vector(0.0, mob.velocity.y, 0.0)
+            if (mob.passengers.none { it is Player }) mob.velocity = Vector()
         } else {
             mob.pathfinder.stopPathfinding()
         }
@@ -218,7 +212,6 @@ public class PaperEffects(
 
     private companion object {
         private const val SPREAD = 0.4
-        private const val STUCK = 0.01
     }
 }
 

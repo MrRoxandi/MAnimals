@@ -1,0 +1,6 @@
+abstract: true
+body: { movement: flying }
+behavior: { extends: [roam, pet, mount, flyer] }
+riding:
+  controllers: { air: flying, ground: ground, water: swimming }
+  flight: { max_height: 220, stamina_drain: 2/s, glide: true, dive: true }

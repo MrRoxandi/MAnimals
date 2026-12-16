@@ -31,7 +31,7 @@ import org.junit.jupiter.api.Test
 
 private const val GROUND = "body: { type: HORSE, movement: ground }\n"
 
-class SpeciesCompilerTest {
+class SpeciesTagsTest {
     @Test
     fun `version two removes inherited legacy tags and rejects new bare tags`() {
         val files =
@@ -56,33 +56,35 @@ class SpeciesCompilerTest {
         assertEquals(setOf("prey", "herd"), cow.tags)
         assertEquals(listOf("grain", "seeds"), cow.needs.getValue(NamespacedId.of("hunger")).diet)
     }
+}
 
-    private fun load(
-        files: Map<String, String>,
-        /** RoseLoot is there for the examples, one of which names one of its tables. */
-        plugins: Set<String> = setOf("RoseLoot", "CraftEngine"),
-    ): LoadReport {
-        val source =
-            ContentSource {
-                files.map { (path, text) ->
-                    val name = path.substringAfter('/').removeSuffix(".yml")
-                    ContentFile(path.substringBefore('/'), name, text, FileOrigin.SERVER)
-                }
+private fun load(
+    files: Map<String, String>,
+    /** RoseLoot is there for the examples, one of which names one of its tables. */
+    plugins: Set<String> = setOf("RoseLoot", "CraftEngine"),
+): LoadReport {
+    val source =
+        ContentSource {
+            files.map { (path, text) ->
+                val name = path.substringAfter('/').removeSuffix(".yml")
+                ContentFile(path.substringBefore('/'), name, text, FileOrigin.SERVER)
             }
-        val schemas = SchemaRegistry(GAME_VALUES) { it in plugins }.apply { registerSpecies() }
-        return ContentLoader(listOf(source), schemas, SpeciesCompiler { it in plugins }).reload()
-    }
+        }
+    val schemas = SchemaRegistry(GAME_VALUES) { it in plugins }.apply { registerSpecies() }
+    return ContentLoader(listOf(source), schemas, SpeciesCompiler { it in plugins }).reload()
+}
 
-    private fun examples() = Fixtures.all().filterKeys { it.startsWith("species/") || it.startsWith("templates/") }
+private fun examples() = Fixtures.all().filterKeys { it.startsWith("species/") || it.startsWith("templates/") }
 
-    private fun species(
-        report: LoadReport,
-        id: String,
-    ): CompiledSpecies {
-        assertTrue(!report.failed, report.diagnostics.toString())
-        return checkNotNull(report.snapshot?.species?.get(NamespacedId.of(id)))
-    }
+private fun species(
+    report: LoadReport,
+    id: String,
+): CompiledSpecies {
+    assertTrue(!report.failed, report.diagnostics.toString())
+    return checkNotNull(report.snapshot?.species?.get(NamespacedId.of(id)))
+}
 
+class SpeciesCompilerTest {
     private fun dump(species: CompiledSpecies): String =
         buildString {
             appendLine("id: ${species.id}")
@@ -645,6 +647,7 @@ class SpeciesCompilerTest {
             body: { type: HORSE, movement: ground }
             riding:
               controllers: { ground: ground, harness: harness }
+              flight: { max_height: 170, stamina_drain: 4/s, glide: false, dive: false }
               input: { gallop: SPRINT }
               gaits: { walk: 0.3, gallop: 1.2 }
               requires: saddle
@@ -657,9 +660,16 @@ class SpeciesCompilerTest {
         assertEquals(mapOf("gallop" to "SPRINT"), riding.input)
         assertEquals(mapOf("ground" to "ground", "harness" to "harness"), riding.controllers)
         assertEquals(60.0, riding.minTrust)
+        assertEquals(
+            dev.roxandi.manimals.api
+                .FlightSpec(170, 0.2, false, false),
+            riding.flight,
+        )
         val list = "body: { type: HORSE, movement: ground }\nriding: { requires: [saddle, bridle] }"
         val plain = checkNotNull(species(load(mapOf("species/y.yml" to list)), "y").riding)
         assertEquals(setOf("saddle", "bridle"), plain.requires)
+        val invalid = GROUND + "riding: { flight: { stamina_drain: -4/s } }"
+        assertTrue(load(mapOf("species/y.yml" to invalid)).failed)
         assertEquals(RidingSpec.DEFAULT_GAITS, plain.gaits)
         assertEquals(RidingSpec.DEFAULT_MIN_TRUST, plain.minTrust)
         assertNull(species(load(mapOf("species/z.yml" to "body: { type: HORSE, movement: ground }")), "z").riding)

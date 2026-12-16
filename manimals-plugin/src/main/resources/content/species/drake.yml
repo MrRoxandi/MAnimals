@@ -1,0 +1,15 @@
+extends: [flyer]
+name: Drake
+body: { type: carrier, hitbox: { width: 3.0, height: 2.5 } }
+model:
+  stages:
+    egg: { item: minecraft:dragon_egg, incubation: { days: 7, heat: lava_nearby } }
+    hatchling: { model: drake_baby, scale: 0.3, duration: 10d, rideable: false }
+    juvenile: { model: drake, scale: 0.6, duration: 20d, rideable: false }
+    adult: { model: drake, scale: 1.0, rideable: true }
+riding:
+  seats: [seat#rider, seat#passenger]
+skins: { available: [emerald, obsidian, frost], owner_bound: true }
+cosmetic_slots: { saddle: {}, armor: {}, head: {}, decor: {} }
+taming: [imprinting]
+worldguard: { require_flag: manimals-fly }

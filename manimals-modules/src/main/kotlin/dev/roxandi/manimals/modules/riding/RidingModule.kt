@@ -29,6 +29,7 @@ import dev.roxandi.manimals.modules.riding.domain.HarnessController
 import dev.roxandi.manimals.modules.riding.domain.LEASH
 import dev.roxandi.manimals.modules.riding.domain.LeashController
 import dev.roxandi.manimals.modules.riding.domain.MountCheck
+import dev.roxandi.manimals.modules.riding.domain.SpatialController
 import dev.roxandi.manimals.modules.riding.domain.Stamina
 import dev.roxandi.manimals.modules.riding.domain.WALK
 import dev.roxandi.manimals.modules.riding.domain.gaitOf
@@ -81,6 +82,7 @@ private const val LEASH_SLACK = 3.0
 private const val CONTROLLER = "controller:"
 private const val DEFAULT = "default"
 private val STEP = NamespacedKey("manimals", "ride_step")
+private val ENERGY = NamespacedId.of("energy")
 
 /** Sitting on animals, steering them on the ground and their stamina (R-RIDE-01, R-RIDE-03 … R-RIDE-07). */
 @Suppress("TooManyFunctions", "ReturnCount")
@@ -101,6 +103,7 @@ public class RidingModule(
         var yaw: Double,
         val energy: Energy,
         var controller: String = GROUND,
+        var situation: String? = null,
         var age: Int = 0,
     )
 
@@ -132,6 +135,7 @@ public class RidingModule(
         register(GROUND, GroundController)
         register(HARNESS, HarnessController)
         register(LEASH, LeashController)
+        SpatialController.entries.forEach { register(it.name.lowercase(), it) }
     }
 
     override fun onEnable(snapshot: ContentSnapshot) {
@@ -379,20 +383,97 @@ public class RidingModule(
         val spec = services.species().get(animal.species)?.riding ?: RidingSpec()
         val energy = ride.energy
         val gait = gaitOf(input, energy.stamina.exhausted)
-        energy.stamina = stepStamina(energy.stamina, maxStamina(animal), gait, DRAIN, recovery(animal), REST, RESUME)
-        if (ride.age++ % RESOLVE_EVERY == 0) {
-            ride.controller = chosen(animal, plugin.server.getPlayer(ride.driver), situationOf(animal, body), spec)
-        }
         val cargo = trailers.pull(animal.id, body, harnessed(animal), kotlin.math.abs(ride.speed))
-        val context = context(animal, spec, gait, input.forward < 0.0, null, cargo)
-        val next = controller(ride.controller).step(RideState(ride.speed, ride.yaw), input, context)
+        val base = context(animal, spec, gait, input.forward < 0.0, null, cargo)
+        val context = steering(animal, ride, input, body, spec, base)
+        val flying = ride.controller == "flying" || ride.controller == "hover"
+        val result = controller(ride.controller).step(RideState(ride.speed, ride.yaw), input, context)
+        val next = if (flying) permitted(body, ride, result) else result
+        spend(animal, energy, context, flying, next)
         val turn = Math.IEEEremainder(next.yaw - ride.yaw, FULL_TURN).coerceIn(-TURN_RATE, TURN_RATE)
-        val drift = if (gait == GALLOP) turn * DRIFT_SHARE else 0.0
+        val drift = if (!flying && gait == GALLOP) turn * DRIFT_SHARE else 0.0
         ride.speed = next.speed
         ride.yaw = next.yaw
         move(animal, body, next, input.jump, next.yaw - drift)
         val pitch = Math.toDegrees(-atan2(body.velocity.y, context.top)).coerceIn(-MAX_PITCH, MAX_PITCH)
-        control.ridingPose(animal, "ride_${gait ?: "idle"}", pitch, -turn)
+        control.ridingPose(animal, animation(ride.controller, gait, next), pitch, -turn)
+    }
+
+    private fun spend(
+        animal: Animal,
+        energy: Energy,
+        context: RideContext,
+        flying: Boolean,
+        next: RideState,
+    ) {
+        if (flying && context.landing && !context.grounded) return
+        val powered = flying && (!context.grounded || (next.vertical ?: 0.0) > 0)
+        energy.stamina =
+            stepStamina(
+                energy.stamina,
+                maxStamina(animal),
+                if (powered) GALLOP else context.gait,
+                if (powered) context.flight.staminaDrain else DRAIN,
+                recovery(animal),
+                REST,
+                RESUME,
+            )
+    }
+
+    private fun permitted(
+        body: Mob,
+        ride: Ride,
+        next: RideState,
+    ): RideState {
+        body.fallDistance = 0f
+        val guard = services.protection() ?: return next
+        val (x, z) = heading(next.yaw, next.speed)
+        val at = body.location.add(x, next.vertical ?: 0.0, z)
+        return if (guard.allowed(ProtectionFlags.FLY, at, plugin.server.getPlayer(ride.driver))) {
+            next
+        } else {
+            next.copy(speed = 0.0, vertical = -BRAKE)
+        }
+    }
+
+    private fun animation(
+        controller: String,
+        gait: String?,
+        next: RideState,
+    ): String =
+        when {
+            controller == "swimming" -> "swim"
+            controller != "hover" && controller != "flying" -> "ride_${gait ?: "idle"}"
+            (next.vertical ?: 0.0) < 0 -> "glide"
+            controller == "hover" && gait == null -> "fly_idle"
+            else -> "fly"
+        }
+
+    private fun steering(
+        animal: Animal,
+        ride: Ride,
+        input: RideInput,
+        body: Mob,
+        spec: RidingSpec,
+        base: RideContext,
+    ): RideContext {
+        val rider = plugin.server.getPlayer(ride.driver)
+        val current = situationOf(animal, body)
+        val takeoff = input.jump || (input.sprint && ride.speed >= base.top)
+        val situation = if (current == GROUND && takeoff && "air" in spec.controllers) "air" else current
+        if (ride.age++ % RESOLVE_EVERY == 0 || situation != ride.situation) {
+            ride.situation = situation
+            ride.controller = chosen(animal, rider, situation, spec)
+        }
+        val flying = ride.controller == "flying" || ride.controller == "hover"
+        val blocked = flying && services.protection()?.allowed(ProtectionFlags.FLY, body.location, rider) == false
+        return base.copy(
+            pitch = rider?.location?.pitch?.toDouble() ?: 0.0,
+            grounded = body.isOnGround,
+            flight = spec.flight,
+            clearance = spec.flight.maxHeight - body.location.y,
+            landing = blocked || ride.energy.stamina.exhausted || control.needs(animal)[ENERGY] == 0.0,
+        )
     }
 
     // R-RIDE-02: a leashed animal that could be ridden goes after the holder, at a walk, until it is close.
@@ -447,7 +528,7 @@ public class RidingModule(
         val (x, z) = heading(headingYaw, state.speed)
         val up = if (jump && body.isOnGround) jumpPower(animal.geneNumbers["jump"] ?: 0.0) else body.velocity.y
         body.setRotation(state.yaw.toFloat(), 0f)
-        body.velocity = Vector(x, up, z)
+        body.velocity = Vector(x, state.vertical ?: up, z)
     }
 
     // R-RIDE-02: the first step that names a controller wins.

@@ -5,6 +5,30 @@ import org.bukkit.entity.minecart.StorageMinecart
 import org.bukkit.event.HandlerList
 import java.util.UUID
 
+/** A block occupied by the feet of a carrier. */
+public data class Cell(
+    public val x: Int,
+    public val y: Int,
+    public val z: Int,
+)
+
+/** Select a neighbouring cell on the entity thread, or null to stop. */
+public fun interface Navigator {
+    public fun next(
+        start: Cell,
+        goal: Cell,
+        passable: (Cell) -> Boolean,
+    ): Cell?
+}
+
+/** Absolute flight ceiling and stamina points spent per tick. */
+public data class FlightSpec(
+    public val maxHeight: Int = 220,
+    public val staminaDrain: Double = 0.1,
+    public val glide: Boolean = true,
+    public val dive: Boolean = true,
+)
+
 /** Why a player may not sit on an animal; the key of the message `riding.<reason>`. */
 public object RideReasons {
     public const val NOT_RIDEABLE: String = "not_rideable"
@@ -35,6 +59,8 @@ public data class RideInput(
 public data class RideState(
     public val speed: Double = 0.0,
     public val yaw: Double = 0.0,
+    /** Null leaves vertical motion to vanilla gravity and jumping. */
+    public val vertical: Double? = null,
 )
 
 /** What a controller knows in one tick (R-RIDE-01, R-RIDE-11). */
@@ -57,6 +83,11 @@ public data class RideContext(
     public val draft: Double = 1.0,
     /** The heading a leash pulls to, in degrees, or null. */
     public val aim: Double? = null,
+    public val flight: FlightSpec = FlightSpec(),
+    public val grounded: Boolean = false,
+    public val pitch: Double = 0.0,
+    public val clearance: Double = Double.MAX_VALUE,
+    public val landing: Boolean = false,
 )
 
 /** One way to move a mount: from its state, what the rider asks for and the context it gives the next state. */

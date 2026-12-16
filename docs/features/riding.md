@@ -49,7 +49,7 @@ enough stamina the key is reserved but nothing is spent. Without an active trait
 A controller turns the input of the rider into the next speed and heading of the mount. The ground one is the default;
 `harness` (a cart: the load of `Riding.setLoad` against the gene `draft` slows the start, curves are wide) is used
 while a cosmetic that `enables: [harness]` is worn, and `leash` walks a leashed animal after the player who holds the
-lead. Which one moves an animal is chosen every second by the first that names one:
+lead. The first matching rule wins. The choice updates every second and when the situation changes:
 
 1. a handler of `ControllerResolveEvent` that sets `controller`;
 2. a worn cosmetic that enables `controller:<id>`, then the first inherited trait with `controller` in file order;
@@ -61,6 +61,29 @@ lead. Which one moves an animal is chosen every second by the first that names o
 An addon adds a controller with `Riding.register(id, controller)` and changes one with `Riding.decorate(id, priority)
 { inner -> ... }`; a decorator runs from the lowest priority to the highest, so the greater has the last word (a floor
 of ice that lowers the brake, for example). An id nobody registered runs as `ground`.
+
+## Flight and swimming
+
+The bundled `drake` extends `flyer`. Supply your own `drake_baby` and `drake` models for the hatchling
+and later stages. Only the adult can be ridden. To configure another species:
+
+```yaml
+extends: [flyer]
+body: { type: carrier, hitbox: { width: 3.0, height: 2.5 } }
+riding:
+  controllers: { ground: ground, air: flying, water: swimming }
+  flight: { max_height: 220, stamina_drain: 2/s, glide: true, dive: true }
+```
+
+Press jump or reach full gallop to take off. Move forward and look up to climb or down to dive.
+Release forward to glide with momentum, or use `air: hover` to hold altitude instead. `max_height`
+is an absolute Y coordinate. Exhaustion forces a descent. The `manimals-fly` flag also applies
+at the next position, so a mount cannot fly into a denied region.
+
+Use `extends: [swimmer]` for aquatic species. Jump rises; moving forward follows the rider's pitch.
+For unmounted carriers, an addon can replace path selection with `MAnimals.navigator(navigator)`.
+Choose a neighboring cell using the supplied clearance check, or return `null` to stop.
+Calling `MAnimals.navigator(null)` restores the built-in search.
 
 ## Trailers
 

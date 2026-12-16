@@ -11,6 +11,7 @@ import dev.roxandi.manimals.api.Genetics
 import dev.roxandi.manimals.api.MAnimals
 import dev.roxandi.manimals.api.Modules
 import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.api.Navigator
 import dev.roxandi.manimals.api.Pedigree
 import dev.roxandi.manimals.api.Spawner
 import dev.roxandi.manimals.api.Species
@@ -36,6 +37,8 @@ import dev.roxandi.manimals.core.behavior.BehaviorSettings
 import dev.roxandi.manimals.core.behavior.Behaviors
 import dev.roxandi.manimals.core.behavior.Bond
 import dev.roxandi.manimals.core.behavior.Brain
+import dev.roxandi.manimals.core.behavior.CarrierPaths
+import dev.roxandi.manimals.core.behavior.GridNavigator
 import dev.roxandi.manimals.core.behavior.PaperEffects
 import dev.roxandi.manimals.core.behavior.coreBehaviorRegistries
 import dev.roxandi.manimals.core.command.DebugTags
@@ -212,6 +215,12 @@ public class MAnimalsCore(
     private val stations: Stations =
         Stations({ registries.stations }, { snapshot()?.stations ?: StationSettings() }, log)
 
+    private val paths = CarrierPaths(this)
+
+    override fun navigator(navigator: Navigator?) {
+        paths.navigator = navigator ?: GridNavigator
+    }
+
     private val behaviors =
         Behaviors(
             content = { snapshot()?.behaviors.orEmpty() },
@@ -226,7 +235,7 @@ public class MAnimalsCore(
                 effects
                     ?: PaperEffects(plugin, scheduler, { snapshot()?.behavior ?: BehaviorSettings() }) { text, player ->
                         localizationValue.find(text, player) ?: text
-                    },
+                    }.also { it.paths = paths },
             placeholders = { registries.placeholderProviders.get(CORE_ID) ?: UnknownPlaceholders },
             feeding = { feeding },
             stations = { stations },
