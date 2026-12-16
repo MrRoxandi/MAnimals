@@ -32,7 +32,7 @@ internal fun <T : Any> tail(
     var current = start
     while (seen.add(current)) {
         val next = followers[current] ?: return current
-        current = next.singleOrNull() ?: return null
+        current = next.singleOrNull() ?: break
     }
     return null
 }

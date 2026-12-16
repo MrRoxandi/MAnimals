@@ -1,6 +1,11 @@
 package dev.roxandi.manimals.modules.rp
 
+import dev.roxandi.manimals.api.Animal
+import dev.roxandi.manimals.api.AnimalDeathEvent
 import dev.roxandi.manimals.api.CosmeticSlotSpec
+import dev.roxandi.manimals.api.DeathCauses
+import dev.roxandi.manimals.api.Lod
+import dev.roxandi.manimals.api.SimulationTurn
 import dev.roxandi.manimals.core.animal.Individual
 import dev.roxandi.manimals.core.animal.IndividualCodec
 import dev.roxandi.manimals.core.animal.read
@@ -24,7 +29,15 @@ import java.util.UUID
 
 @Tag("R-RP-07")
 class WorkersTest {
-    private val rig = ModuleRig()
+    private var activity = "activity/idle"
+    private val checked = mutableListOf<String>()
+    private val rig =
+        object : ModuleRig() {
+            override fun inState(
+                animal: Animal,
+                path: String,
+            ) = (path == activity).also { checked += path }
+        }
     private val plugin = MockBukkit.createMockPlugin("Workers")
     private val player = rig.server.addPlayer().apply { isSneaking = true }
     private val body = HorseMock(rig.server, rig.pony.id)
@@ -71,6 +84,62 @@ class WorkersTest {
         rig.local = true
         rig.mayManage = false
         assertEquals(player, workers.hitch(body, player, 5.0))
+    }
+
+    @Test
+    fun `working dogs only check commands on active turns and the configured interval`() {
+        val turn = SimulationTurn(rig.pony, Lod.FULL, 1)
+        actions.onSimulate(turn.copy(catchUp = true))
+        actions.onSimulate(turn.copy(lod = Lod.SIMPLE))
+        rig.pony.livedTicks = 1
+        actions.onSimulate(turn)
+        assertTrue(checked.isEmpty())
+        rig.pony.livedTicks = actions.settings.interval
+        rig.skinOwner = player.uniqueId
+        rig.bodyOf = body
+        body.location = Location(rig.world, 40.0, 100.0, 40.0)
+        activity = "activity/watch"
+        actions.onSimulate(turn)
+        assertEquals(listOf(activity), checked)
+        checked.clear()
+        activity = "activity/gather"
+        actions.onSimulate(turn)
+        assertEquals(listOf("activity/watch", activity), checked)
+    }
+
+    @Test
+    fun `dogs exclude another owners herd and animals already on leads`() {
+        val workers = Workers(rig)
+        val leashed =
+            object : HorseMock(rig.server, UUID(1, 2)) {
+                override fun isLeashed() = true
+            }
+        val loose =
+            object : HorseMock(rig.server, UUID(1, 3)) {
+                override fun isLeashed() = false
+            }
+        rig.skinOwner = player.uniqueId
+        assertFalse(workers.herdMember(loose, player.uniqueId))
+        rig.speciesTags = setOf("herd")
+        assertFalse(workers.herdMember(leashed, player.uniqueId))
+        assertFalse(workers.herdMember(loose, UUID(0, 0)))
+        assertTrue(workers.herdMember(loose, player.uniqueId))
+    }
+
+    @Test
+    fun `cargo drops exactly once on death`() {
+        val here = Location(rig.world, 40.0, 100.0, 40.0)
+        val cargo = ItemStack(Material.WHEAT, 12)
+        rig.writeData(rig.pony, Bags, mapOf(3 to cargo))
+        repeat(2) { actions.unloadBags(AnimalDeathEvent(rig.pony, DeathCauses.PLAYER, player, here)) }
+        assertTrue(checkNotNull(rig.readData(rig.pony, Bags)).isEmpty())
+        assertEquals(
+            cargo,
+            rig.world.entities
+                .filterIsInstance<org.bukkit.entity.Item>()
+                .single()
+                .itemStack,
+        )
     }
 
     @Test

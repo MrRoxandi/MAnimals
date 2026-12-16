@@ -17,7 +17,13 @@ internal class Workers(
 ) {
     private val control get() = services.control()
 
-    fun pack(animal: Animal): Boolean = "bags" in services.species().get(animal.species)?.cosmeticSlots.orEmpty()
+    fun pack(animal: Animal): Boolean =
+        "bags" in
+            services
+                .species()
+                .get(animal.species)
+                ?.cosmeticSlots
+                .orEmpty()
 
     private fun nearby(
         body: Mob,
@@ -73,13 +79,18 @@ internal class Workers(
     }
 
     @Suppress("ReturnCount")
-    private fun herdMember(
+    fun herdMember(
         mob: Mob,
         owner: UUID,
     ): Boolean {
         if (mob.isLeashed || mob.passengers.isNotEmpty() || mob.vehicle != null) return false
         val animal = services.animals().get(mob) ?: return false
-        return "herd" in services.species().get(animal.species)?.tags.orEmpty() &&
-            services.taming()?.owner(animal) == owner
+        val tags =
+            services
+                .species()
+                .get(animal.species)
+                ?.tags
+                .orEmpty()
+        return "herd" in tags && services.taming()?.owner(animal) == owner
     }
 }
