@@ -7,6 +7,8 @@ All notable changes to MAnimals are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Animals remember individual players, share a cooldown across care gestures and can keep
+  visible scars. Added localized nearby emotes, hit zones and the `AnimalMemory` module API.
 - Herd leaders, shared danger alerts and defense, plus a `predator` template that hunts listed prey.
 - Flight, hovering and swimming controllers, the `flyer` and `swimmer` templates and a rideable adult
   drake. Unmounted carriers can route around obstacles using a replaceable navigator.

@@ -52,6 +52,7 @@ internal class Pony(
     override val stage: String? = "adult",
     override var breed: String? = null,
 ) : Animal {
+    override var livedTicks = 0L
     override var skin: String? = null
     override var traits: Set<String> = emptySet()
     override val species = HORSE
@@ -63,6 +64,7 @@ internal class FakeBackend(
     val bones: MutableMap<NamespacedId, Set<String>>,
 ) : ModelBackend {
     val journal = mutableListOf<String>()
+    val transforms = mutableMapOf<String, ModelTransform>()
 
     override fun spawnTracker(
         entity: Entity,
@@ -98,7 +100,7 @@ internal class FakeBackend(
     override fun boneWorldTransform(
         tracker: ModelTracker,
         bone: String,
-    ): ModelTransform? = null
+    ): ModelTransform? = transforms[bone]
 
     override fun attach(
         tracker: ModelTracker,

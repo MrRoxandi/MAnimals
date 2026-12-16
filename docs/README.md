@@ -15,6 +15,7 @@
 - [Feeding](features/feeding.md)
 - [Genetics and traits](features/genetics.md)
 - [Taming and trust](features/taming.md)
+- [Animal memory, gestures and scars](features/roleplay.md)
 - [Owners, access and limits](features/ownership.md)
 - [Keeping an animal in an item](features/storage.md)
 - [Commands to a tame animal](features/pet-commands.md)
