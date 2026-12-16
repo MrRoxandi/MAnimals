@@ -16,6 +16,7 @@ include(
     "manimals-bridge-template",
     "manimals-bridge-roseloot",
     "manimals-bridge-worldguard",
+    "manimals-bridge-marriagemaster",
     "manimals-plugin",
     "manimals-bridge-placeholderapi",
     "manimals-bridge-miniplaceholders",
