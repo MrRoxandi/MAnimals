@@ -217,4 +217,5 @@ public data class CompiledSpecies(
     public val diseases: Map<String, DiseaseSpec> = emptyMap(),
     public val defaultSkin: String? = null,
     public val ownerBound: Boolean = false,
+    public val predatorOf: Set<NamespacedId> = emptySet(),
 )

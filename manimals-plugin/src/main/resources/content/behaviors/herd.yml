@@ -1,5 +1,4 @@
-# The herd, simplified: a signal of danger sends the flock running, and a grazer may follow the herd for a while.
-# `@leader` and the leader's events come with P5-02; until then `follow` stays with the herd.
+# A herd member follows the elected adult and reacts to a shared threat.
 id: herd
 abstract: true
 params: { flee_speed: 1.6 }
@@ -10,8 +9,23 @@ regions:
         goal: flee{speed=${flee_speed}}
       follow:
         animation: walk
-        goal: follow{target=herd}
+        goal: follow{target=leader}
         after: 30s..60s -> ^idle
+        transitions:
+          - on: goal_failed -> ^idle
+      defend:
+        animation: run
+        goal: hunt{target=threat, speed=1.6, r=32}
+        after: 8s -> ^idle
+        transitions:
+          - on: goal_done -> ^idle
+          - on: goal_failed -> ^idle
     interrupts:
+      - on: danger{defend=true} -> ^defend
+        priority: 95
+      - on: danger -> ^flee
+        priority: 90
+      - on: signal{name=danger, defend=true} -> ^defend
+        priority: 95
       - on: signal:danger -> ^flee
         priority: 90

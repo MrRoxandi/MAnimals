@@ -4,6 +4,7 @@ import dev.roxandi.manimals.api.AnimalModule
 import dev.roxandi.manimals.api.MAnimals
 import dev.roxandi.manimals.modules.emotions.EmotionsModule
 import dev.roxandi.manimals.modules.genetics.GeneticsModule
+import dev.roxandi.manimals.modules.herd.HerdModule
 import dev.roxandi.manimals.modules.needs.NeedsModule
 import dev.roxandi.manimals.modules.personality.PersonalityModule
 import dev.roxandi.manimals.modules.products.ProductsModule
@@ -23,6 +24,7 @@ public object BuiltinModules {
     ): List<AnimalModule> =
         listOf(
             PersonalityModule(),
+            HerdModule(),
             EmotionsModule(),
             NeedsModule(services, dataFolder, log),
             StationsModule(),

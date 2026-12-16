@@ -1,0 +1,23 @@
+id: predator
+abstract: true
+extends: [roam]
+params: { hunt_radius: 16, dash_speed: 1.8 }
+regions:
+  activity:
+    states:
+      idle:
+        transitions:
+          - when: need(hunger) > 0.5 & near(#prey, ${hunt_radius}) -> stalk
+      stalk:
+        animation: walk
+        goal: follow{target=prey, distance=4, r=${hunt_radius}}
+        after: 2s -> dash
+        transitions:
+          - on: goal_failed -> ^idle
+      dash:
+        animation: run
+        goal: hunt{speed=${dash_speed}, r=${hunt_radius}}
+        after: 8s -> ^idle
+        transitions:
+          - on: goal_done -> ^idle
+          - on: goal_failed -> ^idle

@@ -29,13 +29,21 @@ internal class Neighbor(
     val distance: Double,
     /** The tags of a vanilla entity (`behavior.vanilla_tags`); an animal has the tags of its species. */
     val vanillaTags: Set<String> = emptySet(),
+    val observer: CompiledSpecies? = null,
 ) {
     /** `player`, `#tag`, a species id or an entity type id. */
     fun matches(target: String): Boolean {
-        if (target.startsWith("#")) return (species?.tags ?: vanillaTags).contains(target.substring(1))
+        if (target.startsWith("#")) return taggedRelative(target)
         val id = target.removePrefix("minecraft:")
         return type == id || (player && id == "player") || species?.id?.toString() == target || species?.id?.path == id
     }
+
+    private fun taggedRelative(target: String): Boolean =
+        when {
+            target == "#prey" -> species?.id in observer?.predatorOf.orEmpty()
+            target == "#predator" && observer?.id in species?.predatorOf.orEmpty() -> true
+            else -> target.substring(1) in (species?.tags ?: vanillaTags)
+        }
 
     fun tagged(tag: String): Boolean = matches("#${tag.removePrefix("#")}") || matches(tag)
 }
@@ -157,12 +165,14 @@ internal class WorldSnapshotCollector(
         if (radius <= 0) return Nearby(emptyList(), emptySet())
         val here = body.location
         val neighbors = ArrayList<Neighbor>()
+        val observer = speciesOf(body)
         val held = HashSet<String>()
         body.getNearbyEntities(radius, radius, radius).forEach {
-            if (it !is LivingEntity) return@forEach
+            if (it !is LivingEntity || !it.local()) return@forEach
             val distance = it.location.distance(here)
             if (distance > radius) return@forEach
-            neighbors += Neighbor(it.type.key.key, speciesOf(it), it is Player, distance, vanillaTags(it.type.key.key))
+            neighbors +=
+                Neighbor(it.type.key.key, speciesOf(it), it is Player, distance, vanillaTags(it.type.key.key), observer)
             if (it is Player) {
                 held += listOfNotNull(itemRef(it.inventory.itemInMainHand), itemRef(it.inventory.itemInOffHand))
             }

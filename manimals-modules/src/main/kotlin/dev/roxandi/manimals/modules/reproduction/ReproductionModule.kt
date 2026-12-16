@@ -21,6 +21,7 @@ import dev.roxandi.manimals.engine.random.SeededRandom
 import dev.roxandi.manimals.modules.reproduction.domain.Mate
 import dev.roxandi.manimals.modules.reproduction.domain.canConceive
 import dev.roxandi.manimals.modules.reproduction.domain.fertility
+import dev.roxandi.manimals.modules.shared.female
 import org.bukkit.Location
 import org.bukkit.entity.Entity
 import org.bukkit.entity.Mob
@@ -209,7 +210,7 @@ public class ReproductionModule(
                 ?.lowercase()
         val mate =
             Mate(
-                female = SeededRandom(current.id.leastSignificantBits).nextInt(2) == 0,
+                female = current.female(),
                 adult = current.stage == "adult" || (current.stage == null && species.stages.isEmpty()),
                 hunger = control.needs(current)[HUNGER] ?: current.needs[HUNGER] ?: 100.0,
                 available = stored.pregnancy == null && stored.cooldownUntil <= services.gameTick(),

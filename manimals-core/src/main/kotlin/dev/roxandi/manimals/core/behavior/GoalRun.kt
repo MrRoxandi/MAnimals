@@ -10,6 +10,7 @@ import org.bukkit.block.BlockFace
 import org.bukkit.block.Container
 import org.bukkit.block.data.Levelled
 import org.bukkit.entity.Item
+import org.bukkit.entity.Mob
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -68,6 +69,7 @@ internal class GoalRun(
                 "use_station" -> station(null)
                 "flee" -> flee()
                 "follow" -> follow()
+                "hunt" -> hunt()
                 "move_to" -> moveTo()
                 "look_at" -> lookAt()
                 else -> stop()
@@ -84,7 +86,7 @@ internal class GoalRun(
         // A target of a mechanic is followed where it goes.
         if (fixed != null) return fixed.entity?.takeIf { it.isValid }?.let(::Target) ?: fixed
         val name = (call.args["target"] as? String ?: otherwise).removePrefix("@")
-        val args = call.args - "r"
+        val args = if (name == "prey") call.args else call.args - "r"
         val found = targeters.find(brain, name, args, now())
         if (found.isNotEmpty() || reach <= 0) return found.firstOrNull()
         return targeters.find(brain, name, args + ("r" to reach), now()).firstOrNull()
@@ -249,6 +251,24 @@ internal class GoalRun(
         if (distance(place) <= ARRIVED || ++ticks > PATIENCE) return BehaviorStatus.DONE
         walk(place)
         return BehaviorStatus.RUNNING
+    }
+
+    private fun hunt(): BehaviorStatus {
+        val name = if (call.args["target"] == "threat") "threat" else "prey"
+        val prey = targeters.find(brain, name, call.args, now()).firstOrNull() ?: return BehaviorStatus.FAILED
+        val body = brain.body
+        if (prey.at.world != body.world ||
+            distance(prey.at) > number("r", brain.settings().herdRadius)
+        ) {
+            return BehaviorStatus.FAILED
+        }
+        val victim = prey.entity as? Mob ?: return BehaviorStatus.FAILED
+        if (distance(prey.at) > ARRIVED || !body.hasLineOfSight(victim)) {
+            walk(prey.at)
+            return BehaviorStatus.RUNNING
+        }
+        body.attack(victim)
+        return BehaviorStatus.DONE
     }
 
     private fun follow(): BehaviorStatus {

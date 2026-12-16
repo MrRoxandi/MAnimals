@@ -21,6 +21,7 @@ The numbers of this page can be changed in the [`behavior` section of config.yml
 | `use_station` | Walks to the nearest station of `type` and eats from it, drinks from it or rests there (see [Stations](stations.md)). | `goal_done` after use, `goal_failed` without such a station or when it is empty |
 | `flee` | Runs from `target` (`threat`) until `r` blocks away (16). | `goal_done` |
 | `follow` | Keeps within `distance` blocks (3) of `target` (`herd`). | `goal_failed` without a target |
+| `hunt` | Pursues `prey` or `target=threat` within `r` and attacks a visible mob in reach. | `goal_done` after one attack, `goal_failed` if the target is lost |
 | `move_to` | Walks to `target`. | `goal_done` or `goal_failed` |
 | `look_at` | Looks at `target` (`players`). | `goal_failed` without a target |
 | `stop` | Stands. | never |
@@ -118,7 +119,21 @@ That compiles a behavior of its own for the `baby` stage; the other stages run t
 
 `@crop{r, ripe}` is the nearest planting of the [CustomCrops bridge](crops.md), ripe by default.
 
-`@owner`, `@rider`, `@target`, `@leader`, `@mate`, `@young` and `@parent` find nobody yet.
+`@owner`, `@rider`, `@target`, `@mate`, `@young` and `@parent` find nobody yet.
+
+### Herds and predators
+
+The `herd` species tag links nearby members of the same species into a group.
+Members can be linked through a third animal. `@leader` picks the bravest adult,
+breaking ties by age. The leader does not follow itself. A member that spots a
+predator or takes damage warns the group with `signal:danger`. The `herd`
+behavior sends brave males to defend and the others to flee.
+
+For a hunting species, use `extends: [predator]` and set `predator_of: [chicken, rabbit]`
+at the species root. Once hunger exceeds 0.5 the predator stalks nearby prey
+and then dashes. Set `hunt_radius` and `dash_speed` in the behavior parameters.
+To make outside mobs trigger alarms, add their entity types to `predator` in
+`tags/entities.yml`.
 
 ## Events
 
