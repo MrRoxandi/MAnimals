@@ -51,28 +51,36 @@ private fun SchemaScope.breed(): SchemaType =
         key("name", text())
         key("genes", map(section { key("mean", geneValue(), required = true) }))
         key("controller", text())
+        key("variants", map(variant()))
+        key("roles", map(text()))
         // Q-250: the look of the breed over the one of its species.
         key("model") {
-            key(
-                "stages",
-                map(
-                    section {
-                        key("model", text())
-                        key("item", text())
-                        key("scale", decimal())
-                    },
-                ),
-            )
+            key("stages", map(stage()))
             key("animations", map(anyOf(text(), map(text()))))
         }
     }
 
-private fun SchemaScope.stage(skin: Boolean = false): SchemaType =
+private fun SchemaScope.variant(): SchemaType =
     section {
-        if (skin) key("textures", text())
-        key("model", text())
-        key("item", text())
-        key("scale", decimal())
+        key("name", text())
+        key("weight", decimal())
+        key("gene", text())
+        key("stages", map(stage()))
+        appearance()
+    }
+
+private fun SchemaScope.appearance() {
+    key("textures", text())
+    key("roles", map(text()))
+    key("fallback", map(text()))
+    key("model", text())
+    key("item", text())
+    key("scale", decimal())
+}
+
+private fun SchemaScope.stage(): SchemaType =
+    section {
+        appearance()
         key("duration", duration())
         key("rideable", bool())
         key("incubation", any())
@@ -112,6 +120,7 @@ private fun SchemaRegistry.registerCosmetics() {
 /** Registers the sections of a species file that the core reads. */
 internal fun SchemaRegistry.registerSpecies() {
     registerCosmetics()
+    registerProfiles()
     schema("species") {
         key("name", text())
         key("body", required = true) {
@@ -124,6 +133,7 @@ internal fun SchemaRegistry.registerSpecies() {
             }
         }
         key("model") {
+            key("profile", text())
             key("stages", map(stage()))
             key("animations", map(anyOf(text(), map(text()))))
         }
@@ -171,7 +181,9 @@ private fun SchemaScope.registerSkins() {
                 map(
                     section {
                         key("name", text())
-                        key("stages", map(stage(skin = true)))
+                        appearance()
+                        key("breeds", list(text()))
+                        key("stages", map(stage()))
                         key("cosmetics", map(any()))
                     },
                 ),
@@ -299,6 +311,7 @@ private fun SchemaScope.registerGeneticsSections() {
         ),
     )
     key("breeds", anyOf(list(text()), map(breed())))
+    key("variants", map(variant()))
     key(
         "traits",
         map(
@@ -347,6 +360,10 @@ private fun SchemaScope.registerDeathSections() {
 /** The schema of one file of `breeds/`. */
 internal fun breedFileSchema(): SchemaRegistry =
     SchemaRegistry(hasFeature = { false }).apply {
+        schema("variant") {
+            key("id", text())
+            (variant() as dev.roxandi.quill.core.SectionOf).fields.forEach { (name, field) -> key(name, field.type) }
+        }
         schema("breed") {
             key("id", text())
             val body = breed()

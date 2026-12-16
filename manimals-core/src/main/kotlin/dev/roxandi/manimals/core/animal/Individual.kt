@@ -52,6 +52,7 @@ public data class Individual(
     public override val traits: Set<String> = emptySet(),
     /** The skin of the animal (R-SKIN-01); null for the plain look of its species. */
     public override val skin: String? = null,
+    public override val variant: String? = null,
 ) : Animal {
     override val livedTicks: Long get() = loadedTicks
 

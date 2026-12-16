@@ -65,7 +65,7 @@ internal abstract class Mechanic(
 
 internal object AnimationMechanic : Mechanic("animation", { required("name", TEXT) }) {
     override fun apply(use: MechanicUse) {
-        use.brain?.animator?.once(use.now, use.text("name") ?: return)
+        use.brain?.playOnce(use.now, use.text("name") ?: return)
     }
 }
 

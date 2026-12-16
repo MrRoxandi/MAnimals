@@ -91,7 +91,7 @@ public class SkinsModule(
         val current = state(animal)
         if (current.rolled) return
         val spec = services.species().get(animal.species) ?: return
-        val skins = spec.skins
+        val skins = spec.skins.filterValues { it.allows(animal.breed) }
         val default = if (spec.defaultSkin == "by_breed") animal.breed else spec.defaultSkin
         val skin =
             rolled(
@@ -114,6 +114,7 @@ public class SkinsModule(
             .species()
             .get(animal.species)
             ?.skins
+            ?.filterValues { it.allows(animal.breed) }
             ?.keys
             .orEmpty()
 

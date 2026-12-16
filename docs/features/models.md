@@ -26,7 +26,84 @@ When BetterModel has no model of that name, the animal looks like its vanilla bo
 per model. A [carrier](../configuration/species.md#carrier-bodies) without a model cannot be seen. Models added later
 appear after `/bettermodel reload`. Models are taken off the animals when the server stops and put back on start.
 
-## Animations
+## Natural colours and skins
+
+The animal keeps its natural `variant` when it wears a cosmetic skin. At spawn or birth, the server
+filters variants against the final genes, then chooses one by relative weight (default `1`).
+`gene: coat=ab` also accepts `ba`. No eligible entry means the normal breed or species appearance.
+Existing animals without a variant keep their appearance. Removing a skin reveals the saved colour.
+
+```yaml
+variants:
+  slate: { weight: 5, textures: pigeon_rock }
+breeds:
+  rock:
+    variants:
+      silver: { weight: 2, textures: pigeon_silver }
+skins:
+  available:
+    festival: { breeds: [rock], model: festival_bird }
+```
+
+Species variants are also available to breeds. A breed entry with the same id wins. For larger sets,
+use `variants/<species>/<id>.yml` or `variants/<species>/<breed>/<id>.yml`; a file overrides the
+corresponding inline fields. Appearance fields inherit in order: species stage, breed, natural colour,
+skin. A variant or skin can set `model`, `textures`, `scale`, `roles` and `fallback` for all stages
+or override them under `stages.adult`, `stages.baby`, etc. Texture sets are baked BetterModel models
+with matching bones. Use `model` for a different silhouette.
+
+## Contextual animation profiles
+
+Copy all four [pigeon models](../models/) to BetterModel, rebuild the pack and spawn
+`/ma spawn pigeon rock` and `/ma spawn pigeon fantail`. Compare the tail and idle pose, then
+startle a bird. The head scans on the ground, the wings open at launch and the landing clip leads
+back to the ground cycle. The example uses a carrier, so install the models before spawning it.
+
+![Offline pose preview of the four pigeon variants on the ground and in flight](pigeons.png)
+
+Set `model.profile: birds/pigeon` in a species to load
+[animations/birds/pigeon.yml](../../manimals-plugin/src/main/resources/content/animations/birds/pigeon.yml).
+A derived profile can use `extends: birds/pigeon` and replace only selected entries:
+
+```yaml
+extends: birds/pigeon
+contexts:
+  ground: { walk: steps, walk_fear: hurry, walk_hurt: limp }
+  surface: { move: paddle }
+  water: { move: dive }
+speeds: { ground.walk: 1.8 }
+transitions:
+  default: { blend: 3t }
+  ground.walk -> ground.run: { sync: true, blend: 2t }
+  air -> ground: { animation: land, duration: 8t, blend_in: 2t, blend_out: 3t }
+layers:
+  blink: { clip: blink, bones: [eye_l, eye_r], priority: 3, interval: 4s }
+markers:
+  steps:
+    3t: { event: foot_down, sound: minecraft:block.grass.step }
+```
+
+The left side of a context entry is a role; the right side is the actual clip name. A breed can set
+`roles: { ground.idle: display }`. Actions use the current behavior animation, vertical flight uses
+`ascend` or `descend`, and other movement can use `move` or `idle`. The `_hurt` suffix applies during
+damage immunity, then the current mood suffix is tried. `idle_variants` lists occasional ground clips.
+Speeds are in blocks per second at normal playback; rates are limited to 0.25–4×.
+
+Transition lookup tries the exact role pair, `* -> role`, the context pair, `* -> context`, then
+`default`. `sync` waits for a loop boundary; BetterModel 3.8 cannot seek to an arbitrary frame.
+`interrupt: true` lets a new destination cut a transition short. A bridge animation needs a positive
+`duration`. Layers loop unless `interval` schedules a one-shot. Use `enabled_in: [ground.walk]` to
+restrict a layer. On shared bones the highest priority wins; layers do not add rotations together.
+
+Markers are keyed by clip and tick. They send `marker{name=foot_down}` to behavior and can also
+play a sound or spawn a data-free Paper `particle`. Give important actions a timeout as in
+[dove.yml](../../manimals-plugin/src/main/resources/content/behaviors/dove.yml), where either the
+`liftoff` marker or a timer leaves the launch state.
+For dropped food, `eat{r=8, bite=ground.eat, contact=6}` starts the clip when the animal reaches
+the food. Its `contact` marker sets the bite time, with `6` ticks as the fallback. The goal checks
+the food again before taking one item.
+
+## Animations without a profile
 
 The movement of an animal picks the animation:
 

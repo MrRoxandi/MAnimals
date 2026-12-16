@@ -52,6 +52,9 @@ internal val GOAL_NAMES =
 
 // `target` names the targeter that says where to; the arguments of that targeter are written beside it.
 internal fun WordArgsBuilder.goalArgs(variable: Boolean = true) {
+    optional("height", NUMBER)
+    optional("bite", TEXT)
+    optional("contact", NUMBER)
     optional("speed", NUMBER)
     optional("r", NUMBER)
     optional("distance", NUMBER)
@@ -184,6 +187,7 @@ private val WORKING_EVENTS =
         word("thunder"),
         word("goal_done"),
         word("goal_failed"),
+        word("marker") { required("name", TEXT) },
         word("signal") {
             required("name", TEXT)
             optional("defend", ValueType.BOOL)

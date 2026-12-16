@@ -80,7 +80,7 @@ public class CoreSpawner(
                 personality = wild.personality + offspring.personality,
                 traits = offspring.traits.toSet(),
             )
-        return spawn(newborn, spec.body, bodyClass(spec.body), location)?.animal
+        return spawn(newborn.coloured(spec), spec.body, bodyClass(spec.body), location)?.animal
     }
 
     public override fun spawn(
@@ -111,7 +111,7 @@ public class CoreSpawner(
         return when {
             spec == null -> refuse("there is no species $species")
             breed != null && breed !in spec.breeds -> refuse("the species $species has no breed $breed")
-            else -> spawn(roll(spec, breed, genes), spec.body, bodyClass(spec.body), location)
+            else -> spawn(roll(spec, breed, genes).coloured(spec), spec.body, bodyClass(spec.body), location)
         }
     }
 
@@ -173,6 +173,11 @@ public class CoreSpawner(
         ).withPersonality(spec, settings().personalitySpread, axes())
     }
 }
+
+private const val COLOUR_STREAM = 3L
+
+private fun Individual.coloured(spec: CompiledSpecies): Individual =
+    copy(variant = spec.variantFor(breed, genes, SeededRandom(seed).stream(COLOUR_STREAM).nextDouble()))
 
 private fun validGene(
     spec: GeneSpec?,

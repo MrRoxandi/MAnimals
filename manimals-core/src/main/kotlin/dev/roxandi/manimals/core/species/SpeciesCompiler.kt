@@ -87,12 +87,21 @@ public class SpeciesCompiler(
             }
         }
         val result = LinkedHashMap<NamespacedId, CompiledSpecies>()
+        val profiles = compileProfiles(files, diagnostics)
         files.filterKeys { it.startsWith("species/") }.forEach { (key, tree) ->
             val path = key.removePrefix("species/")
             val before = diagnostics.size
-            val species = SpeciesBuilder(path, tree, diagnostics, hasPlugin).build(breedFiles[path].orEmpty())
+            val species = SpeciesBuilder(path, tree, diagnostics, hasPlugin, files).build(breedFiles[path].orEmpty())
             val failed = diagnostics.drop(before).any { it.severity == Severity.ERROR }
-            if (species != null && !failed) result[species.id] = species
+            if (species != null && !failed) {
+                val profile = (tree["model"] as? MapNode)?.text("profile")
+                if (profile != null &&
+                    profile !in profiles
+                ) {
+                    diagnostics.wrong(tree, "unknown animation profile $profile")
+                }
+                result[species.id] = species.copy(profile = profiles[profile])
+            }
         }
         return result
     }
@@ -104,6 +113,7 @@ private class SpeciesBuilder(
     private val tree: MapNode,
     private val diagnostics: MutableList<Diagnostic>,
     private val hasPlugin: (String) -> Boolean = { true },
+    private val files: Map<String, MapNode>,
 ) {
     private val values = ValueParser(diagnostics)
 
@@ -143,6 +153,7 @@ private class SpeciesBuilder(
             imprinting = "imprinting" in strings(tree["taming"]),
             taming = strings(tree["taming"]).toSet(),
             skins = skins(),
+            variants = variants(tree, path),
             defaultSkin = (tree["skins"] as? MapNode)?.text("default"),
             ownerBound = (tree["skins"] as? MapNode)?.text("owner_bound") == "true",
             riding = riding(),
@@ -181,6 +192,9 @@ private class SpeciesBuilder(
                 scale = scale(stage["scale"] as? ScalarNode, 1.0),
                 duration = stage["duration"]?.let { values.duration(it) }?.ticks,
                 rideable = stage.text("rideable")?.toBoolean(),
+                textures = stage.text("textures"),
+                roles = texts(stage["roles"] as? MapNode),
+                fallback = texts(stage["fallback"] as? MapNode),
                 behaviorTemplates = strings(behavior?.get("add_templates")),
             )
         }
@@ -464,6 +478,8 @@ private class SpeciesBuilder(
                 animations = texts(animations(breed, "animations"), skip = "fallback"),
                 animationFallback = texts(animations(breed, "animations")?.get("fallback") as? MapNode),
                 controller = breed.text("controller"),
+                variants = variants(breed, "$path/$name"),
+                roles = texts(breed["roles"] as? MapNode),
             )
         }
     }
@@ -516,7 +532,14 @@ private class SpeciesBuilder(
             is MapNode -> {
                 available.entries.forEach { (id, entry) ->
                     val skin = entry.value as MapNode
-                    found[id] = CompiledSkin(id, skin.text("name"), looks(skin), renders(skin["cosmetics"]))
+                    found[id] =
+                        CompiledSkin(
+                            id,
+                            skin.text("name"),
+                            appearances(skin),
+                            renders(skin["cosmetics"]),
+                            breeds = strings(skin["breeds"]).toSet(),
+                        )
                 }
             }
 
@@ -532,16 +555,53 @@ private class SpeciesBuilder(
         return found
     }
 
-    private fun looks(model: MapNode?): Map<String, StageAppearance> =
-        (model?.get("stages") as? MapNode)?.entries.orEmpty().mapValues { (_, entry) ->
-            val look = entry.value as MapNode
-            StageAppearance(
-                model = look.text("model"),
-                textures = look.text("textures"),
-                item = look.text("item"),
-                scale = look["scale"]?.let { scale(it as? ScalarNode, 1.0) },
-            )
+    private fun variants(
+        owner: MapNode,
+        folder: String,
+    ): Map<String, CompiledSkin> {
+        val inline = (owner["variants"] as? MapNode)?.entries.orEmpty()
+        val external =
+            files
+                .filterKeys { it.substringBeforeLast('/') == "variants/$folder" }
+                .mapKeys { it.key.substringAfterLast('/') }
+        return (inline.keys + external.keys).associateWith { id ->
+            val sink = DiagnosticSink()
+            val file = external[id]?.let { SchemaValidator(breedFileSchema(), sink).validate("variant", it) }
+            val node = LayerStack.merge(listOfNotNull(inline[id]?.value as? MapNode, file), sink, GAME_VALUES)
+            diagnostics += sink.diagnostics
+            val weight = node.text("weight")?.toDoubleOrNull() ?: 1.0
+            if (!NAME.matches(id) || weight <= 0 ||
+                !weight.isFinite()
+            ) {
+                diagnostics.wrong(node, "a variant needs a valid id and positive weight")
+            }
+            val gene = node.text("gene")
+            if (gene != null &&
+                !Regex("[a-z0-9_.-]+=[^=]+").matches(gene)
+            ) {
+                diagnostics.wrong(node, "expected gene=alleles")
+            }
+            CompiledSkin(id, node.text("name"), appearances(node), gene = gene, weight = weight)
         }
+    }
+
+    private fun appearances(node: MapNode): Map<String, StageAppearance> {
+        val common = appearance(node)
+        return if (common == StageAppearance()) looks(node) else looks(node) + ("*" to common)
+    }
+
+    private fun looks(model: MapNode?): Map<String, StageAppearance> =
+        (model?.get("stages") as? MapNode)?.entries.orEmpty().mapValues { appearance(it.value.value as MapNode) }
+
+    private fun appearance(look: MapNode): StageAppearance =
+        StageAppearance(
+            model = look.text("model"),
+            textures = look.text("textures"),
+            item = look.text("item"),
+            scale = look["scale"]?.let { scale(it as? ScalarNode, 1.0) },
+            roles = texts(look["roles"] as? MapNode),
+            fallback = texts(look["fallback"] as? MapNode),
+        )
 
     private fun animations(
         breed: MapNode,
@@ -674,14 +734,14 @@ private fun vanilla(type: String): BodySpec.Vanilla? =
 // Only a mob has the AI and the physics an animal needs; an armor stand is alive but is not one.
 private fun EntityType.isMob(): Boolean = entityClass?.let(Mob::class.java::isAssignableFrom) == true
 
-private fun MutableList<Diagnostic>.wrong(
+internal fun MutableList<Diagnostic>.wrong(
     node: RawNode,
     message: String,
 ) {
     this += Diagnostic(DiagnosticCode.WRONG_VALUE, message, node.pos)
 }
 
-private fun MapNode.text(key: String): String? = (get(key) as? ScalarNode)?.value
+internal fun MapNode.text(key: String): String? = (get(key) as? ScalarNode)?.value
 
 // A whole number too big for an Int is as good as the biggest one.
 private fun MapNode.int(key: String): Int? =
@@ -689,14 +749,14 @@ private fun MapNode.int(key: String): Int? =
 
 private fun ScalarNode.isDuration(): Boolean = type == ScalarType.STRING
 
-private fun strings(node: RawNode?): List<String> =
+internal fun strings(node: RawNode?): List<String> =
     (node as? ListNode)
         ?.items
         .orEmpty()
         .filterIsInstance<ScalarNode>()
         .map { it.value }
 
-private fun texts(
+internal fun texts(
     node: MapNode?,
     skip: String? = null,
 ): Map<String, String> =

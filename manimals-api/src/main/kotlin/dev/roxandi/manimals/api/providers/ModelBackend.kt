@@ -7,6 +7,16 @@ import org.bukkit.entity.Entity
 /** A model of one entity, as the model backend knows it. The handle is opaque to the plugin. */
 public interface ModelTracker
 
+/** A named animation channel. The empty channel is the full-body animation. */
+public data class ModelClip(
+    public val name: String,
+    public val once: Boolean = false,
+    public val blend: Int = 0,
+    public val priority: Int = 0,
+    public val bones: Set<String> = emptySet(),
+    public val speed: () -> Float = { 1f },
+)
+
 /** How an animation plays: over and over, or once and then the model stays. */
 public enum class AnimationMode {
     /** Repeats until another animation starts. */
@@ -41,6 +51,19 @@ public data class ModelTransform(
  */
 @Suppress("TooManyFunctions")
 public interface ModelBackend {
+    public fun channel(
+        tracker: ModelTracker,
+        layer: String,
+        clip: ModelClip?,
+    ) {
+        if (layer.isNotEmpty()) return
+        if (clip == null) {
+            stopAnimation(tracker)
+        } else {
+            playAnimation(tracker, clip.name, if (clip.once) AnimationMode.ONCE else AnimationMode.LOOP)
+        }
+    }
+
     /** Tilt the model about its roots, in degrees. */
     public fun tilt(
         tracker: ModelTracker,

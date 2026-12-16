@@ -1,0 +1,24 @@
+name: Pigeon
+body: { type: carrier, movement: flying, hitbox: { width: 0.45, height: 0.65 } }
+model:
+  profile: birds/pigeon
+  stages:
+    adult: { model: pigeon_rock }
+behavior: { extends: [dove] }
+needs:
+  hunger: { decay: 3/h, diet: ['#grain'] }
+breeds:
+  rock:
+    name: Rock dove
+    variants:
+      blue: { weight: 8 }
+      silver: { weight: 2, textures: pigeon_silver }
+  fantail:
+    name: Fantail
+    model:
+      stages:
+        adult: { model: pigeon_fantail }
+    roles: { ground.idle: display }
+    variants:
+      pearl: { weight: 4 }
+      pied: { weight: 1, textures: pigeon_pied }

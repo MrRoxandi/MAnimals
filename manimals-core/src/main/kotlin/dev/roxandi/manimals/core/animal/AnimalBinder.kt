@@ -51,6 +51,7 @@ private class LiveAnimal(
     /** What plays the animations of the drawn model; null while there is none. */
     @Volatile
     var animator: Animator? = null
+    var profile: ProfilePlayer? = null
 
     /** What runs the behavior of the animal; null when it has none. */
     @Volatile
@@ -244,8 +245,8 @@ public class AnimalBinder(
     /** Changes the animation of every drawn animal whose movement or state asks for another one. */
     public fun animate() {
         // ponytail: one task for every drawn animal each period; the levels of detail can thin this out.
-        live.values.filter { it.animator != null }.forEach { animal ->
-            onBody(animal) { animal.animator?.tick(clock.tick) }
+        live.values.filter { it.animator != null || it.profile != null }.forEach { animal ->
+            onBody(animal) { animal.profile?.tick(clock.tick) ?: animal.animator?.tick(clock.tick) }
         }
     }
 
@@ -425,6 +426,7 @@ public class AnimalBinder(
                 age,
                 scale,
                 animal.data.skin?.let(spec.skins::get),
+                animal.data.variant,
             ).let {
                 // R-GEN-05: the `size` gene scales the model of the stage, it does not replace it.
                 it.copy(scale = it.scale * sizeScale(animal.data.genes))
@@ -475,7 +477,10 @@ public class AnimalBinder(
     ): Boolean {
         val live = byId[animal.id]
         val spec = live?.let { reader.spec(it.data) }
-        if (live == null || spec == null || skin !in spec.skins.keys + null) return false
+        val allowed = skin == null || spec?.skins?.get(skin)?.allows(live.data.breed) == true
+        if (live == null || spec == null || !allowed) {
+            return false
+        }
         update(animal) { it.copy(skin = skin) }
         apply(live)
         return true
@@ -561,6 +566,7 @@ public class AnimalBinder(
         // The next drawing starts its own animation; the one that plays must not stay under it.
         animal.animator?.stop()
         animal.animator = null
+        animal.profile = null
         val spec = reader.spec(animal.data)
         if (spec == null) {
             animal.save(codec, clock.tick)
@@ -581,7 +587,8 @@ public class AnimalBinder(
             val shape = spec.body
             if (shape is BodySpec.Carrier && body.isCarrier) dressCarrier(body, shape)
         }
-        animal.animator = appearance.draw(body, spec, look(animal, spec), animal.data.seed, clock.tick)
+        val look = look(animal, spec)
+        animal.animator = appearance.draw(body, spec, look, animal.data.seed, clock.tick)
         animal.brain =
             behaviors?.attach(body, animal.data, spec, animal.born) { changed ->
                 // Not `at(tick)`: the loaded time since the last save is not added to the data here.
@@ -595,6 +602,14 @@ public class AnimalBinder(
                     )
             }
         animal.brain?.animator = animal.animator
+        animal.profile =
+            appearance.profile(body, spec, look, animal.animator, animal.data.seed, clock.tick) { event ->
+                animal.brain?.emit(
+                    dev.roxandi.manimals.engine.behavior
+                        .BehaviorEvent("marker", mapOf("name" to event)),
+                )
+            }
+        animal.brain?.profile = animal.profile
         animal.born = false
         val grown = animal.data.withNewGenes(spec).withPersonality(spec, mood().personalitySpread, axes())
         if (grown != animal.data) {

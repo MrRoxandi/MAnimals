@@ -2,6 +2,7 @@ package dev.roxandi.manimals.adapter.bettermodel
 
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.providers.AnimationMode
+import dev.roxandi.manimals.api.providers.ModelClip
 import dev.roxandi.manimals.api.providers.ModelTracker
 import dev.roxandi.manimals.api.providers.ModelTransform
 import dev.roxandi.manimals.api.providers.Vec3
@@ -14,6 +15,7 @@ import io.mockk.verifyOrder
 import kr.toxicity.model.api.animation.AnimationIterator
 import kr.toxicity.model.api.animation.AnimationModifier
 import kr.toxicity.model.api.bukkit.BetterModelBukkit
+import kr.toxicity.model.api.data.blueprint.BlueprintAnimation
 import kr.toxicity.model.api.event.PluginEndReloadEvent
 import kr.toxicity.model.api.util.TransformedItemStack
 import org.bukkit.Color
@@ -73,6 +75,19 @@ class BetterModelBackendTest {
         backend.spawnTracker(world.entity, NamespacedId.of("test_bird"))
         verify { first.close() }
         assertEquals(setOf("test_bird"), world.trackers.keys)
+    }
+
+    @Test
+    fun `a masked channel stops independently of locomotion`() {
+        val handle = spawn()
+        val modifier = slot<AnimationModifier>()
+        backend.channel(handle, "", ModelClip("walk"))
+        backend.channel(handle, "look", ModelClip("idle", blend = 4, priority = 2, bones = setOf(HEAD)))
+        verify { tracker.animate(match<BlueprintAnimation> { it.name() == "manimals:look:idle" }, capture(modifier)) }
+        assertEquals(2, modifier.captured.priority())
+        backend.channel(handle, "look", null)
+        verify { tracker.stopAnimation("manimals:look:idle") }
+        verify(exactly = 0) { tracker.stopAnimation("manimals::walk") }
     }
 
     @Test

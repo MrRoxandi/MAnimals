@@ -365,7 +365,7 @@ public class ContentLoader(
         val category = parsed.file.category
         val id = parsed.file.id
         return when {
-            category == "cosmetics" -> validate(parsed.root, diagnostics, category) to false
+            category == "cosmetics" || category == "animations" -> validate(parsed.root, diagnostics, category) to false
             category !in TEMPLATED -> parsed.root to false
             else -> merge(parsed, category, id, templates, patches, constants, params, diagnostics)
         }

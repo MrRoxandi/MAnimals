@@ -9,6 +9,7 @@ import io.mockk.mockkStatic
 import io.mockk.unmockkAll
 import kr.toxicity.model.api.BetterModel
 import kr.toxicity.model.api.BetterModelPlatform
+import kr.toxicity.model.api.animation.AnimationIterator
 import kr.toxicity.model.api.bone.BoneName
 import kr.toxicity.model.api.bone.RenderedBone
 import kr.toxicity.model.api.data.blueprint.BlueprintAnimation
@@ -107,7 +108,9 @@ internal class BetterModelWorld(
         return mockk {
             every { flatten() } answers { groups.stream() }
             every { animations() } returns
-                model.animations.associateWith { mockk<BlueprintAnimation> { every { length() } returns 1f } }
+                model.animations.associateWith {
+                    BlueprintAnimation(it, AnimationIterator.Type.LOOP, 1f, false, emptyMap(), mockk(), mockk())
+                }
             every { getOrCreate(any<PlatformEntity>()) } answers {
                 trackers.getOrPut(model.name) { tracker(model.name, groups) }
             }

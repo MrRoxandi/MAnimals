@@ -94,6 +94,14 @@ internal class Brain(
 ) : BehaviorHost {
     @Volatile
     var animator: Animator? = null
+    var profile: dev.roxandi.manimals.core.animal.ProfilePlayer? = null
+
+    fun playOnce(
+        now: Long,
+        name: String,
+    ) {
+        profile?.once(now, name) ?: animator?.once(now, name)
+    }
 
     /** What the animal saw last; the decision reads it. */
     @Volatile

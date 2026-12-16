@@ -43,6 +43,8 @@ internal class GoalRun(
         private set
 
     private var point: Location? = null
+    private var escapeY: Double? = null
+    private var biteAt: Long? = null
     private var ticks = 0
 
     // A block is eaten once per visit, not once per tick of the state.
@@ -161,10 +163,12 @@ internal class GoalRun(
                 ?: return station(StationUse.FEED)
         val (item, food) = found
         if (distance(item.location) > ARRIVED) {
+            biteAt = null
             if (++ticks > PATIENCE) return BehaviorStatus.FAILED
             walk(item.location)
             return BehaviorStatus.RUNNING
         }
+        if (!contact()) return BehaviorStatus.RUNNING
         if (!brain.feed(food)) return BehaviorStatus.FAILED
         val left = item.itemStack
         left.amount -= 1
@@ -232,8 +236,21 @@ internal class GoalRun(
     }
 
     // Away from the threat until far enough; with nobody to run from, to some other place.
+    private fun contact(): Boolean {
+        val clip = call.args["bite"] as? String ?: return true
+        val tick = now()
+        if (biteAt == null) {
+            effects.halt(brain.body)
+            brain.playOnce(tick, clip)
+            val delay = brain.profile?.contact(clip) ?: number("contact", 0.0).toInt()
+            biteAt = tick + delay
+        }
+        return tick >= checkNotNull(biteAt)
+    }
+
     private fun flee(): BehaviorStatus {
         val reach = number("r", brain.settings().fleeRadius)
+        val altitude = escapeY ?: (brain.body.location.y + number("height", 0.0)).also { escapeY = it }
         val threat = target("threat", reach)
         if (threat != null && threat.at.world == brain.body.world) {
             if (distance(threat.at) >= reach) return BehaviorStatus.DONE
@@ -243,10 +260,12 @@ internal class GoalRun(
                     .subtract(threat.at.toVector())
                     .setY(0)
             if (away.lengthSquared() == 0.0) away.setX(1)
-            walk(brain.body.location.add(away.normalize().multiply(reach / 2)))
+            val destination = brain.body.location.add(away.normalize().multiply(reach / 2))
+            if ("height" in call.args) destination.y = altitude
+            walk(destination)
             return BehaviorStatus.RUNNING
         }
-        val place = point ?: somewhere(reach)
+        val place = point ?: somewhere(reach).also { it.y = altitude }
         point = place
         if (distance(place) <= ARRIVED || ++ticks > PATIENCE) return BehaviorStatus.DONE
         walk(place)

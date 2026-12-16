@@ -1,0 +1,28 @@
+id: dove
+abstract: true
+extends: [roam]
+regions:
+  activity:
+    interrupts:
+      - on: damaged -> ^launch
+        priority: 80
+      - on: sense{tag=#predator, r=10} -> ^launch
+        priority: 75
+    states:
+      seek_food:
+        animation: walk
+        goal: eat{r=8, bite=ground.eat, contact=6}
+        transitions:
+          - on: goal_done -> ^idle
+          - on: goal_failed -> ^idle
+      launch:
+        animation: launch
+        goal: stop
+        transitions:
+          - on: marker{name=liftoff} -> ^flee
+        after: 10t -> ^flee
+      flee:
+        on_enter:
+          - jump{power=0.55}
+        goal: flee{r=12, speed=1.6, height=3}
+        after: 3s -> ^idle

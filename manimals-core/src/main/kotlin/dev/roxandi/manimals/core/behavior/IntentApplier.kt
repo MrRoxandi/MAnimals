@@ -42,13 +42,14 @@ internal class IntentApplier(
     ) {
         val pose = brain.pose(active)
         brain.animator?.pose = pose
+        brain.profile?.pose = pose
         goals(brain, active)
         coded(brain, active)
         val activity = brain.activityPath(active)
         intents.forEach { intent ->
             when (intent) {
                 // The loop of a state comes from the pose.
-                is Intent.Animation -> if (intent.once) brain.animator?.once(clock.tick, intent.name)
+                is Intent.Animation -> if (intent.once) brain.playOnce(clock.tick, intent.name)
 
                 is Intent.Action -> act(brain, intent.call, intent.targeter, activity)
             }

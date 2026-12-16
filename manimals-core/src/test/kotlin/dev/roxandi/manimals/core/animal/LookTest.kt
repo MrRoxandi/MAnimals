@@ -46,9 +46,42 @@ private fun chicken(stages: List<StageSpec>) =
     )
 
 class LookTest {
+    @Test
+    fun `missing role clips use the breed fallback without changing marker keys`() {
+        val look =
+            Look(
+                "bird",
+                emptyMap(),
+                mapOf("air.glide" to "air.move"),
+                1.0,
+                roles = mapOf("air.glide" to "soar", "air.move" to "flap", "ground.launch" to "launch"),
+            )
+        assertEquals("flap", look.playableRoles(setOf("flap"))["air.glide"])
+        assertEquals("launch", look.playableRoles(setOf("flap"))["ground.launch"])
+        assertEquals(look.roles, look.playableRoles(emptySet()))
+    }
+
     private val chick = StageSpec("baby", "chick", null, 0.6, 1_000, null)
     private val hen = StageSpec("adult", "chicken", null, 1.0, null, null)
     private val species = chicken(listOf(chick, hen))
+
+    @Test
+    fun `gene selection uses final alleles and removing a skin restores the breed colour`() {
+        val white =
+            CompiledSkin("white", gene = "coat=ab", stages = mapOf("adult" to StageAppearance(textures = "snow")))
+        val breed = SILKIE.copy(variants = mapOf("white" to white))
+        val bird = species.copy(breeds = mapOf(breed.id to breed))
+        assertNull(bird.variantFor(breed.id, emptyMap(), 0.0))
+        val chosen = bird.variantFor(breed.id, mapOf("coat" to Gene.Alleles("b", "a")), 0.95)
+        assertEquals("white", chosen)
+        val mask = CompiledSkin("gold", stages = mapOf("adult" to StageAppearance("gold", textures = "gold")))
+        val age = StageAge("adult")
+        assertEquals("gold", bird.look(breed, age, 1.0, mask, chosen).model)
+        val natural = bird.look(breed, age, 1.0, null, chosen)
+        assertEquals("snow", natural.textures)
+        assertEquals("silkie", natural.model)
+        assertEquals(0.9, natural.scale)
+    }
 
     @Test
     @Tag("R-LIFE-02")
@@ -60,7 +93,10 @@ class LookTest {
 
         val silkie = species.look(SILKIE, StageAge("adult"), 1.0)
 
-        assertEquals(Look("silkie", mapOf("peck" to "peck_feathers"), mapOf("run" to "trot"), 0.9), silkie)
+        assertEquals(
+            Look("silkie", mapOf("peck" to "peck_feathers"), mapOf("run" to "trot"), 0.9, pinned = true),
+            silkie,
+        )
     }
 
     @Test
@@ -96,7 +132,10 @@ class LookTest {
     fun `a skin changes the whole look before the breed does`() {
         val skin = CompiledSkin("ghost", null, stages = mapOf("adult" to StageAppearance("ghost_hen", null, 1.2)))
         val look = species.look(SILKIE, StageAge("adult"), 1.0, skin)
-        assertEquals(Look("ghost_hen", mapOf("peck" to "peck_feathers"), mapOf("run" to "trot"), 1.2), look)
+        assertEquals(
+            Look("ghost_hen", mapOf("peck" to "peck_feathers"), mapOf("run" to "trot"), 1.2, pinned = true),
+            look,
+        )
         val other = CompiledSkin("plain", null)
         assertEquals("silkie", species.look(SILKIE, StageAge("adult"), 1.0, other).model)
         val coat = other.copy(stages = mapOf("adult" to StageAppearance(textures = "winter")))
