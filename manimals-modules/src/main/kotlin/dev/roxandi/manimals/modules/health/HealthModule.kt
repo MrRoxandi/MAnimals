@@ -276,6 +276,7 @@ public class HealthModule(
         detail: String,
     ) {
         services.pedigree()?.note(animal.id, services.gameTick(), kind, detail)
+        services.lifeJournal()?.record(animal, "$kind $detail")
     }
 
     private fun nearby(

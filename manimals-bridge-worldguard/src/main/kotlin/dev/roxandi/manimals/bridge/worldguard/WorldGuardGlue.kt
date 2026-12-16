@@ -35,8 +35,7 @@ internal class BukkitWorldGuardGlue : WorldGuardGlue {
     override fun registerFlags(names: List<String>) {
         val registry = WorldGuard.getInstance().flagRegistry
         names.forEach { name ->
-            // Allowed unless a region says otherwise, so that a region without the flag changes nothing.
-            val flag = StateFlag(name, true)
+            val flag = StateFlag(name, name != dev.roxandi.manimals.api.providers.ProtectionFlags.THEFT)
             try {
                 registry.register(flag)
                 flags[name] = flag
@@ -52,7 +51,7 @@ internal class BukkitWorldGuardGlue : WorldGuardGlue {
         location: Location,
         player: Player?,
     ): Boolean {
-        val state = flags[flag] ?: return true
+        val state = flags[flag] ?: return flag != dev.roxandi.manimals.api.providers.ProtectionFlags.THEFT
         val query =
             WorldGuard
                 .getInstance()
