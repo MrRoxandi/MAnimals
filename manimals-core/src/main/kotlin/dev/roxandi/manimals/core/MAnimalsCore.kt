@@ -168,6 +168,11 @@ public class MAnimalsCore(
         ContentLoader(
             sources = listOf(BuiltinContentSource(), DirectoryContentSource(contentRoot)),
             dataRoot = contentRoot,
+            plugins = {
+                plugin.server.pluginManager.plugins
+                    .filter { it.isEnabled || it == plugin }
+                    .associate { it.name to it.pluginMeta.version }
+            },
             backend = { models() },
             schemas = schemas,
             compiler = SpeciesCompiler { name -> plugin.server.pluginManager.getPlugin(name) != null },
@@ -464,8 +469,16 @@ public class MAnimalsCore(
      * Builds a new snapshot and tells the modules about it; on an error the old snapshot stays and the modules are
      * not reloaded.
      */
-    public fun reload(): LoadReport {
-        val report = loader.reload()
+    public fun reload(): LoadReport = publish(loader.reload())
+
+    internal fun packs() = loader.packs
+
+    internal fun togglePack(
+        id: String,
+        enabled: Boolean,
+    ): LoadReport = publish(loader.toggle(id, enabled))
+
+    private fun publish(report: LoadReport): LoadReport {
         logSummary("reload", report)
         report.snapshot?.let { snapshot ->
             localizationValue = Localization.of(snapshot.files, log)
@@ -564,6 +577,9 @@ public class MAnimalsCore(
     public override fun genetics(): Genetics? = registries.genetics.all().lastOrNull()
 
     public override fun pedigree(): Pedigree? = pedigreeValue
+
+    public override fun lifeJournal(): dev.roxandi.manimals.api.LifeJournal? =
+        modules.get(NamespacedId.of("rp-documents")) as? dev.roxandi.manimals.api.LifeJournal
 
     public override fun ownerIndex(): dev.roxandi.manimals.api.OwnerIndex? = ownerIndexValue
 

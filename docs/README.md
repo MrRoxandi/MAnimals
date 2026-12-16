@@ -3,6 +3,7 @@
 ## Configuration
 
 - [config.yml](configuration/config.md)
+- [Content packs](configuration/packs.md)
 - [Curves](configuration/curves.md)
 - [Species and breeds](configuration/species.md)
 - [Needs and realism presets](configuration/needs.md)
@@ -16,6 +17,7 @@
 - [Genetics and traits](features/genetics.md)
 - [Taming and trust](features/taming.md)
 - [Animal memory, gestures and scars](features/roleplay.md)
+- [Professions, pack animals and working dogs](features/workers.md)
 - [Owners, access and limits](features/ownership.md)
 - [Keeping an animal in an item](features/storage.md)
 - [Commands to a tame animal](features/pet-commands.md)

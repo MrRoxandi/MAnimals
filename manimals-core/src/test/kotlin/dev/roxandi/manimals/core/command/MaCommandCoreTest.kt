@@ -56,7 +56,11 @@ class MaCommandCoreTest {
         val sender = server.consoleSender
         val player = server.addPlayer()
         val revision = core.revision
-        root.resolve("templates").createDirectories().resolve("herd.yml").writeText("abstract: true")
+        root
+            .resolve("templates")
+            .createDirectories()
+            .resolve("herd.yml")
+            .writeText("abstract: true")
         core.reload()
         commands.handle(player, "schema export")
         assertFalse(root.resolve(".schema").exists())

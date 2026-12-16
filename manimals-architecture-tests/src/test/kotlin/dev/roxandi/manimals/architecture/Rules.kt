@@ -46,7 +46,8 @@ private fun List<Source>.forbid(
     }
 
 // Only the supertype list counts: taking a clock as a constructor parameter does not make a class a clock.
-private const val PARENS = """\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)"""
+// Alternatives have disjoint prefixes; avoid a recursive regex frame per constructor character.
+private const val PARENS = """\((?:[^()]++|\((?:[^()]++|\([^()]*\))*+\))*+\)"""
 private const val SUPERTYPE = """(?:[\w.]+(?:<[^<>{}]*>)?(?:$PARENS)?\s*,\s*)*(?:[\w.]+\.)?"""
 
 private fun Source.implements(type: String) =

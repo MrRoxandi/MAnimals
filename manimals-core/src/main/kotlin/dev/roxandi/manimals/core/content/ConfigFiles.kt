@@ -67,7 +67,13 @@ internal class ConfigFiles(
 
     fun plan(file: ContentFile): ContentFile {
         if (file.origin != FileOrigin.SERVER || file.extension != "yml") return file
-        val tree = mapping(file.path, file.text) ?: return file
+        return mapping(file.path, file.text)?.let { plan(file, it) } ?: file
+    }
+
+    private fun plan(
+        file: ContentFile,
+        tree: MapNode,
+    ): ContentFile {
         val species = file.category == "species" || file.category == "templates"
         val current = if (species) SPECIES_VERSION else 1
         val version = tree[VERSION]
@@ -126,6 +132,7 @@ private fun updateYaml(
     version: Int,
 ): String {
     val replacements = mutableMapOf<ScalarNode, String>()
+
     fun collect(
         old: RawNode,
         new: RawNode,
@@ -181,7 +188,7 @@ internal fun editScalars(
         val token =
             when (text[start]) {
                 '\'' -> quote(node.value)
-                '"' -> "\"${node.value.replace("\\", "\\\\").replace("\"", "\\\"")}\""
+                '"' -> '"' + node.value.replace("\\", """\\""").replace("\"", """\"""") + '"'
                 else -> node.value
             }
         if (!text.startsWith(token, start)) throw IOException("${node.pos}: cannot safely edit this scalar")

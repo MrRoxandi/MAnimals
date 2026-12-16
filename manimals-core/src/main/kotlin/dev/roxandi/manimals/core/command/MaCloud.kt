@@ -105,6 +105,21 @@ internal fun <C : Any> registerRoutes(
             },
     )
 
+    val pack = root.literal("pack").permission(permissionOf("pack"))
+    for (action in packActions) {
+        val route = pack.literal(action)
+        val path = listOf("pack", action)
+        if (action == "list") {
+            manager.command(route.handler { send(commands(), sender(it.sender()), path) })
+        } else {
+            manager.command(
+                route
+                    .required("id", StringParser.stringParser<C>(), suggestions(commands, sender, "pack", action))
+                    .handler { send(commands(), sender(it.sender()), path + it.get<String>("id")) },
+            )
+        }
+    }
+
     val inspect = root.literal("inspect").permission(permissionOf("inspect"))
     for (route in listOf(inspect, inspect.required("target", StringParser.stringParser<C>()))) {
         manager.command(

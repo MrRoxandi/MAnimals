@@ -169,7 +169,8 @@ public object ProtectionFlags {
     public const val WILD_SPAWN: String = "manimals-wild-spawn"
     public const val DAMAGE: String = "manimals-damage"
 
-    public val ALL: List<String> = listOf(RIDE, FLY, BREED, WILD_SPAWN, DAMAGE)
+    public const val THEFT: String = "manimals-theft"
+    public val ALL: List<String> = listOf(RIDE, FLY, BREED, WILD_SPAWN, DAMAGE, THEFT)
 }
 
 /**

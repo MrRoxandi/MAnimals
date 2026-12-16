@@ -76,7 +76,7 @@ internal class MaCommand(
                 if (args.dropLast(1) == listOf("behavior", "graph")) {
                     targets.speciesIds(args.last())
                 } else {
-                    emptyList()
+                    actions.packSuggestions(args)
                 }
             }
         }
@@ -93,6 +93,7 @@ internal class MaCommand(
                 "lang" -> listOf("extract")
                 "new" -> listOf("species")
                 "cosmetic" -> listOf("tune")
+                "pack" -> packActions
                 "behavior" -> listOf("graph", "trace", "set", "emit")
                 "debug" -> listOf("lod", "tag")
                 "time" -> listOf("0", "1", "2", "10")
@@ -111,6 +112,7 @@ internal class MaCommand(
             "reload" -> reload(sender)
             "validate" -> validate(rest, sender)
             "cosmetic" -> tune(rest, sender)
+            "pack" -> actions.pack(rest, sender, replies)
             "spawn" -> spawn.run(sender, rest)
             "inspect" -> inspect.inspect(sender, rest)
             "debug" -> inspect.debug(sender, rest)
@@ -180,6 +182,7 @@ internal class MaCommand(
     companion object {
         const val ROOT = "manimals.admin"
         val SUBCOMMANDS =
-            listOf("reload", "validate", "spawn", "inspect", "debug", "behavior", "time", "cosmetic") + TOOL_COMMANDS
+            listOf("reload", "validate", "spawn", "inspect", "debug", "behavior", "time", "cosmetic", "pack") +
+                TOOL_COMMANDS
     }
 }

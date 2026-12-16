@@ -15,6 +15,21 @@ private class Wild : Animal {
 
 class TamingApiTest {
     @Test
+    fun `transfer and theft have independent event handlers`() {
+        val animal = Wild()
+        val a = UUID(1, 2)
+        val b = UUID(1, 3)
+        val event = AnimalOwnershipTransfer(animal, a, b)
+        assertSame(AnimalOwnershipTransfer.getHandlerList(), event.handlers)
+        assertEquals(a, event.previous)
+        assertEquals(b, event.owner)
+        val theft = AnimalTheftEvent(animal, b)
+        assertSame(AnimalTheftEvent.getHandlerList(), theft.handlers)
+        assertEquals(b, theft.player)
+        assertNotEquals(event.handlers, theft.handlers)
+    }
+
+    @Test
     fun `the method names are listed once`() {
         assertEquals(5, TamingMethods.ALL.size)
         assertTrue(TamingMethods.FEEDING in TamingMethods.ALL)
@@ -69,5 +84,10 @@ class TamingApiTest {
                 override fun card(): CardSettings = error("not used")
             }
         assertEquals(null, services.taming())
+        assertEquals(null, services.lifeJournal())
+        assertEquals(null, services.ownership())
+        assertEquals(null, services.ownerIndex())
+        assertEquals(null, services.pedigree())
+        assertEquals(null, services.protection())
     }
 }

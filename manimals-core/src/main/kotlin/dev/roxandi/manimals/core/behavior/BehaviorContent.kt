@@ -2,6 +2,7 @@ package dev.roxandi.manimals.core.behavior
 
 import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.core.content.contentId
 import dev.roxandi.manimals.engine.behavior.BehaviorCompiler
 import dev.roxandi.manimals.engine.behavior.BehaviorRegistries
 import dev.roxandi.manimals.engine.behavior.CompiledBehavior
@@ -89,11 +90,11 @@ public class BehaviorContent(
             val own = ArrayList<Diagnostic>()
             val id = entry.species.id
             val known = known(entry.species)
-            compiler.compile(id.path, entry.section, entry.params, known, own)?.let { result[id] = it }
+            compiler.compile(id.contentId, entry.section, entry.params, known, own)?.let { result[id] = it }
             // A stage compiles the same section with its own templates; a mistake of a shared template is told once.
             val variants = LinkedHashMap<String, CompiledBehavior>()
             entry.stages.filterValues { it.isNotEmpty() }.forEach { (stage, templates) ->
-                compiler.compile(id.path, entry.section, entry.params, known, own, templates)?.let {
+                compiler.compile(id.contentId, entry.section, entry.params, known, own, templates)?.let {
                     variants[stage] = it
                 }
             }

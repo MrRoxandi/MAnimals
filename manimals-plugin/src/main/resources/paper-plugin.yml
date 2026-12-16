@@ -48,6 +48,24 @@ permissions:
   manimals.vet:
     description: See exact animal diagnoses and get the configured veterinary treatment bonus
     default: false
+  manimals.profession.groom:
+    default: false
+  manimals.profession.vet:
+    default: false
+    children:
+      manimals.vet: true
+  manimals.profession.breeder:
+    default: false
+  manimals.profession.smith:
+    default: false
+  manimals.profession.saddler:
+    default: false
+  manimals.profession.butcher:
+    default: false
+  manimals.profession.leatherworker:
+    default: false
+  manimals.profession.trainer:
+    default: false
   manimals.admin:
     description: Use every MAnimals command
     default: op
@@ -60,6 +78,7 @@ permissions:
       manimals.admin.reload: true
       manimals.admin.validate: true
       manimals.admin.cosmetic: true
+      manimals.admin.pack: true
       manimals.admin.spawn: true
       manimals.admin.inspect: true
       manimals.admin.debug: true
@@ -89,6 +108,9 @@ permissions:
     description: Reload the content
     default: op
   manimals.admin.cosmetic:
+    default: op
+  manimals.admin.pack:
+    description: Inspect, enable and disable content packs
     default: op
   manimals.admin.validate:
     description: Validate the content

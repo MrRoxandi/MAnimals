@@ -20,7 +20,7 @@ internal class LanguageLiterals(
     private val edits = mutableMapOf<ScalarNode, String>()
 
     fun extract(file: ContentFile): String? {
-        if (file.extension != "yml" || file.category !in NAMED_FILES && file.category != "behaviors") return null
+        if (file.extension != "yml" || file.category !in NAMED_FILES + "behaviors") return null
         val tree = requireNotNull(mapping(file.path, file.text)) { "Invalid ${file.path}" }
         val prefix = "${file.category}.${file.id.replace('/', '.')}"
         edits.clear()
@@ -30,10 +30,13 @@ internal class LanguageLiterals(
             names(tree, prefix)
             tree["behavior"]?.let { behavior(it, "$prefix.behavior") }
         }
-        if (edits.isEmpty()) return null
-        val text = editScalars(file.text, edits)
-        requireNotNull(mapping(file.path, text)) { "Cannot safely edit ${file.path}" }
-        return text
+        return if (edits.isEmpty()) {
+            null
+        } else {
+            editScalars(file.text, edits).also {
+                requireNotNull(mapping(file.path, it)) { "Cannot safely edit ${file.path}" }
+            }
+        }
     }
 
     private fun names(
@@ -81,9 +84,11 @@ internal class LanguageLiterals(
     ) {
         if (node !is ScalarNode || node.type != ScalarType.STRING) return
         val value = range?.let { node.value.substring(it) } ?: node.value
-        if (value.isBlank() || value in keys || value == key || "\${" in value || '\n' in value) return
+        if (value in keys || value == key || !plain(value)) return
         require(key !in additions && (key !in english || english[key] == value)) { "Duplicate language key: $key" }
         if (key !in english) additions[key] = value
         edits[node] = quote(range?.let { node.value.replaceRange(it, key) } ?: key)
     }
+
+    private fun plain(value: String) = value.isNotBlank() && "\${" !in value && '\n' !in value
 }

@@ -3,6 +3,7 @@ package dev.roxandi.manimals.core.command
 import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.core.content.LoadReport
+import dev.roxandi.manimals.core.content.PackInfo
 import dev.roxandi.manimals.core.simulation.LodStatus
 import dev.roxandi.manimals.engine.behavior.BehaviorEvent
 import org.bukkit.Location
@@ -17,6 +18,13 @@ internal interface MaActions {
     fun reload(): LoadReport
 
     fun validate(): LoadReport
+
+    fun packs(): Map<String, PackInfo> = emptyMap()
+
+    fun togglePack(
+        id: String,
+        enabled: Boolean,
+    ): LoadReport = error("no pack loader")
 
     fun tune(args: List<String>): Boolean = false
 

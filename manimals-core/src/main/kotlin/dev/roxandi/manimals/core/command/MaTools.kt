@@ -17,6 +17,14 @@ internal class MaTools(
 ) {
     private val replies = MaReplies { core.localization }
 
+    private fun isStarter(
+        sub: String,
+        args: List<String>,
+    ): Boolean {
+        if (sub != "new" || args.size != STARTER_ARGUMENTS) return false
+        return args[0] == "species" && args[2] == "--from"
+    }
+
     fun run(
         sub: String,
         args: List<String>,
@@ -42,14 +50,14 @@ internal class MaTools(
                     message("extracted", extractLanguage(core.contentRoot, core.localization).toString())
                 }
 
-                sub == "new" && args.size == STARTER_ARGUMENTS && args[0] == "species" && args[2] == "--from" -> {
+                isStarter(sub, args) -> {
                     val id = args[1].removePrefix("manimals:")
                     newSpecies(core.contentRoot, core.snapshot()?.files.orEmpty(), id, args.last())
                     message("saved", "species/$id.yml")
                 }
 
-                sub == "preview" && args.size <= 1 -> {
-                    preview(sender, args.firstOrNull())
+                sub == "preview" -> {
+                    if (args.size <= 1) preview(sender, args.firstOrNull()) else message("usage")
                 }
 
                 else -> {

@@ -30,7 +30,7 @@ internal fun exportSchemas(
     for (registry in listOf(schemas, breedFileSchema())) {
         val exporter = JsonSchemaExporter(registry)
         registry.names.sorted().forEach { name ->
-            root.output(".schema/$name.json").replaceText(exporter.export(name).trimEnd() + "\n")
+            root.output(".schema/$name.json").replaceText(requireNotNull(exporter.export(name)).trimEnd() + "\n")
         }
     }
 }
@@ -76,13 +76,29 @@ internal fun exportReference(
                 }
             }
             appendLine("\n## Needs\n")
-            registries.needs.all().map { it.id }.sorted().forEach { appendLine("- `$it`") }
+            registries.needs
+                .all()
+                .map { it.id }
+                .sorted()
+                .forEach { appendLine("- `$it`") }
             appendLine("\n## Stations\n")
-            registries.stations.all().map { it.id }.sorted().forEach { appendLine("- `$it`") }
+            registries.stations
+                .all()
+                .map { it.id }
+                .sorted()
+                .forEach { appendLine("- `$it`") }
             appendLine("\n## Personality axes\n")
-            registries.personalityAxes.all().map { it.id }.sorted().forEach { appendLine("- `$it`") }
+            registries.personalityAxes
+                .all()
+                .map { it.id }
+                .sorted()
+                .forEach { appendLine("- `$it`") }
             appendLine("\n## Emotions\n")
-            registries.emotions.all().map { it.id }.sorted().forEach { appendLine("- `$it`") }
+            registries.emotions
+                .all()
+                .map { it.id }
+                .sorted()
+                .forEach { appendLine("- `$it`") }
         }
     root.output("docs/dsl.md").replaceText(reference)
 }
@@ -132,7 +148,11 @@ internal fun extractLanguage(
         if (exists) {
             english.readText()
         } else {
-            BuiltinContentSource().files().firstOrNull { it.path == "lang/en.yml" }?.text.orEmpty()
+            BuiltinContentSource()
+                .files()
+                .firstOrNull { it.path == "lang/en.yml" }
+                ?.text
+                .orEmpty()
         }
     val known = if (original.isBlank()) emptyMap() else flatten(requireNotNull(mapping("lang/en.yml", original)))
     val literals = LanguageLiterals(localization, known)
