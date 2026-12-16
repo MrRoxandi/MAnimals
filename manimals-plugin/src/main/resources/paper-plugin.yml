@@ -56,6 +56,7 @@ permissions:
     children:
       manimals.admin.reload: true
       manimals.admin.validate: true
+      manimals.admin.cosmetic: true
       manimals.admin.spawn: true
       manimals.admin.inspect: true
       manimals.admin.debug: true
@@ -63,6 +64,8 @@ permissions:
       manimals.admin.time: true
   manimals.admin.reload:
     description: Reload the content
+    default: op
+  manimals.admin.cosmetic:
     default: op
   manimals.admin.validate:
     description: Validate the content

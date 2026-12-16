@@ -88,6 +88,45 @@ class MAnimalsCoreTest {
     }
 
     @Test
+    @org.junit.jupiter.api.Tag("R-COS-07")
+    fun `only valid fits are published and a broken override keeps the previous catalog`() {
+        file("species/horse.yml", HORSE + "cosmetic_slots: { head: { bone: 'cos#head' } }")
+        file("species/pony.yml", HORSE)
+        file(
+            "cosmetics/bow.yml",
+            "items: [minecraft:paper]\nslot: head\nrender: {default: {mode: attach, model: bow}}",
+        )
+        val core = core()
+        core.onLoad(emptyList())
+        core.onEnable()
+        val args = listOf("tune", "bow", "horse", "0", "1", "0", "1.5")
+        assertFalse(core.tune(emptyList()))
+        assertFalse(core.tune(listOf("reset") + args.drop(1)))
+        assertFalse(core.tune(args.map { if (it == "bow") "unknown" else it }))
+        assertFalse(core.tune(args.map { if (it == "horse") "unknown" else it }))
+        assertFalse(core.tune(args.map { if (it == "horse") "pony" else it }))
+        assertTrue(core.tune(args))
+        assertTrue(
+            core
+                .cosmeticCatalog()
+                .getValue("bow")
+                .effects.fits
+                .isEmpty(),
+        )
+        assertFalse(core.reload().failed)
+        val bow = core.cosmeticCatalog().getValue("bow")
+        assertEquals(
+            1.5,
+            bow.effects.fits
+                .getValue("horse")
+                .scale,
+        )
+        file("data/cosmetic-fits.properties", "bow\\:horse=broken")
+        assertTrue(core.reload().failed)
+        assertTrue(bow === core.cosmeticCatalog().getValue("bow"))
+    }
+
+    @Test
     fun `modules load in order and their registries freeze`() {
         val a = RecordingModule("a")
         val b = RecordingModule("b", requires = setOf(NamespacedId.of("a")))

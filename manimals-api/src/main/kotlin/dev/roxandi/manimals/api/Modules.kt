@@ -76,6 +76,12 @@ public interface AnimalControl {
     /** The loaded body of [animal]. Use it only on the owning entity thread. */
     public fun body(animal: Animal): Mob? = null
 
+    /** Replaces the movement effects of the current equipment in layer order. */
+    public fun equipment(
+        animal: Animal,
+        effects: List<CosmeticEffects>,
+    ) {}
+
     /** The type of a station at [location], on the owning region. */
     public fun stationAt(location: Location): NamespacedId? = null
 

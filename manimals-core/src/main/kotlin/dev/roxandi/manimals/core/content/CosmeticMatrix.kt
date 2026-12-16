@@ -1,0 +1,107 @@
+package dev.roxandi.manimals.core.content
+
+import dev.roxandi.manimals.api.CompiledSpecies
+import dev.roxandi.manimals.api.Cosmetic
+import dev.roxandi.manimals.api.CosmeticRender
+import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.api.providers.ModelBackend
+import dev.roxandi.manimals.api.providers.Vec3
+import dev.roxandi.manimals.engine.config.Diagnostic
+import dev.roxandi.manimals.engine.config.DiagnosticCode
+import dev.roxandi.manimals.engine.model.BoneTagParser
+import dev.roxandi.quill.core.SourcePos
+
+internal fun cosmeticMatrix(
+    species: Collection<CompiledSpecies>,
+    catalog: Collection<Cosmetic>,
+    backend: ModelBackend?,
+    diagnostics: MutableList<Diagnostic>,
+): List<String> {
+    val names = mutableMapOf<String, String>()
+    val cache = mutableMapOf<String, Set<String>>()
+
+    fun bones(model: String): Set<String> =
+        cache.getOrPut(model) {
+            val pos = SourcePos(model, 1, 1)
+            val name = model.substringAfter(':').substringAfterLast('/')
+            val previous = names.put(name, model)
+            if (previous != null) {
+                diagnostics += Diagnostic(DiagnosticCode.MISSING_BONE, "duplicate model name: $previous, $model", pos)
+            }
+            val id = NamespacedId.parse(if (':' in model) model else "manimals:$model")
+            val found = id?.let { backend?.listBones(it) }.orEmpty()
+            BoneTagParser.parseAll(found.toList()).problems.forEach {
+                diagnostics += Diagnostic(DiagnosticCode.INVALID_BONE, it, pos)
+            }
+            found
+        }
+    return species.flatMap { spec ->
+        val stages = spec.stages.mapNotNull { it.model }.associateWith(::bones)
+        catalog.map { item ->
+            val render = item.forSpecies(spec)
+            val slot = spec.cosmeticSlots[item.slot]
+            val result =
+                when {
+                    render == null || slot == null -> {
+                        "-"
+                    }
+
+                    backend == null || stages.isEmpty() -> {
+                        "?"
+                    }
+
+                    else -> {
+                        val missing =
+                            spec.stages
+                                .filter { item.requiresStage == null || item.requiresStage == it.name }
+                                .filter { !render.matches(stages[it.model].orEmpty(), slot.bones) }
+                        if (missing.isNotEmpty()) {
+                            val namesOfStages = missing.map { it.name }
+                            val detail = "${spec.id}: ${item.id} missing bones in $namesOfStages"
+                            diagnostics +=
+                                Diagnostic(
+                                    DiagnosticCode.MISSING_BONE,
+                                    detail,
+                                    SourcePos("cosmetics/${item.id}.yml", 1, 1),
+                                )
+                        }
+                        if (missing.isEmpty()) "+" else "!"
+                    }
+                }
+            "${spec.id} × ${item.id}: $result"
+        }
+    }
+}
+
+private fun Cosmetic.forSpecies(spec: CompiledSpecies): CosmeticRender? {
+    if (spec.id.path in species) return species[spec.id.path]
+    val key = spec.templates.firstOrNull { it in templates }
+    return if (key == null) default else templates[key]
+}
+
+private fun CosmeticRender.matches(
+    bones: Set<String>,
+    slots: List<String>,
+): Boolean =
+    when (this) {
+        is CosmeticRender.Part -> {
+            "part#$part" in bones
+        }
+
+        is CosmeticRender.Attach -> {
+            (bone?.let(::listOf) ?: slots).any { want ->
+                bones.any { it.substringBefore('@') == want.substringBefore('@') }
+            }
+        }
+
+        is CosmeticRender.Composite -> {
+            pieces.all { it.matches(bones, slots) }
+        }
+    }
+
+internal fun CosmeticRender.hasRotation(): Boolean =
+    when (this) {
+        is CosmeticRender.Part -> false
+        is CosmeticRender.Attach -> fit.rotation != Vec3.ZERO
+        is CosmeticRender.Composite -> pieces.any { it.hasRotation() }
+    }

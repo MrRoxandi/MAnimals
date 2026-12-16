@@ -163,6 +163,27 @@ class MaCommandTest {
     }
 
     @Test
+    fun `cosmetic tuning reports invalid arguments and disk errors separately`() {
+        val sender = server.consoleSender
+        val ma =
+            MaCommand(
+                object : MaActions by FakeActions() {
+                    override fun tune(args: List<String>): Boolean {
+                        if (args.lastOrNull() == "fail") throw java.io.IOException()
+                        return args.firstOrNull() == "tune"
+                    }
+                },
+                server,
+            )
+        assertEquals(listOf("tune"), ma.suggest(sender, listOf("cosmetic", "t")))
+        assertTrue(ma.suggest(sender, listOf("cosmetic", "x")).isEmpty())
+        val usage = ma.handle(sender, listOf("cosmetic"))
+        val ok = ma.handle(sender, listOf("cosmetic", "tune", "cap", "horse", "0", "1", "0", "1"))
+        val failure = ma.handle(sender, listOf("cosmetic", "tune", "fail"))
+        assertEquals(3, setOf(ok, usage, failure).size)
+    }
+
+    @Test
     fun `no subcommand shows the usage`() {
         val lines = command.handle(server.consoleSender, emptyList())
         assertEquals(6, lines.size)

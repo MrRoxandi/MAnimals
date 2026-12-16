@@ -88,7 +88,7 @@ private class MenuReader(
 
     private fun button(node: MapNode): MenuButton {
         val action = node.string("action") ?: "none"
-        require(action in setOf("none", "close", "next", "previous") || action.startsWith("open:")) {
+        require(action in setOf("none", "close", "next", "previous", "cosmetics") || action.startsWith("open:")) {
             "$path: unknown action '$action'"
         }
         return MenuButton(

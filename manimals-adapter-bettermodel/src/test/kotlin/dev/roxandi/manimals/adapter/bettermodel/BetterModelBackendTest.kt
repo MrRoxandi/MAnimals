@@ -42,6 +42,18 @@ class BetterModelBackendTest {
     fun tearDown() = world.close()
 
     @Test
+    fun `nested model ids use the file name for trackers metadata and attachments`() {
+        val body = requireNotNull(NamespacedId.parse("farm:animals/$MODEL"))
+        val bow = requireNotNull(NamespacedId.parse("farm:cosmetics/${BOW.path}"))
+        val handle = checkNotNull(backend.spawnTracker(world.entity, body))
+        assertTrue(HEAD in backend.listBones(body))
+        assertTrue("walk" in backend.listAnimations(body))
+        backend.attach(handle, HEAD, bow, ModelTransform())
+        verify { tracker.forceUpdate(true) }
+        assertTrue(warnings.isEmpty())
+    }
+
+    @Test
     fun `the same model is drawn once and another one closes it`() {
         spawn()
         val first = tracker

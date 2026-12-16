@@ -29,6 +29,13 @@ internal class CoreControl(
 ) : AnimalControl {
     override fun body(animal: Animal) = animals.bodyOf(animal)
 
+    override fun equipment(
+        animal: Animal,
+        effects: List<dev.roxandi.manimals.api.CosmeticEffects>,
+    ) {
+        animals.animatorOf(animal)?.equipment = effects
+    }
+
     override fun setSkin(
         animal: Animal,
         skin: String?,

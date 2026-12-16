@@ -50,8 +50,8 @@ private class Handle(
 }
 
 /**
- * Draws models with BetterModel. A model id names the BetterModel model of its path: both `manimals:horse` and
- * `pack:horse` are the model `horse`. BetterModel lowercases bone names, so bones are matched ignoring case.
+ * BetterModel indexes models by file name: both `manimals:horse` and `pack:animals/horse` name `horse`.
+ * BetterModel lowercases bone names, so bones are matched ignoring case.
  */
 @Suppress("TooManyFunctions")
 public class BetterModelBackend internal constructor(
@@ -68,8 +68,7 @@ public class BetterModelBackend internal constructor(
         entity: Entity,
         model: NamespacedId,
     ): ModelTracker? {
-        // TODO(Q-92): how an id with a folder or a pack namespace names a BetterModel model.
-        val name = model.path
+        val name = model.fileName
         if (entity.persistentDataContainer.get(MODEL, PersistentDataType.STRING) != name) removeTracker(entity)
         val renderer = BetterModel.modelOrNull(name) ?: return null
         entity.persistentDataContainer.set(MODEL, PersistentDataType.STRING, name)
@@ -164,28 +163,28 @@ public class BetterModelBackend internal constructor(
         fit: ModelTransform,
     ) {
         val target = find(tracker as Handle) ?: return
-        // TODO(Q-93): one bone of the attached model is drawn; TODO(Q-94): the rotation of the fit is not applied.
+        // BetterModel replaces one bone item. Bake rotation into the accessory model.
         val part =
             BetterModel
-                .modelOrNull(model.path)
+                .modelOrNull(model.fileName)
                 ?.flatten()
                 ?.map { it.itemStack }
                 ?.filter { !it.isAir }
                 ?.findFirst()
                 ?.orElse(null)
         if (part == null) {
-            warn("cannot attach $model: BetterModel has no model ${model.path} with cubes")
+            warn("cannot attach $model: BetterModel has no model ${model.fileName} with cubes")
             return
         }
         val shift = Vector3f(fit.offset.x.toFloat(), fit.offset.y.toFloat(), fit.offset.z.toFloat())
         val item =
             TransformedItemStack.of(
                 part.position(),
-                part.offset().add(shift),
-                part.scale().mul(fit.scale.toFloat()),
+                Vector3f(part.offset()).add(shift),
+                Vector3f(part.scale()).mul(fit.scale.toFloat()),
                 part.itemStack(),
             )
-        // TODO(Q-95): BetterModel makes no display for a bone without cubes, so nothing can be drawn there.
+        // BetterModel creates a display only for a bone with textured cubes.
         if (target.tryUpdate(TrackerUpdateAction.itemStack(item), exactly(boneTag))) {
             target.forceUpdate(true)
         } else {
@@ -203,7 +202,7 @@ public class BetterModelBackend internal constructor(
 
     public override fun listBones(model: NamespacedId): Set<String> =
         BetterModel
-            .modelOrNull(model.path)
+            .modelOrNull(model.fileName)
             ?.flatten()
             ?.map { it.name().rawName() }
             ?.toList()
@@ -212,11 +211,13 @@ public class BetterModelBackend internal constructor(
 
     public override fun listAnimations(model: NamespacedId): Map<String, Long> =
         BetterModel
-            .modelOrNull(model.path)
+            .modelOrNull(model.fileName)
             ?.animations()
             ?.mapValues { (it.value.length() * TICKS_PER_SECOND).roundToLong() }
             .orEmpty()
 }
+
+private val NamespacedId.fileName: String get() = path.substringAfterLast('/')
 
 private fun find(handle: Handle): EntityTracker? = find(handle.entity, handle.model)
 

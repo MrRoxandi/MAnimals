@@ -65,6 +65,7 @@ public class LoadReport(
     public val snapshot: CoreSnapshot?,
     /** False while no section schema is registered, so a misspelled key goes unnoticed. */
     public val keysChecked: Boolean = true,
+    public val matrix: List<String> = emptyList(),
 ) {
     /** True when at least one error keeps the content from being published. */
     public val failed: Boolean get() = diagnostics.any { it.severity == Severity.ERROR }
@@ -125,6 +126,8 @@ public class ContentLoader(
     private val config: () -> String? = { null },
     private val behaviors: BehaviorContent? = null,
     private val items: ItemProviders = CoreItemProviders(),
+    private val dataRoot: java.nio.file.Path? = null,
+    private val backend: () -> dev.roxandi.manimals.api.providers.ModelBackend? = { null },
     private val log: (String) -> Unit = {},
 ) {
     @Volatile
@@ -189,7 +192,18 @@ public class ContentLoader(
             if (!abstract && !broken) compilable[key] = tree
         }
         val species = withTemplates(compiler.compile(compilable, diagnostics), templates)
-        val cosmetics = compileCosmetics(compilable, diagnostics)
+        val cosmetics = loadCosmetics(compilable, diagnostics, dataRoot?.let(::CosmeticTuning))
+        val matrix =
+            if (publish) {
+                emptyList()
+            } else {
+                cosmeticMatrix(
+                    species.values,
+                    cosmetics.values,
+                    backend(),
+                    diagnostics,
+                )
+            }
         val behaviorContent = BehaviorSources(behaviorFiles(parsed), curves, constants, patches)
         val compiled = compileBehaviors(behaviorContent, species.values, compilable, params, diagnostics)
         val errors = diagnostics.any { it.severity == Severity.ERROR }
@@ -218,7 +232,8 @@ public class ContentLoader(
             } else {
                 null
             }
-        return finish(diagnostics, snapshot)
+        val report = finish(diagnostics, snapshot)
+        return LoadReport(report.diagnostics, snapshot, report.keysChecked, matrix)
     }
 
     // The templates each species extends, the nearest first (R-COS-04); the last of `extends` wins.
@@ -349,10 +364,10 @@ public class ContentLoader(
     ): Pair<MapNode, Boolean>? {
         val category = parsed.file.category
         val id = parsed.file.id
-        return if (category !in TEMPLATED) {
-            parsed.root to false
-        } else {
-            merge(parsed, category, id, templates, patches, constants, params, diagnostics)
+        return when {
+            category == "cosmetics" -> validate(parsed.root, diagnostics, category) to false
+            category !in TEMPLATED -> parsed.root to false
+            else -> merge(parsed, category, id, templates, patches, constants, params, diagnostics)
         }
     }
 
@@ -404,12 +419,13 @@ public class ContentLoader(
     private fun validate(
         tree: MapNode,
         diagnostics: MutableList<Diagnostic>,
+        category: String = "species",
     ): MapNode =
-        if (schemas.section("species") == null) {
+        if (schemas.section(category) == null) {
             tree
         } else {
             val sink = DiagnosticSink()
-            val checked = SchemaValidator(schemas, sink).validate("species", tree)
+            val checked = SchemaValidator(schemas, sink).validate(category, tree)
             diagnostics += sink.diagnostics
             checked
         }

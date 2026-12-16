@@ -1,6 +1,7 @@
 package dev.roxandi.manimals.core.content
 
 import dev.roxandi.manimals.api.Cosmetic
+import dev.roxandi.manimals.api.CosmeticEffects
 import dev.roxandi.manimals.api.CosmeticRender
 import dev.roxandi.manimals.api.providers.ModelTransform
 import dev.roxandi.manimals.api.providers.Vec3
@@ -11,9 +12,28 @@ import dev.roxandi.quill.core.MapNode
 import dev.roxandi.quill.core.RawNode
 import dev.roxandi.quill.core.ScalarNode
 import dev.roxandi.quill.core.ScalarType
+import dev.roxandi.quill.core.SourcePos
+import java.io.IOException
 
 private const val CATEGORY = "cosmetics/"
 private const val VEC = 3
+
+internal fun loadCosmetics(
+    trees: Map<String, MapNode>,
+    diagnostics: MutableList<Diagnostic>,
+    tuning: CosmeticTuning?,
+): Map<String, Cosmetic> {
+    val pos = SourcePos("data/cosmetic-fits.properties", 1, 1)
+    return try {
+        compileCosmetics(trees, diagnostics, tuning)
+    } catch (e: IOException) {
+        diagnostics += Diagnostic(DiagnosticCode.YAML_SYNTAX, e.toString(), pos)
+        emptyMap()
+    } catch (e: IllegalArgumentException) {
+        diagnostics += Diagnostic(DiagnosticCode.WRONG_VALUE, e.toString(), pos)
+        emptyMap()
+    }
+}
 
 /**
  * Compiles the files of `cosmetics/` (R-COS-01, R-COS-03, R-COS-04). A cosmetic with no render for any species is the
@@ -22,6 +42,7 @@ private const val VEC = 3
 internal fun compileCosmetics(
     trees: Map<String, MapNode>,
     diagnostics: MutableList<Diagnostic>,
+    tuning: CosmeticTuning? = null,
 ): Map<String, Cosmetic> {
     val result = LinkedHashMap<String, Cosmetic>()
     trees.filterKeys { it.startsWith(CATEGORY) }.forEach { (key, tree) ->
@@ -33,6 +54,10 @@ internal fun compileCosmetics(
         val default = render?.get("default")?.let(::renderOf)
         val usable = species.values.any { it != null } || templates.values.any { it != null } || default != null
         val slot = text(tree["slot"])
+        if ((species.values + templates.values + default).any { it?.hasRotation() == true }) {
+            diagnostics +=
+                Diagnostic(DiagnosticCode.INVALID_BONE, "rotate $id in the model instead of fit.rotation", tree.pos)
+        }
         if (!usable || slot == null) {
             val why = if (slot == null) "has no slot" else "has no render for any species"
             diagnostics += Diagnostic(DiagnosticCode.NO_RENDER, "the cosmetic $id $why", tree.pos)
@@ -52,9 +77,33 @@ internal fun compileCosmetics(
                 enables = texts(tree["enables"]),
                 conflicts = texts(tree["conflicts"]),
                 requiresStage = text((tree["requires"] as? MapNode)?.get("stage")),
+                effects = effects(tree, tuning?.read(id).orEmpty()),
             )
     }
     return result
+}
+
+private fun effects(
+    tree: MapNode,
+    tuned: Map<String, ModelTransform>,
+): CosmeticEffects {
+    fun mapping(key: String) = (tree[key] as? MapNode)?.entries.orEmpty()
+
+    fun strings(key: String) = mapping(key).mapNotNull { (k, v) -> text(v.value)?.let { k to it } }.toMap()
+    return CosmeticEffects(
+        armor = number((tree["stats"] as? MapNode)?.get("armor"))?.takeIf { it.isFinite() && it >= 0 } ?: 0.0,
+        sounds = strings("sounds"),
+        animations = strings("animations"),
+        models =
+            mapping("variants")
+                .mapNotNull { (k, v) ->
+                    val variant = v.value as? MapNode
+                    text(variant?.get("model") ?: variant?.get("texture"))?.let { k to it }
+                }.toMap(),
+        fits =
+            mapping("fits").mapValues { fit(it.value.value) } +
+                listOfNotNull(tree["fit"]?.let { "default" to fit(it) }).toMap() + tuned,
+    )
 }
 
 private fun text(node: RawNode?): String? = (node as? ScalarNode)?.takeIf { it.type != ScalarType.NULL }?.value
@@ -107,11 +156,11 @@ private fun renderOf(node: RawNode): CosmeticRender? {
 }
 
 private fun fit(node: RawNode?): ModelTransform {
+    fun vec(value: RawNode?): Vec3 {
+        val values = (value as? ListNode)?.items.orEmpty().map { number(it) ?: 0.0 }
+        return if (values.size == VEC) Vec3(values[0], values[1], values[2]) else Vec3.ZERO
+    }
+
     val map = node as? MapNode ?: return ModelTransform()
     return ModelTransform(vec(map["offset"]), vec(map["rotation"]), number(map["scale"]) ?: 1.0)
-}
-
-private fun vec(node: RawNode?): Vec3 {
-    val values = (node as? ListNode)?.items.orEmpty().map { number(it) ?: 0.0 }
-    return if (values.size == VEC) Vec3(values[0], values[1], values[2]) else Vec3.ZERO
 }

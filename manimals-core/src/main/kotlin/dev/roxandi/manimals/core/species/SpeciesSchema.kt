@@ -90,8 +90,27 @@ private fun SchemaScope.need(): SchemaType =
         key("seasons", map(decimal()))
     }
 
+private fun SchemaRegistry.registerCosmetics() {
+    schema("cosmetics") {
+        key("items", anyOf(list(text()), map(any())))
+        key("slot", text(), required = true)
+        key("render", map(any()), required = true)
+        key("variants", map(any()))
+        key("fit", map(any()))
+        key("fits", map(any()))
+        key("hides", list(text()))
+        key("enables", list(text()))
+        key("conflicts", list(text()))
+        key("requires") { key("stage", text()) }
+        key("stats") { key("armor", decimal()) }
+        key("sounds", map(text()))
+        key("animations", map(text()))
+    }
+}
+
 /** Registers the sections of a species file that the core reads. */
 internal fun SchemaRegistry.registerSpecies() {
+    registerCosmetics()
     schema("species") {
         key("name", text())
         key("body", required = true) {
