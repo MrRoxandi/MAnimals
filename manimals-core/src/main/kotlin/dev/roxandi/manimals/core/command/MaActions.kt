@@ -16,6 +16,8 @@ internal interface MaActions {
 
     fun validate(): LoadReport
 
+    fun tune(args: List<String>): Boolean = false
+
     fun revision(): Long
 
     fun species(): Collection<CompiledSpecies>

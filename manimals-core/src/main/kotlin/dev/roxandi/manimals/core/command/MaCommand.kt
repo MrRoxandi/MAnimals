@@ -71,6 +71,7 @@ internal class MaCommand(
             2 -> {
                 when (args[0]) {
                     "validate", "spawn" -> targets.speciesIds(args[1])
+                    "cosmetic" -> listOf("tune").filter { it.startsWith(args[1]) }
                     "behavior" -> listOf("graph", "trace", "set", "emit").filter { it.startsWith(args[1]) }
                     "debug" -> listOf("lod", "tag").filter { it.startsWith(args[1]) }
                     "time" -> listOf("0", "1", "2", "10").filter { it.startsWith(args[1]) }
@@ -96,12 +97,24 @@ internal class MaCommand(
         when (sub) {
             "reload" -> reload(sender)
             "validate" -> validate(rest, sender)
+            "cosmetic" -> tune(rest, sender)
             "spawn" -> spawn.run(sender, rest)
             "inspect" -> inspect.inspect(sender, rest)
             "debug" -> inspect.debug(sender, rest)
             "behavior" -> behavior.run(sender, rest)
             "time" -> time(rest, sender)
             else -> replies.usage(sender)
+        }
+
+    private fun tune(
+        args: List<String>,
+        sender: CommandSender,
+    ): List<String> =
+        try {
+            val key = if (actions.tune(args)) "saved" else "usage"
+            listOf(replies.line("command.cosmetic.$key", sender))
+        } catch (_: java.io.IOException) {
+            listOf(replies.line("command.cosmetic.failed", sender))
         }
 
     private fun reload(sender: CommandSender): List<String> =
@@ -117,7 +130,8 @@ internal class MaCommand(
         rest: List<String>,
         sender: CommandSender,
     ): List<String> {
-        val lines = replies.report(actions.validate(), "command.validate.ok", "command.validate.failed", sender)
+        val report = actions.validate()
+        val lines = replies.report(report, "command.validate.ok", "command.validate.failed", sender) + report.matrix
         val asked = rest.firstOrNull() ?: return lines
         val id = arguments.speciesId(asked)
         val extra =
@@ -152,6 +166,6 @@ internal class MaCommand(
 
     companion object {
         const val ROOT = "manimals.admin"
-        val SUBCOMMANDS = listOf("reload", "validate", "spawn", "inspect", "debug", "behavior", "time")
+        val SUBCOMMANDS = listOf("reload", "validate", "spawn", "inspect", "debug", "behavior", "time", "cosmetic")
     }
 }

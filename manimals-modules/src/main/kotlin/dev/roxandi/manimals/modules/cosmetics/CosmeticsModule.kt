@@ -4,6 +4,7 @@ import dev.roxandi.manimals.api.AccessRights
 import dev.roxandi.manimals.api.Animal
 import dev.roxandi.manimals.api.AnimalModule
 import dev.roxandi.manimals.api.Cosmetic
+import dev.roxandi.manimals.api.CosmeticEffects
 import dev.roxandi.manimals.api.CosmeticReasons
 import dev.roxandi.manimals.api.CosmeticRender
 import dev.roxandi.manimals.api.Cosmetics
@@ -13,7 +14,9 @@ import dev.roxandi.manimals.api.Registries
 import dev.roxandi.manimals.api.SimulationTurn
 import dev.roxandi.manimals.api.providers.ItemProviders
 import dev.roxandi.manimals.api.providers.ItemRef
+import dev.roxandi.manimals.api.providers.ModelBackend
 import dev.roxandi.manimals.api.providers.ModelTracker
+import dev.roxandi.manimals.api.providers.ModelTransform
 import dev.roxandi.manimals.engine.model.BoneSize
 import dev.roxandi.manimals.modules.cosmetics.domain.Fitting
 import dev.roxandi.manimals.modules.cosmetics.domain.Lookup
@@ -25,6 +28,9 @@ import dev.roxandi.manimals.modules.cosmetics.domain.pickSize
 import dev.roxandi.manimals.modules.cosmetics.domain.refusal
 import dev.roxandi.manimals.modules.cosmetics.domain.sizeOf
 import org.bukkit.Color
+import org.bukkit.NamespacedKey
+import org.bukkit.attribute.Attribute
+import org.bukkit.attribute.AttributeModifier
 import org.bukkit.entity.Player
 import org.bukkit.inventory.ItemStack
 import org.bukkit.inventory.meta.LeatherArmorMeta
@@ -69,7 +75,7 @@ public class CosmeticsModule(
         item: ItemStack,
     ): String? {
         val cosmetic = of(item) ?: return CosmeticReasons.NOT_A_COSMETIC
-        return fitting(animal, cosmetic)?.let(::refusal)
+        return refusal(fitting(animal, cosmetic))
     }
 
     override fun equip(
@@ -81,15 +87,15 @@ public class CosmeticsModule(
         if (services.ownership()?.can(animal, player.uniqueId, AccessRights.MANAGE) == false) {
             return CosmeticReasons.NOT_ALLOWED
         }
-        fitting(animal, cosmetic)?.let(::refusal)?.let { return it }
+        refusal(fitting(animal, cosmetic))?.let { return it }
         val itemRef = checkNotNull(items.refOf(item)).toString()
-        val color = (item.itemMeta as? LeatherArmorMeta)?.color?.takeIf { cosmetic.tint.isNotEmpty() }
-        val entry = color?.let { "$itemRef;${Integer.toHexString(it.asRGB())}" } ?: itemRef
+        if (item.amount < 1) return CosmeticReasons.NOT_A_COSMETIC
+        val entry = snapshot(itemRef, item)
         val current = state(animal)
         val slots = current.slots + (cosmetic.slot to current.slots[cosmetic.slot].orEmpty() + entry)
         if (!control.writeData(animal, CosmeticsData, Worn(slots))) return CosmeticReasons.NOT_ALLOWED
         item.amount -= 1
-        draw(animal, cosmetic, entry)
+        redraw(animal)
         return null
     }
 
@@ -101,14 +107,24 @@ public class CosmeticsModule(
         val current = state(animal)
         val entry = current.slots[slot]?.lastOrNull() ?: return false
         if (services.ownership()?.can(animal, player.uniqueId, AccessRights.MANAGE) == false) return false
-        val cosmetic = of(ref(entry)) ?: return false
+        val cosmetic = of(ref(entry))
+        val returned = restore(entry) ?: legacy(entry) ?: return false
+        val free = player.inventory.storageContents.indexOfFirst { it == null || it.type.isAir }
+        if (free < 0) return false
         val rest = current.slots[slot].orEmpty().dropLast(1)
-        control.writeData(animal, CosmeticsData, Worn(current.slots + (slot to rest)))
-        erase(animal, cosmetic)
-        // What the item hides or shows must be right for what is still worn.
-        entries(animal).forEach { (_, left) -> of(ref(left))?.let { draw(animal, it, left) } }
-        ItemRef.parse(ref(entry))?.let { items.item(it, 1) }?.let { player.inventory.addItem(it) }
+        if (!control.writeData(animal, CosmeticsData, Worn(current.slots + (slot to rest)))) return false
+        player.inventory.setItem(free, returned)
+        if (cosmetic != null) erase(animal, cosmetic, rest.size, entry)
+        redraw(animal)
         return true
+    }
+
+    private fun legacy(entry: String): ItemStack? {
+        val item = ItemRef.parse(ref(entry))?.let { items.item(it, 1) } ?: return null
+        entry.substringAfter(';', "").toIntOrNull(HEX)?.let { rgb ->
+            item.editMeta { (it as? LeatherArmorMeta)?.setColor(Color.fromRGB(rgb)) }
+        }
+        return item
     }
 
     // The model was drawn again (a stage, a reload): everything worn is put on it once more.
@@ -116,19 +132,38 @@ public class CosmeticsModule(
         val animal = turn.animal
         val tracker = control.tracker(animal) ?: return
         if (drawn.put(animal.id, tracker) === tracker) return
-        entries(animal).forEach { (_, entry) -> of(ref(entry))?.let { draw(animal, it, entry) } }
+        redraw(animal)
+    }
+
+    private fun redraw(animal: Animal) {
+        val order =
+            services
+                .species()
+                .get(animal.species)
+                ?.cosmeticSlots
+                .orEmpty()
+        val effects = mutableListOf<CosmeticEffects>()
+        state(animal).slots.entries.sortedBy { order[it.key]?.order }.forEach { (_, entries) ->
+            entries.forEachIndexed { index, entry ->
+                of(ref(entry))?.let {
+                    effects += it.effects
+                    draw(animal, it, entry, index)
+                }
+            }
+        }
+        control.equipment(animal, effects)
+        val armor = control.body(animal)?.getAttribute(Attribute.ARMOR) ?: return
+        val key = NamespacedKey("manimals", "cosmetic_armor")
+        armor.modifiers.filter { it.key == key }.forEach(armor::removeModifier)
+        val bonus = effects.sumOf { it.armor }
+        if (bonus > 0) armor.addTransientModifier(AttributeModifier(key, bonus, AttributeModifier.Operation.ADD_NUMBER))
     }
 
     private fun of(ref: String): Cosmetic? = catalog().values.firstOrNull { ref in it.items.keys }
 
     private fun ref(entry: String): String = entry.substringBefore(';')
 
-    private fun state(animal: Animal): Worn =
-        try {
-            control.readData(animal, CosmeticsData) ?: Worn()
-        } catch (_: IllegalArgumentException) {
-            Worn()
-        }
+    private fun state(animal: Animal): Worn = control.readData(animal, CosmeticsData) ?: Worn()
 
     // The slot and the entry of everything worn, in the order of the slots of the species.
     private fun entries(animal: Animal): List<Pair<String, String>> =
@@ -150,11 +185,11 @@ public class CosmeticsModule(
         return lookup(cosmetic, animal.species.path, species?.templates.orEmpty(), skin)
     }
 
-    // Everything R-COS-05 asks about; null when the species or the cosmetic cannot be looked at.
+    // Everything R-COS-05 asks about.
     private fun fitting(
         animal: Animal,
         cosmetic: Cosmetic,
-    ): Fitting? {
+    ): Fitting {
         val species =
             services.species().get(animal.species)
                 ?: return Fitting(Lookup.Missing, false, null, null, false, 0, 0, false, 0, 0, null)
@@ -164,7 +199,14 @@ public class CosmeticsModule(
         val wornCosmetics = current.mapNotNull { (slot, entry) -> of(ref(entry))?.let { slot to it } }
         return Fitting(
             lookup = found,
-            lacksBone = render?.let { lacksBone(it, bones(animal)) } ?: false,
+            lacksBone =
+                render?.let {
+                    val index = state(animal).slots[cosmetic.slot].orEmpty().size
+                    lacksBone(
+                        resolve(it, species.cosmeticSlots[cosmetic.slot]?.bones?.getOrNull(index), null),
+                        bones(animal),
+                    )
+                } ?: false,
             stage = animal.stage,
             requiresStage = cosmetic.requiresStage,
             slotKnown = cosmetic.slot in species.cosmeticSlots,
@@ -187,17 +229,19 @@ public class CosmeticsModule(
         animal: Animal,
         cosmetic: Cosmetic,
         entry: String,
+        index: Int,
     ) {
         val tracker = control.tracker(animal) ?: return
         val backend = services.models() ?: return
         val bones = bones(animal)
-        val render = (renderOf(animal, cosmetic) as? Lookup.Found)?.render ?: return
+        val render = resolved(animal, cosmetic, index, entry) ?: return
         cosmetic.hides.forEach { group ->
             bones.filter { hasBone("hide#$group", listOf(it)) }.forEach { backend.setPartVisible(tracker, it, false) }
         }
         val color =
             entry
                 .substringAfter(';', "")
+                .substringBefore(';')
                 .takeIf { it.isNotEmpty() }
                 ?.toIntOrNull(HEX)
                 ?.let(Color::fromRGB)
@@ -205,7 +249,7 @@ public class CosmeticsModule(
     }
 
     private fun show(
-        backend: dev.roxandi.manimals.api.providers.ModelBackend,
+        backend: ModelBackend,
         tracker: ModelTracker,
         render: CosmeticRender,
         bones: Set<String>,
@@ -226,7 +270,9 @@ public class CosmeticsModule(
             is CosmeticRender.Attach -> {
                 val bone = render.bone?.let { want -> bones.firstOrNull { hasBone(want, listOf(it)) } } ?: return
                 val model = attachedModel(backend, render, bone) ?: return
-                backend.attach(tracker, bone, model, render.fit)
+                val fits = cosmetic.effects.fits
+                val size = bone.substringAfter('@', "")
+                backend.attach(tracker, bone, model, fits[size] ?: render.fit)
             }
 
             is CosmeticRender.Composite -> {
@@ -237,7 +283,7 @@ public class CosmeticsModule(
 
     // R-COS-06: the model of a size that the bone asks for, the nearest smaller one, then the nearest larger.
     private fun attachedModel(
-        backend: dev.roxandi.manimals.api.providers.ModelBackend,
+        backend: ModelBackend,
         render: CosmeticRender.Attach,
         bone: String,
     ): NamespacedId? {
@@ -258,11 +304,13 @@ public class CosmeticsModule(
     private fun erase(
         animal: Animal,
         cosmetic: Cosmetic,
+        index: Int,
+        entry: String,
     ) {
         val tracker = control.tracker(animal) ?: return
         val backend = services.models() ?: return
         val bones = bones(animal)
-        val render = (renderOf(animal, cosmetic) as? Lookup.Found)?.render ?: return
+        val render = resolved(animal, cosmetic, index, entry) ?: return
         cosmetic.hides.forEach { group ->
             bones.filter { hasBone("hide#$group", listOf(it)) }.forEach { backend.setPartVisible(tracker, it, true) }
         }
@@ -270,7 +318,7 @@ public class CosmeticsModule(
     }
 
     private fun hide(
-        backend: dev.roxandi.manimals.api.providers.ModelBackend,
+        backend: ModelBackend,
         tracker: ModelTracker,
         render: CosmeticRender,
         bones: Set<String>,
@@ -296,6 +344,56 @@ public class CosmeticsModule(
             }
         }
     }
+
+    private fun resolved(
+        animal: Animal,
+        cosmetic: Cosmetic,
+        index: Int,
+        entry: String,
+    ): CosmeticRender? {
+        val render = (renderOf(animal, cosmetic) as? Lookup.Found)?.render ?: return null
+        val slot =
+            services
+                .species()
+                .get(animal.species)
+                ?.cosmeticSlots
+                ?.get(cosmetic.slot)
+        val models = cosmetic.effects.models
+        val fields = entry.split(';', limit = ENTRY_FIELDS)
+        val variant =
+            listOfNotNull(
+                fields.getOrNull(2),
+                fields.getOrNull(3),
+                cosmetic.items[ref(entry)],
+            ).firstNotNullOfOrNull(models::get)
+        val fits = cosmetic.effects.fits
+        return resolve(render, slot?.bones?.getOrNull(index), variant, fits[animal.species.path], fits["default"])
+    }
+
+    private fun resolve(
+        render: CosmeticRender,
+        bone: String?,
+        variant: String?,
+        fit: ModelTransform? = null,
+        fallback: ModelTransform? = null,
+    ): CosmeticRender =
+        when (render) {
+            is CosmeticRender.Part -> {
+                render
+            }
+
+            is CosmeticRender.Attach -> {
+                render.copy(
+                    bone = render.bone ?: bone ?: "",
+                    model = variant ?: render.model,
+                    fit = fit ?: render.fit.takeUnless { it == ModelTransform() } ?: fallback ?: render.fit,
+                )
+            }
+
+            is CosmeticRender.Composite -> {
+                CosmeticRender.Composite(render.pieces.map { resolve(it, bone, variant, fit, fallback) })
+            }
+        }
 
     private fun modelId(name: String): NamespacedId? =
         NamespacedId.parse(if (':' in name) name else "${NamespacedId.DEFAULT_NAMESPACE}:$name")

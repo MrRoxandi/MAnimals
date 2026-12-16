@@ -473,6 +473,8 @@ public class AnimalBinder(
 
     internal fun trackerOf(animal: Animal): ModelTracker? = byId[animal.id]?.animator?.tracker
 
+    internal fun animatorOf(animal: Animal): Animator? = byId[animal.id]?.animator
+
     /** The body of the loaded [animal], or null when it is not loaded now. */
     internal fun bodyOf(animal: Animal): Mob? = byId[animal.id]?.body as? Mob
 

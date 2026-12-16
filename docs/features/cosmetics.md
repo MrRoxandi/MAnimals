@@ -37,5 +37,35 @@ no such slot or it is full, something conflicts, or the species' `max_attached` 
 the bones of its variant. `hides` hides the `hide#<group>` bones while the item is worn; `enables` is read by riding
 and harness modules. A cosmetic with no render at all is the error `MA-COS-001`.
 
-Not done yet: effects on stats, sounds and animations of a worn item, the card tab with drag and drop, `/ma cosmetic
-tune` and the species × item matrix of `/ma validate`.
+## Using the card
+
+Open the animal card and select **Cosmetics**. Pick up a stack, then click or drag onto the matching slot.
+An empty cursor takes the top layer off. Leave a free storage slot for the returned item. Newly equipped
+items retain their name, dye and other metadata. Older saves only stored the item ID and optional color.
+For an existing `menus/card/index.yml`, add a free button under `buttons`, for example:
+
+```yaml
+30: {item: SADDLE, title: "@gui.card.tab.cosmetics", action: cosmetics}
+```
+
+## Effects and fitting
+
+```yaml
+stats: { armor: 4 }
+animations: { run: bow_flutter }
+sounds: { walk: minecraft:block.bell.use }
+variants:
+  "farm:red": { model: cosmetics/red_bow }
+  "42": { model: cosmetics/blue_bow }
+fits:
+  large: { offset: [0, 0.1, 0], scale: 1.2 }
+```
+
+Armor bonuses stack. Sounds play when the model enters a state. Higher `order` layers take precedence
+for animations. For attachments, the item model key takes priority over numeric custom model data and
+the configured item variant. Omit `bone` to use the next bone in the species slot's `bones` list.
+
+Use `/ma cosmetic tune bow horse 0 0.1 0 1.2` (item, species, X, Y, Z, scale) with
+`manimals.admin.cosmetic`. Adjustments are saved in `data/cosmetic-fits.properties`. Run `/ma reload`
+to apply. A size-specific fit takes precedence. `/ma validate` shows one row per species and item:
+`+` matches, `-` no slot or render, `?` model unavailable for checking, `!` missing bones.

@@ -40,6 +40,7 @@ public class AnimalCard(
     private var layouts = emptyMap<String, MenuLayout>()
     private var frame: ViewFrame? = null
     private val pending = mutableMapOf<UUID, Any>()
+    private val equipment = EquipmentListener(nextTick)
 
     override fun onLoad(registries: Registries) {
         this.registries = registries
@@ -48,6 +49,7 @@ public class AnimalCard(
     override fun onEnable(snapshot: ContentSnapshot) {
         reloadMenus()
         plugin.server.pluginManager.registerEvents(this, plugin)
+        plugin.server.pluginManager.registerEvents(equipment, plugin)
     }
 
     override fun onReload(snapshot: ContentSnapshot) {
@@ -58,6 +60,7 @@ public class AnimalCard(
     override fun onDisable() {
         pending.clear()
         HandlerList.unregisterAll(this as Listener)
+        HandlerList.unregisterAll(equipment)
         frame?.unregister()
         frame = null
     }
@@ -91,7 +94,7 @@ public class AnimalCard(
                 "genes" to geneLines(animal.genes, species?.genes.orEmpty(), animal.traits, exact),
             )
         val name = species?.name ?: animal.species.path
-        request(player, animal.id, CardData(name, lines))
+        request(player, animal.id, CardData(name, lines, event.rightClicked.uniqueId))
     }
 
     @EventHandler
@@ -180,6 +183,7 @@ private const val BREEDER = "manimals.card.breeder"
 internal data class CardData(
     val name: String,
     val lines: Map<String, List<CardLine>>,
+    val entity: UUID? = null,
 ) {
     fun section(id: String): List<CardLine> =
         lines[id]?.ifEmpty { listOf(CardLine("gui.card.empty")) } ?: listOf(CardLine("gui.card.unavailable"))

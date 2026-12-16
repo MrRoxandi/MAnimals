@@ -8,6 +8,7 @@ import dev.roxandi.manimals.api.BodySpec
 import dev.roxandi.manimals.api.CardSettings
 import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.Cosmetic
+import dev.roxandi.manimals.api.CosmeticEffects
 import dev.roxandi.manimals.api.CosmeticReasons
 import dev.roxandi.manimals.api.CosmeticRender
 import dev.roxandi.manimals.api.CosmeticSlotSpec
@@ -129,6 +130,85 @@ class CosmeticsModuleTest {
     }
 
     private fun saddle() = ItemStack(Material.SADDLE)
+
+    @Test
+    @Tag("R-COS-02")
+    fun `version one equipment returns through the item provider with its dye`() {
+        val rig = Rig()
+        val player = rig.server.addPlayer()
+        val data = player.persistentDataContainer
+        val old = Worn(mapOf("saddle" to listOf("minecraft:leather_horse_armor;123456")))
+        CosmeticsData.encode(old, data)
+        rig.data[rig.pony.id] = CosmeticsData.decode(1, data)
+        assertTrue(module(rig).unequip(rig.pony, player, "saddle"))
+        assertEquals(0x123456, (player.inventory.getItem(0)!!.itemMeta as LeatherArmorMeta).color.asRGB())
+    }
+
+    @Test
+    @Tag("R-COS-08")
+    fun `composite takes the slot bone and the item model and clears both layers on removal`() {
+        val rig = Rig()
+        val player = rig.server.addPlayer()
+        val render =
+            CosmeticRender.Composite(
+                listOf(
+                    CosmeticRender.Part("armor/iron"),
+                    CosmeticRender.Attach("missing", null),
+                ),
+            )
+        val cap =
+            Cosmetic(
+                "cap",
+                CAP.items,
+                "head",
+                emptyMap(),
+                emptyMap(),
+                true,
+                render,
+                effects = CosmeticEffects(models = mapOf("minecraft:prize" to "cosmetics/cap", "42" to "other")),
+            )
+        rig.catalog = mapOf("cap" to cap)
+        val item = ItemStack(Material.LEATHER_HELMET)
+        // MockBukkit drops item_model when copying leather meta. Exercise the persisted v2 record directly.
+        val bytes = snapshot("minecraft:leather_helmet", item).substringAfterLast(';')
+        val entry = "minecraft:leather_helmet;;minecraft:prize;42;$bytes"
+        rig.data[rig.pony.id] = Worn(mapOf("head" to listOf(entry)))
+        val module = module(rig)
+        module.onSimulate(SimulationTurn(rig.pony, Lod.FULL, 1))
+        assertTrue(module.unequip(rig.pony, player, "head"))
+        assertEquals(
+            listOf(
+                "visible part#armor/iron true",
+                "attach cos#head@large cosmetics/cap",
+                "visible part#armor/iron false",
+                "detach cos#head@large",
+            ),
+            rig.backend.journal,
+        )
+    }
+
+    @Test
+    @Tag("R-COS-02")
+    fun `removing a named item returns the exact item and needs space`() {
+        val rig = Rig()
+        val module = module(rig)
+        val player = rig.server.addPlayer()
+        val item = saddle()
+        item.editMeta {
+            it.displayName(
+                net.kyori.adventure.text.Component
+                    .text("Prize"),
+            )
+        }
+        val original = item.clone()
+        assertNull(module.equip(rig.pony, player, item))
+        player.inventory.storageContents =
+            Array(player.inventory.storageContents.size) { ItemStack(Material.STONE, 64) }
+        assertFalse(module.unequip(rig.pony, player, "saddle"))
+        player.inventory.clear()
+        assertTrue(module.unequip(rig.pony, player, "saddle"))
+        assertEquals(original, player.inventory.getItem(0))
+    }
 
     @Test
     @Tag("R-COS-03")
@@ -263,6 +343,38 @@ class CosmeticsModuleTest {
         assertEquals(CosmeticReasons.TOO_MANY, module.check(rig.pony, ItemStack(Material.LEATHER_HELMET)))
         rig.maxAttached = 2
         assertNull(module.check(rig.pony, ItemStack(Material.LEATHER_HELMET)))
+    }
+
+    @Test
+    @Tag("R-COS-09")
+    fun `a removed definition still allows recovery of the original item without a tracker`() {
+        val rig = Rig()
+        val module = module(rig)
+        val player = rig.server.addPlayer()
+        assertNull(module.equip(rig.pony, player, saddle()))
+        rig.catalog = emptyMap()
+        rig.tracker = null
+        assertTrue(module.enabled(rig.pony).isEmpty())
+        assertTrue(module.worn(rig.pony).getValue("saddle").isEmpty())
+        assertTrue(module.unequip(rig.pony, player, "saddle"))
+        assertEquals(saddle(), player.inventory.getItem(0))
+        assertFalse(module.unequip(rig.pony, player, "saddle"))
+    }
+
+    @Test
+    @Tag("R-COS-06")
+    fun `a sized attachment falls back to the base model and can be removed without a tracker`() {
+        val rig = Rig()
+        val module = module(rig)
+        val player = rig.server.addPlayer()
+        rig.backend.bones.remove(NamespacedId.of("cosmetics/bow_medium"))
+        rig.backend.bones.remove(NamespacedId.of("cosmetics/bow_small"))
+        rig.backend.bones[NamespacedId.of("cosmetics/bow")] = setOf("ribbon")
+        assertNull(module.equip(rig.pony, player, ItemStack(Material.NAME_TAG)))
+        assertEquals(listOf("attach cos#head@large cosmetics/bow"), rig.backend.journal)
+        rig.tracker = null
+        assertTrue(module.unequip(rig.pony, player, "bows"))
+        assertEquals(Material.NAME_TAG, player.inventory.getItem(0)?.type)
     }
 
     @Test

@@ -26,6 +26,8 @@ internal class CoreMaActions(
 
     override fun validate(): LoadReport = core.validate()
 
+    override fun tune(args: List<String>): Boolean = core.tune(args)
+
     override fun revision(): Long = core.revision
 
     override fun species(): Collection<CompiledSpecies> = core.species().all()

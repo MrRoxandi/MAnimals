@@ -28,6 +28,7 @@ enum class DiagnosticCode(
     ABSTRACT_STATE("MA-BHV-040", Severity.ERROR),
     NO_RENDER("MA-COS-001", Severity.ERROR),
     MISSING_BONE("MA-COS-010", Severity.ERROR),
+    INVALID_BONE("MA-COS-011", Severity.WARNING),
     SKIN_BONES("MA-COS-020", Severity.WARNING),
     ;
 

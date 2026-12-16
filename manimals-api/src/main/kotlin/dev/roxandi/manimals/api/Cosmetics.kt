@@ -30,20 +30,32 @@ public sealed interface CosmeticRender {
  * The renders are by species id, by template and the default; a `null` render means "cannot be worn" (R-COS-04), which
  * is told from a missing key by the keys of the maps.
  */
-public class Cosmetic(
-    public val id: String,
-    public val items: Map<String, String?>,
-    public val slot: String,
-    public val species: Map<String, CosmeticRender?>,
-    public val templates: Map<String, CosmeticRender?>,
-    public val hasDefault: Boolean,
-    public val default: CosmeticRender?,
-    /** A variant by name to the bones it tints; used for dyes. */
-    public val tint: Map<String, List<String>> = emptyMap(),
-    public val hides: List<String> = emptyList(),
-    public val enables: List<String> = emptyList(),
-    public val conflicts: List<String> = emptyList(),
-    public val requiresStage: String? = null,
+public class Cosmetic
+    @JvmOverloads
+    constructor(
+        public val id: String,
+        public val items: Map<String, String?>,
+        public val slot: String,
+        public val species: Map<String, CosmeticRender?>,
+        public val templates: Map<String, CosmeticRender?>,
+        public val hasDefault: Boolean,
+        public val default: CosmeticRender?,
+        /** A variant by name to the bones it tints; used for dyes. */
+        public val tint: Map<String, List<String>> = emptyMap(),
+        public val hides: List<String> = emptyList(),
+        public val enables: List<String> = emptyList(),
+        public val conflicts: List<String> = emptyList(),
+        public val requiresStage: String? = null,
+        public val effects: CosmeticEffects = CosmeticEffects(),
+    )
+
+/** Equipment bonuses and model overrides, keyed by motion or variant name. */
+public data class CosmeticEffects(
+    public val armor: Double = 0.0,
+    public val sounds: Map<String, String> = emptyMap(),
+    public val animations: Map<String, String> = emptyMap(),
+    public val models: Map<String, String> = emptyMap(),
+    public val fits: Map<String, ModelTransform> = emptyMap(),
 )
 
 /** The reasons that a cosmetic is not put on (R-COS-05). */

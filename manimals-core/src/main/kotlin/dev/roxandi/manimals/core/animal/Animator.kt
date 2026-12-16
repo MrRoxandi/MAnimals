@@ -37,6 +37,9 @@ internal class Animator(
     @Volatile
     var pose: Pose = Pose()
 
+    var equipment: List<dev.roxandi.manimals.api.CosmeticEffects> = emptyList()
+    private var lastState: String? = null
+
     private val flies = movement == MovementClass.FLYING || movement == MovementClass.HOVER
     private var seen = body.location
     private var drawnScale = scale
@@ -50,7 +53,14 @@ internal class Animator(
         seen = here
         seenAt = now
         val motion = settings().motion(moved, body.isInWater, flies && !body.isOnGround)
-        play(player.tick(now, pose, motion) ?: return)
+        val state = pose.animation ?: motion.animation
+        if (state != lastState) {
+            lastState = state
+            equipment.mapNotNull { it.sounds[state] }.forEach { body.world.playSound(here, it, 1f, 1f) }
+        }
+        val override = equipment.asReversed().firstNotNullOfOrNull { it.animations[state] }
+        val effective = if (override == null) pose else pose.copy(animation = override)
+        play(player.tick(now, effective, motion) ?: return)
     }
 
     /** Plays an animation once; nothing happens when the model lacks it. */

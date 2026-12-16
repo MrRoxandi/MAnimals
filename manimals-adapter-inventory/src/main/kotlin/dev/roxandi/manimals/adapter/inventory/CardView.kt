@@ -41,9 +41,24 @@ internal class CardView(
         for ((slot, line) in layout.slots.zip(page.lines.drop(page.page * layout.slots.size))) {
             render.slot(slot, item(layout.dataItem, localize(render.player, line, services)))
         }
-        for ((slot, button) in layout.buttons) {
+        layout.buttons.forEach { (slot, button) ->
+            if (button.action == "cosmetics") {
+                val entity = page.data.entity ?: return@forEach
+                if (services.cosmetics() == null) return@forEach
+                val title = text(render.player, button.title, page.data.name)
+                render.slot(slot, item(button.item, title)).onClick { click ->
+                    val player = click.player
+                    val current = player.openInventory.topInventory
+                    nextTick(player) {
+                        if (player.openInventory.topInventory == current) {
+                            EquipmentMenu(services, entity, title).open(player)
+                        }
+                    }
+                }
+                return@forEach
+            }
             val destination = destination(page, button.action)
-            if (button.action in setOf("next", "previous") && destination == null) continue
+            if (button.action in setOf("next", "previous") && destination == null) return@forEach
             val stack =
                 item(
                     button.item,

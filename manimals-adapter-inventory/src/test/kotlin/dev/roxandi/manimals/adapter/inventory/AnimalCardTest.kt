@@ -3,13 +3,19 @@ package dev.roxandi.manimals.adapter.inventory
 import dev.roxandi.manimals.api.Animal
 import dev.roxandi.manimals.api.AnimalControl
 import dev.roxandi.manimals.api.Animals
+import dev.roxandi.manimals.api.BodySpec
 import dev.roxandi.manimals.api.CardSettings
+import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.ContentSnapshot
+import dev.roxandi.manimals.api.Cosmetic
+import dev.roxandi.manimals.api.CosmeticSlotSpec
+import dev.roxandi.manimals.api.Cosmetics
 import dev.roxandi.manimals.api.Gene
 import dev.roxandi.manimals.api.GeneSpec
 import dev.roxandi.manimals.api.JournalEntry
 import dev.roxandi.manimals.api.JournalKind
 import dev.roxandi.manimals.api.MAnimals
+import dev.roxandi.manimals.api.MovementClass
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.Parents
 import dev.roxandi.manimals.api.Pedigree
@@ -37,6 +43,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.mockbukkit.mockbukkit.MockBukkit
+import org.mockbukkit.mockbukkit.ServerMock
 import org.mockbukkit.mockbukkit.entity.PlayerMock
 import java.io.File
 import java.util.UUID
@@ -108,7 +115,14 @@ class AnimalCardTest {
 
     @Test
     fun `built in menus are copied once and nested menus can be loaded on reload`() {
-        assertEquals(4, loadMenus(folder).size)
+        assertEquals(
+            "cosmetics",
+            loadMenus(folder)
+                .getValue(HOME)
+                .buttons
+                .getValue(30)
+                .action,
+        )
         val menus = folder.resolve("menus")
         val index = menus.resolve("card/index.yml")
         index.writeText("title: Edited\nrows: 1\nbuttons: {0: {item: BOOK, title: Extra, action: 'open:custom/extra'}}")
@@ -167,6 +181,63 @@ class AnimalCardTest {
         card.clicked(event)
         assertNull(player.nextMessage())
         card.onDisable()
+    }
+
+    @Test
+    fun `equipment uses the live cursor and refuses transfers after a region change`() {
+        val server =
+            MockBukkit.mock(
+                object : ServerMock() {
+                    var local = true
+
+                    override fun isOwnedByCurrentRegion(entity: Entity) = local
+                },
+            )
+        val player = server.addPlayer()
+        val animal = server.addPlayer()
+        val later = ArrayDeque<() -> Unit>()
+        val items = CardCosmetics()
+        val services = CardServices(settings = CardSettings(), equipment = items)
+        val card = AnimalCard(MockBukkit.createMockPlugin(), services, { it() }, { _, show -> later.add(show) }, {})
+        card.onLoad(CoreRegistries {})
+        card.onEnable(
+            object : ContentSnapshot {
+                override val revision = 1L
+            },
+        )
+        try {
+            player.isSneaking = true
+            card.clicked(PlayerInteractEntityEvent(player, animal))
+            later.removeFirst().invoke()
+            click(player, 30)
+            later.removeFirst().invoke()
+            val menu = player.openInventory.topInventory
+            assertEquals(Material.GRAY_STAINED_GLASS_PANE, menu.getItem(0)?.type)
+            player.setItemOnCursor(ItemStack(Material.SADDLE, 2))
+            click(player, 0)
+            player.setItemOnCursor(ItemStack(Material.DIRT))
+            later.removeFirst().invoke()
+            assertFalse(items.wearing)
+            click(player, 0)
+            later.removeFirst().invoke()
+            assertFalse(items.wearing)
+            player.setItemOnCursor(ItemStack(Material.SADDLE, 2))
+            click(player, 0)
+            later.removeFirst().invoke()
+            assertEquals(1, player.itemOnCursor.amount)
+            assertEquals(Material.SADDLE, menu.getItem(0)?.type)
+            player.setItemOnCursor(ItemStack(Material.AIR))
+            click(player, 0)
+            server.local = false
+            later.removeFirst().invoke()
+            assertTrue(items.wearing)
+            server.local = true
+            click(player, 0)
+            later.removeFirst().invoke()
+            assertFalse(items.wearing)
+        } finally {
+            card.onDisable()
+        }
     }
 
     @Test
@@ -238,10 +309,51 @@ class AnimalCardTest {
     }
 }
 
+private class CardCosmetics : Cosmetics {
+    var wearing = false
+    private val saddle = Cosmetic("saddle", emptyMap(), "back", emptyMap(), emptyMap(), false, null)
+
+    override fun catalog() = mapOf("saddle" to saddle)
+
+    override fun worn(animal: Animal) = if (wearing) mapOf("back" to listOf("saddle")) else emptyMap()
+
+    override fun enabled(animal: Animal) = emptySet<String>()
+
+    override fun of(item: ItemStack) = saddle.takeIf { item.type == Material.SADDLE }
+
+    override fun check(
+        animal: Animal,
+        item: ItemStack,
+    ) = null
+
+    override fun equip(
+        animal: Animal,
+        player: Player,
+        item: ItemStack,
+    ): String? {
+        if (wearing) return "full"
+        item.amount--
+        wearing = true
+        return null
+    }
+
+    override fun unequip(
+        animal: Animal,
+        player: Player,
+        slot: String,
+    ): Boolean {
+        wearing = false
+        return true
+    }
+}
+
 private class CardServices(
     private val pedigree: Pedigree? = null,
     var settings: CardSettings = CardSettings(gui = false, chat = true),
+    private val equipment: Cosmetics? = null,
 ) : MAnimals {
+    override fun cosmetics() = equipment
+
     override fun animals(): Animals =
         object : Animals {
             override fun get(entity: Entity): Animal =
@@ -254,7 +366,26 @@ private class CardServices(
 
     override fun species(): Species =
         object : Species {
-            override fun get(id: NamespacedId) = null
+            override fun get(id: NamespacedId) =
+                equipment?.let {
+                    CompiledSpecies(
+                        id,
+                        "Horse",
+                        BodySpec.Carrier(1.0, 1.0),
+                        MovementClass.GROUND,
+                        emptyList(),
+                        emptyList(),
+                        emptyMap(),
+                        emptyMap(),
+                        emptySet(),
+                        emptyMap(),
+                        emptyMap(),
+                        breeds = emptyMap(),
+                        cosmeticSlots = mapOf("back" to CosmeticSlotSpec(1, emptyList(), 1)),
+                        maxAttached = null,
+                        removedGoals = emptySet(),
+                    )
+                }
 
             override fun all() = emptyList<dev.roxandi.manimals.api.CompiledSpecies>()
         }

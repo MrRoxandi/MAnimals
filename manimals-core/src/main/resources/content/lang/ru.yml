@@ -17,6 +17,10 @@ command:
   reload:
     done: "контент ревизии {revision} опубликован"
     failed: "контент не перезагружен; остаётся ревизия {revision}"
+  cosmetic:
+    usage: "/ma cosmetic tune <item> <species> <x> <y> <z> <scale>"
+    saved: "Подгонка сохранена. Примените через /ma reload."
+    failed: "Не удалось сохранить подгонку."
   validate:
     ok: "контент корректен"
     failed: "контент некорректен"
@@ -77,6 +81,7 @@ gui:
       genes: "Гены и черты"
       pedigree: "Родословная"
       journal: "Журнал жизни"
+      cosmetics: "Косметика"
     chat: "<gold>── {name} ──</gold>"
     back: "Назад к карточке животного"
     previous: "Предыдущая страница"

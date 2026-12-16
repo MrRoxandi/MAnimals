@@ -6,6 +6,8 @@ All notable changes to MAnimals are documented here. The format follows
 
 ## [Unreleased]
 
+- Equip and remove cosmetics from the animal card, keep item metadata, configure armor, movement animations
+  and sounds, and adjust attachments with `/ma cosmetic tune`. `/ma validate` lists species and item matches.
 - BetterModel now resolves nested model IDs such as `cosmetics/bow` by file name for animal models,
   attachments, bones and animations.
 

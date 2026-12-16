@@ -45,6 +45,7 @@ import dev.roxandi.manimals.core.command.Nameplates
 import dev.roxandi.manimals.core.content.BuiltinContentSource
 import dev.roxandi.manimals.core.content.ContentLoader
 import dev.roxandi.manimals.core.content.CoreSnapshot
+import dev.roxandi.manimals.core.content.CosmeticTuning
 import dev.roxandi.manimals.core.content.DEFAULT_FLUSH_PERIOD
 import dev.roxandi.manimals.core.content.DirectoryContentSource
 import dev.roxandi.manimals.core.content.LoadReport
@@ -114,6 +115,7 @@ public class MAnimalsCore(
     private val gameClock = ServerGameClock()
 
     private val clockFile = ClockFile(contentRoot.resolve("data/game-time"), log)
+    private val tuning = CosmeticTuning(contentRoot)
 
     private var clockLoaded = false
 
@@ -159,6 +161,8 @@ public class MAnimalsCore(
     private val loader: ContentLoader =
         ContentLoader(
             sources = listOf(BuiltinContentSource(), DirectoryContentSource(contentRoot)),
+            dataRoot = contentRoot,
+            backend = { models() },
             schemas = schemas,
             compiler = SpeciesCompiler { name -> plugin.server.pluginManager.getPlugin(name) != null },
             config = configText,
@@ -456,6 +460,14 @@ public class MAnimalsCore(
     /** Runs the pipeline without publishing anything; used by `/ma validate`. */
     public fun validate(): LoadReport = loader.validate()
 
+    internal fun tune(args: List<String>): Boolean {
+        if (args.size != TUNE_ARGS || args.first() != "tune") return false
+        val cosmetic = cosmeticCatalog()[args[1]]
+        val spec = species().all().firstOrNull { it.id.path == args[2] }
+        val valid = cosmetic != null && spec != null && cosmetic.slot in spec.cosmeticSlots
+        return valid && tuning.save(args[1], args[2], args.takeLast(FIT_VALUES))
+    }
+
     /** Stops the modules; the snapshot stays for whoever reads it while the plugin goes down. */
     public fun onDisable() {
         // A running calculation may finish, but the scheduler must discard its result.
@@ -652,6 +664,8 @@ public class MAnimalsCore(
     private companion object {
         // How often the movement of the bodies is looked at, in ticks.
         private const val ANIMATION_PERIOD = 2L
+        private const val TUNE_ARGS = 7
+        private const val FIT_VALUES = 4
 
         // The middle of a character axis that was not rolled.
         private const val MOOD_MIDDLE = 0.5

@@ -1,11 +1,17 @@
 package dev.roxandi.manimals.core.content
 
 import dev.roxandi.manimals.api.CosmeticRender
+import dev.roxandi.manimals.api.CosmeticSlotSpec
+import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.api.StageSpec
+import dev.roxandi.manimals.api.providers.ModelBackend
 import dev.roxandi.manimals.api.providers.ModelTransform
 import dev.roxandi.manimals.api.providers.Vec3
+import dev.roxandi.manimals.core.command.sampleSpecies
 import dev.roxandi.manimals.engine.config.Diagnostic
 import dev.roxandi.manimals.engine.config.DiagnosticCode
 import dev.roxandi.manimals.engine.config.YamlLoader
+import dev.roxandi.manimals.testkit.FakeModelBackend
 import dev.roxandi.quill.core.MapNode
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -17,6 +23,73 @@ import org.junit.jupiter.api.Test
 @Tag("R-COS-01")
 class CosmeticCompilerTest {
     private val diagnostics = mutableListOf<Diagnostic>()
+
+    @Test
+    @Tag("R-COS-05")
+    fun `matrix distinguishes missing bones from disabled renders and unknown models`() {
+        val horse =
+            sampleSpecies().copy(
+                stages = listOf(StageSpec("adult", "stable/horse", null, 1.0, null, true)),
+                templates = listOf("herd"),
+                cosmeticSlots = mapOf("head" to CosmeticSlotSpec(1, listOf("cos#head"), 1)),
+            )
+        val backend =
+            object : ModelBackend by FakeModelBackend() {
+                override fun listBones(model: NamespacedId) = setOf("cos#head@large", "part#hat")
+            }
+        val catalog =
+            compile(
+                "hat" to "slot: head\nrender: {templates: {herd: {mode: part, part: hat}}}",
+                "bow" to "slot: head\nrender: {default: {mode: attach, model: bow, bone: 'cos#head'}}",
+                "bad" to "slot: head\nrender: {default: {mode: part, part: missing}}",
+                "off" to "slot: head\nrender: {species: {horse: ~}, default: {mode: part, part: hat}}",
+            ).values
+
+        fun run(models: ModelBackend?) = cosmeticMatrix(listOf(horse), catalog, models, diagnostics).map { it.last() }
+        assertEquals(listOf('?', '?', '?', '-'), run(null))
+        assertTrue(diagnostics.isEmpty(), diagnostics.toString())
+        assertEquals(listOf('+', '+', '!', '-'), run(backend))
+        assertEquals(listOf(DiagnosticCode.INVALID_BONE, DiagnosticCode.MISSING_BONE), diagnostics.map { it.code })
+    }
+
+    @Test
+    @Tag("R-COS-01")
+    fun `all documented cosmetic files compile together`() {
+        val files =
+            java.io
+                .File("../docs/examples/cosmetics")
+                .listFiles()!!
+                .filter { it.extension == "yml" }
+        val catalog = compile(*files.map { it.nameWithoutExtension to it.readText() }.toTypedArray())
+        assertTrue(diagnostics.isEmpty(), diagnostics.toString())
+        assertEquals(files.size, catalog.size)
+        assertTrue(catalog.values.any { it.effects.animations["run"] == "bow_flutter" })
+    }
+
+    @Test
+    @Tag("R-COS-07")
+    fun `tuning saves a species fit without overwriting other fits`(
+        @org.junit.jupiter.api.io.TempDir root: java.nio.file.Path,
+    ) {
+        val tuning = CosmeticTuning(root)
+        assertTrue(tuning.save("bow", "horse", listOf("0", "1", "2", "1.5")))
+        assertTrue(tuning.save("bow", "pony", listOf("1", "0", "0", "1")))
+        assertFalse(tuning.save("bow", "horse", listOf("0", "NaN", "2", "1")))
+        assertEquals(1.5, CosmeticTuning(root).read("bow")["horse"]?.scale)
+        assertFalse(tuning.save("bow", "horse", listOf("0", "1", "2", "0")))
+        assertFalse(tuning.save("bow", "horse", listOf("1")))
+        val file = root.resolve("data/cosmetic-fits.properties")
+        java.nio.file.Files
+            .writeString(file, "bad=\\uXXXX")
+        org.junit.jupiter.api.assertThrows<java.io.IOException> {
+            tuning.save("bow", "horse", listOf("0", "1", "2", "1"))
+        }
+        assertEquals(
+            "bad=\\uXXXX",
+            java.nio.file.Files
+                .readString(file),
+        )
+    }
 
     private fun compile(vararg files: Pair<String, String>) =
         compileCosmetics(
@@ -48,6 +121,9 @@ class CosmeticCompilerTest {
                     enables: [riding]
                     conflicts: [armor]
                     requires: { stage: adult }
+                    stats: { armor: 4 }
+                    animations: { run: flutter }
+                    sounds: { walk: block.bell.use }
                     """.trimIndent(),
             ).getValue("saddle")
         assertEquals(mapOf("minecraft:saddle" to null, "craftengine:stable:leather_saddle" to null), saddle.items)
@@ -68,6 +144,9 @@ class CosmeticCompilerTest {
         assertEquals(listOf("riding"), saddle.enables)
         assertEquals(listOf("armor"), saddle.conflicts)
         assertEquals("adult", saddle.requiresStage)
+        assertEquals(4.0, saddle.effects.armor)
+        assertEquals("flutter", saddle.effects.animations["run"])
+        assertEquals("block.bell.use", saddle.effects.sounds["walk"])
         assertTrue(diagnostics.isEmpty())
     }
 

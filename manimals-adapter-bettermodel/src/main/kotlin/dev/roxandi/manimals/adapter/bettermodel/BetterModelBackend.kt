@@ -163,7 +163,7 @@ public class BetterModelBackend internal constructor(
         fit: ModelTransform,
     ) {
         val target = find(tracker as Handle) ?: return
-        // TODO(Q-93): one bone of the attached model is drawn; TODO(Q-94): the rotation of the fit is not applied.
+        // BetterModel replaces one bone item. Bake rotation into the accessory model.
         val part =
             BetterModel
                 .modelOrNull(model.fileName)
@@ -180,11 +180,11 @@ public class BetterModelBackend internal constructor(
         val item =
             TransformedItemStack.of(
                 part.position(),
-                part.offset().add(shift),
-                part.scale().mul(fit.scale.toFloat()),
+                Vector3f(part.offset()).add(shift),
+                Vector3f(part.scale()).mul(fit.scale.toFloat()),
                 part.itemStack(),
             )
-        // TODO(Q-95): BetterModel makes no display for a bone without cubes, so nothing can be drawn there.
+        // BetterModel creates a display only for a bone with textured cubes.
         if (target.tryUpdate(TrackerUpdateAction.itemStack(item), exactly(boneTag))) {
             target.forceUpdate(true)
         } else {
