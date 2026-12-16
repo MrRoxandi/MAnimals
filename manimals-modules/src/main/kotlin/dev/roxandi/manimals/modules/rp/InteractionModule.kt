@@ -2,11 +2,15 @@ package dev.roxandi.manimals.modules.rp
 
 import dev.roxandi.manimals.api.AccessRights
 import dev.roxandi.manimals.api.Animal
+import dev.roxandi.manimals.api.AnimalDeathEvent
 import dev.roxandi.manimals.api.AnimalMemory
 import dev.roxandi.manimals.api.AnimalModule
 import dev.roxandi.manimals.api.ContentSnapshot
 import dev.roxandi.manimals.api.MAnimals
 import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.api.Registries
+import dev.roxandi.manimals.api.SimulationTurn
+import dev.roxandi.manimals.modules.rp.domain.bonus
 import net.kyori.adventure.text.minimessage.MiniMessage
 import org.bukkit.Material
 import org.bukkit.entity.Mob
@@ -34,6 +38,7 @@ private val gestures =
     )
 
 /** Deliberate sneak-click gestures; ordinary clicks remain available to feeding and riding. */
+@Suppress("TooManyFunctions")
 public class InteractionModule(
     private val services: MAnimals,
     private val plugin: Plugin,
@@ -42,8 +47,23 @@ public class InteractionModule(
     Listener {
     override val id = NamespacedId.of("rp-interactions")
     override val requires = setOf(MemoryData.id)
+    private val workers = Workers(services)
 
     @Volatile internal var settings = RpRules()
+
+    override fun onLoad(registries: Registries) {
+        registries.moduleData.register(Bags)
+    }
+
+    override fun onSimulate(turn: SimulationTurn) = workers.work(turn, settings)
+
+    @EventHandler
+    public fun unloadBags(event: AnimalDeathEvent) {
+        val cargo = Bags.read(services.control(), event.animal) ?: return
+        if (cargo.isNotEmpty() && services.control().writeData(event.animal, Bags, emptyMap())) {
+            cargo.values.forEach { event.location.world.dropItemNaturally(event.location, it) }
+        }
+    }
 
     override fun onEnable(snapshot: ContentSnapshot) {
         onReload(snapshot)
@@ -95,7 +115,32 @@ public class InteractionModule(
         animal: Animal,
         player: Player,
         item: ItemStack,
-    ): Boolean = player.isSneaking && act(animal, player, item, "body")
+    ): Boolean {
+        if (item.type != Material.CHEST || !workers.pack(animal)) {
+            return player.isSneaking && act(animal, player, item, "body")
+        }
+        openBags(animal, player)
+        return true
+    }
+
+    @Suppress("ReturnCount")
+    private fun openBags(
+        animal: Animal,
+        player: Player,
+    ) {
+        if (services.taming()?.owner(animal) == null) return
+        if (services.ownership()?.can(animal, player.uniqueId, AccessRights.MANAGE) != true) return
+        if (player.isSneaking) {
+            Bags.swap(services.control(), animal, player.inventory)
+        } else {
+            val contents = Bags.read(services.control(), animal) ?: return
+            val items =
+                contents.toSortedMap().entries.joinToString { (slot, stack) ->
+                    "${slot + 1}: ${stack.type.key.key} × ${stack.amount}"
+                }
+            tell(player, "rp.bags", mapOf("items" to items.ifEmpty { "—" }))
+        }
+    }
 
     @Suppress("ReturnCount")
     private fun act(
@@ -118,7 +163,8 @@ public class InteractionModule(
                 )
             tell(player, "rp.info", info)
         } else {
-            services.taming()?.addTrust(animal, settings.trust, "rp:$action")
+            val gain = settings.trust * bonus(action, settings.rates, player::hasPermission)
+            services.taming()?.addTrust(animal, gain, "rp:$action")
         }
         services.control().emit(animal, "rp", values + ("action" to action))
         if (action == "pet") services.control().emit(animal, "petted")
@@ -140,7 +186,13 @@ public class InteractionModule(
             }
 
             "leash" -> {
-                !body.isLeashed && body.setLeashHolder(player).also { if (it) item.subtract() }
+                val holder =
+                    if (player.inventory.itemInOffHand.type == Material.STRING) {
+                        workers.hitch(body, player, settings.radiusOfWork)
+                    } else {
+                        player
+                    }
+                !body.isLeashed && holder != null && body.setLeashHolder(holder).also { if (it) item.subtract() }
             }
 
             "treat" -> {

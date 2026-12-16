@@ -1,5 +1,6 @@
 package dev.roxandi.manimals.modules.rp
 
+import dev.roxandi.manimals.modules.rp.domain.Profession
 import dev.roxandi.quill.core.MapNode
 import dev.roxandi.quill.core.ScalarNode
 import dev.roxandi.quill.core.YamlLoader
@@ -15,9 +16,10 @@ internal class RpRules(
         key: String,
         default: Double,
         maximum: Double = Double.MAX_VALUE,
+        minimum: Double = 0.0,
     ): Double {
         val node = this?.get(key) ?: return default
-        val value = (node as? ScalarNode)?.value?.toDoubleOrNull()?.takeIf { it.isFinite() && it in 0.0..maximum }
+        val value = (node as? ScalarNode)?.value?.toDoubleOrNull()?.takeIf { it.isFinite() && it in minimum..maximum }
         if (value == null) warn("MAnimals: invalid $key, using $default")
         return value ?: default
     }
@@ -36,6 +38,13 @@ internal class RpRules(
     val radius = rp.number("emote_radius", 0.0, 128.0)
     val reach = rp.number("hit_radius", 0.6)
     val carrySize = rp.number("carry_size", 0.8)
+    private val professions = root?.get("professions") as? MapNode
+    val rates = Profession.entries.associateWith { professions.number(it.name.lowercase(), 1.5, 100.0, 1.0) }
+    private val work = root?.get("workers") as? MapNode
+    val radiusOfWork = work.number("radius", 12.0, 64.0)
+    val interval = work.number("interval_ticks", 40.0, Int.MAX_VALUE.toDouble(), 1.0).toLong()
+    val spacing = work.number("spacing", 4.0, 64.0)
+    val speed = work.number("speed", 1.1, 4.0)
 }
 
 internal fun rules(

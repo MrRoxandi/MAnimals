@@ -13,6 +13,9 @@ All notable changes to MAnimals are documented here. The format follows
 - Animals remember individual players, share a cooldown across care gestures and can keep
   visible scars. Added localized nearby emotes, hit zones and the `AnimalMemory` module API.
 - Herd leaders, shared danger alerts and defense, plus a `predator` template that hunts listed prey.
+- [Profession permissions and configurable care bonuses](docs/features/workers.md), persistent
+  horse bags, single-file caravans and working dogs that gather livestock or bark at monsters.
+  Horses, sheep and dogs can be tamed with repeated empty-hand clicks.
 - Flight, hovering and swimming controllers, the `flyer` and `swimmer` templates and a rideable adult
   drake. Unmounted carriers can route around obstacles using a replaceable navigator.
 

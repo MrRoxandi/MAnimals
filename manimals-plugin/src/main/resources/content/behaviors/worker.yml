@@ -1,0 +1,16 @@
+id: worker
+abstract: true
+extends: [roam, pet]
+regions:
+  activity:
+    states:
+      follow_owner:
+        after: 1t -> ^gather
+      gather:
+        animation: walk
+        goal: follow{target=owner, speed=${follow_speed}}
+      guard:
+        after: 1t -> ^watch
+      watch:
+        animation: idle
+        goal: stop

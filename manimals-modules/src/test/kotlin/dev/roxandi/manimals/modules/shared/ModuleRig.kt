@@ -217,7 +217,10 @@ internal open class ModuleRig :
                 animal: Animal,
                 delta: Double,
                 reason: String,
-            ) = 0.0
+            ): Double {
+                trust += delta
+                return trust
+            }
 
             override fun abandon(
                 animal: Animal,
