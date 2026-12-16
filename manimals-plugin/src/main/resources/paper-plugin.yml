@@ -78,6 +78,7 @@ permissions:
       manimals.admin.reload: true
       manimals.admin.validate: true
       manimals.admin.cosmetic: true
+      manimals.admin.pack: true
       manimals.admin.spawn: true
       manimals.admin.inspect: true
       manimals.admin.debug: true
@@ -87,6 +88,9 @@ permissions:
     description: Reload the content
     default: op
   manimals.admin.cosmetic:
+    default: op
+  manimals.admin.pack:
+    description: Inspect, enable and disable content packs
     default: op
   manimals.admin.validate:
     description: Validate the content

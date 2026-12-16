@@ -128,6 +128,7 @@ public class ContentLoader(
     private val items: ItemProviders = CoreItemProviders(),
     private val dataRoot: java.nio.file.Path? = null,
     private val backend: () -> dev.roxandi.manimals.api.providers.ModelBackend? = { null },
+    private val plugins: () -> Map<String, String> = { emptyMap() },
     private val log: (String) -> Unit = {},
 ) {
     @Volatile
@@ -135,26 +136,46 @@ public class ContentLoader(
 
     private var revision: Long = 0
 
+    internal var packs: Map<String, PackInfo> = emptyMap()
+        private set
+
     /** The snapshot in use, or null before the first successful load. */
     public fun snapshot(): CoreSnapshot? = published
 
     /** Loads and, when there are no errors, publishes a new snapshot. */
     public fun reload(): LoadReport = load(publish = true)
 
+    internal fun toggle(
+        id: String,
+        enabled: Boolean,
+    ): LoadReport = load(true, id to enabled)
+
     /** Runs the whole pipeline without publishing; a dry run of [reload]. */
     public fun validate(): LoadReport = load(publish = false)
 
-    @Suppress("LongMethod")
-    private fun load(publish: Boolean): LoadReport {
+    private fun load(
+        publish: Boolean,
+        change: Pair<String, Boolean>? = null,
+    ): LoadReport {
         val diagnostics = mutableListOf<Diagnostic>()
-        val files =
-            try {
-                mergeSources()
-            } catch (e: IOException) {
-                val place = SourcePos((e as? FileSystemException)?.file ?: "content", 1, 1)
-                diagnostics += Diagnostic(DiagnosticCode.YAML_SYNTAX, "cannot read content: ${e.message}", place)
-                return finish(diagnostics, null)
-            }
+        val batch = ContentPacks(dataRoot?.resolve("packs"), change, diagnostics)
+        return try {
+            batch.read(plugins)
+            compile(publish, batch, diagnostics)
+        } catch (e: IOException) {
+            val place = SourcePos((e as? FileSystemException)?.file ?: "content", 1, 1)
+            diagnostics += Diagnostic(DiagnosticCode.YAML_SYNTAX, "cannot read content: ${e.message}", place)
+            finish(diagnostics, null)
+        }
+    }
+
+    @Suppress("LongMethod")
+    private fun compile(
+        publish: Boolean,
+        batch: ContentPacks,
+        diagnostics: MutableList<Diagnostic>,
+    ): LoadReport {
+        val files = mergeSources() + batch.files
         val (curveFiles, categoryFiles) = files.partition { it.category.isEmpty() }
         val curves = curves(curveFiles, diagnostics)
         val parsed = parse(categoryFiles, diagnostics)
@@ -164,13 +185,10 @@ public class ContentLoader(
             )
         }
         val patchSink = DiagnosticSink()
-        val patches = PatchApplier(emptyList(), patchSink)
+        batch.avoidCollisions(categoryFiles)
+        val patches = PatchApplier(batch.targeted(parsed.mapValues { it.value.file }), patchSink, batch.info.keys)
         diagnostics += patchSink.diagnostics
-        val tags = TagResolver(items, diagnostics).resolve(tagFiles(parsed))
-        val templates =
-            parsed.values
-                .filter { it.file.category == "templates" || it.file.category == "species" }
-                .associate { it.file.id to it.root }
+        val templates = parsed.values.filter { it.file.category == "templates" }.associate { it.file.id to it.root }
         val settings = settings(diagnostics)
         val constants = (settings?.get("constants") as? MapNode)?.entries?.mapValues { it.value.value }.orEmpty()
         val flushPeriod = flushPeriod(settings, diagnostics)
@@ -186,12 +204,14 @@ public class ContentLoader(
         val compilable = LinkedHashMap<String, MapNode>()
         parsed.forEach { (key, file) ->
             val before = diagnostics.size
-            val (tree, abstract) = resolve(file, templates, patches, constants, params, diagnostics) ?: return@forEach
+            val (tree, abstract) =
+                resolve(file, templates, patches, constants, params, diagnostics, batch.leaf) ?: return@forEach
             merged[key] = tree
             val broken = diagnostics.drop(before).any { it.severity == Severity.ERROR }
             if (!abstract && !broken) compilable[key] = tree
         }
-        val species = withTemplates(compiler.compile(compilable, diagnostics), templates)
+        val tags = TagResolver(items, diagnostics).resolve(tagFiles(merged))
+        val species = withTemplates(compiler.compile(compilable, diagnostics), templates, parsed)
         val cosmetics = loadCosmetics(compilable, diagnostics, dataRoot?.let(::CosmeticTuning))
         val matrix =
             if (publish) {
@@ -209,6 +229,8 @@ public class ContentLoader(
         val errors = diagnostics.any { it.severity == Severity.ERROR }
         val snapshot =
             if (publish && !errors) {
+                batch.install()
+                packs = batch.info
                 revision++
                 CoreSnapshot(
                     revision,
@@ -240,20 +262,27 @@ public class ContentLoader(
     private fun withTemplates(
         species: Map<NamespacedId, CompiledSpecies>,
         templates: Map<String, MapNode>,
+        parsed: Map<String, Parsed>,
     ): Map<NamespacedId, CompiledSpecies> {
         fun chain(
             name: String,
+            tree: MapNode?,
             seen: MutableSet<String>,
-        ): List<String> =
-            (templates[name]?.get("extends") as? ListNode)
-                ?.items
-                .orEmpty()
+        ): List<String> {
+            val parents = tree?.get("extends") ?: return emptyList()
+            return ((parents as? ListNode)?.items ?: listOf(parents))
                 .filterIsInstance<ScalarNode>()
-                .map { it.value }
-                .reversed()
+                .map { parent ->
+                    val local = "${name.substringBefore(':')}:${parent.value}"
+                    if (':' in name && local in templates) local else parent.value
+                }.reversed()
                 .filter { seen.add(it) }
-                .flatMap { listOf(it) + chain(it, seen) }
-        return species.mapValues { (id, spec) -> spec.copy(templates = chain(id.path, linkedSetOf())) }
+                .flatMap { listOf(it) + chain(it, templates[it], seen) }
+        }
+        return species.mapValues { (id, spec) ->
+            val tree = parsed["species/${id.contentId}"]?.root
+            spec.copy(templates = chain(id.contentId, tree, linkedSetOf()))
+        }
     }
 
     private fun compileBehaviors(
@@ -265,7 +294,7 @@ public class ContentLoader(
     ): CompiledBehaviors {
         val sections =
             species.mapNotNull { spec ->
-                val key = "species/${spec.id.path}"
+                val key = "species/${spec.id.contentId}"
                 (trees[key]?.get("behavior") as? MapNode)?.let {
                     SpeciesBehavior(
                         spec,
@@ -301,7 +330,11 @@ public class ContentLoader(
     ): Map<String, Curve> {
         val result = LinkedHashMap<String, Curve>()
         files.forEach { file ->
-            parse(listOf(file), diagnostics).values.forEach { result += readCurves(it.root, diagnostics) }
+            parse(listOf(file), diagnostics).values.forEach {
+                val prefix = file.id.substringBefore(':', "")
+                val named = readCurves(it.root, diagnostics)
+                result += if (prefix.isEmpty()) named else named.mapKeys { (key, _) -> "$prefix:$key" }
+            }
         }
         return result
     }
@@ -314,8 +347,19 @@ public class ContentLoader(
     private fun behaviorFiles(parsed: Map<String, Parsed>): Map<String, MapNode> =
         parsed.values.filter { it.file.category == "behaviors" }.associate { it.file.id to it.root }
 
-    private fun tagFiles(parsed: Map<String, Parsed>): Map<String, MapNode> =
-        parsed.values.filter { it.file.category == "tags" }.associate { it.file.id to it.root }
+    private fun tagFiles(merged: Map<String, MapNode>): Map<String, MapNode> =
+        merged.filterKeys { it.startsWith("tags/") }.mapKeys { it.key.removePrefix("tags/") }
+
+    private fun validId(
+        file: ContentFile,
+        root: MapNode,
+        diagnostics: MutableList<Diagnostic>,
+    ): Boolean {
+        val pack = file.id.substringBefore(':').takeIf { file.origin == FileOrigin.PACK && ':' in file.id }
+        if (file.category != "species" && (pack == null || file.category.isEmpty())) return true
+        val local = if (pack == null) file.id else file.id.substringAfter(':')
+        return IdResolver.resolve("$local.yml", root, pack, diagnostics) != null
+    }
 
     private fun parse(
         files: List<ContentFile>,
@@ -332,6 +376,7 @@ public class ContentLoader(
             val root = loaded.root
             when {
                 root is MapNode -> {
+                    if (!validId(file, root, diagnostics)) return@forEach
                     val content = if (file.category in TEMPLATED) migrateSpecies(root) else root
                     result["${file.category}/${file.id}"] = Parsed(file, content)
                 }
@@ -361,30 +406,37 @@ public class ContentLoader(
         constants: Map<String, RawNode>,
         params: MutableMap<String, Map<String, RawNode>>,
         diagnostics: MutableList<Diagnostic>,
+        leaf: String,
     ): Pair<MapNode, Boolean>? {
         val category = parsed.file.category
         val id = parsed.file.id
-        return when {
-            category == "cosmetics" || category == "animations" -> validate(parsed.root, diagnostics, category) to false
-            category !in TEMPLATED -> parsed.root to false
-            else -> merge(parsed, category, id, templates, patches, constants, params, diagnostics)
+        if (category in TEMPLATED) {
+            return merge(parsed, templates, patches, constants, params, diagnostics, leaf)
         }
+        val layers = patches.apply(category, id, parsed.root)
+        val sink = DiagnosticSink()
+        val tree = if (layers.size == 1) parsed.root else LayerStack.merge(layers, sink, GAME_VALUES, MergeRules())
+        diagnostics += sink.diagnostics
+        val checked = category == "cosmetics" || category == "animations"
+        return (if (checked) validate(tree, diagnostics, category) else tree) to false
     }
 
     private fun merge(
         parsed: Parsed,
-        category: String,
-        id: String,
         templates: Map<String, MapNode>,
         patches: PatchApplier,
         constants: Map<String, RawNode>,
         params: MutableMap<String, Map<String, RawNode>>,
         diagnostics: MutableList<Diagnostic>,
+        leaf: String,
     ): Pair<MapNode, Boolean>? {
-        if (category == "species") IdResolver.resolve("$id.yml", parsed.root, null, diagnostics)
-        val resolver = TemplateResolver(mapOf(category to templates), constants, patches, GAME_VALUES)
+        val category = parsed.file.category
+        val id = parsed.file.id
+        val resolver = TemplateResolver(mapOf("templates" to templates), constants, patches, GAME_VALUES)
         val sink = DiagnosticSink()
-        val resolved = resolver.resolve(category, id, parsed.root, sink)
+        val local = id.substringAfter(':')
+        val name = if (category == "species") id.removeSuffix(local) + leaf + local else id
+        val resolved = resolver.resolve("templates", name, parsed.root, sink)
         if (resolved == null) {
             diagnostics += sink.diagnostics
             return null
@@ -447,6 +499,8 @@ public class ContentLoader(
         private val TEMPLATED: Set<String> = setOf("species", "templates")
     }
 }
+
+internal val NamespacedId.contentId: String get() = if (namespace == NamespacedId.DEFAULT_NAMESPACE) path else value
 
 private fun flushPeriod(
     settings: MapNode?,

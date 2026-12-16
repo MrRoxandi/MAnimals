@@ -7,6 +7,8 @@ All notable changes to MAnimals are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- [Content packs](docs/configuration/packs.md) from folders or ZIPs, with dependencies, namespaced
+  content, priority patches, create-only model and item imports, and `/ma pack` management.
 - Animal passports, owner brands and a portable life journal. Presenting the original passport
   transfers ownership; the opt-in `manimals-theft` flag allows leading an animal without taking title.
 - Natural, gene-filtered colour variants under species and breeds, breed-specific cosmetic skins,
