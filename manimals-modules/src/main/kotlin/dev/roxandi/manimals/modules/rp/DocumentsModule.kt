@@ -15,6 +15,7 @@ import dev.roxandi.manimals.api.providers.ProtectionFlags
 import net.kyori.adventure.text.Component
 import org.bukkit.Location
 import org.bukkit.Material
+import org.bukkit.entity.Entity
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
@@ -34,6 +35,8 @@ import org.bukkit.plugin.Plugin
 public class DocumentsModule(
     private val services: MAnimals,
     private val plugin: Plugin,
+    private val onAnimal: (java.util.UUID, () -> Unit) -> Unit,
+    private val onEntity: (Entity, () -> Unit) -> Unit,
 ) : AnimalModule,
     Listener,
     dev.roxandi.manimals.api.LifeJournal {
@@ -82,10 +85,9 @@ public class DocumentsModule(
     @EventHandler(priority = EventPriority.MONITOR)
     public fun born(event: AnimalBirthEvent) {
         record(event.newborn, "birth")
+        val detail = "offspring ${event.newborn.id}"
         listOfNotNull(event.parents.sire, event.parents.dam).distinct().forEach { id ->
-            val parent = services.animals().loaded(id) ?: return@forEach
-            val body = services.control().body(parent) ?: return@forEach
-            if (plugin.server.isOwnedByCurrentRegion(body)) record(parent, "offspring ${event.newborn.id}")
+            onAnimal(id) { services.animals().loaded(id)?.let { record(it, detail) } }
         }
     }
 
@@ -97,7 +99,8 @@ public class DocumentsModule(
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public fun victory(event: EntityDeathEvent) {
         val killer = event.damageSource.causingEntity ?: return
-        if (killer != event.entity) services.animals().get(killer)?.let { record(it, "victory ${event.entity.type}") }
+        val detail = "victory ${event.entity.type}"
+        if (killer != event.entity) onEntity(killer) { services.animals().get(killer)?.let { record(it, detail) } }
     }
 
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)

@@ -42,6 +42,7 @@ public class HealthModule(
     private val async: (() -> Unit) -> Unit,
     private val nextTick: (Entity, () -> Unit) -> Unit,
     private val stallDirt: (Location) -> Double,
+    private val nearbyEntities: (Location, Double) -> Collection<Entity>,
 ) : AnimalModule,
     Listener {
     override val id: NamespacedId = NamespacedId.of("health")
@@ -284,7 +285,7 @@ public class HealthModule(
         radius: Double,
         animal: Animal,
     ): List<Pair<Mob, Animal>> =
-        where.world.getNearbyEntities(where, radius, radius, radius).filterIsInstance<Mob>().mapNotNull { body ->
+        nearbyEntities(where, radius).filterIsInstance<Mob>().mapNotNull { body ->
             val target = services.animals().get(body) ?: return@mapNotNull null
             val eligible = target.id != animal.id && target.species == animal.species
             val close = body.location.distanceSquared(where) <= radius * radius

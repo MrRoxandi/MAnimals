@@ -6,6 +6,7 @@ import dev.roxandi.manimals.api.Lod
 import dev.roxandi.manimals.api.MAnimals
 import dev.roxandi.manimals.api.SimulationTurn
 import dev.roxandi.manimals.modules.rp.domain.tail
+import org.bukkit.Location
 import org.bukkit.entity.Entity
 import org.bukkit.entity.Mob
 import org.bukkit.entity.Monster
@@ -14,6 +15,7 @@ import java.util.UUID
 
 internal class Workers(
     private val services: MAnimals,
+    private val nearbyEntities: (Location, Double) -> Collection<Entity>,
 ) {
     private val control get() = services.control()
 
@@ -30,8 +32,7 @@ internal class Workers(
         radius: Double,
     ): Sequence<Mob> {
         val here = body.location
-        return body.world
-            .getNearbyEntities(here, radius, radius, radius)
+        return nearbyEntities(here, radius)
             .asSequence()
             .filterIsInstance<Mob>()
             .filter { it != body && body.server.isOwnedByCurrentRegion(it) }

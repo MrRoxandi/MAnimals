@@ -8,11 +8,13 @@ import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.Offspring
 import dev.roxandi.manimals.api.Spawner
 import dev.roxandi.manimals.api.Species
+import dev.roxandi.manimals.core.scheduler.regionized
 import dev.roxandi.manimals.engine.emotion.MoodSettings
 import dev.roxandi.manimals.engine.emotion.Personality
 import dev.roxandi.manimals.engine.random.RandomSource
 import dev.roxandi.manimals.engine.random.SeededRandom
 import dev.roxandi.manimals.engine.random.wildRoll
+import org.bukkit.Bukkit
 import org.bukkit.Location
 import org.bukkit.entity.Entity
 import org.bukkit.entity.LivingEntity
@@ -127,6 +129,7 @@ public class CoreSpawner(
         type: Class<T>,
         location: Location,
     ): SpawnedAnimal? {
+        if (regionized && !Bukkit.isOwnedByCurrentRegion(location)) return refuse("spawn outside the owning region")
         // An entity in an unloaded chunk is removed again; the spawn must make the chunk ready first.
         location.chunk.load()
         val entity =
@@ -137,9 +140,9 @@ public class CoreSpawner(
                 codec.write(spawned.persistentDataContainer, individual)
             }
         // A cancelled spawn leaves a dead entity; a body that joins on the next tick is not dead and is kept.
-        if (!entity.isValid && entity.isDead) return null
-        if (entity.isValid) onSpawned(entity)
-        return SpawnedAnimal(individual, entity)
+        val valid = entity.isValid
+        if (valid) onSpawned(entity)
+        return if (!valid && entity.isDead) null else SpawnedAnimal(individual, entity)
     }
 
     private fun refuse(reason: String): Nothing? {

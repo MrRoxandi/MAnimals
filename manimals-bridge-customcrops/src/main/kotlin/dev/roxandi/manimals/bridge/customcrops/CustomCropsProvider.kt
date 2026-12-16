@@ -10,6 +10,7 @@ import net.momirealms.customcrops.api.core.world.ChunkPos
 import net.momirealms.customcrops.api.core.world.CustomCropsBlockState
 import net.momirealms.customcrops.api.core.world.CustomCropsChunk
 import net.momirealms.customcrops.api.core.world.Pos3
+import org.bukkit.Bukkit
 import org.bukkit.Location
 import org.bukkit.Material
 import org.bukkit.World
@@ -56,8 +57,8 @@ internal class CustomCropsProvider(
         val reach = radius * radius
         for (x in chunkRange(center.x, radius)) {
             for (z in chunkRange(center.z, radius)) {
-                val chunk = world.getLoadedChunk(ChunkPos.of(x, z)).orElse(null) ?: continue
-                collect(chunk, loaded, center, reach, found)
+                if (!Bukkit.isOwnedByCurrentRegion(loaded, x, z)) continue
+                world.getLoadedChunk(ChunkPos.of(x, z)).ifPresent { collect(it, loaded, center, reach, found) }
             }
         }
         return found

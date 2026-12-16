@@ -41,6 +41,7 @@ public class ServerGameClock : GameClock {
     public val timeScale: Double get() = speed
 
     /** Sets [timeScale]; a negative or infinite speed is refused. */
+    @Synchronized
     public fun timeScale(value: Double) {
         require(value.isFinite() && value >= 0) { "a time scale is a finite number from 0" }
         speed = value
@@ -54,6 +55,7 @@ public class ServerGameClock : GameClock {
     }
 
     /** One server tick at the current [timeScale]. */
+    @Synchronized
     public fun advance() {
         carried += speed
         val whole = carried.toLong()

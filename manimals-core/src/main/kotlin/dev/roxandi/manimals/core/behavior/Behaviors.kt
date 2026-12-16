@@ -89,7 +89,7 @@ public class Behaviors(
             crops,
         )
 
-    internal fun brain(entity: Entity): Brain? = brains[entity.uniqueId]?.takeIf { it.body == entity }
+    internal fun brain(entity: Entity): Brain? = brains[entity.uniqueId]?.takeIf { it.body === entity }
 
     /** How many behaviors run now; a test uses it to see that a cancelled spawn has none. */
     internal fun running(): Int = brains.size

@@ -13,6 +13,8 @@ import org.openjdk.jmh.annotations.OutputTimeUnit
 import org.openjdk.jmh.annotations.Scope
 import org.openjdk.jmh.annotations.Setup
 import org.openjdk.jmh.annotations.State
+import org.openjdk.jmh.annotations.TearDown
+import org.openjdk.jmh.infra.Blackhole
 import java.util.concurrent.TimeUnit
 
 private const val GRAZER =
@@ -126,6 +128,32 @@ open class TickBenchmark {
     }
 }
 
+/** One operation advances all 1,000 independent brains on one thread, without the server tick budget. */
+@State(Scope.Thread)
+@BenchmarkMode(Mode.AverageTime)
+@OutputTimeUnit(TimeUnit.MILLISECONDS)
+open class HerdBenchmark {
+    private lateinit var clock: VirtualClock
+    private lateinit var animals: Array<BehaviorRuntime>
+
+    @Setup(Level.Iteration)
+    fun setup() {
+        clock = VirtualClock()
+        val behavior = benchmarkBehavior(GRAZER)
+        animals = Array(HERD_SIZE) { BehaviorRuntime(behavior, clock, SeededRandom(it.toLong()), BenchHost) }
+    }
+
+    @Benchmark
+    fun tick(results: Blackhole) {
+        clock.advanceTicks(1)
+        for (animal in animals) results.consume(animal.tick())
+    }
+
+    private companion object {
+        const val HERD_SIZE = 1_000
+    }
+}
+
 /** The utility choice of eight candidates, evaluated every tick. */
 @State(Scope.Thread)
 @BenchmarkMode(Mode.AverageTime)
@@ -133,11 +161,27 @@ open class TickBenchmark {
 open class ChooseBenchmark {
     private lateinit var clock: VirtualClock
     private lateinit var runtime: BehaviorRuntime
+    private lateinit var steady: BehaviorRuntime
 
     @Setup(Level.Iteration)
     fun setup() {
         clock = VirtualClock()
         runtime = BehaviorRuntime(benchmarkBehavior(CHOOSE), clock, SeededRandom(1), BenchHost)
+        // The baseline enters d after 480 ticks and never chooses again. Keep it comparable.
+        val bounded = CHOOSE.replace("state_time / 60s", "need(hunger) / 60s")
+        steady = BehaviorRuntime(benchmarkBehavior(bounded), clock, SeededRandom(1), BenchHost)
+        steady.tick()
+    }
+
+    @TearDown(Level.Iteration)
+    fun checkChoice() {
+        check(steady.activePath("activity")?.endsWith("idle") == true)
+    }
+
+    @Benchmark
+    fun eightCandidates(): List<Intent> {
+        clock.advanceTicks(1)
+        return steady.tick()
     }
 
     @Benchmark

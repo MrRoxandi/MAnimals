@@ -10,6 +10,7 @@ import dev.roxandi.manimals.core.animal.Individual
 import dev.roxandi.manimals.core.animal.IndividualCodec
 import dev.roxandi.manimals.core.animal.read
 import dev.roxandi.manimals.core.animal.with
+import dev.roxandi.manimals.core.scheduler.nearbyEntities
 import dev.roxandi.manimals.modules.shared.ModuleRig
 import dev.roxandi.quill.core.MapNode
 import dev.roxandi.quill.core.YamlLoader
@@ -42,7 +43,7 @@ class WorkersTest {
     private val player = rig.server.addPlayer().apply { isSneaking = true }
     private val body = HorseMock(rig.server, rig.pony.id)
     private val memory = MemoryModule(rig, plugin)
-    private val actions = InteractionModule(rig, plugin) { memory }
+    private val actions = InteractionModule(rig, plugin, ::nearbyEntities) { memory }
 
     @AfterEach
     fun stop() = MockBukkit.unmock()
@@ -75,7 +76,7 @@ class WorkersTest {
             }
         leader.location = here.clone().add(2.0, 0.0, 0.0)
         rig.server.registerEntity(leader)
-        val workers = Workers(rig)
+        val workers = Workers(rig, ::nearbyEntities)
         assertEquals(player, workers.hitch(body, player, 5.0))
         rig.slots = mapOf("bags" to CosmeticSlotSpec(0, emptyList(), 1))
         assertEquals(leader, workers.hitch(body, player, 5.0))
@@ -109,7 +110,7 @@ class WorkersTest {
 
     @Test
     fun `dogs exclude another owners herd and animals already on leads`() {
-        val workers = Workers(rig)
+        val workers = Workers(rig, ::nearbyEntities)
         val leashed =
             object : HorseMock(rig.server, UUID(1, 2)) {
                 override fun isLeashed() = true

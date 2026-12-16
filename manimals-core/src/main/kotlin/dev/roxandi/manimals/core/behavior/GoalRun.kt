@@ -2,6 +2,9 @@ package dev.roxandi.manimals.core.behavior
 
 import dev.roxandi.manimals.api.BehaviorStatus
 import dev.roxandi.manimals.api.StationUse
+import dev.roxandi.manimals.core.scheduler.nearby
+import dev.roxandi.manimals.core.scheduler.ownsSightLine
+import dev.roxandi.manimals.core.scheduler.regionized
 import dev.roxandi.manimals.core.stations.Station
 import dev.roxandi.manimals.engine.behavior.Call
 import org.bukkit.Location
@@ -86,7 +89,10 @@ internal class GoalRun(
         reach: Double = 0.0,
     ): Target? {
         // A target of a mechanic is followed where it goes.
-        if (fixed != null) return fixed.entity?.takeIf { it.isValid }?.let(::Target) ?: fixed
+        if (fixed != null) {
+            val entity = fixed.entity ?: return fixed
+            return entity.takeIf { it.local() && it.isValid }?.let(::Target)
+        }
         val name = (call.args["target"] as? String ?: otherwise).removePrefix("@")
         val args = if (name == "prey") call.args else call.args - "r"
         val found = targeters.find(brain, name, args, now())
@@ -123,6 +129,7 @@ internal class GoalRun(
     private fun graze(): BehaviorStatus {
         val types = (call.args["blocks"] as? List<*>)?.filterIsInstance<String>().orEmpty()
         val place = point ?: targeters.block(brain, types, call.args["r"] as? Number, 1) ?: return BehaviorStatus.FAILED
+        if (regionized && !brain.body.server.isOwnedByCurrentRegion(place)) return BehaviorStatus.FAILED
         point = place
         if (distance(place) > ARRIVED) {
             if (++ticks > PATIENCE) return BehaviorStatus.FAILED
@@ -156,8 +163,9 @@ internal class GoalRun(
         val radius = number("r", EAT_RADIUS).coerceAtMost(brain.settings().maxRadius)
         val found =
             brain.body
-                .getNearbyEntities(radius, radius, radius)
+                .nearby(radius)
                 .filterIsInstance<Item>()
+                .filter { it.local() }
                 .mapNotNull { item -> brain.food(item.itemStack)?.let { item to it } }
                 .minByOrNull { it.first.location.distanceSquared(brain.body.location) }
                 ?: return station(StationUse.FEED)
@@ -184,6 +192,7 @@ internal class GoalRun(
                 ?: return BehaviorStatus.FAILED
         stationPoint = found
         val place = found.at
+        if (regionized && !brain.body.server.isOwnedByCurrentRegion(place)) return BehaviorStatus.FAILED
         if (distance(place) > ARRIVED) {
             if (++ticks > PATIENCE) return BehaviorStatus.FAILED
             walk(place)
@@ -282,6 +291,7 @@ internal class GoalRun(
             return BehaviorStatus.FAILED
         }
         val victim = prey.entity as? Mob ?: return BehaviorStatus.FAILED
+        if (!body.ownsSightLine(victim)) return BehaviorStatus.FAILED
         if (distance(prey.at) > ARRIVED || !body.hasLineOfSight(victim)) {
             walk(prey.at)
             return BehaviorStatus.RUNNING

@@ -11,6 +11,7 @@ import dev.roxandi.manimals.bridge.realisticseasons.RealisticSeasonsBridge
 import dev.roxandi.manimals.bridge.roseloot.RoseLootBridge
 import dev.roxandi.manimals.bridge.worldguard.WorldGuardBridge
 import dev.roxandi.manimals.core.MAnimalsCore
+import dev.roxandi.manimals.core.scheduler.nearbyEntities
 import dev.roxandi.manimals.modules.cosmetics.CosmeticsModule
 import dev.roxandi.manimals.modules.health.HealthModule
 import dev.roxandi.manimals.modules.ownership.OwnershipModule
@@ -28,7 +29,15 @@ import org.bukkit.plugin.Plugin
 internal fun reproductionModule(
     plugin: Plugin,
     core: MAnimalsCore,
-): AnimalModule = ReproductionModule(core, plugin, core.scheduler::runAsync, core.scheduler::runOnEntityLater)
+): AnimalModule =
+    ReproductionModule(
+        core,
+        plugin,
+        core.scheduler::runAsync,
+        core.scheduler::runOnEntityLater,
+        core::onPreloaded,
+        ::nearbyEntities,
+    )
 
 internal fun tamingModules(
     plugin: Plugin,
@@ -36,7 +45,7 @@ internal fun tamingModules(
 ): List<AnimalModule> =
     listOf(
         TamingModule(core, plugin, plugin.dataFolder.toPath(), plugin.logger::warning),
-        DocumentsModule(core, plugin),
+        DocumentsModule(core, plugin, core::onAnimal, core.scheduler::runOnEntity),
     )
 
 internal fun appearanceModules(core: MAnimalsCore): List<AnimalModule> =
@@ -45,7 +54,7 @@ internal fun appearanceModules(core: MAnimalsCore): List<AnimalModule> =
 internal fun rpModules(
     plugin: Plugin,
     core: MAnimalsCore,
-): List<AnimalModule> = listOf(MemoryModule(core, plugin), InteractionModule(core, plugin))
+): List<AnimalModule> = listOf(MemoryModule(core, plugin), InteractionModule(core, plugin, ::nearbyEntities))
 
 internal fun ridingModule(
     plugin: Plugin,
@@ -67,9 +76,14 @@ internal fun ownershipModule(
     core: MAnimalsCore,
     family: Boolean,
 ): AnimalModule =
-    OwnershipModule(core, plugin, plugin.dataFolder.toPath(), plugin.logger::warning) { place, task ->
-        core.scheduler.runAtRegion(place, task)
-    }.also { ownership ->
+    OwnershipModule(
+        core,
+        plugin,
+        plugin.dataFolder.toPath(),
+        plugin.logger::warning,
+        core.scheduler::runAtRegion,
+        core.scheduler::runOnEntity,
+    ).also { ownership ->
         if (family) {
             plugin.server.pluginManager.getPlugin("MarriageMaster")?.let {
                 ownership.addGroups(MarriageMasterBridge(it))
@@ -80,7 +94,8 @@ internal fun ownershipModule(
 internal fun healthModule(
     plugin: Plugin,
     core: MAnimalsCore,
-): AnimalModule = HealthModule(core, plugin, core.scheduler::runAsync, core.scheduler::runOnEntity, core::stallDirt)
+): AnimalModule =
+    HealthModule(core, plugin, core.scheduler::runAsync, core.scheduler::runOnEntity, core::stallDirt, ::nearbyEntities)
 
 /**
  * The modules the plugin carries. A bridge is added only when its plugin is installed and `bridges.<name>` of

@@ -7,7 +7,6 @@ import dev.roxandi.manimals.api.Animals
 import dev.roxandi.manimals.api.CALM
 import dev.roxandi.manimals.api.CardSettings
 import dev.roxandi.manimals.api.CompiledSpecies
-import dev.roxandi.manimals.api.ContentSnapshot
 import dev.roxandi.manimals.api.Genetics
 import dev.roxandi.manimals.api.MAnimals
 import dev.roxandi.manimals.api.Modules
@@ -20,6 +19,7 @@ import dev.roxandi.manimals.api.Texts
 import dev.roxandi.manimals.api.providers.ModelBackend
 import dev.roxandi.manimals.api.providers.ProtectionProvider
 import dev.roxandi.manimals.api.providers.SeasonProvider
+import dev.roxandi.manimals.core.animal.ANIMATION_PERIOD
 import dev.roxandi.manimals.core.animal.AnimalBinder
 import dev.roxandi.manimals.core.animal.Appearance
 import dev.roxandi.manimals.core.animal.BodyListener
@@ -72,7 +72,9 @@ import dev.roxandi.manimals.core.products.ProductListener
 import dev.roxandi.manimals.core.protection.ProtectionListener
 import dev.roxandi.manimals.core.registry.CoreRegistries
 import dev.roxandi.manimals.core.scheduler.AnimalScheduler
+import dev.roxandi.manimals.core.scheduler.FoliaScheduler
 import dev.roxandi.manimals.core.scheduler.PaperScheduler
+import dev.roxandi.manimals.core.scheduler.regionized
 import dev.roxandi.manimals.core.simulation.LodStatus
 import dev.roxandi.manimals.core.simulation.SimulationSettings
 import dev.roxandi.manimals.core.species.SpeciesCompiler
@@ -137,7 +139,9 @@ public class MAnimalsCore(
 
     /** The only way the runtime reaches the world's threads. */
     private val jobs = SupervisorJob()
-    public val scheduler: AnimalScheduler = PaperScheduler(plugin, jobs)
+    private val startupVisitors = mutableListOf<(Entity) -> Unit>()
+    public val scheduler: AnimalScheduler =
+        if (regionized) FoliaScheduler(plugin, jobs) else PaperScheduler(plugin, jobs)
     private val devMode = DevMode(contentRoot, scheduler, log)
 
     /** The registries the modules fill in [onLoad]. */
@@ -299,7 +303,13 @@ public class MAnimalsCore(
             behaviors,
             { animal -> (animal as? Individual)?.let(::moodOf) ?: CALM },
             ProductDelivery(binder, registries.itemProviders, stations, log),
-            { location -> stations.stationAt(location.block)?.type?.id },
+            { location ->
+                if (!regionized || plugin.server.isOwnedByCurrentRegion(location)) {
+                    stations.stationAt(location.block)?.type?.id
+                } else {
+                    null
+                }
+            },
         )
 
     /** The text of `lang/` for the card and for anything else a module shows (R-CFG-14). */
@@ -408,7 +418,7 @@ public class MAnimalsCore(
         serverTicks++
         gameClock.advance()
         binder.think(serverTicks)
-        if (serverTicks % ANIMATION_PERIOD == 0L) animate()
+        if (!scheduler.independentRegions && serverTicks % ANIMATION_PERIOD == 0L) animate()
         if (serverTicks % DEBUG_PERIOD == 0L) debug()
         if (serverTicks % CLOCK_SAVE_PERIOD == 0L) save()
     }
@@ -426,6 +436,11 @@ public class MAnimalsCore(
         this.modules.loaded(ordered)
         this.modules.freeze()
         registries.freeze()
+    }
+
+    /** Modules register during enable so bodies and dropped eggs share a single pass over preloaded chunks. */
+    public fun onPreloaded(visit: (Entity) -> Unit) {
+        startupVisitors += visit
     }
 
     /** Loads the content and enables the modules with the snapshot; a failed first load gives an empty one. */
@@ -459,7 +474,12 @@ public class MAnimalsCore(
             plugin,
         )
         // The animals of chunks that were loaded before the plugin listened.
-        plugin.server.worlds.forEach { world -> world.entities.forEach(binder::bind) }
+        val visitors = startupVisitors.toList()
+        startupVisitors.clear()
+        scheduler.forEachLoaded { entity ->
+            visitors.forEach { it(entity) }
+            binder.bind(entity)
+        }
         // The tick starts last: no turn runs on settings that the content has not given yet.
         scheduler.runGlobalRepeating(1) { runServerTick() }
         devMode.configure(snapshot.devMode) { reload() }
@@ -507,11 +527,11 @@ public class MAnimalsCore(
     public fun onDisable() {
         // A running calculation may finish, but the scheduler must discard its result.
         jobs.cancel()
+        binder.releaseAll()
+        if (clockLoaded) clockFile.save(gameClock.tick)
         debugTags.removeAll()
         nameplates.removeAll()
         modules.all().forEach { it.onDisable() }
-        binder.releaseAll()
-        if (clockLoaded) clockFile.save(gameClock.tick)
         // Every queued write is finished before the pool closes.
         pedigreeValue = null
         ownerIndexValue = null
@@ -543,6 +563,12 @@ public class MAnimalsCore(
     }
 
     public override fun animals(): Animals = binder
+
+    /** Dispatch to a loaded animal even if its parent or offspring lives in a different region. */
+    public fun onAnimal(
+        id: java.util.UUID,
+        task: () -> Unit,
+    ): Unit = binder.onAnimal(id, task)
 
     public override fun species(): Species = speciesService
 
@@ -700,8 +726,6 @@ public class MAnimalsCore(
     }
 
     private companion object {
-        // How often the movement of the bodies is looked at, in ticks.
-        private const val ANIMATION_PERIOD = 2L
         private const val TUNE_ARGS = 7
         private const val FIT_VALUES = 4
 

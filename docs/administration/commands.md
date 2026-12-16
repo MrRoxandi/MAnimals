@@ -118,9 +118,9 @@ The tag is a temporary floating text above the animal, refreshed every second wi
 and the scores of its last choice. Repeat the command to take it away; it is also removed when the plugin stops. The
 tag is not saved with the world.
 
-On Folia, `spawn` goes through the region scheduler and works. `inspect`, `debug tag` and `behavior trace/set/emit`
-touch an animal from the command thread and are not supported on Folia yet; that needs the scheduler work planned for
-the Folia release.
+The released plugin targets Paper. A scheduled spawn confirms that a request was queued, not that an animal
+was created. Commands that need a live target cannot inspect an entity outside the caller's ownership context.
+See [region scheduling](../development/region-scheduling.md) for the current limits.
 
 ```text
 /ma debug lod

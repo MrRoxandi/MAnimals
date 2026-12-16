@@ -2,6 +2,7 @@ package dev.roxandi.manimals.core.animal
 
 import dev.roxandi.manimals.api.Gene
 import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.api.Offspring
 import dev.roxandi.manimals.core.MAnimalsCore
 import dev.roxandi.manimals.core.command.MaCommands
 import dev.roxandi.manimals.testkit.SeededRandom
@@ -82,6 +83,36 @@ class SpawnerTest {
     private fun spawn(): Individual = core.spawner().spawn(horse, location, "arab") as Individual
 
     private fun horses() = location.world.entities.filterIsInstance<Horse>()
+
+    @Test
+    @Tag("R-GEN-06")
+    fun `only validated inherited data may spawn a body in the destination chunk`() {
+        val spawner = core.spawner()
+        val child =
+            Offspring(
+                mapOf("speed" to Gene.Number(0.25), "color" to Gene.Alleles("W", "B")),
+                emptySet(),
+                mapOf("bravery" to 0.4),
+            )
+        assertNull(spawner.spawnOffspring(NamespacedId.of("unknown"), location, child, null))
+        assertNull(spawner.spawnOffspring(horse, location, child, "unknown"))
+        val invalid =
+            listOf(
+                "unknown" to Gene.Number(1.0),
+                "speed" to Gene.Number(Double.NaN),
+                "speed" to Gene.Alleles("W", "B"),
+                "color" to Gene.Number(1.0),
+                "color" to Gene.Alleles("C", "W"),
+                "color" to Gene.Alleles("W", "C"),
+            )
+        invalid.forEach { assertNull(spawner.spawnOffspring(horse, location, child.copy(genes = mapOf(it)), null)) }
+        assertNull(spawner.spawnOffspring(horse, location, child.copy(traits = setOf("missing")), null))
+        assertNull(spawner.spawnOffspring(horse, location, child.copy(personality = mapOf("bravery" to -1.0)), null))
+        assertTrue(horses().isEmpty())
+        val newborn = checkNotNull(spawner.spawnOffspring(horse, location, child, "arab"))
+        assertTrue(newborn.genes.entries.containsAll(child.genes.entries))
+        assertEquals(1, horses().size)
+    }
 
     @Test
     @Tag("R-CFG-15")

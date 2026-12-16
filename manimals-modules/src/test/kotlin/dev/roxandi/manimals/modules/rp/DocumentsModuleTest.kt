@@ -47,6 +47,8 @@ class DocumentsModuleTest {
                     }
             },
             MockBukkit.createMockPlugin(),
+            { _, task -> task() },
+            { _, task -> task() },
         )
 
     @AfterEach

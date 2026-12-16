@@ -7,6 +7,11 @@ All notable changes to MAnimals are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Region-aware scheduling for animal turns, block work and display updates, plus
+  [1,000-animal load and decision benchmarks](docs/development/region-scheduling.md).
+  The regionized path recovers preloaded animals and eggs, schedules animation per body,
+  limits searches to owned regions and checks ownership before final saves.
+  Folia remains disabled pending integration and live-server verification.
 - [Content packs](docs/configuration/packs.md) from folders or ZIPs, with dependencies, namespaced
   content, priority patches, create-only model and item imports, and `/ma pack` management.
 - Animal passports, owner brands and a portable life journal. Presenting the original passport

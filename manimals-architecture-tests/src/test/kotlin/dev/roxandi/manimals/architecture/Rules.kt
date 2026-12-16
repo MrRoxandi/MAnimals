@@ -150,7 +150,20 @@ fun randomnessOnlyInRandomSources(sources: List<Source>) =
 fun bukkitSchedulerOnlyInPaperScheduler(sources: List<Source>) =
     sources.forbid(
         Regex("""\bBukkit\.getScheduler\b|\bBukkitRunnable\b|\b(server|getServer\(\))\.(scheduler|getScheduler)\b"""),
-    ) { !it.path.endsWith("/PaperScheduler.kt") }
+    ) { !it.path.endsWith("/PaperScheduler.kt") } +
+        sources.forbid(
+            Regex("""\bworld\.(entities|getEntities|getEntitiesByClass)\b"""),
+        ) { it.isMain && !it.path.endsWith("/PaperScheduler.kt") } +
+        sources.forbid(
+            Regex("""\b(getNearbyEntities|getNearbyPlayers)\s*\("""),
+        ) { it.isMain && !it.path.endsWith("/RegionQueries.kt") } +
+        sources.forbid(
+            Regex(
+                """\.(?:loadedChunks|getLoadedChunks|get(?:GlobalRegion|Region|Async)Scheduler)\b""" +
+                    """|\.(?:globalRegion|region|async)Scheduler\b""" +
+                    """|\.(?:scheduler|getScheduler\(\))\.(?:execute|run|runDelayed|runAtFixedRate)\b""",
+            ),
+        ) { it.isMain && !it.path.endsWith("/FoliaScheduler.kt") }
 
 // Rule 10.
 fun animalModulesAreRegisteredAndTested(sources: List<Source>): List<String> {
