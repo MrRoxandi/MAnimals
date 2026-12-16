@@ -28,6 +28,10 @@ first) and then `default`; the first level that names the species wins and a `~`
   `_medium` or `_large` that the size of the bone asks for is used, else the nearest smaller one, then a larger one;
 - `composite` is a list of `pieces`.
 
+BetterModel looks up `farm:cosmetics/bow` as `bow`. Use unique file names across folders and packs.
+For `attach`, put the visible cubes on one bone in the accessory model and a transparent textured cube on
+the animal's `cos#` bone. Set rotation in the accessory model; `fit` applies only offset and scale.
+
 An item is refused when there is no render, the model lacks the bone, the animal is of the wrong stage, the species has
 no such slot or it is full, something conflicts, or the species' `max_attached` is reached. A dyed leather item tints
 the bones of its variant. `hides` hides the `hide#<group>` bones while the item is worn; `enables` is read by riding

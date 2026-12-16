@@ -6,6 +6,9 @@ All notable changes to MAnimals are documented here. The format follows
 
 ## [Unreleased]
 
+- BetterModel now resolves nested model IDs such as `cosmetics/bow` by file name for animal models,
+  attachments, bones and animations.
+
 - Species can define lifespan and a death window, diseases and contagion, and treatments with a veterinary
   bonus. The life journal records illnesses, cures and cause of death; veterinarians can see diagnoses in the
   animal card. A `sick` behavior template is available for disease animations.
