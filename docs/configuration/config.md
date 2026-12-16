@@ -2,7 +2,20 @@
 
 `plugins/MAnimals/config.yml` is optional. `/ma reload` applies it.
 
+Set `dev-mode: true` and run `/ma reload` to watch YAML files during development. The watcher checks the
+configuration and content folders, including nested pack folders, every 20 server ticks. Two matching scans
+after a change trigger a single reload. A failed reload logs the diagnostics and keeps the last good revision;
+save the corrected file to try again. Set `dev-mode: false` to stop watching.
+
+At startup and on reload, MAnimals checks `config-version` on server-owned content and `config.yml`.
+Species and their templates use version 2; other files use version 1. Missing versions are treated as version 1.
+Only after compilation succeeds are old files upgraded, with comments preserved. Originals are saved under
+`.backup/<UTC-date>-<unique suffix>/` with their relative paths. Restore a file by copying it back and reloading.
+The plugin leaves bundled files and pack originals alone. Use `/ma validate` for a read-only check.
+
 ```yaml
+config-version: 1
+dev-mode: false
 db:
   type: sqlite          # sqlite, mariadb or postgresql; restart after changing database settings
   file: manimals.db     # SQLite file, relative to the plugin folder or absolute; :memory: for a temporary one

@@ -51,6 +51,7 @@ import dev.roxandi.manimals.core.content.ContentLoader
 import dev.roxandi.manimals.core.content.CoreSnapshot
 import dev.roxandi.manimals.core.content.CosmeticTuning
 import dev.roxandi.manimals.core.content.DEFAULT_FLUSH_PERIOD
+import dev.roxandi.manimals.core.content.DevMode
 import dev.roxandi.manimals.core.content.DirectoryContentSource
 import dev.roxandi.manimals.core.content.LoadReport
 import dev.roxandi.manimals.core.content.Tags
@@ -110,7 +111,7 @@ import kotlin.io.path.readText
 @Suppress("TooManyFunctions")
 public class MAnimalsCore(
     private val plugin: Plugin,
-    private val contentRoot: Path = plugin.dataFolder.toPath(),
+    internal val contentRoot: Path = plugin.dataFolder.toPath(),
     random: RandomSource = SeededRandom(UUID.randomUUID().mostSignificantBits),
     goals: GoalController = PaperGoalController { plugin.server.mobGoals },
     effects: BehaviorEffects? = null,
@@ -137,6 +138,7 @@ public class MAnimalsCore(
     /** The only way the runtime reaches the world's threads. */
     private val jobs = SupervisorJob()
     public val scheduler: AnimalScheduler = PaperScheduler(plugin, jobs)
+    private val devMode = DevMode(contentRoot, scheduler, log)
 
     /** The registries the modules fill in [onLoad]. */
     public val registries: CoreRegistries = CoreRegistries(log)
@@ -144,7 +146,7 @@ public class MAnimalsCore(
     /** The modules and their load order. */
     public val modules: ModuleRegistry = ModuleRegistry(log)
 
-    private val schemas: SchemaRegistry =
+    internal val schemas: SchemaRegistry =
         SchemaRegistry(GAME_VALUES) { name -> plugin.server.pluginManager.getPlugin(name) != null }
             .apply { registerSpecies() }
 
@@ -362,7 +364,8 @@ public class MAnimalsCore(
     // The name, the mood icon and the hunger bar of an animal; null when the card is off or it is not an animal.
     private fun cardRows(entity: Entity): List<String>? {
         val data = binder.get(entity)?.takeIf { cardSettings().tags } ?: return null
-        val name = speciesService.get(data.species)?.name ?: data.species.path
+        val label = speciesService.get(data.species)?.name ?: data.species.path
+        val name = localization.find(label, locale = null) ?: label
         val hunger = data.needs[NamespacedId.of(HUNGER)] ?: FULL_SATISFACTION
         val segments = (hunger / FULL_SATISFACTION * BAR_SEGMENTS).toInt().coerceIn(0, BAR_SEGMENTS)
         val bar = bar(segments)
@@ -454,6 +457,7 @@ public class MAnimalsCore(
         plugin.server.worlds.forEach { world -> world.entities.forEach(binder::bind) }
         // The tick starts last: no turn runs on settings that the content has not given yet.
         scheduler.runGlobalRepeating(1) { runServerTick() }
+        devMode.configure(snapshot.devMode) { reload() }
     }
 
     /**
@@ -467,6 +471,7 @@ public class MAnimalsCore(
             localizationValue = Localization.of(snapshot.files, log)
             binder.refresh()
             modules.all().forEach { it.onReload(snapshot) }
+            devMode.configure(snapshot.devMode) { reload() }
         }
         return report
     }

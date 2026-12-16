@@ -22,6 +22,8 @@ internal class CoreMaActions(
     private val core: MAnimalsCore,
     private val lang: () -> Localization = { core.localization },
 ) : MaActions {
+    override val tools = MaTools(core)
+
     override fun reload(): LoadReport = core.reload()
 
     override fun validate(): LoadReport = core.validate()

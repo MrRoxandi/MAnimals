@@ -65,6 +65,26 @@ permissions:
       manimals.admin.debug: true
       manimals.admin.behavior: true
       manimals.admin.time: true
+      manimals.admin.schema: true
+      manimals.admin.docs: true
+      manimals.admin.new: true
+      manimals.admin.lang: true
+      manimals.admin.preview: true
+  manimals.admin.schema:
+    description: Export the content schemas
+    default: op
+  manimals.admin.docs:
+    description: Export the DSL reference
+    default: op
+  manimals.admin.new:
+    description: Create species files from templates
+    default: op
+  manimals.admin.lang:
+    description: Extract literal names into language files
+    default: op
+  manimals.admin.preview:
+    description: Preview pending species
+    default: op
   manimals.admin.reload:
     description: Reload the content
     default: op

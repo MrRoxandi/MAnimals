@@ -10,6 +10,9 @@ All notable changes to MAnimals are documented here. The format follows
 - Natural, gene-filtered colour variants under species and breeds, breed-specific cosmetic skins,
   and animation profiles with transitions, bone layers and timed behavior events. Includes a
   pigeon with two breeds and four [example models](docs/models/).
+- [Content authoring commands](docs/administration/commands.md#authoring-content) for JSON Schema and DSL
+  exports, template-based species creation, language extraction and read-only previews. Optional `dev-mode`
+  reloads stable YAML edits. Successful loads now migrate server files with comments and dated backups.
 - Animals remember individual players, share a cooldown across care gestures and can keep
   visible scars. Added localized nearby emotes, hit zones and the `AnimalMemory` module API.
 - Herd leaders, shared danger alerts and defense, plus a `predator` template that hunts listed prey.

@@ -49,6 +49,18 @@ internal fun <C : Any> registerRoutes(
         },
     )
     val root = manager.commandBuilder("ma")
+    for (sub in TOOL_COMMANDS) {
+        manager.command(
+            root
+                .literal(sub)
+                .permission(permissionOf(sub))
+                .optional("args", StringParser.greedyStringParser<C>(), suggestions(commands, sender, sub))
+                .handler { command ->
+                    val args = split(optionalOf(command, "args").orEmpty())
+                    send(commands(), sender(command.sender()), listOf(sub) + args)
+                },
+        )
+    }
     manager.command(root.handler { command -> send(commands(), sender(command.sender()), listOf("help")) })
     manager.command(
         root.literal("help").handler { command ->

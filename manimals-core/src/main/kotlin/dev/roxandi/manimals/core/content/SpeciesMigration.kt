@@ -7,9 +7,11 @@ import dev.roxandi.quill.core.RawNode
 import dev.roxandi.quill.core.ScalarNode
 import dev.roxandi.quill.core.ScalarType
 
+internal const val SPECIES_VERSION = 2
+
 // Migrate each source before merging so a v2 removal also matches an inherited v1 tag.
 private val tagMigration =
-    ConfigMigration(1, 2) { root ->
+    ConfigMigration(1, SPECIES_VERSION) { root ->
         root.rewrite { key, value ->
             when (key) {
                 "tags" -> {
@@ -29,9 +31,17 @@ private val tagMigration =
         } as MapNode
     }
 
+private val migrations = listOf(tagMigration).associateBy { it.from }
+
 internal fun migrateSpecies(root: MapNode): MapNode {
-    val version = (root["config-version"] as? ScalarNode)?.value
-    return if (version == null || version == tagMigration.from.toString()) tagMigration.transform(root) else root
+    var version = (root[VERSION] as? ScalarNode)?.value?.toIntOrNull() ?: 1
+    var tree = root
+    while (version in 1 until SPECIES_VERSION) {
+        val step = migrations.getValue(version)
+        tree = step.transform(tree)
+        version = step.to
+    }
+    return tree
 }
 
 private fun tags(node: RawNode): RawNode {
