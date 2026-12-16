@@ -123,6 +123,7 @@ private class SpeciesBuilder(
             animations = texts(animations, skip = "fallback"),
             animationFallback = texts(animations?.get("fallback") as? MapNode),
             tags = strings(tree["tags"]).map { it.removePrefix("#") }.toSet(),
+            predatorOf = prey(),
             genes = genes,
             personality = personality(),
             needs = needs(),
@@ -223,6 +224,17 @@ private class SpeciesBuilder(
         if (node != null && value == null) diagnostics.wrong(node, "aging.$key is a share that is not negative")
         return value ?: 1.0
     }
+
+    private fun prey(): Set<NamespacedId> =
+        (tree["predator_of"] as? ListNode)
+            ?.items
+            .orEmpty()
+            .mapNotNull { node ->
+                val text = (node as? ScalarNode)?.value ?: return@mapNotNull null
+                NamespacedId
+                    .parse(if (':' in text) text else "${NamespacedId.DEFAULT_NAMESPACE}:$text")
+                    .also { if (it == null) diagnostics.wrong(node, "not a prey species id") }
+            }.toSet()
 
     private fun modules(): List<NamespacedId> =
         (tree["modules"] as ListNode?)?.items.orEmpty().mapNotNull { node ->

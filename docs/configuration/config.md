@@ -97,7 +97,8 @@ stations:
 | `behavior.period` | How often an animal with a [behavior](../features/behavior.md) decides, at least `1t`. Default `5t`. |
 | `behavior.force_priority` | An interrupt of this priority or more leaves a state before its `min_time`. Default `100`. |
 | `behavior.max_radius` | No search of a condition, event, targeter or goal reaches further. Default `64`. |
-| `behavior.herd_radius` | The radius of `@herd` without `r`. Default `16`. |
+| `herd.radius` | Distance in blocks linking same-species herd members and the default for `@herd`. Falls back to `behavior.herd_radius`, then `16`. |
+| `herd.defend_bravery` | Males above this bravery defend the herd. Default `0.7`. |
 | `behavior.hearing_radius` | How far thunder is heard. Default `32`. |
 | `behavior.threat_memory` | How long an animal remembers who hurt it. Default `10s`. |
 | `behavior.low_health` | The share of health below which `low_health` happens. Default `0.25`. |

@@ -243,6 +243,7 @@ public class MAnimalsCore(
             protection = protectionProvider,
             crops = { registries.cropProviders.all().firstOrNull() },
             bond = ::bondOf,
+            herd = { modules.get(NamespacedId.of("herd")) as? dev.roxandi.manimals.api.Herd },
             log = log,
         )
 

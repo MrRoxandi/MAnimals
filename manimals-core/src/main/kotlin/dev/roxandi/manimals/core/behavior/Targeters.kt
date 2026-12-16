@@ -36,6 +36,7 @@ internal class Targeters(
     private val stations: () -> Stations? = { null },
     /** The plantings of the crop bridge (R-BRG-05); null without the bridge. */
     private val crops: () -> CropProvider? = { null },
+    private val extraTags: (String) -> Set<String> = { emptySet() },
 ) {
     /** The quality of a drink at a water station. */
     val waterQuality: Int get() = stations()?.waterQuality ?: DEFAULT_WATER_QUALITY
@@ -57,7 +58,14 @@ internal class Targeters(
                 one(brain.attacker, now)
             }
 
-            // TODO(Q-113): a threat is who hurt this animal or its herd, else a predator nearby.
+            "leader" -> {
+                listOfNotNull(brain.leader?.takeIf { it != brain.body && it.local() && it.isValid }?.let(::Target))
+            }
+
+            "prey" -> {
+                nearest(brain, radius(args), "#prey")
+            }
+
             "threat" -> {
                 one(brain.threat, now).ifEmpty { nearest(brain, settings().herdRadius, PREDATOR) }
             }
@@ -124,7 +132,13 @@ internal class Targeters(
     private fun one(
         memory: Memory?,
         now: Long,
-    ): List<Target> = listOfNotNull(memory?.takeIf { it.until >= now && it.entity.isValid }?.let { Target(it.entity) })
+    ): List<Target> =
+        listOfNotNull(
+            memory
+                ?.takeIf {
+                    it.until >= now && it.entity.local() && it.entity.isValid
+                }?.let { Target(it.entity) },
+        )
 
     private fun radius(args: Map<String, Any>): Double =
         ((args["r"] as? Number)?.toDouble() ?: settings().herdRadius).coerceAtMost(settings().maxRadius)
@@ -140,7 +154,7 @@ internal class Targeters(
         val here = brain.body.location
         return brain.body
             .getNearbyEntities(radius, radius, radius)
-            .filter { it is LivingEntity && wanted(it) }
+            .filter { it is LivingEntity && it.local() && wanted(it) }
             .map { it to it.location.distanceSquared(here) }
             .filter { it.second <= radius * radius }
             .sortedBy { it.second }
@@ -156,8 +170,8 @@ internal class Targeters(
         val found =
             around(brain, radius.coerceAtMost(settings().maxRadius)) { entity ->
                 val type = entity.type.key.key
-                val tags = settings().vanillaTags[type].orEmpty()
-                val seen = Neighbor(type, speciesOf(entity), entity is Player, 0.0, tags)
+                val tags = settings().vanillaTags[type].orEmpty() + extraTags(type)
+                val seen = Neighbor(type, speciesOf(entity), entity is Player, 0.0, tags, brain.species)
                 targets.all(seen::matches)
             }
         return listOfNotNull(found.firstOrNull()?.let(::Target))

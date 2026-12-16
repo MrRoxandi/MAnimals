@@ -138,6 +138,8 @@ internal class Brain(
 
     var attacker: Memory? = null
     var threat: Memory? = null
+    var leader: Mob? = null
+    var flock: Flock? = null
 
     /** The tick each active state was entered at by path, as of the last decision. */
     @Volatile

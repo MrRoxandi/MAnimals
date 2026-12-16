@@ -1,0 +1,5 @@
+abstract: true
+body: { movement: ground }
+needs:
+  hunger: { decay: 3/h }
+behavior: { extends: [predator] }

@@ -13,7 +13,6 @@ private val UNCHECKED =
         "abilities",
         "behavior",
         "colony",
-        "predator_of",
         "simulation",
         "social",
         "taming",
@@ -130,6 +129,7 @@ internal fun SchemaRegistry.registerSpecies() {
         }
         key("modules", list(text()))
         key("tags", list(tag()))
+        key("predator_of", list(text()))
         registerGeneticsSections()
         registerLifeSections()
         registerReproductionSections()

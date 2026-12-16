@@ -48,7 +48,7 @@ private class Noted(
 
 /** The goals of `goal:`. */
 internal val GOAL_NAMES =
-    listOf("wander", "graze", "eat", "use_station", "flee", "follow", "move_to", "look_at", "stop")
+    listOf("wander", "graze", "eat", "use_station", "flee", "follow", "hunt", "move_to", "look_at", "stop")
 
 // `target` names the targeter that says where to; the arguments of that targeter are written beside it.
 internal fun WordArgsBuilder.goalArgs(variable: Boolean = true) {
@@ -113,6 +113,8 @@ private val WORKING_TARGETERS =
         word("self"),
         word("owner"),
         word("threat"),
+        word("leader"),
+        word("prey") { optional("r", NUMBER) },
         word("attacker"),
         word("herd") { optional("r", NUMBER) },
         word("nearest") {
@@ -146,7 +148,6 @@ private val FUTURE_TARGETERS =
     listOf(
         word("rider"),
         word("target"),
-        word("leader"),
         word("mate"),
         word("young"),
         word("parent"),
@@ -176,7 +177,10 @@ private val WORKING_EVENTS =
         word("thunder"),
         word("goal_done"),
         word("goal_failed"),
-        word("signal") { required("name", TEXT) },
+        word("signal") {
+            required("name", TEXT)
+            optional("defend", ValueType.BOOL)
+        },
         word("timeout"),
         word("need_low") { optional("need", TEXT) },
         word("need_critical") { optional("need", TEXT) },
@@ -225,6 +229,7 @@ private val FUTURE_EVENTS =
             optional("value", NUMBER)
         },
         word("herd_leader_changed"),
+        word("danger") { optional("defend", ValueType.BOOL) },
         word("mate_found"),
     )
 

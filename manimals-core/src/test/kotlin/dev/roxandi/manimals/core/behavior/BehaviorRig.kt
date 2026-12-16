@@ -194,6 +194,7 @@ internal class BehaviorRig(
     /** What the regions allow; a test gives one as the bridge of WorldGuard does. */
     private val protection: () -> ProtectionProvider? = { null },
 ) : AutoCloseable {
+    var herd: dev.roxandi.manimals.api.Herd? = null
     val mock: ServerMock = MockBukkit.mock()
     val world = BodyWorld(mock).also(mock::addWorld)
     val clock = VirtualClock(1_000)
@@ -261,6 +262,7 @@ internal class BehaviorRig(
             protection = protection,
             crops = { registries.cropProviders.all().firstOrNull() },
             bond = { bond(it) },
+            herd = { herd },
         ) { logs += it }
 
     /** R-STN-01: the stations of the test world; a test registers its types and places the blocks. */

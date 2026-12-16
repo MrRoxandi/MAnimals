@@ -16,6 +16,7 @@ private const val PERIOD = 5L
 private const val FORCE_PRIORITY = 100
 private const val MAX_RADIUS = 64.0
 private const val HERD_RADIUS = 16.0
+private const val DEFEND_BRAVERY = 0.7
 private const val HEARING_RADIUS = 32.0
 private const val THREAT_MEMORY = 200L
 private const val LOW_HEALTH = 0.25
@@ -44,6 +45,7 @@ public data class BehaviorSettings(
     val maxRadius: Double = MAX_RADIUS,
     /** `@herd` without `r`, and the search of `@threat`. */
     val herdRadius: Double = HERD_RADIUS,
+    val defendBravery: Double = DEFEND_BRAVERY,
     /** How far thunder is heard. */
     val hearingRadius: Double = HEARING_RADIUS,
     /** How long an animal remembers who hurt it, in ticks. */
@@ -76,16 +78,33 @@ internal fun behaviorSettings(
     settings: MapNode?,
     diagnostics: MutableList<Diagnostic>,
 ): BehaviorSettings {
+    val herd = settings?.get("herd") as? MapNode
     val section = settings?.get("behavior") as? MapNode
     val mood = moodSettings(settings, diagnostics)
-    if (section == null) return BehaviorSettings(mood = mood)
-    val defaults = BehaviorSettings()
+    val defaults =
+        BehaviorSettings(
+            mood = mood,
+            defendBravery =
+                herd?.get("defend_bravery")?.let {
+                    ValueParser(diagnostics).chance(it)
+                } ?: DEFEND_BRAVERY,
+            herdRadius = herd?.let { Reader(it, diagnostics).number("radius") } ?: HERD_RADIUS,
+        )
+    if (section == null) return defaults
     val reader = Reader(section, diagnostics)
     return BehaviorSettings(
         period = reader.duration("period", 1) ?: defaults.period,
         forcePriority = reader.number("force_priority")?.toInt() ?: defaults.forcePriority,
         maxRadius = reader.number("max_radius") ?: defaults.maxRadius,
-        herdRadius = reader.number("herd_radius") ?: defaults.herdRadius,
+        herdRadius =
+            if (herd?.get("radius") !=
+                null
+            ) {
+                defaults.herdRadius
+            } else {
+                reader.number("herd_radius") ?: defaults.herdRadius
+            },
+        defendBravery = defaults.defendBravery,
         hearingRadius = reader.number("hearing_radius") ?: defaults.hearingRadius,
         threatMemory = reader.duration("threat_memory", 0) ?: defaults.threatMemory,
         lowHealth = section["low_health"]?.let { reader.values.chance(it) } ?: defaults.lowHealth,

@@ -62,6 +62,36 @@ class BuiltinContentTest {
     }
 
     @Test
+    @Tag("R-HERD-02")
+    fun `a hungry predator stalks its prey and then dashes`() {
+        MockBukkit.mock()
+        try {
+            val plugin = MockBukkit.load(MAnimalsPlugin::class.java)
+            val dir = plugin.dataFolder.resolve("species").also { it.mkdirs() }
+            dir.resolve("hunter.yml").writeText(
+                """
+                extends: [predator]
+                body: {type: WOLF}
+                predator_of: [chicken]
+                """.trimIndent(),
+            )
+            plugin.core.reload()
+            val snapshot = checkNotNull(plugin.core.snapshot())
+            val hunter = snapshot.species.getValue(NamespacedId.of("hunter"))
+            assertEquals(setOf(NamespacedId.of("chicken")), hunter.predatorOf)
+            val world = SimWorld(seed = 6)
+            val values = animalValues() + mapOf("need(hunger)" to 0.9, "near(#prey, 16.0)" to true)
+            val wolf = world.add("wolf", behavior(snapshot, "hunter"), values)
+            world.tick()
+            assertEquals("activity/stalk", wolf.runtime.activePath("activity"), world.text())
+            world.ticks(40)
+            assertEquals("activity/dash", wolf.runtime.activePath("activity"), world.text())
+        } finally {
+            MockBukkit.unmock()
+        }
+    }
+
+    @Test
     @Tag("validateContent")
     fun `the sick template and disease configuration can be enabled on a species`() {
         MockBukkit.mock()
