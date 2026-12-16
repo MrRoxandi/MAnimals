@@ -6,7 +6,7 @@ them is switched off with `MA-CFG-030`).
 
 ## Flags
 
-All flags are `allow` by default, so a region without them changes nothing.
+All flags except `manimals-theft` are `allow` by default. Theft requires an explicit allowance.
 
 | Flag | What it guards |
 | --- | --- |
@@ -15,6 +15,7 @@ All flags are `allow` by default, so a region without them changes nothing.
 | `manimals-breed` | breeding at the place of the dam |
 | `manimals-wild-spawn` | natural spawn of the animals of a species |
 | `manimals-damage` | damage that players (and their arrows) deal to animals |
+| `manimals-theft` | [leading away another player's animal](roleplay.md#passports-and-brands) without a passport |
 
 ## Species
 

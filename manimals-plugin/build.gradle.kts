@@ -106,6 +106,21 @@ tasks.shadowJar {
     exclude("META-INF/versions/*/module-info.class")
 }
 
+// Keep the opt-in descriptor out of build/libs and the release workflow.
+tasks.register<Zip>("foliaSmokeJar") {
+    group = "verification"
+    description = "Build an experimental jar for isolated Folia smoke tests."
+    val pluginJar = tasks.shadowJar.flatMap { it.archiveFile }
+    dependsOn(tasks.shadowJar)
+    archiveFileName = "MAnimals-folia-smoke.jar"
+    destinationDirectory = layout.buildDirectory.dir("smoke")
+    from(zipTree(pluginJar)) {
+        filesMatching("paper-plugin.yml") {
+            filter { line -> if (line.startsWith("name:")) "$line\nfolia-supported: true" else line }
+        }
+    }
+}
+
 // ShadedJarTest runs the relocated libraries from the built jar.
 tasks.test {
     dependsOn(tasks.shadowJar)

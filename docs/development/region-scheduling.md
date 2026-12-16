@@ -50,7 +50,9 @@ on the server (target under one second, excluding server startup).
 2. Verify the exact BetterModel build, inventory framework, command dispatch, protection and optional bridges
    against Folia. Exercise plugin reload callbacks, remote player permissions and the storage retry path.
    The production descriptor must stay unmarked until that review and an isolated smoke run pass.
-3. Use a disposable test build and fresh worlds for a Folia smoke run. This repository's `runServer` starts
+3. Use `./gradlew :manimals-plugin:foliaSmokeJar` and copy only
+   `manimals-plugin/build/smoke/MAnimals-folia-smoke.jar` into a disposable Folia server with fresh worlds.
+   This is the only build that declares `folia-supported: true`. This repository's `runServer` starts
    Paper, not Folia. Start with two distant players; move animals across region boundaries, unload and
    reload chunks, whistle, breed during a pedigree lookup, use stations, toggle tags and sneak. Stop with
    pending work, restart and verify IDs, needs, eggs and models. Check logs for ownership violations, lost

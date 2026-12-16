@@ -147,7 +147,9 @@ class BehaviorCompiler(
             val resolver = TemplateResolver(mapOf("behaviors" to files), constants, patches, GAME_VALUES)
             val sink = DiagnosticSink()
             val root = withParams(addTemplates(behavior, templates), speciesParams)
-            val resolved = resolver.resolve("behaviors", id, root, sink)
+            // The inline section is not a behaviors/ file, even when one has the same id.
+            val local = id.substringAfter(':')
+            val resolved = resolver.resolve("behaviors", id.removeSuffix(local) + "/$local", root, sink)
             if (resolved == null) {
                 diagnostics += sink.diagnostics
                 return null

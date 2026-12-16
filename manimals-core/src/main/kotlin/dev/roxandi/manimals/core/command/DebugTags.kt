@@ -125,6 +125,10 @@ internal class Nameplates(
         }
         // Region callbacks finish after this method returns. Expire only completed passes there.
         val oldest = if (regionized) pass - 1 else pass
+        expire(oldest)
+    }
+
+    private fun expire(oldest: Long) {
         plates.forEach { (id, plate) ->
             if (plate.seen < oldest && plates.remove(id, plate)) plate.display.remove()
         }

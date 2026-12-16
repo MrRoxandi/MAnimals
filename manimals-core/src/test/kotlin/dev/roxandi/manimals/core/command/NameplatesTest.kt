@@ -60,6 +60,28 @@ class NameplatesTest {
     private fun cow(): Entity = checkNotNull(server.getWorld("world")).getEntities().first { it.type == EntityType.COW }
 
     @Test
+    fun `multiple observers share a plate and a dead display is replaced`() {
+        val other = server.addPlayer()
+        other.teleport(player.location)
+        player.isSneaking = true
+        other.isSneaking = true
+        val displays = mutableListOf<FakePlate>()
+        val shared =
+            Nameplates(server, ThreadsOfTest(), { 5.0 }, { if (it == cow()) rows else null }, { false }) {
+                FakePlate().also(displays::add)
+            }
+        shared.tick()
+        rows = listOf("Hungry")
+        shared.tick()
+        val original = displays.single()
+        assertTrue("Hungry" in original.lines)
+        original.isValid = false
+        shared.tick()
+        assertTrue(original.removed)
+        assertTrue(displays.size == 2 && displays.last().shown)
+    }
+
+    @Test
     fun `a sneaking player near an animal sees its nameplate`() {
         player.isSneaking = true
         plates.tick()

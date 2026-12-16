@@ -51,6 +51,7 @@ import dev.roxandi.manimals.core.content.ContentLoader
 import dev.roxandi.manimals.core.content.CoreSnapshot
 import dev.roxandi.manimals.core.content.CosmeticTuning
 import dev.roxandi.manimals.core.content.DEFAULT_FLUSH_PERIOD
+import dev.roxandi.manimals.core.content.DevMode
 import dev.roxandi.manimals.core.content.DirectoryContentSource
 import dev.roxandi.manimals.core.content.LoadReport
 import dev.roxandi.manimals.core.content.Tags
@@ -112,7 +113,7 @@ import kotlin.io.path.readText
 @Suppress("TooManyFunctions")
 public class MAnimalsCore(
     private val plugin: Plugin,
-    private val contentRoot: Path = plugin.dataFolder.toPath(),
+    internal val contentRoot: Path = plugin.dataFolder.toPath(),
     random: RandomSource = SeededRandom(UUID.randomUUID().mostSignificantBits),
     goals: GoalController = PaperGoalController { plugin.server.mobGoals },
     effects: BehaviorEffects? = null,
@@ -141,6 +142,7 @@ public class MAnimalsCore(
     private val startupVisitors = mutableListOf<(Entity) -> Unit>()
     public val scheduler: AnimalScheduler =
         if (regionized) FoliaScheduler(plugin, jobs) else PaperScheduler(plugin, jobs)
+    private val devMode = DevMode(contentRoot, scheduler, log)
 
     /** The registries the modules fill in [onLoad]. */
     public val registries: CoreRegistries = CoreRegistries(log)
@@ -148,7 +150,7 @@ public class MAnimalsCore(
     /** The modules and their load order. */
     public val modules: ModuleRegistry = ModuleRegistry(log)
 
-    private val schemas: SchemaRegistry =
+    internal val schemas: SchemaRegistry =
         SchemaRegistry(GAME_VALUES) { name -> plugin.server.pluginManager.getPlugin(name) != null }
             .apply { registerSpecies() }
 
@@ -170,6 +172,11 @@ public class MAnimalsCore(
         ContentLoader(
             sources = listOf(BuiltinContentSource(), DirectoryContentSource(contentRoot)),
             dataRoot = contentRoot,
+            plugins = {
+                plugin.server.pluginManager.plugins
+                    .filter { it.isEnabled || it == plugin }
+                    .associate { it.name to it.pluginMeta.version }
+            },
             backend = { models() },
             schemas = schemas,
             compiler = SpeciesCompiler { name -> plugin.server.pluginManager.getPlugin(name) != null },
@@ -372,7 +379,8 @@ public class MAnimalsCore(
     // The name, the mood icon and the hunger bar of an animal; null when the card is off or it is not an animal.
     private fun cardRows(entity: Entity): List<String>? {
         val data = binder.get(entity)?.takeIf { cardSettings().tags } ?: return null
-        val name = speciesService.get(data.species)?.name ?: data.species.path
+        val label = speciesService.get(data.species)?.name ?: data.species.path
+        val name = localization.find(label, locale = null) ?: label
         val hunger = data.needs[NamespacedId.of(HUNGER)] ?: FULL_SATISFACTION
         val segments = (hunger / FULL_SATISFACTION * BAR_SEGMENTS).toInt().coerceIn(0, BAR_SEGMENTS)
         val bar = bar(segments)
@@ -474,19 +482,29 @@ public class MAnimalsCore(
         }
         // The tick starts last: no turn runs on settings that the content has not given yet.
         scheduler.runGlobalRepeating(1) { runServerTick() }
+        devMode.configure(snapshot.devMode) { reload() }
     }
 
     /**
      * Builds a new snapshot and tells the modules about it; on an error the old snapshot stays and the modules are
      * not reloaded.
      */
-    public fun reload(): LoadReport {
-        val report = loader.reload()
+    public fun reload(): LoadReport = publish(loader.reload())
+
+    internal fun packs() = loader.packs
+
+    internal fun togglePack(
+        id: String,
+        enabled: Boolean,
+    ): LoadReport = publish(loader.toggle(id, enabled))
+
+    private fun publish(report: LoadReport): LoadReport {
         logSummary("reload", report)
         report.snapshot?.let { snapshot ->
             localizationValue = Localization.of(snapshot.files, log)
             binder.refresh()
             modules.all().forEach { it.onReload(snapshot) }
+            devMode.configure(snapshot.devMode) { reload() }
         }
         return report
     }
@@ -546,6 +564,12 @@ public class MAnimalsCore(
 
     public override fun animals(): Animals = binder
 
+    /** Dispatch to a loaded animal even if its parent or offspring lives in a different region. */
+    public fun onAnimal(
+        id: java.util.UUID,
+        task: () -> Unit,
+    ): Unit = binder.onAnimal(id, task)
+
     public override fun species(): Species = speciesService
 
     public override fun spawner(): Spawner = spawnerService
@@ -579,6 +603,9 @@ public class MAnimalsCore(
     public override fun genetics(): Genetics? = registries.genetics.all().lastOrNull()
 
     public override fun pedigree(): Pedigree? = pedigreeValue
+
+    public override fun lifeJournal(): dev.roxandi.manimals.api.LifeJournal? =
+        modules.get(NamespacedId.of("rp-documents")) as? dev.roxandi.manimals.api.LifeJournal
 
     public override fun ownerIndex(): dev.roxandi.manimals.api.OwnerIndex? = ownerIndexValue
 

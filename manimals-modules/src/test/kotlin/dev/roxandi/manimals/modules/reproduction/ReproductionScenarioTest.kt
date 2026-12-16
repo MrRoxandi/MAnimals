@@ -103,7 +103,9 @@ private class Rig :
     Animals,
     Spawner,
     Genetics {
-    val regions = dev.roxandi.manimals.modules.shared.RegionServer()
+    val regions =
+        dev.roxandi.manimals.modules.shared
+            .RegionServer()
     val server = MockBukkit.mock(regions)
     val world = QuietWorld().also { server.addWorld(it) }
     val animals = mutableMapOf<UUID, Pair<Animal, HorseMock>>()

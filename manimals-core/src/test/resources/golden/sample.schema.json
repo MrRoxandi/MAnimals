@@ -1,0 +1,133 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "inherited": {
+      "description": "A value taken from a template, deleted with ~ or changed with *1.5, +5 or -5.",
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "string",
+          "pattern": "^([*+-]\\d+(\\.\\d+)?|.*\\$\\{.*)$"
+        }
+      ]
+    }
+  },
+  "type": "object",
+  "properties": {
+    "id": {
+      "anyOf": [
+        {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "Text such as \"x\"."
+        },
+        {
+          "$ref": "#/$defs/inherited"
+        }
+      ]
+    },
+    "abstract": {
+      "anyOf": [
+        {
+          "type": "boolean",
+          "description": "A boolean such as true."
+        },
+        {
+          "$ref": "#/$defs/inherited"
+        }
+      ]
+    },
+    "extends": {
+      "anyOf": [
+        {
+          "anyOf": [
+            {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "Text such as \"x\"."
+            },
+            {
+              "$ref": "#/$defs/inherited"
+            }
+          ]
+        },
+        {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "type": [
+                  "string",
+                  "number",
+                  "boolean"
+                ],
+                "description": "Text such as \"x\"."
+              },
+              {
+                "$ref": "#/$defs/inherited"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "params": {
+      "anyOf": [
+        {
+          "type": "object",
+          "patternProperties": {
+            "^.+[+!-]$": {}
+          },
+          "additionalProperties": {
+            "anyOf": [
+              {},
+              {
+                "$ref": "#/$defs/inherited"
+              }
+            ]
+          }
+        },
+        {
+          "$ref": "#/$defs/inherited"
+        }
+      ]
+    },
+    "config-version": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "description": "A whole number such as 3."
+        },
+        {
+          "$ref": "#/$defs/inherited"
+        }
+      ]
+    },
+    "name": {
+      "anyOf": [
+        {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "Text such as \"x\"."
+        },
+        {
+          "$ref": "#/$defs/inherited"
+        }
+      ]
+    }
+  },
+  "patternProperties": {
+    "^.+[+!-]$": {}
+  }
+}

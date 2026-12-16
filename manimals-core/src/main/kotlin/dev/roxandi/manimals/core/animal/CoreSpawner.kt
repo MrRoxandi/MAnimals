@@ -140,9 +140,9 @@ public class CoreSpawner(
                 codec.write(spawned.persistentDataContainer, individual)
             }
         // A cancelled spawn leaves a dead entity; a body that joins on the next tick is not dead and is kept.
-        if (!entity.isValid && entity.isDead) return null
-        if (entity.isValid) onSpawned(entity)
-        return SpawnedAnimal(individual, entity)
+        val valid = entity.isValid
+        if (valid) onSpawned(entity)
+        return if (!valid && entity.isDead) null else SpawnedAnimal(individual, entity)
     }
 
     private fun refuse(reason: String): Nothing? {

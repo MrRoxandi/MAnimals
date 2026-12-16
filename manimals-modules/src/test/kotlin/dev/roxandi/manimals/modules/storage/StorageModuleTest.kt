@@ -85,7 +85,9 @@ private class Rig :
     AnimalControl,
     Animals,
     Ownership {
-    val regions = dev.roxandi.manimals.modules.shared.RegionServer()
+    val regions =
+        dev.roxandi.manimals.modules.shared
+            .RegionServer()
     val server = MockBukkit.mock(regions)
     val plugin = MockBukkit.createMockPlugin()
     val world = server.addSimpleWorld("farm")

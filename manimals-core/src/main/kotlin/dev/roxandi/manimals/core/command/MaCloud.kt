@@ -49,6 +49,18 @@ internal fun <C : Any> registerRoutes(
         },
     )
     val root = manager.commandBuilder("ma")
+    for (sub in TOOL_COMMANDS) {
+        manager.command(
+            root
+                .literal(sub)
+                .permission(permissionOf(sub))
+                .optional("args", StringParser.greedyStringParser<C>(), suggestions(commands, sender, sub))
+                .handler { command ->
+                    val args = split(optionalOf(command, "args").orEmpty())
+                    send(commands(), sender(command.sender()), listOf(sub) + args)
+                },
+        )
+    }
     manager.command(root.handler { command -> send(commands(), sender(command.sender()), listOf("help")) })
     manager.command(
         root.literal("help").handler { command ->
@@ -92,6 +104,21 @@ internal fun <C : Any> registerRoutes(
                 )
             },
     )
+
+    val pack = root.literal("pack").permission(permissionOf("pack"))
+    for (action in packActions) {
+        val route = pack.literal(action)
+        val path = listOf("pack", action)
+        if (action == "list") {
+            manager.command(route.handler { send(commands(), sender(it.sender()), path) })
+        } else {
+            manager.command(
+                route
+                    .required("id", StringParser.stringParser<C>(), suggestions(commands, sender, "pack", action))
+                    .handler { send(commands(), sender(it.sender()), path + it.get<String>("id")) },
+            )
+        }
+    }
 
     val inspect = root.literal("inspect").permission(permissionOf("inspect"))
     for (route in listOf(inspect, inspect.required("target", StringParser.stringParser<C>()))) {

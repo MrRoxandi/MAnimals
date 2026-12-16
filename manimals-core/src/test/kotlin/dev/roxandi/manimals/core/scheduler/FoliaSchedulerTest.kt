@@ -123,6 +123,7 @@ class FoliaSchedulerTest {
         scheduler.runAsync { calls += "async" }
         scheduler.runGlobalRepeating(2) { calls += "clock" }
         val task = mockk<ScheduledTask>(relaxed = true)
+
         fun drain() {
             region.single().run()
             global.single().run()

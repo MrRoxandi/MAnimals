@@ -1,0 +1,9 @@
+name: '<white>Собака'
+body:
+  type: WOLF
+  movement: ground
+  remove_goals: [non_tame_random, nearest_attackable, water_avoiding_random_stroll, breed, tempt]
+behavior: { extends: [worker] }
+taming: [breaking]
+needs:
+  hunger: { decay: 3/h, diet: ['#meat'], favorite: minecraft:beef }

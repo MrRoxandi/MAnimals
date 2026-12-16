@@ -94,7 +94,7 @@ public class SpeciesCompiler(
             val species = SpeciesBuilder(path, tree, diagnostics, hasPlugin, files).build(breedFiles[path].orEmpty())
             val failed = diagnostics.drop(before).any { it.severity == Severity.ERROR }
             if (species != null && !failed) {
-                val profile = (tree["model"] as? MapNode)?.text("profile")
+                val profile = (tree["model"] as? MapNode)?.text("profile")?.let { profileId(path, it, profiles) }
                 if (profile != null &&
                     profile !in profiles
                 ) {
@@ -124,7 +124,7 @@ private class SpeciesBuilder(
         val animations = model?.get("animations") as MapNode?
         val genes = genes()
         return CompiledSpecies(
-            id = NamespacedId.of(path),
+            id = NamespacedId.parse(path) ?: NamespacedId.of(path),
             name = tree.text("name"),
             body = spec,
             movement = MovementClass.valueOf(checkNotNull(body.text("movement")).uppercase()),

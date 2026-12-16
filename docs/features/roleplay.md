@@ -48,3 +48,19 @@ scars:
 Set `emote_radius` to a positive radius in blocks (up to 128) for localized action messages
 to nearby players in the same region. `carry_size` limits both width and height in blocks.
 Damage is measured after mitigation in health points. Chance ranges from 0 to 1.
+
+## Passports and brands
+
+Sneak and right-click your animal with **one sheet of paper** in your main hand. The passport
+shows the animal ID, its owner's UUID (the brand) and up to 50 recent life events in game ticks.
+Present it again to refresh the journal. Issuing a replacement invalidates the previous copy.
+
+To sell the animal, hand the passport to the buyer. **The buyer completes the transfer by
+presenting it to the same animal** with the same gesture. Dropping the item or putting it in a
+chest does not change the owner. The new owner must have room under their animal limit.
+Previous access grants are cleared; the animal's name and journal stay with it.
+
+Without a passport, a stranger can only lead the animal away by sneaking with a lead in a
+region allowing `manimals-theft`. This is off without a protection provider. Taking the lead
+does not convey ownership or change the brand. Addons can cancel `AnimalTheftEvent` or
+observe completed transfers through `AnimalOwnershipTransfer`.

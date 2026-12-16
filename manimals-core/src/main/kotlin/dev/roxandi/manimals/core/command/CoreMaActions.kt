@@ -4,6 +4,7 @@ import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.core.MAnimalsCore
 import dev.roxandi.manimals.core.content.LoadReport
+import dev.roxandi.manimals.core.content.contentId
 import dev.roxandi.manimals.core.i18n.Localization
 import dev.roxandi.manimals.core.scheduler.regionized
 import dev.roxandi.manimals.core.simulation.LodStatus
@@ -23,7 +24,16 @@ internal class CoreMaActions(
     private val core: MAnimalsCore,
     private val lang: () -> Localization = { core.localization },
 ) : MaActions {
+    override val tools = MaTools(core)
+
     override fun reload(): LoadReport = core.reload()
+
+    override fun packs() = core.packs()
+
+    override fun togglePack(
+        id: String,
+        enabled: Boolean,
+    ): LoadReport = core.togglePack(id, enabled)
 
     override fun validate(): LoadReport = core.validate()
 
@@ -130,7 +140,7 @@ internal class CoreMaActions(
         sender: CommandSender,
     ): String {
         var node: RawNode =
-            core.snapshot()?.files?.get("species/${species.path}")
+            core.snapshot()?.files?.get("species/${species.contentId}")
                 ?: return line("command.inspect.source.missing", sender, "path" to path)
         path.split('.').forEach { part ->
             node =

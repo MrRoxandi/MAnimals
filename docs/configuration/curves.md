@@ -36,7 +36,8 @@ point, after the last point the value of the last one. With the file above:
 Any broken curve is an error with the file, line and column: `/ma validate` shows it, and `/ma reload` keeps the
 previous content. An expression that names a curve that does not exist is an error when it is compiled.
 
-The plugin does not compile the expressions of content files yet, so unknown curve names are not reported by
-`/ma validate` for now.
+In a [content pack](packs.md), `curves.yml` declares names in that pack's namespace. A formula written
+in a `sky` file looks up `curve(bite, x)` as `sky:bite` first, then `bite`. A shared template keeps
+the lookup rules of the file that contains the expression.
 
 Example file: [`docs/examples/curves.yml`](../examples/curves.yml).

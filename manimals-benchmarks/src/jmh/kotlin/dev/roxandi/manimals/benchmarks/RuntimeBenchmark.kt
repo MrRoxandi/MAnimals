@@ -13,6 +13,7 @@ import org.openjdk.jmh.annotations.OutputTimeUnit
 import org.openjdk.jmh.annotations.Scope
 import org.openjdk.jmh.annotations.Setup
 import org.openjdk.jmh.annotations.State
+import org.openjdk.jmh.annotations.TearDown
 import org.openjdk.jmh.infra.Blackhole
 import java.util.concurrent.TimeUnit
 
@@ -160,11 +161,27 @@ open class HerdBenchmark {
 open class ChooseBenchmark {
     private lateinit var clock: VirtualClock
     private lateinit var runtime: BehaviorRuntime
+    private lateinit var steady: BehaviorRuntime
 
     @Setup(Level.Iteration)
     fun setup() {
         clock = VirtualClock()
         runtime = BehaviorRuntime(benchmarkBehavior(CHOOSE), clock, SeededRandom(1), BenchHost)
+        // The baseline enters d after 480 ticks and never chooses again. Keep it comparable.
+        val bounded = CHOOSE.replace("state_time / 60s", "need(hunger) / 60s")
+        steady = BehaviorRuntime(benchmarkBehavior(bounded), clock, SeededRandom(1), BenchHost)
+        steady.tick()
+    }
+
+    @TearDown(Level.Iteration)
+    fun checkChoice() {
+        check(steady.activePath("activity")?.endsWith("idle") == true)
+    }
+
+    @Benchmark
+    fun eightCandidates(): List<Intent> {
+        clock.advanceTicks(1)
+        return steady.tick()
     }
 
     @Benchmark

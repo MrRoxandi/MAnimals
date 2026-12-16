@@ -643,9 +643,24 @@ class AnimalBinderTest {
         assertNull(regional.loaded(stale.id))
         assertNull(regional.bodyOf(stale))
         assertNull(regional.individualOf(stale))
+        assertNull(regional.modelOf(stale))
+        assertNull(regional.trackerOf(stale))
+        assertNull(regional.animatorOf(stale))
+        assertEquals(stale.needs, regional.needsOf(stale))
+        assertEquals(stale.weight, regional.weightOf(stale))
+        assertFalse(regional.setSkin(stale, "missing"))
+        regional.growOnFeed(stale, true)
+        val owned = checkNotNull(regional.get(local))
+        assertEquals(local, regional.bodyOf(owned))
+        assertEquals(owned.needs, regional.needsOf(owned))
+        assertEquals(owned.weight, regional.weightOf(owned))
+        var served = false
+        regional.onAnimal(owned.id) { served = true }
+        assertTrue(served)
         regional.update(stale) { error("foreign mutation") }
         clock.advanceTicks(20)
         regional.releaseAll()
+        regional.onAnimal(owned.id) { error("released") }
         assertEquals(20L, saved(local).loadedTicks)
         assertEquals(0L, saved(foreign).loadedTicks)
         assertTrue(logs.any { "ownership" in it })

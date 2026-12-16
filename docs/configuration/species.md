@@ -67,7 +67,8 @@ genes are read by the modules and by conditions: `yield` changes the quality of 
 
 Use `config-version: 2` and quote tags such as `'#prey'` in `tags` and `needs.<name>.diet`.
 In unversioned files and `config-version: 1`, MAnimals converts bare names in these lists
-before merging species and templates. This happens in memory and preserves your files and comments.
+before merging species and templates. Validation is read-only. A successful load writes the quoted tags and
+version back to server files, preserving comments and [backing up originals](config.md).
 
 ## Stages and growth
 

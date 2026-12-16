@@ -28,6 +28,10 @@ class RegionQueriesTest {
         every { local.world } returns world
         every { local.boundingBox } returns BoundingBox(0.0, 0.0, 0.0, 1.0, 2.0, 1.0)
         assertEquals(listOf(local), ownedPlayers(server, world, box))
+        every { local.world } returns mockk<World>()
+        assertEquals(emptyList<Player>(), ownedPlayers(server, world, box))
+        every { local.world } returns world
+        assertEquals(emptyList<Player>(), ownedPlayers(server, world, box.shift(40.0, 0.0, 0.0)))
         verify(exactly = 0) {
             foreign.world
             foreign.boundingBox

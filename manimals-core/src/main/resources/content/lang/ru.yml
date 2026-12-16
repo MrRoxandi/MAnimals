@@ -8,15 +8,30 @@ command:
   noTarget: "MAnimals: посмотрите на животное или укажите id сущности"
   noBehavior: "MAnimals: у этого животного нет поведения"
   usage: |-
-    MAnimals: /ma <reload|validate|spawn|inspect|debug|behavior|time>
+    MAnimals: /ma <reload|validate|spawn|inspect|debug|behavior|time|pack|schema|docs|new|lang|preview>
     MAnimals: /ma spawn <вид> [порода] [ген=значение…] [--at мир,x,y,z]
     MAnimals: /ma inspect [сущность] [--source <путь>]
     MAnimals: /ma debug <lod|tag>
     MAnimals: /ma behavior <trace|graph|set|emit>
     MAnimals: /ma time [множитель]
+  tools:
+    usage: "MAnimals: /ma schema export, /ma docs export, /ma new species <вид> --from <шаблон>, /ma lang extract, /ma preview [вид]"
+    saved: "MAnimals: сохранено в {detail}"
+    extracted: "MAnimals: строк перенесено в lang/en.yml: {detail}. Выполните /ma reload."
+    failed: "MAnimals: не удалось обновить файлы: {detail}"
+    empty: "MAnimals: подходящих видов нет"
   reload:
     done: "контент ревизии {revision} опубликован"
     failed: "контент не перезагружен; остаётся ревизия {revision}"
+  pack:
+    usage: "/ma pack list | /ma pack info|enable|disable <id>"
+    unknown: "Неизвестный пак. Список: /ma pack list."
+    empty: "Нет установленных паков."
+    active: "включён"
+    disabled: "отключён"
+    requires: "требуется"
+    priority: "Приоритет"
+    authors: "Авторы"
   cosmetic:
     usage: "/ma cosmetic tune <item> <species> <x> <y> <z> <scale>"
     saved: "Подгонка сохранена. Примените через /ma reload."
@@ -139,6 +154,7 @@ card:
       full: "\u2588"
       empty: "\u2591"
 rp:
+  bags: "<gray>Ячейки сумок: {items}</gray>"
   pet: "<gray>* {player} гладит животное ({zone}).</gray>"
   brush: "<gray>* {player} чистит животное ({zone}).</gray>"
   treat: "<gray>* {player} даёт лакомство.</gray>"

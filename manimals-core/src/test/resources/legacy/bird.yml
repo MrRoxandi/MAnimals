@@ -1,0 +1,8 @@
+# Keep the header
+config-version: 1 # file version
+body: { type: CHICKEN, movement: ground }
+tags: [prey, '#bird'] # flock
+needs:
+  hunger:
+    diet:
+      - 'grain' # feed

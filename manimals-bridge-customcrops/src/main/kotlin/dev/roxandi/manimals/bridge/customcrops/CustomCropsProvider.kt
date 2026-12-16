@@ -58,8 +58,7 @@ internal class CustomCropsProvider(
         for (x in chunkRange(center.x, radius)) {
             for (z in chunkRange(center.z, radius)) {
                 if (!Bukkit.isOwnedByCurrentRegion(loaded, x, z)) continue
-                val chunk = world.getLoadedChunk(ChunkPos.of(x, z)).orElse(null) ?: continue
-                collect(chunk, loaded, center, reach, found)
+                world.getLoadedChunk(ChunkPos.of(x, z)).ifPresent { collect(it, loaded, center, reach, found) }
             }
         }
         return found

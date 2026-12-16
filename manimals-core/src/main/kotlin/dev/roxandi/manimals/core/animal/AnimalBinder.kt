@@ -191,8 +191,8 @@ public class AnimalBinder(
         if (scheduler.independentRegions && !scheduler.owns(entity)) return null
         // An entity that is not in the world is read, but not kept.
         val animal = find(entity) ?: if (entity.isValid) track(entity) else null
-        val data = animal?.at(clock.tick) ?: reader.read(entity) ?: return null
-        return reader.spec(data)?.let(data::within)
+        val data = animal?.at(clock.tick) ?: reader.read(entity)
+        return data?.let { reader.spec(it)?.let(it::within) }
     }
 
     override fun loaded(id: UUID): Individual? {
@@ -504,6 +504,13 @@ public class AnimalBinder(
                 // R-GEN-05: the `size` gene scales the model of the stage, it does not replace it.
                 it.copy(scale = it.scale * sizeScale(animal.data.genes))
             }
+    }
+
+    internal fun onAnimal(
+        id: UUID,
+        task: () -> Unit,
+    ) {
+        byId[id]?.let { onBody(it, task) }
     }
 
     private fun onBody(

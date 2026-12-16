@@ -32,6 +32,7 @@ import org.mockbukkit.mockbukkit.entity.SheepMock
 import org.mockbukkit.mockbukkit.world.WorldMock
 import java.nio.file.Path
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicReference
 import java.util.function.Consumer
 import kotlin.io.path.createDirectories
 
@@ -173,23 +174,26 @@ class LoadTest {
     @Test
     @Tag("loadTest")
     fun `farm animals stay under the tick target`() {
-        measure(1, 20.0)
-        if (System.getProperty("manimals.largeFarm").toBoolean()) measure(10, 40.0)
-    }
-
-    private fun measure(
-        pens: Int,
-        target: Double,
-    ) {
+        // Grow the same farm: the coroutine dispatcher retains the first mock server's executor.
+        val pens = if (System.getProperty("manimals.largeFarm").toBoolean()) 10 else 1
         val server = MockBukkit.mock()
         try {
             val folder = root.resolve("pens-$pens").createDirectories()
+            val failure = AtomicReference<String>()
             val core =
                 MAnimalsCore(
                     MockBukkit.createMockPlugin("MAnimals"),
                     folder,
                     goals = GoalController { _, _ -> },
                     effects = NoEffects,
+                    log = { message ->
+                        if ("cannot prepare behavior" in message ||
+                            "failed:" in message ||
+                            "RejectedExecution" in message
+                        ) {
+                            failure.compareAndSet(null, message)
+                        }
+                    },
                 )
             core.onLoad(BuiltinModules.modules(core, folder))
             core.onEnable()
@@ -200,11 +204,13 @@ class LoadTest {
                     val center = EYE_X + pen * PEN_SPACING
                     server.addPlayer("tester$pen").teleport(Location(world, center, EYE_Y, 0.0))
                     populate(core, world, center)
+                    if (pen == 0) sample(core.animals() as AnimalBinder, PEN_SIZE, 20.0)
                 }
-                sample(core.animals() as AnimalBinder, pens * PEN_SIZE, target)
+                if (pens > 1) sample(core.animals() as AnimalBinder, pens * PEN_SIZE, 40.0)
             } finally {
                 core.onDisable()
             }
+            failure.get()?.let { error(it) }
         } finally {
             MockBukkit.unmock()
         }
