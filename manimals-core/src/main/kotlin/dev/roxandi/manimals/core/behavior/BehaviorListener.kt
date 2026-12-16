@@ -48,7 +48,7 @@ public class BehaviorListener(
         if (event.hand != EquipmentSlot.HAND) return
         if (event.isCancelled && !event.rightClicked.isCarrier) return
         val stack = event.player.inventory.itemInMainHand
-        if (!feeding.feed(event.rightClicked, stack)) return
+        if (!feeding.feed(event.rightClicked, stack, event.player.uniqueId)) return
         event.isCancelled = true
         if (event.player.gameMode != GameMode.CREATIVE) take(event.player, stack)
     }

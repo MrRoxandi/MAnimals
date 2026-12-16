@@ -138,6 +138,18 @@ card:
     bar:
       full: "\u2588"
       empty: "\u2591"
+rp:
+  pet: "<gray>* {player} pets the animal ({zone}).</gray>"
+  brush: "<gray>* {player} brushes the animal ({zone}).</gray>"
+  treat: "<gray>* {player} offers a treat.</gray>"
+  inspect: "<gray>* {player} inspects the animal ({zone}).</gray>"
+  shoe: "<gray>* {player} fits a horseshoe.</gray>"
+  carry: "<gray>* {player} picks up the animal.</gray>"
+  leash: "<gray>* {player} puts the animal on a lead.</gray>"
+  harness: "<gray>* {player} adjusts the animal's harness.</gray>"
+  train: "<gray>* {player} trains the animal.</gray>"
+  info: "<gray>Attitude: {attitude}. Scars: {scars}</gray>"
+
 taming:
   holding: "<gray>The animal tolerates you. Keep holding on.</gray>"
   broken: "<green>The animal is broken in and trusts you.</green>"

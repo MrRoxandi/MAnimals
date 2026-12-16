@@ -1,6 +1,7 @@
 package dev.roxandi.manimals.core
 
 import dev.roxandi.manimals.api.AnimalControl
+import dev.roxandi.manimals.api.AnimalMemory
 import dev.roxandi.manimals.api.AnimalModule
 import dev.roxandi.manimals.api.Animals
 import dev.roxandi.manimals.api.CALM
@@ -316,6 +317,10 @@ public class MAnimalsCore(
             grown = { animal, food ->
                 binder.growOnFeed(animal, food.favorite)
                 riding()?.fed(animal)
+            },
+            remembered = { animal, player ->
+                val memory = modules.get(NamespacedId.of("rp-memory")) as? AnimalMemory
+                memory?.fed(animal, player)
             },
         )
 

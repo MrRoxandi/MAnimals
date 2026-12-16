@@ -32,8 +32,8 @@ open class MAnimalsPlugin : JavaPlugin() {
                 ownershipModule(this, core, bridgeEnabled(config, "marriagemaster")) +
                 storageModule(this, core) +
                 petModule(this, core) +
-                cosmeticsModule(core) +
-                skinsModule(core) +
+                appearanceModules(core) +
+                rpModules(this, core) +
                 ridingModule(this, core) +
                 cardModule(this, core),
         )

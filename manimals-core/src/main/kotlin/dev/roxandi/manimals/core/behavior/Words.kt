@@ -167,6 +167,13 @@ private val WORKING_EVENTS =
         },
         word("sound") { optional("type", wordChoice("thunder")) },
         word("player_near") { required("r", NUMBER) },
+        word("petted"),
+        word("brushed"),
+        word("rp") {
+            optional("action", TEXT)
+            optional("zone", TEXT)
+            optional("player", TEXT)
+        },
         word("interact") {
             optional("item", ValueType.ID)
             optional("bone", TEXT)
@@ -216,8 +223,6 @@ private val FUTURE_EVENTS =
         word("fall"),
         word("in_lava"),
         word("block_changed") { optional("r", NUMBER) },
-        word("petted"),
-        word("brushed"),
         word("mount"),
         word("dismount"),
         word("command") { optional("name", TEXT) },

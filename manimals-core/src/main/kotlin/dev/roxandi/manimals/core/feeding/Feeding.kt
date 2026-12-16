@@ -14,6 +14,7 @@ import org.bukkit.NamespacedKey
 import org.bukkit.entity.Entity
 import org.bukkit.inventory.ItemStack
 import org.bukkit.persistence.PersistentDataType
+import java.util.UUID
 
 private val HUNGER = NamespacedId.of("hunger")
 
@@ -45,6 +46,7 @@ public class Feeding(
     private val control: () -> AnimalControl,
     /** R-LIFE-03: what a mouthful does to the growth of the animal; null when feeding does not shorten it. */
     private val grown: (Animal, Food) -> Unit = { _, _ -> },
+    private val remembered: (Animal, UUID) -> Unit = { _, _ -> },
 ) {
     /** The food [stack] is for [species], or null when it is not in its diet. */
     @Suppress("ReturnCount")
@@ -75,11 +77,14 @@ public class Feeding(
     public fun feed(
         entity: Entity,
         stack: ItemStack,
+        player: UUID? = null,
     ): Boolean {
         val animal = animals.get(entity) ?: return false
         val spec = species.get(animal.species) ?: return false
         val food = food(spec, stack) ?: return false
-        return feed(animal, food)
+        feed(animal, food)
+        if (player != null) remembered(animal, player)
+        return true
     }
 
     /** Gives [animal] the satisfaction and the weight of [food] and tells its behavior with `fed` (R-PRD-02). */
