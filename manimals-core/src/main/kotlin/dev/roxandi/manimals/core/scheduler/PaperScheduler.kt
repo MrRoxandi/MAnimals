@@ -19,6 +19,8 @@ public class PaperScheduler(
 ) : AnimalScheduler {
     private val active get() = plugin.isEnabled && jobs?.isActive != false
 
+    public override fun owns(entity: Entity): Boolean = Bukkit.isPrimaryThread()
+
     public override fun forEachLoaded(visit: (Entity) -> Unit) {
         check(Bukkit.isPrimaryThread()) { "Loaded entities must be visited on the Paper server thread" }
         plugin.server.worlds.forEach { world -> world.entities.forEach(visit) }

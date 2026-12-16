@@ -154,8 +154,12 @@ fun bukkitSchedulerOnlyInPaperScheduler(sources: List<Source>) =
             Regex("""\bworld\.(entities|getEntities|getEntitiesByClass)\b"""),
         ) { it.isMain && !it.path.endsWith("/PaperScheduler.kt") } +
         sources.forbid(
+            Regex("""\b(getNearbyEntities|getNearbyPlayers)\s*\("""),
+        ) { it.isMain && !it.path.endsWith("/RegionQueries.kt") } +
+        sources.forbid(
             Regex(
-                """\.(?:get(?:GlobalRegion|Region|Async)Scheduler|(?:globalRegion|region|async)Scheduler)\b""" +
+                """\.(?:loadedChunks|getLoadedChunks|get(?:GlobalRegion|Region|Async)Scheduler)\b""" +
+                    """|\.(?:globalRegion|region|async)Scheduler\b""" +
                     """|\.(?:scheduler|getScheduler\(\))\.(?:execute|run|runDelayed|runAtFixedRate)\b""",
             ),
         ) { it.isMain && !it.path.endsWith("/FoliaScheduler.kt") }

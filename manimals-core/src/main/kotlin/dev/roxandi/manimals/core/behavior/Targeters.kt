@@ -3,6 +3,7 @@ package dev.roxandi.manimals.core.behavior
 import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.StationUse
 import dev.roxandi.manimals.api.providers.CropProvider
+import dev.roxandi.manimals.core.scheduler.nearby
 import dev.roxandi.manimals.core.scheduler.regionized
 import dev.roxandi.manimals.core.stations.Station
 import dev.roxandi.manimals.core.stations.Stations
@@ -154,7 +155,7 @@ internal class Targeters(
     ): List<Entity> {
         val here = brain.body.location
         return brain.body
-            .getNearbyEntities(radius, radius, radius)
+            .nearby(radius)
             .filter { it is LivingEntity && it.local() && wanted(it) }
             .map { it to it.location.distanceSquared(here) }
             .filter { it.second <= radius * radius }

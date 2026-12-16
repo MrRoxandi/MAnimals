@@ -138,13 +138,13 @@ class AnimalBinderTest {
         MockBukkit.unmock()
     }
 
-    private fun newBinder() =
+    private fun newBinder(scheduler: AnimalScheduler = Now) =
         AnimalBinder(
             service,
             codec,
             { mob, goals -> removed += mob to goals },
             clock,
-            Now,
+            scheduler,
             { 600 },
             { logs += it },
             Appearance({ models }) { logs += it },
@@ -587,6 +587,68 @@ class AnimalBinderTest {
         add(body)
         assertEquals(before.copy(seenAt = 1_050), live(body))
         assertEquals(2, removed.size)
+    }
+
+    @Test
+    @Tag("R-SIM-10")
+    fun `regional animation follows a single binding and stops after release`() {
+        val pending = mutableListOf<() -> Unit>()
+        val regions =
+            object : AnimalScheduler by Now {
+                override val independentRegions = true
+
+                override fun runOnEntityLater(
+                    entity: Entity,
+                    delay: Long,
+                    task: () -> Unit,
+                ) {
+                    assertEquals(2L, delay)
+                    pending += task
+                }
+            }
+        draw(HORSE, stage("adult", "test_quadruped"))
+        val body = spawn()
+        binder.release(body)
+        val regional = newBinder(regions)
+        regional.bind(body)
+        regional.refresh()
+        regional.animate()
+        assertEquals(1, pending.size)
+        pending.removeAt(0).invoke()
+        assertEquals(1, pending.size)
+        regional.release(body)
+        pending.removeAt(0).invoke()
+        assertTrue(pending.isEmpty())
+    }
+
+    @Test
+    @Tag("R-SIM-10")
+    fun `shutdown saves owned bodies and leaves foreign bodies untouched`() {
+        val local = spawn()
+        val foreign = spawn()
+        binder.releaseAll()
+        var moved = false
+        val regions =
+            object : AnimalScheduler by Now {
+                override val independentRegions = true
+
+                override fun owns(entity: Entity) = !moved || entity === local
+            }
+        val regional = newBinder(regions)
+        regional.bind(local)
+        regional.bind(foreign)
+        val stale = checkNotNull(regional.get(foreign))
+        moved = true
+        assertNull(regional.get(foreign))
+        assertNull(regional.loaded(stale.id))
+        assertNull(regional.bodyOf(stale))
+        assertNull(regional.individualOf(stale))
+        regional.update(stale) { error("foreign mutation") }
+        clock.advanceTicks(20)
+        regional.releaseAll()
+        assertEquals(20L, saved(local).loadedTicks)
+        assertEquals(0L, saved(foreign).loadedTicks)
+        assertTrue(logs.any { "ownership" in it })
     }
 
     @Test

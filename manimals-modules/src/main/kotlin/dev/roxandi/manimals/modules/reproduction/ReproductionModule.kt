@@ -39,6 +39,7 @@ public class ReproductionModule(
     private val async: (() -> Unit) -> Unit,
     private val nextTick: (Entity, Long, () -> Unit) -> Unit,
     private val forEachLoaded: ((Entity) -> Unit) -> Unit,
+    private val nearbyEntities: (Location, Double) -> Collection<Entity>,
 ) : AnimalModule,
     Reproduction {
     override val id: NamespacedId = NamespacedId.of("reproduction")
@@ -53,7 +54,7 @@ public class ReproductionModule(
     }
 
     override fun onEnable(snapshot: ContentSnapshot) {
-        eggs = FertileEggs(plugin, services, registries.itemProviders, nextTick, ::birth)
+        eggs = FertileEggs(plugin, services, registries.itemProviders, nextTick, nearbyEntities, ::birth)
         eggs?.start(forEachLoaded)
     }
 
@@ -118,8 +119,7 @@ public class ReproductionModule(
         if (radius <= 0) return false
         val where = body.location
         val match =
-            body.world
-                .getNearbyEntities(where, radius, radius, radius)
+            nearbyEntities(where, radius)
                 .filterIsInstance<Mob>()
                 .filter { plugin.server.isOwnedByCurrentRegion(it) }
                 .filter { it != body && it.location.distanceSquared(where) <= radius * radius }

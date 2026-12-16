@@ -14,7 +14,7 @@ import dev.roxandi.manimals.core.behavior.Behaviors
 import dev.roxandi.manimals.core.behavior.Brain
 import dev.roxandi.manimals.core.behavior.local
 import dev.roxandi.manimals.core.scheduler.AnimalScheduler
-import dev.roxandi.manimals.core.scheduler.regionized
+import dev.roxandi.manimals.core.scheduler.nearbyPlayers
 import dev.roxandi.manimals.core.simulation.LodSettings
 import dev.roxandi.manimals.core.simulation.SimulationSettings
 import dev.roxandi.manimals.core.simulation.TickQueue
@@ -39,6 +39,7 @@ private const val NANOS_PER_MILLI = 1_000_000.0
 // The behavior event of R-LIFE-01 when an animal moves to its next stage.
 private const val STAGE_CHANGE = "stage_change"
 private const val SAVES_PER_TICK = 8
+internal const val ANIMATION_PERIOD = 2L
 
 /** One loaded entity with an individual. */
 private class LiveAnimal(
@@ -150,7 +151,7 @@ public class AnimalBinder(
     private val clock: GameClock,
     private val scheduler: AnimalScheduler,
     private val flushPeriod: () -> Long,
-    log: (String) -> Unit,
+    private val log: (String) -> Unit,
     private val appearance: Appearance = Appearance({ null }, log = log),
     private val mood: () -> MoodSettings = { MoodSettings() },
     private val behaviors: Behaviors? = null,
@@ -187,7 +188,7 @@ public class AnimalBinder(
     }
 
     public override fun get(entity: Entity): Individual? {
-        if (regionized && !entity.local()) return null
+        if (scheduler.independentRegions && !scheduler.owns(entity)) return null
         // An entity that is not in the world is read, but not kept.
         val animal = find(entity) ?: if (entity.isValid) track(entity) else null
         val data = animal?.at(clock.tick) ?: reader.read(entity) ?: return null
@@ -195,8 +196,7 @@ public class AnimalBinder(
     }
 
     override fun loaded(id: UUID): Individual? {
-        val animal = byId[id] ?: return null
-        if ((regionized && !animal.body.local()) || animal.since == null) return null
+        val animal = owned(id)?.takeIf { it.since != null } ?: return null
         val data = animal.at(clock.tick)
         return reader.spec(data)?.let(data::within)
     }
@@ -232,20 +232,35 @@ public class AnimalBinder(
         changes.add(entity.uniqueId)
     }
 
-    /**
-     * Saves and forgets every animal and takes the models off; for a stopping server, where nothing can be scheduled
-     * any more.
-     */
+    /** Folia grants the shutdown thread ownership after region ticks halt. A live plugin disable may not. */
     public fun releaseAll() {
-        live.values.forEach {
-            it.save(codec, clock.tick)
-            it.brain?.let { brain -> behaviors?.detach(brain) }
-            appearance.strip(it.body)
+        live.forEach { (id, animal) ->
+            if (scheduler.owns(animal.body)) {
+                closing(id, "save") { animal.save(codec, clock.tick) }
+                closing(id, "detach behavior") { animal.brain?.let { behaviors?.detach(it) } }
+                closing(id, "strip model") { appearance.strip(animal.body) }
+            } else {
+                log("MAnimals: no shutdown ownership for $id; retaining its last persisted checkpoint")
+            }
         }
         live.clear()
         byId.clear()
         changes.clear()
         queue.clear()
+    }
+
+    // A failing model provider or codec must not prevent other animals from being saved.
+    @Suppress("TooGenericExceptionCaught")
+    private inline fun closing(
+        id: UUID,
+        action: String,
+        task: () -> Unit,
+    ) {
+        try {
+            task()
+        } catch (failure: RuntimeException) {
+            log("MAnimals: could not $action for $id during shutdown: $failure")
+        }
     }
 
     /** How many animals are kept at each level of detail; `/ma debug lod` shows them. */
@@ -264,15 +279,26 @@ public class AnimalBinder(
 
     /** Changes the animation of every drawn animal whose movement or state asks for another one. */
     public fun animate() {
+        if (scheduler.independentRegions) return
         live.values.forEach { animal ->
-            if (animal.animationPending || (animal.animator == null && animal.profile == null)) return@forEach
-            animal.animationPending = true
-            onBody(animal) {
-                try {
-                    animal.profile?.tick(clock.tick) ?: animal.animator?.tick(clock.tick)
-                } finally {
-                    animal.animationPending = false
-                }
+            if (animal.animator != null || animal.profile != null) onBody(animal) { animate(animal) }
+        }
+    }
+
+    private fun animate(animal: LiveAnimal) {
+        animal.profile?.tick(clock.tick) ?: animal.animator?.tick(clock.tick)
+    }
+
+    private fun scheduleAnimation(animal: LiveAnimal) {
+        if (animal.animationPending || (animal.animator == null && animal.profile == null)) return
+        animal.animationPending = true
+        scheduler.runOnEntityLater(animal.body, ANIMATION_PERIOD) {
+            if (live[animal.body.uniqueId] !== animal) return@runOnEntityLater
+            try {
+                animate(animal)
+            } finally {
+                animal.animationPending = false
+                scheduleAnimation(animal)
             }
         }
     }
@@ -435,7 +461,7 @@ public class AnimalBinder(
     ): Lod {
         // The players near the body: looked up on the thread of the body, where the body may be read.
         val here = body.location
-        val near = body.world.getNearbyPlayers(here, lod.simpleRadius)
+        val near = nearbyPlayers(here, lod.simpleRadius)
         val distance = near.minOfOrNull { if (it.local()) it.location.distance(here) else Double.POSITIVE_INFINITY }
         return lod.level(distance ?: Double.POSITIVE_INFINITY)
     }
@@ -490,6 +516,10 @@ public class AnimalBinder(
 
     private fun find(entity: Entity): LiveAnimal? = live[entity.uniqueId]?.takeIf { it.body === entity }
 
+    // A module may retain an immutable Animal after its body moves to another region.
+    private fun owned(id: UUID): LiveAnimal? =
+        byId[id]?.takeIf { !scheduler.independentRegions || scheduler.owns(it.body) }
+
     private fun track(entity: Entity): LiveAnimal? {
         val data = reader.read(entity) ?: return null
         val animal = LiveAnimal(entity, data, clock.tick, serverTick)
@@ -509,7 +539,7 @@ public class AnimalBinder(
         animal: Animal,
         change: (Individual) -> Individual,
     ) {
-        val live = byId[animal.id] ?: return
+        val live = owned(animal.id) ?: return
         val changed = change(live.data)
         if (changed != live.data) {
             live.data = changed
@@ -522,7 +552,7 @@ public class AnimalBinder(
         animal: Animal,
         skin: String?,
     ): Boolean {
-        val live = byId[animal.id]
+        val live = owned(animal.id)
         val spec = live?.let { reader.spec(it.data) }
         val allowed = skin == null || spec?.skins?.get(skin)?.allows(live.data.breed) == true
         if (live == null || spec == null || !allowed) {
@@ -534,22 +564,22 @@ public class AnimalBinder(
     }
 
     /** The model of the loaded [animal], or null when it is not loaded now. */
-    internal fun modelOf(animal: Animal): NamespacedId? = byId[animal.id]?.animator?.model
+    internal fun modelOf(animal: Animal): NamespacedId? = owned(animal.id)?.animator?.model
 
-    internal fun trackerOf(animal: Animal): ModelTracker? = byId[animal.id]?.animator?.tracker
+    internal fun trackerOf(animal: Animal): ModelTracker? = owned(animal.id)?.animator?.tracker
 
-    internal fun animatorOf(animal: Animal): Animator? = byId[animal.id]?.animator
+    internal fun animatorOf(animal: Animal): Animator? = owned(animal.id)?.animator
 
     /** The body of the loaded [animal], or null when it is not loaded now. */
-    internal fun bodyOf(animal: Animal): Mob? = (byId[animal.id]?.body as? Mob)?.takeIf { !regionized || it.local() }
+    internal fun bodyOf(animal: Animal): Mob? = owned(animal.id)?.body as? Mob
 
-    internal fun individualOf(animal: Animal): Individual? = byId[animal.id]?.data
+    internal fun individualOf(animal: Animal): Individual? = owned(animal.id)?.data
 
     /** The needs of the loaded [animal] as they are now; the copy a module holds may be a turn old. */
-    internal fun needsOf(animal: Animal): Map<NamespacedId, Double> = byId[animal.id]?.data?.needs ?: animal.needs
+    internal fun needsOf(animal: Animal): Map<NamespacedId, Double> = owned(animal.id)?.data?.needs ?: animal.needs
 
     /** The weight of the loaded [animal] as it is now. */
-    internal fun weightOf(animal: Animal): Double = byId[animal.id]?.data?.weight ?: animal.weight
+    internal fun weightOf(animal: Animal): Double = owned(animal.id)?.data?.weight ?: animal.weight
 
     /**
      * R-LIFE-03: a delicacy eaten by an animal that has not grown up adds the bonus of its species to its age, never
@@ -559,7 +589,7 @@ public class AnimalBinder(
         animal: Animal,
         favorite: Boolean,
     ) {
-        val live = byId[animal.id]?.takeIf { it.since != null }
+        val live = owned(animal.id)?.takeIf { it.since != null }
         val spec = live?.let { reader.spec(it.data) }
         // Food that is not a delicacy, or a species that gives no bonus, leaves the growth alone.
         val perMouthful = if (favorite) spec?.growth?.feedBonus else null
@@ -657,6 +687,7 @@ public class AnimalBinder(
                 )
             }
         animal.brain?.profile = animal.profile
+        if (scheduler.independentRegions) scheduleAnimation(animal)
         animal.born = false
         val grown = animal.data.withNewGenes(spec).withPersonality(spec, mood().personalitySpread, axes())
         if (grown != animal.data) {

@@ -2,6 +2,7 @@ package dev.roxandi.manimals.core.scheduler
 
 import kotlinx.coroutines.Job
 import org.bukkit.Location
+import org.bukkit.World
 import org.bukkit.entity.Entity
 import org.bukkit.plugin.Plugin
 
@@ -22,12 +23,42 @@ internal class FoliaScheduler(
     private val server = plugin.server
     private val active get() = jobs.isActive && plugin.isEnabled
 
+    override val independentRegions = true
+
+    override fun owns(entity: Entity): Boolean = server.isOwnedByCurrentRegion(entity)
+
+    override fun forEachLoaded(visit: (Entity) -> Unit) {
+        if (!active) return
+        // Only snapshot coordinates at enable. Chunks can unload or change owners before the first region tick.
+        for (world in server.worlds) {
+            for (chunk in world.loadedChunks) {
+                val x = chunk.x
+                val z = chunk.z
+                server.regionScheduler.execute(plugin, world, x, z, guarded { recover(world, x, z, visit) })
+            }
+        }
+    }
+
+    private fun recover(
+        world: World,
+        x: Int,
+        z: Int,
+        visit: (Entity) -> Unit,
+    ) {
+        if (!world.isChunkLoaded(x, z)) return
+        val current = world.getChunkAt(x, z)
+        if (!current.isEntitiesLoaded) return
+        current.entities.forEach { entity ->
+            runOnEntity(entity) { if (entity.isValid) visit(entity) }
+        }
+    }
+
     override fun runOnEntity(
         entity: Entity,
         task: () -> Unit,
     ) {
         if (!active) return
-        if (server.isOwnedByCurrentRegion(entity)) task() else runOnEntityLater(entity, 1, task)
+        if (owns(entity)) task() else runOnEntityLater(entity, 1, task)
     }
 
     override fun runOnEntityLater(

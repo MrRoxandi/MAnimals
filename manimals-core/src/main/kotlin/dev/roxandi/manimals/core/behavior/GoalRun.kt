@@ -2,6 +2,8 @@ package dev.roxandi.manimals.core.behavior
 
 import dev.roxandi.manimals.api.BehaviorStatus
 import dev.roxandi.manimals.api.StationUse
+import dev.roxandi.manimals.core.scheduler.nearby
+import dev.roxandi.manimals.core.scheduler.ownsSightLine
 import dev.roxandi.manimals.core.scheduler.regionized
 import dev.roxandi.manimals.core.stations.Station
 import dev.roxandi.manimals.engine.behavior.Call
@@ -161,7 +163,7 @@ internal class GoalRun(
         val radius = number("r", EAT_RADIUS).coerceAtMost(brain.settings().maxRadius)
         val found =
             brain.body
-                .getNearbyEntities(radius, radius, radius)
+                .nearby(radius)
                 .filterIsInstance<Item>()
                 .filter { it.local() }
                 .mapNotNull { item -> brain.food(item.itemStack)?.let { item to it } }
@@ -289,6 +291,7 @@ internal class GoalRun(
             return BehaviorStatus.FAILED
         }
         val victim = prey.entity as? Mob ?: return BehaviorStatus.FAILED
+        if (!body.ownsSightLine(victim)) return BehaviorStatus.FAILED
         if (distance(prey.at) > ARRIVED || !body.hasLineOfSight(victim)) {
             walk(prey.at)
             return BehaviorStatus.RUNNING

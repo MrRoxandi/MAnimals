@@ -4,6 +4,7 @@ import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.providers.ProtectionFlags
 import dev.roxandi.manimals.api.providers.ProtectionProvider
 import dev.roxandi.manimals.api.providers.SeasonProvider
+import dev.roxandi.manimals.core.scheduler.nearby
 import dev.roxandi.manimals.core.time.dayTime
 import dev.roxandi.manimals.engine.behavior.BehaviorEvent
 import dev.roxandi.manimals.engine.behavior.Call
@@ -167,7 +168,7 @@ internal class WorldSnapshotCollector(
         val neighbors = ArrayList<Neighbor>()
         val observer = speciesOf(body)
         val held = HashSet<String>()
-        body.getNearbyEntities(radius, radius, radius).forEach {
+        body.nearby(radius).forEach {
             if (it !is LivingEntity || !it.local()) return@forEach
             val distance = it.location.distance(here)
             if (distance > radius) return@forEach

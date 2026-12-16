@@ -2,6 +2,8 @@ package dev.roxandi.manimals.core.command
 
 import dev.roxandi.manimals.core.behavior.local
 import dev.roxandi.manimals.core.scheduler.AnimalScheduler
+import dev.roxandi.manimals.core.scheduler.nearby
+import dev.roxandi.manimals.core.scheduler.ownsSightLine
 import dev.roxandi.manimals.core.scheduler.regionized
 import net.kyori.adventure.text.Component
 import org.bukkit.Location
@@ -114,10 +116,10 @@ internal class Nameplates(
         server.onlinePlayers.forEach { player ->
             scheduler.runOnEntity(player) {
                 if (pass != generation || !player.isSneaking) return@runOnEntity
-                player.getNearbyEntities(reach, reach, reach).forEach body@{ entity ->
+                player.nearby(reach).forEach body@{ entity ->
                     if (!entity.local() || !entity.isValid || isDebug(entity)) return@body
                     val text = rows(entity) ?: return@body
-                    if (player.hasLineOfSight(entity)) show(entity, text, pass)
+                    if (player.ownsSightLine(entity) && player.hasLineOfSight(entity)) show(entity, text, pass)
                 }
             }
         }

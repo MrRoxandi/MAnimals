@@ -23,6 +23,7 @@ import dev.roxandi.manimals.api.Species
 import dev.roxandi.manimals.api.Texts
 import dev.roxandi.manimals.api.providers.ItemRef
 import dev.roxandi.manimals.core.registry.CoreRegistries
+import dev.roxandi.manimals.core.scheduler.nearbyEntities
 import dev.roxandi.manimals.engine.random.SeededRandom
 import org.bukkit.Location
 import org.bukkit.Material
@@ -51,7 +52,7 @@ class HealthModuleTest {
     fun `old age includes the unloaded period without killing an animal while it binds`() {
         val services = rig()
         val animal = Subject(age = 9)
-        val module = HealthModule(services, MockBukkit.createMockPlugin(), { it() }, { _, next -> next() }, { 0.0 })
+        val module = module(services)
         module.onSimulate(SimulationTurn(animal, Lod.SLEEPING, 8, catchUp = true))
         assertEquals(8L, services.data?.unloadedAge)
         assertEquals(emptyList<Pair<Double, String>>(), services.damage)
@@ -67,7 +68,7 @@ class HealthModuleTest {
             services.spec.copy(diseases = mapOf("test" to DiseaseSpec(1.0, symptoms = DiseaseSymptoms(10, 1.0))))
         val animal = Subject(age = 0)
         val turn = SimulationTurn(animal, Lod.FULL, 1)
-        val module = HealthModule(services, MockBukkit.createMockPlugin(), { it() }, { _, next -> next() }, { 0.0 })
+        val module = module(services)
         module.onSimulate(turn)
         assertEquals(listOf("sick"), services.signals)
         assertEquals(setOf("test"), services.data?.illnesses?.keys)
@@ -95,7 +96,7 @@ class HealthModuleTest {
         val server = checkNotNull(MockBukkit.getMock())
         val player = server.addPlayer()
         val plugin = MockBukkit.createMockPlugin()
-        val module = HealthModule(services, plugin, { it() }, { _, next -> next() }, { 0.0 })
+        val module = HealthModule(services, plugin, { it() }, { _, next -> next() }, { 0.0 }, ::nearbyEntities)
         val registry = CoreRegistries()
         module.onLoad(registry)
         val animal = Subject(age = 0)
@@ -137,7 +138,7 @@ class HealthModuleTest {
         services.spec = services.spec.copy(diseases = mapOf("test" to disease))
         services.data = HealthState(illnesses = mapOf("test" to Illness(0, 0)))
         services.now = 10
-        val module = HealthModule(services, MockBukkit.createMockPlugin(), { it() }, { _, next -> next() }, { 0.0 })
+        val module = module(services)
         module.onSimulate(SimulationTurn(animal, Lod.FULL, 10))
         assertEquals(setOf("test"), services.readData(near, HealthData)?.illnesses?.keys)
         assertEquals(null, services.readData(beyond, HealthData))
@@ -147,7 +148,14 @@ class HealthModuleTest {
     private fun module(
         services: HealthServices,
         dirt: Double = 0.0,
-    ) = HealthModule(services, MockBukkit.createMockPlugin(), { it() }, { _, next -> next() }, { dirt })
+    ) = HealthModule(
+        services,
+        MockBukkit.createMockPlugin(),
+        { it() },
+        { _, next -> next() },
+        { dirt },
+        ::nearbyEntities,
+    )
 
     @Test
     fun `daily risk is scaled by crowding, dirt, hunger and season`() {

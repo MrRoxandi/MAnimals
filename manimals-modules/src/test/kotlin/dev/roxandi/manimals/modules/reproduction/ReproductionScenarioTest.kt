@@ -31,6 +31,7 @@ import dev.roxandi.manimals.api.providers.ProtectionFlags
 import dev.roxandi.manimals.api.providers.ProtectionProvider
 import dev.roxandi.manimals.api.providers.SeasonProvider
 import dev.roxandi.manimals.core.registry.CoreRegistries
+import dev.roxandi.manimals.core.scheduler.nearbyEntities
 import dev.roxandi.manimals.engine.random.SeededRandom
 import dev.roxandi.manimals.modules.shared.Guard
 import org.bukkit.Location
@@ -298,6 +299,7 @@ private class Rig :
                 { it() },
                 { _, _, task -> queued += task },
                 { visit -> world.entities.forEach(visit) },
+                ::nearbyEntities,
             )
         module.onLoad(registries)
         module.onEnable(

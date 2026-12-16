@@ -2,6 +2,7 @@ package dev.roxandi.manimals.core.behavior
 
 import dev.roxandi.manimals.api.Herd
 import dev.roxandi.manimals.core.scheduler.AnimalScheduler
+import dev.roxandi.manimals.core.scheduler.nearby
 import dev.roxandi.manimals.core.scheduler.regionized
 import dev.roxandi.manimals.engine.behavior.BehaviorEvent
 import dev.roxandi.manimals.engine.time.GameClock
@@ -83,7 +84,7 @@ internal class Flocks(
             val body = queue.removeFirst().body
             val here = body.location
             body
-                .getNearbyEntities(radius, radius, radius)
+                .nearby(radius)
                 .filter { it.local() }
                 .mapNotNull(brainOf)
                 .filter {

@@ -93,6 +93,9 @@ public class StorageModule(
         at: Location,
     ): Animal? {
         val token = token(item) ?: return null
+        if (!plugin.server.isOwnedByCurrentRegion(at.world, at.blockX shr CHUNK_SHIFT, at.blockZ shr CHUNK_SHIFT)) {
+            return null
+        }
         if (!releasing.add(token)) return null
         return try {
             runCatching { restore(token, at) }
@@ -144,7 +147,8 @@ public class StorageModule(
         if (token(item) == null) return
         event.isCancelled = true
         val block = event.clickedBlock ?: return
-        val at = block.getRelative(event.blockFace).location.add(HALF, 0.0, HALF)
+        val face = event.blockFace
+        val at = block.location.add(face.modX + HALF, face.modY.toDouble(), face.modZ + HALF)
         if (release(item, at) != null) item.amount -= 1
     }
 
@@ -162,3 +166,4 @@ public class StorageModule(
 }
 
 private const val HALF = 0.5
+private const val CHUNK_SHIFT = 4

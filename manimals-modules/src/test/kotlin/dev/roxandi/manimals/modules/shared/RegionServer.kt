@@ -7,7 +7,7 @@ import org.mockbukkit.mockbukkit.ServerMock
 /** MockBukkit does not model region ownership. Tests can move an entity or a chunk out of reach. */
 internal class RegionServer : ServerMock() {
     var local = true
-    var localChunk = true
+    var foreignChunkX: Int? = null
 
     override fun isOwnedByCurrentRegion(entity: Entity): Boolean = local
 
@@ -15,5 +15,5 @@ internal class RegionServer : ServerMock() {
         world: World,
         chunkX: Int,
         chunkZ: Int,
-    ): Boolean = localChunk
+    ): Boolean = chunkX != foreignChunkX
 }

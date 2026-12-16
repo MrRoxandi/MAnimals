@@ -14,6 +14,7 @@ import org.bukkit.block.Block
 import org.bukkit.block.BlockFace
 import org.bukkit.entity.Entity
 import org.bukkit.entity.Item
+import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
 import org.bukkit.event.HandlerList
@@ -32,6 +33,7 @@ internal class FertileEggs(
     private val services: MAnimals,
     private val items: ItemProviders,
     private val nextTick: (Entity, Long, () -> Unit) -> Unit,
+    private val nearbyEntities: (Location, Double) -> Collection<Entity>,
     private val birth: (NamespacedId, Parents, Location, Offspring, Imprint?) -> Boolean,
 ) : Listener {
     private val eggs = ConcurrentHashMap<UUID, Any>()
@@ -152,7 +154,7 @@ internal class FertileEggs(
         if (!config.needsWarmth) return true
         val below = where.block.getRelative(BlockFace.DOWN)
         val brooding =
-            where.world.getNearbyEntities(where, BROOD_RADIUS, BROOD_RADIUS, BROOD_RADIUS).any { entity ->
+            nearbyEntities(where, BROOD_RADIUS).any { entity ->
                 val animal = services.animals().get(entity)
                 animal?.species == species && services.control().inState(animal, "activity/brood/sit")
             }
@@ -197,8 +199,8 @@ internal class FertileEggs(
         species: NamespacedId,
         config: IncubationSpec,
     ): Imprint? =
-        where.world
-            .getNearbyPlayers(where, config.imprintRadius)
+        nearbyEntities(where, config.imprintRadius)
+            .filterIsInstance<Player>()
             .filter { plugin.server.isOwnedByCurrentRegion(it) }
             .filter { it.location.distanceSquared(where) <= config.imprintRadius * config.imprintRadius }
             .minByOrNull { it.location.distanceSquared(where) }

@@ -1,6 +1,7 @@
 package dev.roxandi.manimals.core.command
 
 import dev.roxandi.manimals.core.behavior.local
+import dev.roxandi.manimals.core.scheduler.regionized
 import org.bukkit.Server
 import org.bukkit.command.CommandSender
 import org.bukkit.entity.Entity
@@ -23,7 +24,10 @@ internal class MaTargets(
         val id = text?.let { runCatching { UUID.fromString(it) }.getOrNull() }
         val target =
             if (text == null) {
-                (sender as? Player)?.takeIf { it.local() }?.getTargetEntity(TARGET_REACH.toInt())
+                // The ten-block ray can cross into any adjacent chunk.
+                (sender as? Player)
+                    ?.takeIf { it.local() && (!regionized || server.isOwnedByCurrentRegion(it.location, 1)) }
+                    ?.getTargetEntity(TARGET_REACH.toInt())
             } else {
                 id?.let(server::getEntity)
             }

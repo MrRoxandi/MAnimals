@@ -100,6 +100,10 @@ class RulesTest {
         val folia = source("manimals-core/src/main/kotlin/FoliaScheduler.kt", code)
         assertCount(0, bukkitSchedulerOnlyInPaperScheduler(folia))
         assertCount(2, bukkitSchedulerOnlyInPaperScheduler(engine("world.entities; world.getEntitiesByClass(Item)")))
+        assertCount(1, bukkitSchedulerOnlyInPaperScheduler(engine("world.loadedChunks")))
+        val nearby = "body.getNearbyEntities(8, 8, 8); world.getNearbyPlayers(location, radius)"
+        assertCount(2, bukkitSchedulerOnlyInPaperScheduler(engine(nearby)))
+        assertCount(0, bukkitSchedulerOnlyInPaperScheduler(source("manimals-core/src/main/RegionQueries.kt", nearby)))
     }
 
     @Test

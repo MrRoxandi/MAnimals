@@ -11,9 +11,11 @@ not demonstrate that the plugin, BetterModel or any optional bridge works across
 | Simulation, periodic entity saves and decision results | Body owner. Work for a released binding is discarded. The Folia scheduler follows the entity and drops retired tasks. |
 | Behavior evaluation | Async, using the collected world snapshot. Owner targeting resolves a UUID again before reading a player's position. |
 | Spawn and block mechanics | Target region. An action that also needs the animal must still own its current binding. |
-| Stations, crops and nearby targets | Search from the animal's context and skip foreign candidates. Loaded chunks alone do not establish ownership. |
+| Nearby targets | On Folia, enumerate only owned, loaded chunks with resident entities. Check each entity again before reading its bounds. For player distance checks, test ownership before reading world or position. Foreign targets are omitted, so a search near a region boundary can return fewer matches. |
+| Animation | Paper samples the loaded models every two ticks. On Folia each animated body schedules its own next sample, stopping when its binding is released or replaced. |
 | Nameplates and debug tags | Visibility from a player's context, debug rows from the animal's context, display changes on the display. Regionized expiry allows one refresh interval for queued visibility checks. |
-| Startup | Paper recovers loaded bodies and eggs. The regionized path relies on entity-add events; there is no global world scan. |
+| Startup | Bodies and dropped eggs share one recovery pass. Folia snapshots loaded chunk coordinates, checks residency on the region tick and follows moving entities to their owner. Entity-add listeners cover later loads. |
+| Shutdown | After scheduling stops, save each owned body synchronously before detaching its behavior and model. A live disable without ownership logs a warning and retains the last checkpoint. Use a full server stop. |
 
 ## Reproducible measurements
 
@@ -41,10 +43,10 @@ on the server (target under one second, excluding server startup).
 
 ## Before enabling Folia
 
-1. Resolve lifecycle ownership: check chunks already loaded before listener registration, and arrange a final
-   entity-owned save and model teardown before shutdown stops accepting tasks. `AnimalBinder.releaseAll`
-   still assumes exclusive access. Review global animation traversal, reload fan-out, region migration,
-   and radius queries that may span foreign chunks even when returned entities are filtered.
+1. Verify on each target build that normal shutdown grants ownership before the world is saved. Change an
+   animal just before stopping, restart with its chunk preloaded and check the last change and a single
+   binding. Check that a preloaded egg advances once per interval. Exercise model reload during migration
+   and radius searches at a region boundary. Fail the run if the log reports `no shutdown ownership`.
 2. Verify the exact BetterModel build, inventory framework, command dispatch, protection and optional bridges
    against Folia. Exercise plugin reload callbacks, remote player permissions and the storage retry path.
    The production descriptor must stay unmarked until that review and an isolated smoke run pass.

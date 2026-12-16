@@ -8,7 +8,13 @@ import org.bukkit.entity.Entity
  * scheduler is the only place that knows about the server's threads.
  */
 public interface AnimalScheduler {
-    /** Paper can recover bodies already present at enable. Regionized servers rely on entity-add events. */
+    /** Regionized servers drive animation on each model's own entity clock. */
+    public val independentRegions: Boolean get() = false
+
+    /** Still usable during shutdown, after normal scheduling has stopped. */
+    public fun owns(entity: Entity): Boolean = true
+
+    /** Recover bodies already present at enable, delivering each on its owner. */
     public fun forEachLoaded(visit: (Entity) -> Unit): Unit = Unit
 
     /**

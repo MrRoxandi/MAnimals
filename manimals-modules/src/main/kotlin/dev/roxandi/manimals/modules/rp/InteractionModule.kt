@@ -8,7 +8,9 @@ import dev.roxandi.manimals.api.ContentSnapshot
 import dev.roxandi.manimals.api.MAnimals
 import dev.roxandi.manimals.api.NamespacedId
 import net.kyori.adventure.text.minimessage.MiniMessage
+import org.bukkit.Location
 import org.bukkit.Material
+import org.bukkit.entity.Entity
 import org.bukkit.entity.Mob
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
@@ -37,6 +39,7 @@ private val gestures =
 public class InteractionModule(
     private val services: MAnimals,
     private val plugin: Plugin,
+    private val nearbyEntities: (Location, Double) -> Collection<Entity>,
     private val memory: () -> AnimalMemory? = { services.modules().get(MemoryData.id) as? AnimalMemory },
 ) : AnimalModule,
     Listener {
@@ -161,8 +164,7 @@ public class InteractionModule(
         val radius = settings.radius
         if (radius <= 0) return
         val here = body.location
-        here.world
-            .getNearbyEntities(here, radius, radius, radius)
+        nearbyEntities(here, radius)
             .filterIsInstance<Player>()
             .filter { plugin.server.isOwnedByCurrentRegion(it) && it.location.distanceSquared(here) <= radius * radius }
             .forEach { tell(it, key, values) }

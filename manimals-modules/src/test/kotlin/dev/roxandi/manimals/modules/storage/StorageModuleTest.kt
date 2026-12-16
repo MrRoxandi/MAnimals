@@ -322,10 +322,12 @@ class StorageModuleTest {
         val item = checkNotNull(module.store(rig.add(1), rig.server.addPlayer()))
         val token = checkNotNull(module.token(item))
         assertTrue(rig.table.claim(token, null, "${UUID(8, 8)}:${rig.world.uid}:0:0"))
-        rig.regions.localChunk = false
-        assertNull(module(rig).release(item, Location(rig.world, 1.0, 100.0, 1.0)))
+        rig.regions.foreignChunkX = 0
+        assertNull(module(rig).release(item, Location(rig.world, 17.0, 100.0, 1.0)))
+        rig.regions.foreignChunkX = 1
+        assertNull(module(rig).release(item, Location(rig.world, 17.0, 100.0, 1.0)))
         assertEquals(0, spawned)
-        rig.regions.localChunk = true
+        rig.regions.foreignChunkX = null
         assertNotNull(module(rig).release(item, Location(rig.world, 1.0, 100.0, 1.0)))
         assertEquals(1, spawned)
         assertTrue(rig.table.rows.isEmpty())

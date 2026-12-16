@@ -6,6 +6,7 @@ import com.destroystokyo.paper.entity.ai.GoalType
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.core.animal.isCarrier
 import dev.roxandi.manimals.core.scheduler.AnimalScheduler
+import dev.roxandi.manimals.core.scheduler.regionized
 import net.kyori.adventure.text.minimessage.MiniMessage
 import org.bukkit.Location
 import org.bukkit.NamespacedKey
@@ -164,6 +165,7 @@ public class PaperEffects(
         to: Location,
         speed: Double,
     ) {
+        if (regionized && !mob.server.isOwnedByCurrentRegion(to)) return
         if (!mob.isCarrier) {
             mob.pathfinder.moveTo(to, speed)
             return
@@ -183,6 +185,7 @@ public class PaperEffects(
         mob: Mob,
         at: Location,
     ) {
+        if (regionized && !mob.server.isOwnedByCurrentRegion(at)) return
         if (mob.isCarrier) {
             val way = at.toVector().subtract(mob.location.toVector())
             mob.setRotation(yaw(way), 0f)
