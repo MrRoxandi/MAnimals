@@ -1,8 +1,10 @@
 package dev.roxandi.manimals.core.content
 
+import dev.roxandi.manimals.api.CompiledSkin
 import dev.roxandi.manimals.api.CosmeticRender
 import dev.roxandi.manimals.api.CosmeticSlotSpec
 import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.api.StageAppearance
 import dev.roxandi.manimals.api.StageSpec
 import dev.roxandi.manimals.api.providers.ModelBackend
 import dev.roxandi.manimals.api.providers.ModelTransform
@@ -23,6 +25,34 @@ import org.junit.jupiter.api.Test
 @Tag("R-COS-01")
 class CosmeticCompilerTest {
     private val diagnostics = mutableListOf<Diagnostic>()
+
+    @Test
+    @Tag("R-SKIN-03")
+    fun `validate rejects skin missing a seat even without a cosmetic catalog`() {
+        val skin = CompiledSkin("ghost", stages = mapOf("adult" to StageAppearance("ghost")))
+        val horse =
+            sampleSpecies().copy(
+                stages = listOf(StageSpec("adult", "horse", null, 1.0, null, true)),
+                skins = mapOf("ghost" to skin),
+            )
+        val backend =
+            object : ModelBackend by FakeModelBackend() {
+                override fun listBones(model: NamespacedId) =
+                    when (model.path) {
+                        "horse" -> setOf("seat#rider")
+                        "ghost" -> setOf("body")
+                        else -> emptySet()
+                    }
+            }
+        cosmeticMatrix(listOf(horse), emptyList(), backend, diagnostics)
+        assertEquals(DiagnosticCode.SKIN_BONES, diagnostics.single().code)
+        assertEquals("ERROR", diagnostics.single().severity.name)
+        diagnostics.clear()
+        val paint = skin.copy(stages = mapOf("adult" to StageAppearance(textures = "paint")))
+        val painted = horse.copy(skins = mapOf("ghost" to paint))
+        cosmeticMatrix(listOf(painted), emptyList(), backend, diagnostics)
+        assertEquals(DiagnosticCode.SKIN_BONES, diagnostics.single().code)
+    }
 
     @Test
     @Tag("R-COS-05")

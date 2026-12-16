@@ -65,6 +65,25 @@ private object DeafBackend : ModelBackend {
 
 class GrowthModelTest {
     @Test
+    fun `a backend without texture support still plays the base idle in a loop`() {
+        var played: AnimationMode? = null
+        val backend =
+            object : ModelBackend by DeafBackend {
+                override fun playAnimation(
+                    tracker: ModelTracker,
+                    name: String,
+                    mode: AnimationMode,
+                ) {
+                    played = mode
+                }
+            }
+        val tracker = object : ModelTracker {}
+        backend.setTextures(tracker, NamespacedId.of("pinto"))
+        backend.playAnimation(tracker, "idle")
+        assertEquals(AnimationMode.LOOP, played)
+    }
+
+    @Test
     fun `a stage carries its behavior templates`() {
         val stage = StageSpec("baby", "chick", "minecraft:egg", 0.6, 1_000, true, listOf("young"))
 
@@ -109,6 +128,7 @@ class GrowthModelTest {
 
         // The default of setScale touches nothing: an old backend that cannot scale a model still works.
         DeafBackend.setScale(object : ModelTracker {}, 0.5)
+        assertNull(StageAppearance(model = "horse").textures)
         assertEquals(Vec3.ZERO, ModelTransform().offset)
     }
 }

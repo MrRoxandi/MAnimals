@@ -19,6 +19,8 @@ import dev.roxandi.manimals.api.MovementClass
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.Parents
 import dev.roxandi.manimals.api.Pedigree
+import dev.roxandi.manimals.api.SkinProvider
+import dev.roxandi.manimals.api.Skins
 import dev.roxandi.manimals.api.Species
 import dev.roxandi.manimals.api.Texts
 import dev.roxandi.manimals.core.db.Database
@@ -115,6 +117,16 @@ class AnimalCardTest {
 
     @Test
     fun `built in menus are copied once and nested menus can be loaded on reload`() {
+        val layouts = loadMenus(folder)
+        assertEquals(
+            "open:card/skins",
+            layouts
+                .getValue(HOME)
+                .buttons
+                .getValue(32)
+                .action,
+        )
+        assertEquals("skins", layouts.getValue("card/skins").section)
         assertEquals(
             "cosmetics",
             loadMenus(folder)
@@ -181,6 +193,47 @@ class AnimalCardTest {
         card.clicked(event)
         assertNull(player.nextMessage())
         card.onDisable()
+    }
+
+    @Test
+    fun `skin clicks use the selected id only while the animal remains local`() {
+        val server =
+            MockBukkit.mock(
+                object : ServerMock() {
+                    var local = true
+
+                    override fun isOwnedByCurrentRegion(entity: Entity) = local
+                },
+            )
+        val player = server.addPlayer()
+        val animal = server.addPlayer()
+        val later = ArrayDeque<() -> Unit>()
+        val skins = CardSkins()
+        val services = CardServices(settings = CardSettings(), wardrobe = skins)
+        val card = AnimalCard(MockBukkit.createMockPlugin(), services, { it() }, { _, show -> later.add(show) }, {})
+        card.onLoad(CoreRegistries {})
+        card.onEnable(
+            object : ContentSnapshot {
+                override val revision = 1L
+            },
+        )
+        try {
+            player.isSneaking = true
+            card.clicked(PlayerInteractEntityEvent(player, animal))
+            later.removeFirst().invoke()
+            click(player, 32)
+            later.removeFirst().invoke()
+            click(player, 1)
+            server.local = false
+            later.removeFirst().invoke()
+            assertNull(skins.selected)
+            server.local = true
+            click(player, 1)
+            later.removeFirst().invoke()
+            assertEquals("pinto", skins.selected)
+        } finally {
+            card.onDisable()
+        }
     }
 
     @Test
@@ -347,11 +400,45 @@ private class CardCosmetics : Cosmetics {
     }
 }
 
+private class CardSkins : Skins {
+    var selected: String? = null
+
+    override fun available(
+        animal: Animal,
+        player: Player,
+    ) = setOf("pinto")
+
+    override fun set(
+        animal: Animal,
+        player: Player,
+        skin: String?,
+    ): String? {
+        selected = skin
+        return null
+    }
+
+    override fun grant(
+        player: Player,
+        species: NamespacedId,
+        skin: String,
+    ) = false
+
+    override fun grant(
+        animal: Animal,
+        skin: String,
+    ) = false
+
+    override fun addProvider(provider: SkinProvider) = Unit
+}
+
 private class CardServices(
     private val pedigree: Pedigree? = null,
     var settings: CardSettings = CardSettings(gui = false, chat = true),
     private val equipment: Cosmetics? = null,
+    private val wardrobe: Skins? = null,
 ) : MAnimals {
+    override fun skins() = wardrobe
+
     override fun cosmetics() = equipment
 
     override fun animals(): Animals =

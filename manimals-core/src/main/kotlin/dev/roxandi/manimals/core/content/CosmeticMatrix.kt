@@ -3,12 +3,13 @@ package dev.roxandi.manimals.core.content
 import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.Cosmetic
 import dev.roxandi.manimals.api.CosmeticRender
-import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.providers.ModelBackend
 import dev.roxandi.manimals.api.providers.Vec3
+import dev.roxandi.manimals.core.animal.modelId
 import dev.roxandi.manimals.engine.config.Diagnostic
 import dev.roxandi.manimals.engine.config.DiagnosticCode
 import dev.roxandi.manimals.engine.model.BoneTagParser
+import dev.roxandi.manimals.engine.model.missingTags
 import dev.roxandi.quill.core.SourcePos
 
 internal fun cosmeticMatrix(
@@ -28,7 +29,7 @@ internal fun cosmeticMatrix(
             if (previous != null) {
                 diagnostics += Diagnostic(DiagnosticCode.MISSING_BONE, "duplicate model name: $previous, $model", pos)
             }
-            val id = NamespacedId.parse(if (':' in model) model else "manimals:$model")
+            val id = modelId(model)
             val found = id?.let { backend?.listBones(it) }.orEmpty()
             BoneTagParser.parseAll(found.toList()).problems.forEach {
                 diagnostics += Diagnostic(DiagnosticCode.INVALID_BONE, it, pos)
@@ -37,6 +38,7 @@ internal fun cosmeticMatrix(
         }
     return species.flatMap { spec ->
         val stages = spec.stages.mapNotNull { it.model }.associateWith(::bones)
+        if (backend != null) validateSkins(spec, ::bones, diagnostics)
         catalog.map { item ->
             val render = item.forSpecies(spec)
             val slot = spec.cosmeticSlots[item.slot]
@@ -69,6 +71,30 @@ internal fun cosmeticMatrix(
                     }
                 }
             "${spec.id} × ${item.id}: $result"
+        }
+    }
+}
+
+private fun validateSkins(
+    spec: CompiledSpecies,
+    bones: (String) -> Set<String>,
+    diagnostics: MutableList<Diagnostic>,
+) {
+    for (skin in spec.skins.values) {
+        for ((stage, look) in skin.stages) {
+            val base = spec.stages.firstOrNull { it.name == stage }?.model
+            val variants = spec.breeds.values.mapNotNull { it.stages[stage]?.model } + listOfNotNull(base)
+            val missing = look.model?.let { missingTags(variants.flatMap(bones), bones(it)) }.orEmpty()
+            val noTextures = look.textures?.let { bones(it).isEmpty() } == true
+            if (missing.isNotEmpty() || noTextures) {
+                val issue = if (noTextures) "missing textures ${look.textures}" else "missing bones $missing"
+                diagnostics +=
+                    Diagnostic(
+                        DiagnosticCode.SKIN_BONES,
+                        "${spec.id}: ${skin.id} ($stage) $issue",
+                        SourcePos("species/${spec.id.path}.yml", 1, 1),
+                    )
+            }
         }
     }
 }

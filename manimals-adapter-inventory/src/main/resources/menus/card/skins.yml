@@ -1,0 +1,9 @@
+title: "@gui.card.tab.skins"
+rows: 3
+section: skins
+data-item: LEATHER
+data-slots: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
+buttons:
+  18: {item: ARROW, title: "@gui.card.previous", action: previous}
+  22: {item: BOOK, title: "@gui.card.back", action: "open:card/index"}
+  26: {item: ARROW, title: "@gui.card.next", action: next}

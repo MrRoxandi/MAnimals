@@ -54,6 +54,16 @@ class BetterModelBackendTest {
     }
 
     @Test
+    fun `a texture set reuses the tracker and resets to the original items`() {
+        val handle = spawn()
+        val seat = world.bone(MODEL, "seat#rider")
+        backend.setTextures(handle, QUADRUPED)
+        backend.setTextures(handle, null)
+        verify(exactly = 2) { seat.itemStack(any(), any()) }
+        verify(exactly = 0) { tracker.close() }
+    }
+
+    @Test
     fun `the same model is drawn once and another one closes it`() {
         spawn()
         val first = tracker

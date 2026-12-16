@@ -50,6 +50,7 @@ internal val MODEL = NamespacedId.of("horse_model")
 internal class Pony(
     override val id: UUID,
     override val stage: String? = "adult",
+    override val breed: String? = null,
 ) : Animal {
     override var skin: String? = null
     override val species = HORSE
@@ -136,6 +137,9 @@ internal open class ModuleRig :
     var slots: Map<String, CosmeticSlotSpec> = emptyMap()
     var maxAttached: Int? = null
     var skins: Map<String, dev.roxandi.manimals.api.CompiledSkin> = emptyMap()
+    var defaultSkin: String? = null
+    var ownerBound = false
+    var skinOwner: UUID? = null
     val skinned = mutableListOf<String?>()
     var bodyOf: Mob? = null
     var enabledIds: Set<String> = emptySet()
@@ -179,7 +183,7 @@ internal open class ModuleRig :
 
     override fun taming() =
         object : dev.roxandi.manimals.api.Taming {
-            override fun owner(animal: Animal): UUID? = null
+            override fun owner(animal: Animal): UUID? = skinOwner
 
             override fun trust(animal: Animal) = trust
 
@@ -260,6 +264,8 @@ internal open class ModuleRig :
             removedGoals = emptySet(),
             templates = listOf("ungulate"),
             skins = skins,
+            defaultSkin = defaultSkin,
+            ownerBound = ownerBound,
             riding = riding,
         )
 

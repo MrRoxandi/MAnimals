@@ -88,9 +88,19 @@ public class AnimalCard(
         val animal = services.animals().get(event.rightClicked) ?: return
         val exact = item == Material.SPYGLASS || player.hasPermission(BREEDER)
         val species = services.species().get(animal.species)
+        val skins = services.skins()?.available(animal, player)
         val lines =
             mapOf(
                 "state" to stateLines(animal, player),
+                "skins" to
+                    skins
+                        ?.let { ids ->
+                            listOf(CardLine("gui.card.plain")) +
+                                ids.sorted().map { id ->
+                                    val label = species?.skins?.get(id)?.name ?: id
+                                    CardLine("gui.card.skin", mapOf("id" to id, "value" to label))
+                                }
+                        }.orEmpty(),
                 "genes" to geneLines(animal.genes, species?.genes.orEmpty(), animal.traits, exact),
             )
         val name = species?.name ?: animal.species.path

@@ -12,15 +12,6 @@ import org.junit.jupiter.api.Test
 
 class SkinRulesTest {
     @Test
-    @Tag("R-SKIN-03")
-    fun `a skin lacking a tag bone of the base model is told by name, a size suffix does not matter`() {
-        val base = setOf("part#saddle", "cos#head@large", "seat#rider", "body", "tail")
-        assertEquals(setOf("seat#rider"), missingTags(base, setOf("part#saddle", "cos#head", "body")))
-        assertEquals(emptySet<String>(), missingTags(base, base + "extra"))
-        assertEquals(emptySet<String>(), missingTags(setOf("body"), emptySet()))
-    }
-
-    @Test
     @Tag("R-SKIN-02")
     fun `only the skins of the species that someone owns can be put on`() {
         val known = setOf("black", "pinto", "ghost")

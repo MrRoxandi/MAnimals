@@ -24,6 +24,7 @@ internal data class Look(
     val animations: Map<String, String>,
     val fallback: Map<String, String>,
     val scale: Double,
+    val textures: String? = null,
 )
 
 /** The stages of [this] species, as the engine ages an animal through them (R-LIFE-01); null without stages. */
@@ -55,11 +56,13 @@ internal fun CompiledSpecies.look(
 ): Look {
     val stage = age?.let(::stageOf)
     // R-SKIN-01: the skin changes the look as a whole, so it comes before the breed.
-    val own = stage?.let { skin?.stages?.get(it.name) ?: breed?.stages?.get(it.name) }
+    val own = stage?.let { skin?.stages?.get(it.name) }
+    val inherited = stage?.let { breed?.stages?.get(it.name) }
     return Look(
-        model = own?.model ?: stage?.model,
+        model = own?.model ?: inherited?.model ?: stage?.model,
         animations = animations + breed?.animations.orEmpty(),
         fallback = animationFallback + breed?.animationFallback.orEmpty(),
-        scale = own?.scale ?: scale,
+        scale = own?.scale ?: inherited?.scale ?: scale,
+        textures = own?.textures,
     )
 }

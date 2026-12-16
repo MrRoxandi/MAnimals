@@ -141,6 +141,8 @@ private class SpeciesBuilder(
             imprinting = "imprinting" in strings(tree["taming"]),
             taming = strings(tree["taming"]).toSet(),
             skins = skins(),
+            defaultSkin = (tree["skins"] as? MapNode)?.text("default"),
+            ownerBound = (tree["skins"] as? MapNode)?.text("owner_bound") == "true",
             riding = riding(),
             diseases = compileDiseases(tree["diseases"] as? MapNode, diagnostics),
         )
@@ -497,6 +499,7 @@ private class SpeciesBuilder(
             val look = entry.value as MapNode
             StageAppearance(
                 model = look.text("model"),
+                textures = look.text("textures"),
                 item = look.text("item"),
                 scale = look["scale"]?.let { scale(it as? ScalarNode, 1.0) },
             )

@@ -10,9 +10,9 @@ import dev.roxandi.manimals.api.SimulationTurn
 import dev.roxandi.manimals.api.SkinProvider
 import dev.roxandi.manimals.api.SkinReasons
 import dev.roxandi.manimals.api.Skins
+import dev.roxandi.manimals.engine.model.missingTags
 import dev.roxandi.manimals.engine.random.SeededRandom
 import dev.roxandi.manimals.modules.skins.domain.chances
-import dev.roxandi.manimals.modules.skins.domain.missingTags
 import dev.roxandi.manimals.modules.skins.domain.refusal
 import dev.roxandi.manimals.modules.skins.domain.rolled
 import dev.roxandi.manimals.modules.skins.domain.usable
@@ -52,7 +52,11 @@ public class SkinsModule(
         player: Player,
         skin: String?,
     ): String? {
-        if (services.ownership()?.can(animal, player.uniqueId, AccessRights.MANAGE) == false) {
+        // TODO(Q-266): only the actual owner may change a bound skin.
+        val bound = services.species().get(animal.species)?.ownerBound == true
+        if ((bound && services.taming()?.owner(animal) != player.uniqueId) ||
+            services.ownership()?.can(animal, player.uniqueId, AccessRights.MANAGE) == false
+        ) {
             return SkinReasons.NOT_ALLOWED
         }
         val reason = refusal(skin, known(animal), available(animal, player), skin != null && tagsMissing(animal, skin))
@@ -65,17 +69,9 @@ public class SkinsModule(
         species: NamespacedId,
         skin: String,
     ): Boolean {
-        if (skin !in (
-                services
-                    .species()
-                    .get(species)
-                    ?.skins
-                    ?.keys ?: return false
-            )
-        ) {
-            return false
-        }
-        val all = ofPlayer(player, species)
+        val spec = services.species().get(species) ?: return false
+        if (skin !in spec.skins) return false
+        val all = collection(player)
         player.persistentDataContainer.set(KEY, PersistentDataType.LIST.strings(), (all + "$species|$skin").toList())
         return true
     }
@@ -94,17 +90,14 @@ public class SkinsModule(
         val animal = turn.animal
         val current = state(animal)
         if (current.rolled) return
-        val skins =
-            services
-                .species()
-                .get(animal.species)
-                ?.skins
-                .orEmpty()
+        val spec = services.species().get(animal.species) ?: return
+        val skins = spec.skins
+        val default = if (spec.defaultSkin == "by_breed") animal.breed else spec.defaultSkin
         val skin =
             rolled(
                 chances(skins, animal.genes),
                 SeededRandom(animal.id.leastSignificantBits).stream(STREAM).nextDouble(),
-            )
+            ) ?: default?.takeIf { it in skins }
         if (!control.writeData(
                 animal,
                 SkinsData,
@@ -113,7 +106,7 @@ public class SkinsModule(
         ) {
             return
         }
-        if (skin != null && animal.skin == null) control.setSkin(animal, skin)
+        if (skin != null && animal.skin == null && !tagsMissing(animal, skin)) control.setSkin(animal, skin)
     }
 
     private fun known(animal: Animal): Set<String> =
@@ -135,11 +128,15 @@ public class SkinsModule(
         player: Player,
         species: NamespacedId,
     ): Set<String> =
+        collection(player)
+            .filter { it.substringBefore('|') == species.toString() }
+            .mapTo(linkedSetOf()) { it.substringAfter('|') }
+
+    private fun collection(player: Player): Set<String> =
         player.persistentDataContainer
             .get(KEY, PersistentDataType.LIST.strings())
             .orEmpty()
-            .filter { it.substringBefore('|') == species.toString() }
-            .mapTo(linkedSetOf()) { it.substringAfter('|') }
+            .toSet()
 
     private fun provided(
         player: Player,

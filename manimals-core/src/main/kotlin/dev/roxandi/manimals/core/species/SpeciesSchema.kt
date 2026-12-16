@@ -67,8 +67,9 @@ private fun SchemaScope.breed(): SchemaType =
         }
     }
 
-private fun SchemaScope.stage(): SchemaType =
+private fun SchemaScope.stage(skin: Boolean = false): SchemaType =
     section {
+        if (skin) key("textures", text())
         key("model", text())
         key("item", text())
         key("scale", decimal())
@@ -169,7 +170,7 @@ private fun SchemaScope.registerSkins() {
                 map(
                     section {
                         key("name", text())
-                        key("stages", map(stage()))
+                        key("stages", map(stage(skin = true)))
                         key("cosmetics", map(any()))
                     },
                 ),

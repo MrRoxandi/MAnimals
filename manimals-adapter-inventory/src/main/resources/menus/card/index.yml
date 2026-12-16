@@ -7,5 +7,6 @@ buttons:
   29: {item: SPYGLASS, title: "@gui.card.tab.genes", action: "open:card/genes"}
   30: {item: SADDLE, title: "@gui.card.tab.cosmetics", action: cosmetics}
   31: {item: OAK_SAPLING, title: "@gui.card.tab.pedigree", action: "open:card/pedigree"}
+  32: {item: LEATHER, title: "@gui.card.tab.skins", action: "open:card/skins"}
   33: {item: WRITABLE_BOOK, title: "@gui.card.tab.journal", action: "open:card/journal"}
   35: {item: ARROW, title: "@gui.card.next", action: next}

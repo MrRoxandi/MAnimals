@@ -24,7 +24,7 @@ internal data class MenuButton(
 )
 
 internal val sections = listOf("state", "genes", "pedigree", "journal")
-private val defaultMenus = listOf("card/index", "card/genes", "card/pedigree", "card/journal")
+private val defaultMenus = listOf("card/index", "card/genes", "card/pedigree", "card/journal", "card/skins")
 internal const val HOME = "card/index"
 internal const val SLOTS_PER_ROW = 9
 
@@ -66,7 +66,11 @@ private class MenuReader(
 ) {
     fun read(): MenuLayout {
         val rows = root.string("rows")?.toIntOrNull()?.takeIf { it in 1..6 } ?: invalid("rows must be 1..6")
-        val section = root.string("section")?.also { require(it in sections) { "$path: unknown section '$it'" } }
+        val section =
+            root
+                .string(
+                    "section",
+                )?.also { require(it in sections + "skins") { "$path: unknown section '$it'" } }
         val slots = root.strings("data-slots").map { slot(it, rows) }
         require(section == null || slots.isNotEmpty()) { "$path: a section needs data-slots" }
         val buttons =

@@ -4,20 +4,6 @@ import dev.roxandi.manimals.api.CompiledSkin
 import dev.roxandi.manimals.api.Gene
 import dev.roxandi.manimals.api.SkinReasons
 
-/** The bones a model must keep for cosmetics and seats to work: `cos#`, `part#` and `seat#` (R-SKIN-03). */
-private val TAGS = listOf("cos#", "part#", "seat#")
-
-/** The tag bones of [base] that [skin] lacks; a size suffix does not matter. */
-internal fun missingTags(
-    base: Collection<String>,
-    skin: Collection<String>,
-): Set<String> {
-    val have = skin.mapTo(hashSetOf()) { it.substringBefore('@') }
-    return base
-        .filter { bone -> TAGS.any(bone::startsWith) && bone.substringBefore('@') !in have }
-        .toSortedSet()
-}
-
 /** The skins of the species that one of the [owners] has. */
 internal fun usable(
     known: Set<String>,

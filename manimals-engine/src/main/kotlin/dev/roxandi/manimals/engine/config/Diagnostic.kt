@@ -29,7 +29,7 @@ enum class DiagnosticCode(
     NO_RENDER("MA-COS-001", Severity.ERROR),
     MISSING_BONE("MA-COS-010", Severity.ERROR),
     INVALID_BONE("MA-COS-011", Severity.WARNING),
-    SKIN_BONES("MA-COS-020", Severity.WARNING),
+    SKIN_BONES("MA-COS-020", Severity.ERROR),
     ;
 
     companion object {

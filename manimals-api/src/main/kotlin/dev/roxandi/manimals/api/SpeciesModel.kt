@@ -43,6 +43,8 @@ public data class StageAppearance(
     public val model: String? = null,
     public val item: String? = null,
     public val scale: Double? = null,
+    /** A pre-baked texture set with the same bone names as the base model. */
+    public val textures: String? = null,
 )
 
 /** The bounds a species sets for one gene; an animal keeps its own value inside them. */
@@ -207,4 +209,6 @@ public data class CompiledSpecies(
     public val skins: Map<String, CompiledSkin> = emptyMap(),
     /** The disease definitions available to this species. */
     public val diseases: Map<String, DiseaseSpec> = emptyMap(),
+    public val defaultSkin: String? = null,
+    public val ownerBound: Boolean = false,
 )

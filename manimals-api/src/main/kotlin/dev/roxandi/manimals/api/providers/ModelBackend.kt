@@ -54,6 +54,12 @@ public interface ModelBackend {
     /** Takes the model off [entity], also one that was drawn before a restart; nothing happens without one. */
     public fun removeTracker(entity: Entity)
 
+    /** Replace the visual items on matching bones, or restore the original items for null. */
+    public fun setTextures(
+        tracker: ModelTracker,
+        source: NamespacedId?,
+    ) {}
+
     /** Plays [name] on the tracker; a name the model lacks is ignored. */
     public fun playAnimation(
         tracker: ModelTracker,
