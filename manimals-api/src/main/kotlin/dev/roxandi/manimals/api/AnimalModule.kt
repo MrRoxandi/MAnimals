@@ -37,6 +37,8 @@ public interface Animal {
 
     /** The skin of this animal (R-SKIN-01), or null for its own look. */
     public val skin: String? get() = null
+
+    /** Natural colour variant, or null if none was selected. Independent of the cosmetic [skin]. */
     public val variant: String? get() = null
 
     /** The life stage of this animal (R-LIFE-01), such as `adult`; null before the core has aged it once. */
@@ -61,8 +63,8 @@ public enum class Lod {
 /**
  * A unit of the plugin, built in exactly like an addon: a built-in module and a third-party one implement the same
  * interface. The core registers every module in `onLoad` and then calls [onLoad]; after that the type registries are
- * frozen. [onEnable], [onReload] and [onDisable] follow the plugin lifecycle, and [onTick]/[onCatchUp] are called for
- * every animal the module is enabled for.
+ * frozen. [onEnable], [onReload] and [onDisable] follow the plugin lifecycle. [onSimulate] receives both regular
+ * turns and catch-up turns; check [SimulationTurn.catchUp] to distinguish them.
  */
 public interface AnimalModule {
     /** The id of the module, such as `manimals:needs` or `truffles:hunting`. */
@@ -74,7 +76,7 @@ public interface AnimalModule {
     /** Modules whose place this one takes; the replaced one is not loaded, and `requires` of it reach this one. */
     public val replaces: Set<NamespacedId> get() = emptySet()
 
-    /** Registers the types of the module; the registries are frozen after it returns. */
+    /** Register types here. Registries freeze after the last module finishes loading. */
     public fun onLoad(registries: Registries) {}
 
     /** The first content snapshot is ready; the module may start working. */

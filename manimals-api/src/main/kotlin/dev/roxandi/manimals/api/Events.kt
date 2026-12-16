@@ -8,7 +8,7 @@ import org.bukkit.event.HandlerList
 
 /**
  * The common part of every event about one animal. Concrete events extend [AnimalPreEvent] when they can be cancelled
- * or [AnimalPostEvent] when they only report what happened; they supply their own Bukkit handler list.
+ * or [AnimalPostEvent] when they cannot; they supply their own Bukkit handler list.
  */
 public abstract class AnimalEvent(
     /** The animal the event is about. */
@@ -29,7 +29,7 @@ public abstract class AnimalPreEvent(
     }
 }
 
-/** An event published after a change; it reports what happened and cannot be cancelled. */
+/** Non-cancellable event. Some, such as [ControllerResolveEvent], still accept a result from handlers. */
 public abstract class AnimalPostEvent(
     animal: Animal,
 ) : AnimalEvent(animal)

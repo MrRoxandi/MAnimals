@@ -7,6 +7,7 @@ All notable changes to MAnimals are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Add-on API guide, a tested Truffles module example and a required JVM ABI comparison in CI.
 - Natural, gene-filtered colour variants under species and breeds, breed-specific cosmetic skins,
   and animation profiles with transitions, bone layers and timed behavior events. Includes a
   pigeon with two breeds and four [example models](docs/models/).

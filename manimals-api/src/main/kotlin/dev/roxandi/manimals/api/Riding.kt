@@ -170,8 +170,9 @@ public interface Riding {
 }
 
 /**
- * The controller of [animal] is about to be chosen, the first step of R-RIDE-02: a handler sets [controller] and the
- * chain stops there. [situation] is `ground`, `air`, `water`, `harness` or `leash`; [player] is the rider, if any.
+ * After all handlers run, a non-null [controller] takes precedence over the normal selection for [animal].
+ * Leave it null to defer. [situation] is `ground`, `air`, `water`, `harness` or `leash`; [player] is the rider,
+ * or null for a lead. Air can also mean a jump, so check the animal before selecting a flight controller.
  */
 public class ControllerResolveEvent(
     animal: Animal,

@@ -1,5 +1,9 @@
 # MAnimals documentation
 
+## Add-ons
+
+- [API guide, compatibility policy and Truffles example](api/README.md)
+
 ## Configuration
 
 - [config.yml](configuration/config.md)

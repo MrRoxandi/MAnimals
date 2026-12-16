@@ -6,6 +6,10 @@
 line = 85
 branch = 75
 
+[modules."addon-truffles"]
+line = 85
+branch = 75
+
 [modules."manimals-engine"]
 line = 95
 branch = 90
