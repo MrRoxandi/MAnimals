@@ -17,6 +17,7 @@ import dev.roxandi.manimals.modules.ownership.OwnershipModule
 import dev.roxandi.manimals.modules.pet.PetModule
 import dev.roxandi.manimals.modules.reproduction.ReproductionModule
 import dev.roxandi.manimals.modules.riding.RidingModule
+import dev.roxandi.manimals.modules.rp.DocumentsModule
 import dev.roxandi.manimals.modules.rp.InteractionModule
 import dev.roxandi.manimals.modules.rp.MemoryModule
 import dev.roxandi.manimals.modules.skins.SkinsModule
@@ -29,10 +30,14 @@ internal fun reproductionModule(
     core: MAnimalsCore,
 ): AnimalModule = ReproductionModule(core, plugin, core.scheduler::runAsync, core.scheduler::runOnEntityLater)
 
-internal fun tamingModule(
+internal fun tamingModules(
     plugin: Plugin,
     core: MAnimalsCore,
-): AnimalModule = TamingModule(core, plugin, plugin.dataFolder.toPath(), plugin.logger::warning)
+): List<AnimalModule> =
+    listOf(
+        TamingModule(core, plugin, plugin.dataFolder.toPath(), plugin.logger::warning),
+        DocumentsModule(core, plugin),
+    )
 
 internal fun appearanceModules(core: MAnimalsCore): List<AnimalModule> =
     listOf(CosmeticsModule(core), SkinsModule(core))

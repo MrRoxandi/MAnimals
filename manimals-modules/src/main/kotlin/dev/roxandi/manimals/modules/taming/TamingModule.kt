@@ -3,6 +3,7 @@ package dev.roxandi.manimals.modules.taming
 import dev.roxandi.manimals.api.Animal
 import dev.roxandi.manimals.api.AnimalBondChangeEvent
 import dev.roxandi.manimals.api.AnimalModule
+import dev.roxandi.manimals.api.AnimalOwnershipTransfer
 import dev.roxandi.manimals.api.AnimalTameEvent
 import dev.roxandi.manimals.api.BondReasons
 import dev.roxandi.manimals.api.CompiledSpecies
@@ -71,6 +72,20 @@ public class TamingModule(
     override fun onDisable() = HandlerList.unregisterAll(this as Listener)
 
     override fun owner(animal: Animal): UUID? = state(animal)?.owner
+
+    override fun transfer(
+        animal: Animal,
+        previous: UUID,
+        owner: UUID,
+    ): Boolean {
+        if (previous == owner || owner(animal) != previous) return false
+        if (!AnimalTameEvent(animal, owner, "transfer").callEvent()) return false
+        val current = state(animal)?.takeIf { it.owner == previous } ?: return false
+        val next = current.copy(owner = owner, lastCheck = services.gameTick(), absentSince = -1)
+        if (!control.writeData(animal, TamingData, next)) return false
+        AnimalOwnershipTransfer(animal, previous, owner).callEvent()
+        return true
+    }
 
     override fun trust(animal: Animal): Double = state(animal)?.takeIf { it.owner != null }?.trust ?: 0.0
 
