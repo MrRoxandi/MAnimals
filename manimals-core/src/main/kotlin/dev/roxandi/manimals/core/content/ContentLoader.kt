@@ -275,8 +275,7 @@ public class ContentLoader(
                 .map { parent ->
                     val local = "${name.substringBefore(':')}:${parent.value}"
                     if (':' in name && local in templates) local else parent.value
-                }
-                .reversed()
+                }.reversed()
                 .filter { seen.add(it) }
                 .flatMap { listOf(it) + chain(it, templates[it], seen) }
         }
@@ -351,6 +350,17 @@ public class ContentLoader(
     private fun tagFiles(merged: Map<String, MapNode>): Map<String, MapNode> =
         merged.filterKeys { it.startsWith("tags/") }.mapKeys { it.key.removePrefix("tags/") }
 
+    private fun validId(
+        file: ContentFile,
+        root: MapNode,
+        diagnostics: MutableList<Diagnostic>,
+    ): Boolean {
+        val pack = file.id.substringBefore(':').takeIf { file.origin == FileOrigin.PACK && ':' in file.id }
+        if (file.category != "species" && (pack == null || file.category.isEmpty())) return true
+        val local = if (pack == null) file.id else file.id.substringAfter(':')
+        return IdResolver.resolve("$local.yml", root, pack, diagnostics) != null
+    }
+
     private fun parse(
         files: List<ContentFile>,
         diagnostics: MutableList<Diagnostic>,
@@ -366,11 +376,7 @@ public class ContentLoader(
             val root = loaded.root
             when {
                 root is MapNode -> {
-                    val pack = file.id.substringBefore(':').takeIf { file.origin == FileOrigin.PACK && ':' in file.id }
-                    if (file.category == "species" || (pack != null && file.category.isNotEmpty())) {
-                        val local = if (pack == null) file.id else file.id.substringAfter(':')
-                        IdResolver.resolve("$local.yml", root, pack, diagnostics) ?: return@forEach
-                    }
+                    if (!validId(file, root, diagnostics)) return@forEach
                     val content = if (file.category in TEMPLATED) migrateSpecies(root) else root
                     result["${file.category}/${file.id}"] = Parsed(file, content)
                 }

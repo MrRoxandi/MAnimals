@@ -68,9 +68,10 @@ private fun manifest(
     val version = root["version"].text()
     if (!safeName(version)) invalid("invalid version of $id")
     val authors =
-        root["authors"]?.let { node ->
-            (node as? ListNode)?.items?.map { it.text() } ?: invalid("authors of $id must be a list")
-        }.orEmpty()
+        root["authors"]
+            ?.let { node ->
+                (node as? ListNode)?.items?.map { it.text() } ?: invalid("authors of $id must be a list")
+            }.orEmpty()
     val priority = root["priority"]?.let { it.text().toIntOrNull() ?: invalid("invalid priority of $id") } ?: 0
     val requires = root["requires"].fields()
     val assets = root["assets"].fields().mapValues { it.value.text().removeSuffix("/") }
@@ -96,7 +97,12 @@ private fun matches(
     if (actual == null) return false
     if (wanted == "*" || wanted == actual) return true
     val (operator, version) = constraint.matchEntire(wanted)?.destructured ?: return false
-    val left = actual.removePrefix("v").substringBefore('-').substringBefore('+').split('.')
+    val left =
+        actual
+            .removePrefix("v")
+            .substringBefore('-')
+            .substringBefore('+')
+            .split('.')
     val right = version.split('.')
     var order = 0
     for (index in 0 until maxOf(left.size, right.size)) {
@@ -131,6 +137,8 @@ internal class ContentPacks(
     private val assets = mutableListOf<PackAsset>()
     private val patches = mutableListOf<PackPatch>()
 
+    private fun validName(id: String) = safeName(id) && id == id.lowercase() && id !in setOf("manimals", ".disabled")
+
     fun read(plugins: () -> Map<String, String>) {
         if (root == null || Files.notExists(root, NOFOLLOW_LINKS)) {
             if (change != null) invalid("missing packs directory")
@@ -141,7 +149,7 @@ internal class ContentPacks(
         for (source in packSources(root)) {
             val name = source.fileName.toString()
             val id = if (Files.isDirectory(source, NOFOLLOW_LINKS)) name else name.removeSuffix(".zip")
-            if (!safeName(id) || id != id.lowercase() || id in setOf("manimals", ".disabled") || id in packs) {
+            if (!validName(id) || id in packs) {
                 invalid("invalid or duplicate pack id: $id")
             }
             val enabled = if (change?.first == id) change.second else !disabled(root, id)
@@ -229,8 +237,8 @@ internal class ContentPacks(
 
     fun targeted(files: Map<String, ContentFile>): List<PackPatch> =
         patches.mapNotNull { patch ->
-            val parts = patch.path.removeSuffix(".yml").split('/', limit = 3)
-            if (parts.size != 3) invalid("expected patches/<pack>/<category>/<file>.yml")
+            val parts = patch.path.removeSuffix(".yml").split('/', limit = PATCH_PARTS)
+            if (parts.size != PATCH_PARTS) invalid("expected patches/<pack>/<category>/<file>.yml")
             val (owner, category, local) = parts
             val id = if (owner == "manimals") local else "$owner:$local"
             val target = files["$category/$id"]
@@ -238,7 +246,9 @@ internal class ContentPacks(
                 diagnostics += Diagnostic(PackWarning.PATCH, "cannot patch ${patch.path}", patch.root.pos)
                 return@mapNotNull null
             }
-            if (patch.root.entries.keys.any { it.trimEnd('!', '+', '-') in setOf("id", "extends", "abstract") }) {
+            if (patch.root.entries.keys
+                    .any { it.trimEnd('!', '+', '-') in setOf("id", "extends", "abstract") }
+            ) {
                 val message = "cannot patch id, extends or abstract"
                 diagnostics += Diagnostic(DiagnosticCode.WRONG_VALUE, message, patch.root.pos)
                 return@mapNotNull null

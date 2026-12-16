@@ -23,9 +23,15 @@ class CurveTest {
         val curves = global + ("sky:bite" to global.getValue("other"))
         val compiler = ExpressionCompiler(testRegistry(), VirtualClock(), curves) {}
         val diagnostics = mutableListOf<Diagnostic>()
-        val at = dev.roxandi.quill.core.SourcePos("packs/sky/behaviors/hunt.yml", 1, 1)
+        val at =
+            dev.roxandi.quill.core
+                .SourcePos("packs/sky/behaviors/hunt.yml", 1, 1)
         val formula = compiler.formula("curve(bite, 1) + curve(other, 1)", at, diagnostics)
         assertEquals(4.0, formula?.evaluateGame(FakeContext(), 0.0))
+        val other =
+            dev.roxandi.quill.core
+                .SourcePos("packs/farm/species/cow.yml", 1, 1)
+        assertEquals(1.0, compiler.formula("curve(bite, 1)", other, diagnostics)?.evaluateGame(FakeContext(), 0.0))
         assertEquals(1.0, compiler.formula("curve(bite, 1)", AT, diagnostics)?.evaluateGame(FakeContext(), 0.0))
         assertNull(compiler.formula("java.lang.Runtime.getRuntime()", at, diagnostics))
     }

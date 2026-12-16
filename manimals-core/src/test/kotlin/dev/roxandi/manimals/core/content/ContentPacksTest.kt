@@ -132,7 +132,14 @@ class ContentPacksTest {
         assertEquals(disabled.snapshot, loader.snapshot())
         assertTrue(checkNotNull(loader.reload().snapshot).files.isEmpty())
         write("base/species/broken.yml", "name: repaired")
-        assertEquals(2, loader.toggle("base", true).snapshot?.files?.size)
+        assertEquals(
+            2,
+            loader
+                .toggle("base", true)
+                .snapshot
+                ?.files
+                ?.size,
+        )
     }
 
     @Test
@@ -166,7 +173,15 @@ class ContentPacksTest {
         val item = root.resolveSibling("CraftEngine").resolve("resources/sky/configuration/gear.yml")
         assertFalse(loader.validate().failed)
         assertFalse(model.exists())
-        assertEquals(5.0, loader.reload().snapshot?.curves?.get("sky:bite")?.at(1.0))
+        assertEquals(
+            5.0,
+            loader
+                .reload()
+                .snapshot
+                ?.curves
+                ?.get("sky:bite")
+                ?.at(1.0),
+        )
         assertEquals("model", model.readText())
         assertEquals("item", item.readText())
         assertFalse(item.resolveSibling("bad.jar").exists())

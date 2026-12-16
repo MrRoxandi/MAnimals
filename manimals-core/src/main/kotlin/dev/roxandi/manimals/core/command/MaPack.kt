@@ -5,9 +5,10 @@ import net.kyori.adventure.text.minimessage.MiniMessage
 import org.bukkit.command.CommandSender
 
 internal val packActions = listOf("list", "info", "enable", "disable")
+private const val PACK_ID_ARGUMENT = 3
 
 internal fun MaActions.packSuggestions(args: List<String>): List<String> =
-    if (args.size == 3 && args[0] == "pack" && args[1] in packActions.drop(1)) {
+    if (args.size == PACK_ID_ARGUMENT && args[0] == "pack" && args[1] in packActions.drop(1)) {
         packs().keys.filter { it.startsWith(args.last()) }
     } else {
         emptyList()

@@ -17,6 +17,7 @@ private const val MAX_ENTRIES = 4096
 private const val MAX_FILE = 16 * 1024 * 1024
 private const val MAX_TOTAL = 64 * 1024 * 1024
 private const val MAX_PATH = 512
+internal const val PATCH_PARTS = 3
 private val segment = Regex("[a-zA-Z0-9_.-]+")
 private val device = Regex("(?i)(con|prn|aux|nul|com[0-9]|lpt[0-9])")
 
@@ -70,9 +71,8 @@ internal class PackFiles {
                 paths.skip(1).forEach { path ->
                     val name = source.relativize(path).invariantSeparatorsPathString
                     checkEntry(name)
-                    if (attributes(path).isRegularFile) {
-                        result[name] = Files.newInputStream(path, NOFOLLOW_LINKS).use { bytes(it) }
-                    }
+                    if (!attributes(path).isRegularFile) return@forEach
+                    result[name] = Files.newInputStream(path, NOFOLLOW_LINKS).use(::bytes)
                 }
             }
         } catch (e: UncheckedIOException) {
@@ -151,10 +151,12 @@ internal fun disabled(
     if (Files.notExists(folder, NOFOLLOW_LINKS)) return false
     requireDirectory(folder)
     val marker = folder.resolve(id)
-    if (Files.notExists(marker, NOFOLLOW_LINKS)) return false
-    val attrs = attributes(marker)
-    if (!attrs.isRegularFile || attrs.size() != 0L) throw IOException("invalid pack marker $marker")
-    return true
+    val present = !Files.notExists(marker, NOFOLLOW_LINKS)
+    if (present) {
+        val attrs = attributes(marker)
+        if (!attrs.isRegularFile || attrs.size() != 0L) throw IOException("invalid pack marker $marker")
+    }
+    return present
 }
 
 internal fun setEnabled(

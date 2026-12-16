@@ -88,7 +88,11 @@ class SpawnerTest {
     fun `pack commands freeze and restore only the namespaced horse`() {
         val pack = root.resolve("packs/farm").createDirectories()
         pack.resolve("pack.yml").writeText("id: farm\nversion: 1.2.0\nauthors: [Ada]")
-        pack.resolve("species").createDirectories().resolve("horse.yml").writeText(HORSE_FILE)
+        pack
+            .resolve("species")
+            .createDirectories()
+            .resolve("horse.yml")
+            .writeText(HORSE_FILE)
         core.reload()
         val commands = MaCommands(core, mock)
 

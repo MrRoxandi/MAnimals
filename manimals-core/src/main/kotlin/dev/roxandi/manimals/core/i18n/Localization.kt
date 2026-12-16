@@ -90,8 +90,12 @@ public class Localization(
                 files
                     .filterKeys { it.startsWith("lang/") }
                     .entries
-                    .groupBy { it.key.removePrefix("lang/").substringAfter(':').lowercase(Locale.ROOT) }
-                    .mapValues { (_, group) ->
+                    .groupBy {
+                        it.key
+                            .removePrefix("lang/")
+                            .substringAfter(':')
+                            .lowercase(Locale.ROOT)
+                    }.mapValues { (_, group) ->
                         buildMap {
                             for ((key, root) in group) {
                                 val pack = key.removePrefix("lang/").substringBefore(':', "")
