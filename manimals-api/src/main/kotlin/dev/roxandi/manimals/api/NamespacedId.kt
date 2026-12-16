@@ -4,8 +4,8 @@ package dev.roxandi.manimals.api
  * The id of a registered type, `namespace:path`, such as `manimals:ground` or `truffles:hunting`.
  *
  * The namespace and the path use only `a-z`, `0-9`, `_`, `.` and `-` (the path also `/`). Ids of the game keep their
- * `minecraft:` namespace; a bare path gets [DEFAULT_NAMESPACE]. Use [parse] for text from a config, which may be
- * written by someone else, and [of] for a value that is already two parts.
+ * `minecraft:` namespace. [parse] requires a qualified id and returns null for a bare path.
+ * Use the one-argument [of] to put a known path in [DEFAULT_NAMESPACE].
  */
 @JvmInline
 public value class NamespacedId private constructor(

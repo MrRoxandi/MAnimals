@@ -7,6 +7,7 @@ All notable changes to MAnimals are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Add-on API guide, a tested Truffles module example and a required JVM ABI comparison in CI.
 - Region-aware scheduling for animal turns, block work and display updates, plus
   [1,000-animal load and decision benchmarks](docs/development/region-scheduling.md).
   The regionized path recovers preloaded animals and eggs, schedules animation per body,

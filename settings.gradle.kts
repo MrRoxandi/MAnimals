@@ -5,6 +5,7 @@ pluginManagement {
 }
 
 include(
+    "addon-truffles",
     "manimals-api",
     "manimals-engine",
     "manimals-core",
@@ -25,6 +26,8 @@ include(
     "manimals-architecture-tests",
     "manimals-benchmarks",
 )
+
+project(":addon-truffles").projectDir = file("examples/addon-truffles")
 
 dependencyResolutionManagement {
     repositories {

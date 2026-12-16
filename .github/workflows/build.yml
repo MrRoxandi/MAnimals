@@ -28,6 +28,11 @@ jobs:
       - name: Lint
         run: ./gradlew ktlintCheck detekt --stacktrace
 
+      - name: Check public ABI and build the Truffles add-on
+        run: |
+          git ls-files --error-unmatch manimals-api/api/
+          ./gradlew :manimals-api:apiCheck :addon-truffles:build --stacktrace
+
       - name: Test
         run: ./gradlew test -x :manimals-architecture-tests:test --stacktrace
 
@@ -51,13 +56,13 @@ jobs:
               return f"{100 * covered / total:.1f}% ({covered}/{total})" if total else "-"
 
           print("### Coverage\n\n| Module | Line | Branch |\n| --- | --- | --- |")
-          for path in sorted(glob.glob("*/build/reports/kover/report.xml")):
+          for path in sorted(glob.glob("*/build/reports/kover/report.xml") + glob.glob("examples/*/build/reports/kover/report.xml")):
               counters = {
                   c.get("type"): (int(c.get("missed")), int(c.get("covered")))
                   for c in ET.parse(path).getroot().findall("counter")
               }
               if sum(counters.get("LINE", (0, 0))):
-                  print(f"| {path.split('/')[0]} | {percent(counters, 'LINE')} | {percent(counters, 'BRANCH')} |")
+                  print(f"| {path.split('/')[-5]} | {percent(counters, 'LINE')} | {percent(counters, 'BRANCH')} |")
           print("\nModules without production code are not listed.")
           PY
           cat coverage.md >> "$GITHUB_STEP_SUMMARY"

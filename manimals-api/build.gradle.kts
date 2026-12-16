@@ -1,3 +1,5 @@
+import org.jetbrains.kotlin.gradle.dsl.abi.ExperimentalAbiValidation
+
 plugins {
     id("manimals.kotlin")
     id("manimals.test")
@@ -7,6 +9,26 @@ plugins {
 
 kotlin {
     explicitApi()
+
+    @OptIn(ExperimentalAbiValidation::class)
+    abiValidation()
+}
+
+tasks.register("apiDump") {
+    group = "verification"
+    description = "Update the reference ABI for review."
+    dependsOn("updateKotlinAbi")
+}
+
+val apiCheck =
+    tasks.register("apiCheck") {
+        group = "verification"
+        description = "Compare the compiled API with the committed ABI."
+        dependsOn("checkKotlinAbi")
+    }
+
+tasks.check {
+    dependsOn(apiCheck)
 }
 
 dependencies {
