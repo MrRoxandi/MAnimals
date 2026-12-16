@@ -5,6 +5,7 @@ import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.core.MAnimalsCore
 import dev.roxandi.manimals.core.content.LoadReport
 import dev.roxandi.manimals.core.i18n.Localization
+import dev.roxandi.manimals.core.scheduler.regionized
 import dev.roxandi.manimals.core.simulation.LodStatus
 import dev.roxandi.manimals.engine.behavior.BehaviorEvent
 import dev.roxandi.manimals.engine.behavior.BehaviorGraph
@@ -42,7 +43,7 @@ internal class CoreMaActions(
         at: Location,
         sender: CommandSender,
     ): List<String> {
-        if (!Bukkit.isPrimaryThread()) {
+        if (regionized || !Bukkit.isPrimaryThread()) {
             core.scheduler.runAtRegion(at) { core.spawnAnimal(species, at, breed, genes) }
             return listOf(line("command.spawn.scheduled", sender, "where" to where(at)))
         }

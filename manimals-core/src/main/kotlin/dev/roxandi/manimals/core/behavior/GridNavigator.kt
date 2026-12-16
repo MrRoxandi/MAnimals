@@ -121,8 +121,8 @@ internal class CarrierPaths(
         if (y <= world.minHeight || top >= world.maxHeight) return false
         for (i in x - radius..x + radius) {
             for (j in z - radius..z + radius) {
-                if (!world.isChunkLoaded(i shr CHUNK_SHIFT, j shr CHUNK_SHIFT)) return false
                 if (!mob.server.isOwnedByCurrentRegion(world, i shr CHUNK_SHIFT, j shr CHUNK_SHIFT)) return false
+                if (!world.isChunkLoaded(i shr CHUNK_SHIFT, j shr CHUNK_SHIFT)) return false
                 if ((y..top).any { !world.getBlockAt(i, it, j).isPassable }) return false
             }
         }

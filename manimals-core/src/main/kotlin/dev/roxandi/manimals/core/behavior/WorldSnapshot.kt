@@ -78,7 +78,7 @@ internal class WorldSnapshot(
     /** The temperature where the animal is, or null without a `SeasonProvider`. */
     val temperature: Double? = null,
     /** The owner when they are online, else null. */
-    val owner: Player? = null,
+    val owner: UUID? = null,
     /** How far the owner is, or null when they are offline or in another world. */
     val ownerDistance: Double? = null,
     /** The trust in the owner, 0 for a wild animal. */
@@ -141,8 +141,8 @@ internal class WorldSnapshotCollector(
             held = seen.held,
             season = season?.season(world)?.lowercase(),
             temperature = season?.temperature(world, location),
-            owner = owner,
-            ownerDistance = owner?.takeIf { it.world == world }?.location?.distance(location),
+            owner = bonded?.owner?.takeIf { owner != null },
+            ownerDistance = owner?.takeIf { it.local() && it.world == world }?.location?.distance(location),
             trust = bonded?.trust ?: 0.0,
             regions = guard?.regions(location).orEmpty(),
             deniedFlags =

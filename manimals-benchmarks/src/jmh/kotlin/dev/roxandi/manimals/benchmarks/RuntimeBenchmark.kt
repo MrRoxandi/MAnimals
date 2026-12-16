@@ -13,6 +13,7 @@ import org.openjdk.jmh.annotations.OutputTimeUnit
 import org.openjdk.jmh.annotations.Scope
 import org.openjdk.jmh.annotations.Setup
 import org.openjdk.jmh.annotations.State
+import org.openjdk.jmh.infra.Blackhole
 import java.util.concurrent.TimeUnit
 
 private const val GRAZER =
@@ -123,6 +124,32 @@ open class TickBenchmark {
     fun tick(): List<Intent> {
         clock.advanceTicks(1)
         return runtime.tick()
+    }
+}
+
+/** One operation advances all 1,000 independent brains on one thread, without the server tick budget. */
+@State(Scope.Thread)
+@BenchmarkMode(Mode.AverageTime)
+@OutputTimeUnit(TimeUnit.MILLISECONDS)
+open class HerdBenchmark {
+    private lateinit var clock: VirtualClock
+    private lateinit var animals: Array<BehaviorRuntime>
+
+    @Setup(Level.Iteration)
+    fun setup() {
+        clock = VirtualClock()
+        val behavior = benchmarkBehavior(GRAZER)
+        animals = Array(HERD_SIZE) { BehaviorRuntime(behavior, clock, SeededRandom(it.toLong()), BenchHost) }
+    }
+
+    @Benchmark
+    fun tick(results: Blackhole) {
+        clock.advanceTicks(1)
+        for (animal in animals) results.consume(animal.tick())
+    }
+
+    private companion object {
+        const val HERD_SIZE = 1_000
     }
 }
 

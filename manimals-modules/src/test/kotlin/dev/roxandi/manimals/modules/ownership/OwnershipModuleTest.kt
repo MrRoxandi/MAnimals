@@ -151,7 +151,8 @@ private class Rig :
     MAnimals,
     AnimalControl,
     Animals {
-    val server = MockBukkit.mock()
+    val regions = dev.roxandi.manimals.modules.shared.RegionServer()
+    val server = MockBukkit.mock(regions)
     val world = QuietWorld().also { server.addWorld(it) }
     val index = Index()
     val taming = FakeTaming(this)
@@ -496,6 +497,10 @@ class OwnershipModuleTest {
         module.summon(pony.id, owner) { results += it }
         assertEquals(false, results.last())
         rig.taming.trust = 90.0
+        rig.regions.local = false
+        module.summon(pony.id, owner) { results += it }
+        assertEquals(false, results.last())
+        rig.regions.local = true
         module.summon(pony.id, stranger) { results += it }
         assertEquals(false, results.last())
         module.summon(pony.id, owner) { results += it }

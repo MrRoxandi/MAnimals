@@ -113,6 +113,8 @@ public class StorageModule(
         if (pending != null) {
             val (id, world, x, z) = pending.split(':')
             val previous = plugin.server.getWorld(UUID.fromString(world)) ?: return null
+            // An inaccessible earlier attempt is not evidence that the body is missing.
+            if (!plugin.server.isOwnedByCurrentRegion(previous, x.toInt(), z.toInt())) return null
             val uuid = UUID.fromString(id)
             // Entity data may not have loaded yet even when the terrain is available.
             val body =
@@ -121,6 +123,7 @@ public class StorageModule(
                     .entities
                     .firstOrNull { it.uniqueId == uuid }
             if (body != null) {
+                if (!plugin.server.isOwnedByCurrentRegion(body)) return null
                 return services.animals().get(body)?.takeIf { table.confirm(token, pending) }
             }
         }

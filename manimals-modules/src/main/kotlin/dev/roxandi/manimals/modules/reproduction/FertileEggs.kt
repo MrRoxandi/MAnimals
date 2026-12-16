@@ -24,6 +24,7 @@ import org.bukkit.event.player.PlayerInteractEvent
 import org.bukkit.inventory.ItemStack
 import org.bukkit.plugin.Plugin
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 @Suppress("TooManyFunctions", "ReturnCount")
 internal class FertileEggs(
@@ -33,11 +34,11 @@ internal class FertileEggs(
     private val nextTick: (Entity, Long, () -> Unit) -> Unit,
     private val birth: (NamespacedId, Parents, Location, Offspring, Imprint?) -> Boolean,
 ) : Listener {
-    private val eggs = mutableMapOf<UUID, Any>()
+    private val eggs = ConcurrentHashMap<UUID, Any>()
 
-    fun start() {
+    fun start(forEachLoaded: ((Entity) -> Unit) -> Unit) {
         plugin.server.pluginManager.registerEvents(this, plugin)
-        plugin.server.worlds.forEach { world -> world.getEntitiesByClass(Item::class.java).forEach(::track) }
+        forEachLoaded { if (it is Item) track(it) }
     }
 
     fun stop() {
@@ -172,7 +173,10 @@ internal class FertileEggs(
                                     face.modY.toDouble(),
                                     face.modZ.toDouble(),
                                 )
-                            target.world.isChunkLoaded(target.blockX shr CHUNK_SHIFT, target.blockZ shr CHUNK_SHIFT) &&
+                            val x = target.blockX shr CHUNK_SHIFT
+                            val z = target.blockZ shr CHUNK_SHIFT
+                            plugin.server.isOwnedByCurrentRegion(target.world, x, z) &&
+                                target.world.isChunkLoaded(x, z) &&
                                 isHeatSource(target.block, config)
                         }
             }
@@ -195,6 +199,7 @@ internal class FertileEggs(
     ): Imprint? =
         where.world
             .getNearbyPlayers(where, config.imprintRadius)
+            .filter { plugin.server.isOwnedByCurrentRegion(it) }
             .filter { it.location.distanceSquared(where) <= config.imprintRadius * config.imprintRadius }
             .minByOrNull { it.location.distanceSquared(where) }
             ?.let { player ->

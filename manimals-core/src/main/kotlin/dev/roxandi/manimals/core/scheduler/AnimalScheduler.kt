@@ -8,6 +8,9 @@ import org.bukkit.entity.Entity
  * scheduler is the only place that knows about the server's threads.
  */
 public interface AnimalScheduler {
+    /** Paper can recover bodies already present at enable. Regionized servers rely on entity-add events. */
+    public fun forEachLoaded(visit: (Entity) -> Unit): Unit = Unit
+
     /**
      * Runs [task] in the context of [entity], the only place its world may change. A scheduler runs it at once when
      * the caller is already in that context, so a tick that owns its animals pays no task per animal.

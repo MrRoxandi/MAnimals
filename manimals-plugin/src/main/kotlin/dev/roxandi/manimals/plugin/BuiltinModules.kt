@@ -27,7 +27,14 @@ import org.bukkit.plugin.Plugin
 internal fun reproductionModule(
     plugin: Plugin,
     core: MAnimalsCore,
-): AnimalModule = ReproductionModule(core, plugin, core.scheduler::runAsync, core.scheduler::runOnEntityLater)
+): AnimalModule =
+    ReproductionModule(
+        core,
+        plugin,
+        core.scheduler::runAsync,
+        core.scheduler::runOnEntityLater,
+        core.scheduler::forEachLoaded,
+    )
 
 internal fun tamingModule(
     plugin: Plugin,
@@ -62,9 +69,14 @@ internal fun ownershipModule(
     core: MAnimalsCore,
     family: Boolean,
 ): AnimalModule =
-    OwnershipModule(core, plugin, plugin.dataFolder.toPath(), plugin.logger::warning) { place, task ->
-        core.scheduler.runAtRegion(place, task)
-    }.also { ownership ->
+    OwnershipModule(
+        core,
+        plugin,
+        plugin.dataFolder.toPath(),
+        plugin.logger::warning,
+        core.scheduler::runAtRegion,
+        core.scheduler::runOnEntity,
+    ).also { ownership ->
         if (family) {
             plugin.server.pluginManager.getPlugin("MarriageMaster")?.let {
                 ownership.addGroups(MarriageMasterBridge(it))

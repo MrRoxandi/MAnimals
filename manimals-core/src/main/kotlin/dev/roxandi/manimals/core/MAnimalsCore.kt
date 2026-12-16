@@ -71,7 +71,9 @@ import dev.roxandi.manimals.core.products.ProductListener
 import dev.roxandi.manimals.core.protection.ProtectionListener
 import dev.roxandi.manimals.core.registry.CoreRegistries
 import dev.roxandi.manimals.core.scheduler.AnimalScheduler
+import dev.roxandi.manimals.core.scheduler.FoliaScheduler
 import dev.roxandi.manimals.core.scheduler.PaperScheduler
+import dev.roxandi.manimals.core.scheduler.regionized
 import dev.roxandi.manimals.core.simulation.LodStatus
 import dev.roxandi.manimals.core.simulation.SimulationSettings
 import dev.roxandi.manimals.core.species.SpeciesCompiler
@@ -136,7 +138,8 @@ public class MAnimalsCore(
 
     /** The only way the runtime reaches the world's threads. */
     private val jobs = SupervisorJob()
-    public val scheduler: AnimalScheduler = PaperScheduler(plugin, jobs)
+    public val scheduler: AnimalScheduler =
+        if (regionized) FoliaScheduler(plugin, jobs) else PaperScheduler(plugin, jobs)
 
     /** The registries the modules fill in [onLoad]. */
     public val registries: CoreRegistries = CoreRegistries(log)
@@ -451,7 +454,7 @@ public class MAnimalsCore(
             plugin,
         )
         // The animals of chunks that were loaded before the plugin listened.
-        plugin.server.worlds.forEach { world -> world.entities.forEach(binder::bind) }
+        scheduler.forEachLoaded(binder::bind)
         // The tick starts last: no turn runs on settings that the content has not given yet.
         scheduler.runGlobalRepeating(1) { runServerTick() }
     }

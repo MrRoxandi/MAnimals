@@ -7,6 +7,9 @@ All notable changes to MAnimals are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Region-aware scheduling for animal turns, block work and display updates, plus
+  [1,000-animal load and decision benchmarks](docs/development/region-scheduling.md).
+  Folia remains disabled pending lifecycle and live-server verification.
 - Natural, gene-filtered colour variants under species and breeds, breed-specific cosmetic skins,
   and animation profiles with transitions, bone layers and timed behavior events. Includes a
   pigeon with two breeds and four [example models](docs/models/).

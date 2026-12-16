@@ -12,7 +12,9 @@ import dev.roxandi.manimals.api.Species
 import dev.roxandi.manimals.api.providers.ModelTracker
 import dev.roxandi.manimals.core.behavior.Behaviors
 import dev.roxandi.manimals.core.behavior.Brain
+import dev.roxandi.manimals.core.behavior.local
 import dev.roxandi.manimals.core.scheduler.AnimalScheduler
+import dev.roxandi.manimals.core.scheduler.regionized
 import dev.roxandi.manimals.core.simulation.LodSettings
 import dev.roxandi.manimals.core.simulation.SimulationSettings
 import dev.roxandi.manimals.core.simulation.TickQueue
@@ -29,6 +31,7 @@ import org.bukkit.entity.Entity
 import org.bukkit.entity.Mob
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.math.hypot
 
 private const val NANOS_PER_MILLI = 1_000_000.0
@@ -51,6 +54,8 @@ private class LiveAnimal(
     /** What plays the animations of the drawn model; null while there is none. */
     @Volatile
     var animator: Animator? = null
+
+    @Volatile
     var profile: ProfilePlayer? = null
 
     /** What runs the behavior of the animal; null when it has none. */
@@ -67,6 +72,13 @@ private class LiveAnimal(
     /** The level of detail from the last look at the players near the animal (R-SIM-01…03). */
     @Volatile
     var lod: Lod = Lod.FULL
+
+    // The global selector must not build a backlog while a region lags behind.
+    @Volatile
+    var pending = false
+
+    @Volatile
+    var animationPending = false
 
     /** The tick of the last sleeping work, which comes once in `sleeping_every` ticks (R-SIM-03). */
     var worked: Long? = null
@@ -160,9 +172,13 @@ public class AnimalBinder(
 
     private val queue = TickQueue<UUID>(nanos::nanos)
 
+    // Region events publish membership changes. Only the tick thread mutates the ordered queue.
+    private val changes = ConcurrentLinkedQueue<UUID>()
+
     private val reader = AnimalReader(species, codec, log)
 
     /** How many animals the last [think] served. */
+    @Volatile
     public var lastServed: Int = 0
         private set
 
@@ -171,6 +187,7 @@ public class AnimalBinder(
     }
 
     public override fun get(entity: Entity): Individual? {
+        if (regionized && !entity.local()) return null
         // An entity that is not in the world is read, but not kept.
         val animal = find(entity) ?: if (entity.isValid) track(entity) else null
         val data = animal?.at(clock.tick) ?: reader.read(entity) ?: return null
@@ -178,7 +195,9 @@ public class AnimalBinder(
     }
 
     override fun loaded(id: UUID): Individual? {
-        val data = byId[id]?.takeIf { it.since != null }?.at(clock.tick) ?: return null
+        val animal = byId[id] ?: return null
+        if ((regionized && !animal.body.local()) || animal.since == null) return null
+        val data = animal.at(clock.tick)
         return reader.spec(data)?.let(data::within)
     }
 
@@ -208,9 +227,9 @@ public class AnimalBinder(
         val animal = find(entity) ?: return
         animal.save(codec, clock.tick)
         animal.brain?.let { behaviors?.detach(it) }
-        live.remove(entity.uniqueId)
-        byId.remove(animal.data.id)
-        queue.remove(entity.uniqueId)
+        live.remove(entity.uniqueId, animal)
+        byId.remove(animal.data.id, animal)
+        changes.add(entity.uniqueId)
     }
 
     /**
@@ -225,6 +244,7 @@ public class AnimalBinder(
         }
         live.clear()
         byId.clear()
+        changes.clear()
         queue.clear()
     }
 
@@ -244,9 +264,16 @@ public class AnimalBinder(
 
     /** Changes the animation of every drawn animal whose movement or state asks for another one. */
     public fun animate() {
-        // ponytail: one task for every drawn animal each period; the levels of detail can thin this out.
-        live.values.filter { it.animator != null || it.profile != null }.forEach { animal ->
-            onBody(animal) { animal.profile?.tick(clock.tick) ?: animal.animator?.tick(clock.tick) }
+        live.values.forEach { animal ->
+            if (animal.animationPending || (animal.animator == null && animal.profile == null)) return@forEach
+            animal.animationPending = true
+            onBody(animal) {
+                try {
+                    animal.profile?.tick(clock.tick) ?: animal.animator?.tick(clock.tick)
+                } finally {
+                    animal.animationPending = false
+                }
+            }
         }
     }
 
@@ -256,20 +283,39 @@ public class AnimalBinder(
      */
     public fun think(now: Long) {
         serverTick = now
+        syncMembership()
         val period = flushPeriod()
         var remaining = SAVES_PER_TICK
         val settings = simulation()
+        val every: (UUID) -> Long = { id ->
+            val animal = live[id]
+            if (animal == null || animal.pending) Long.MAX_VALUE else settings.lod.every(animal.lod)
+        }
         lastServed =
-            queue.tick(now, settings.budget, { id -> live[id]?.let { settings.lod.every(it.lod) } ?: 1L }) { id ->
-                live[id]?.let { animal ->
-                    val flush = remaining > 0 && now - animal.flushedAt >= period
-                    if (flush) {
-                        remaining--
-                        animal.flushedAt = now
+            queue.tick(now, settings.budget, every) { id ->
+                val animal = live[id] ?: return@tick
+                val flush = remaining > 0 && now - animal.flushedAt >= period
+                if (flush) {
+                    remaining--
+                    animal.flushedAt = now
+                }
+                animal.pending = true
+                onBody(animal) {
+                    try {
+                        turn(animal, now, settings, flush)
+                    } finally {
+                        animal.pending = false
                     }
-                    onBody(animal) { turn(animal, now, settings, flush) }
                 }
             }
+    }
+
+    private fun syncMembership() {
+        while (true) {
+            val id = changes.poll() ?: break
+            queue.remove(id)
+            if (live.containsKey(id)) queue.add(id)
+        }
     }
 
     private fun turn(
@@ -388,9 +434,10 @@ public class AnimalBinder(
         lod: LodSettings,
     ): Lod {
         // The players near the body: looked up on the thread of the body, where the body may be read.
-        val near = body.world.getNearbyPlayers(body.location, lod.simpleRadius)
-        val distance = near.minOfOrNull { it.location.distance(body.location) } ?: Double.POSITIVE_INFINITY
-        return lod.level(distance)
+        val here = body.location
+        val near = body.world.getNearbyPlayers(here, lod.simpleRadius)
+        val distance = near.minOfOrNull { if (it.local()) it.location.distance(here) else Double.POSITIVE_INFINITY }
+        return lod.level(distance ?: Double.POSITIVE_INFINITY)
     }
 
     // The catch-up after a load: one step for the game time the animal was not loaded (R-SIM-05).
@@ -441,14 +488,14 @@ public class AnimalBinder(
         scheduler.runOnEntity(animal.body) { if (live[animal.body.uniqueId] === animal) task() }
     }
 
-    private fun find(entity: Entity): LiveAnimal? = live[entity.uniqueId]?.takeIf { it.body == entity }
+    private fun find(entity: Entity): LiveAnimal? = live[entity.uniqueId]?.takeIf { it.body === entity }
 
     private fun track(entity: Entity): LiveAnimal? {
         val data = reader.read(entity) ?: return null
         val animal = LiveAnimal(entity, data, clock.tick, serverTick)
         live[entity.uniqueId] = animal
         byId[data.id] = animal
-        queue.add(entity.uniqueId)
+        changes.add(entity.uniqueId)
         catchUp(animal)
         apply(animal)
         return animal
@@ -494,7 +541,7 @@ public class AnimalBinder(
     internal fun animatorOf(animal: Animal): Animator? = byId[animal.id]?.animator
 
     /** The body of the loaded [animal], or null when it is not loaded now. */
-    internal fun bodyOf(animal: Animal): Mob? = byId[animal.id]?.body as? Mob
+    internal fun bodyOf(animal: Animal): Mob? = (byId[animal.id]?.body as? Mob)?.takeIf { !regionized || it.local() }
 
     internal fun individualOf(animal: Animal): Individual? = byId[animal.id]?.data
 

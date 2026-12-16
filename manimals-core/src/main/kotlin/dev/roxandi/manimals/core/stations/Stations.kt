@@ -4,6 +4,8 @@ import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.Registry
 import dev.roxandi.manimals.api.StationType
 import dev.roxandi.manimals.api.StationUse
+import dev.roxandi.manimals.core.scheduler.regionized
+import org.bukkit.Bukkit
 import org.bukkit.Location
 import org.bukkit.Material
 import org.bukkit.block.Block
@@ -181,6 +183,7 @@ public class Stations(
         val reach = (radius / CHUNK).toInt() + 1
         for (x in center.x - reach..center.x + reach) {
             for (z in center.z - reach..center.z + reach) {
+                if (regionized && !Bukkit.isOwnedByCurrentRegion(where.world, x, z)) continue
                 chunks[StationChunk(center.world, x, z)].orEmpty().forEach(action)
             }
         }

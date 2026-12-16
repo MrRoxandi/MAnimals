@@ -34,6 +34,7 @@
 ## Administration
 
 - [Commands](administration/commands.md)
+- [Region scheduling and performance checks](development/region-scheduling.md)
 
 ## Release
 

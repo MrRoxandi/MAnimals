@@ -46,10 +46,12 @@ tasks.register<Test>("validateContent") {
     useJUnitPlatform { includeTags("validateContent") }
 }
 
-// The load of the farm of the release: one hundred animals next to a player, measured by the counter of `/ma debug lod`.
+// Keep the large scenario opt-in so normal unit tests do not start a thousand mock mobs.
 tasks.register<Test>("loadTest") {
     group = "verification"
-    description = "Measures the tick of one hundred built-in farm animals against the 20 ms target."
+    description = "Measures 100 and 1,000 loaded farm animals against the 20 and 40 ms tick targets."
+    systemProperty("manimals.largeFarm", "true")
+    testLogging.showStandardStreams = true
     val test = sourceSets["test"]
     testClassesDirs = test.output.classesDirs
     classpath = test.runtimeClasspath

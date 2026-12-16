@@ -1,10 +1,12 @@
 package dev.roxandi.manimals.plugin
 
+import dev.roxandi.manimals.api.Lod
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.core.MAnimalsCore
 import dev.roxandi.manimals.core.animal.AnimalBinder
 import dev.roxandi.manimals.core.animal.GoalController
 import dev.roxandi.manimals.core.behavior.BehaviorEffects
+import dev.roxandi.manimals.core.time.SystemNanoClock
 import dev.roxandi.manimals.modules.BuiltinModules
 import org.bukkit.Location
 import org.bukkit.entity.Chicken
@@ -31,6 +33,7 @@ import org.mockbukkit.mockbukkit.world.WorldMock
 import java.nio.file.Path
 import java.util.UUID
 import java.util.function.Consumer
+import kotlin.io.path.createDirectories
 
 // A player at this place keeps every animal of the pen at full detail.
 private const val EYE_X = 0.0
@@ -38,6 +41,9 @@ private const val EYE_Y = 100.0
 
 private const val WARMUP_TICKS = 200
 private const val MEASURED_TICKS = 600
+private const val PEN_SIZE = 100
+private const val PEN_SPACING = 256.0
+private const val NANOS_PER_MS = 1_000_000.0
 
 // MockBukkit throws on the vanilla despawn flag, so the bodies of the test keep it themselves.
 private class FarmChicken(
@@ -159,64 +165,92 @@ private class FarmWorld(
     }
 }
 
-/**
- * The load of the farm of P2-10: one hundred animals of the built-in farm species stand next to a player, and every
- * server tick is measured by the counter that `/ma debug lod` reports.
- */
+/** Every pen has its own nearby player. The simulation still uses the shipping turn budget. */
 class LoadTest {
     @TempDir
     lateinit var root: Path
 
     @Test
     @Tag("loadTest")
-    fun `one hundred farm animals stay under the tick target`() {
+    fun `farm animals stay under the tick target`() {
+        measure(1, 20.0)
+        if (System.getProperty("manimals.largeFarm").toBoolean()) measure(10, 40.0)
+    }
+
+    private fun measure(
+        pens: Int,
+        target: Double,
+    ) {
         val server = MockBukkit.mock()
         try {
+            val folder = root.resolve("pens-$pens").createDirectories()
             val core =
                 MAnimalsCore(
                     MockBukkit.createMockPlugin("MAnimals"),
-                    root,
+                    folder,
                     goals = GoalController { _, _ -> },
                     effects = NoEffects,
                 )
-            core.onLoad(BuiltinModules.modules(core, root))
+            core.onLoad(BuiltinModules.modules(core, folder))
             core.onEnable()
 
             val world = FarmWorld(server).also(server::addWorld)
-            server.addPlayer("tester").teleport(Location(world, EYE_X, EYE_Y, 0.0))
-
-            val species = listOf("chicken", "cow", "sheep", "goat", "duck")
-            var spawned = 0
-            species.forEachIndexed { row, id ->
-                repeat(20) { index ->
-                    val x = (index % 5) * 2.0 - 4.0 + row
-                    val z = (index / 5) * 2.0 - 4.0 - row
-                    if (core.spawner().spawn(NamespacedId.of(id), Location(world, x, EYE_Y, z)) != null) {
-                        spawned++
-                    }
+            try {
+                repeat(pens) { pen ->
+                    val center = EYE_X + pen * PEN_SPACING
+                    server.addPlayer("tester$pen").teleport(Location(world, center, EYE_Y, 0.0))
+                    populate(core, world, center)
                 }
+                sample(core.animals() as AnimalBinder, pens * PEN_SIZE, target)
+            } finally {
+                core.onDisable()
             }
-            check(spawned == 100) { "spawned $spawned of 100 animals" }
-
-            val binder = core.animals() as AnimalBinder
-            // The test drives the mock scheduler itself; the plugin schedules only through PaperScheduler.
-            val scheduler = checkNotNull(MockBukkit.getMock()).scheduler
-            repeat(WARMUP_TICKS) { scheduler.performTicks(1) }
-            val samples =
-                MutableList(MEASURED_TICKS) {
-                    scheduler.performTicks(1)
-                    binder.lastMillis()
-                }
-            val average = samples.average()
-            val maximum = samples.max()
-            println(
-                "MAnimals load test: %d animals, %d ticks, average %.3f ms, max %.3f ms, served last tick %d, levels %s"
-                    .format(spawned, MEASURED_TICKS, average, maximum, binder.lastServed, binder.lodCounts()),
-            )
-            check(average <= 20.0) { "average $average ms per tick is above the 20 ms target" }
-            core.onDisable()
         } finally {
             MockBukkit.unmock()
         }
+    }
+
+    private fun populate(
+        core: MAnimalsCore,
+        world: FarmWorld,
+        center: Double,
+    ) {
+        val species = listOf("chicken", "cow", "sheep", "goat", "duck")
+        species.forEachIndexed { row, id ->
+            repeat(PEN_SIZE / species.size) { index ->
+                val x = center + (index % 5) * 2.0 - 4.0 + row
+                val z = (index / 5) * 2.0 - 4.0 - row
+                checkNotNull(core.spawner().spawn(NamespacedId.of(id), Location(world, x, EYE_Y, z))) { id }
+            }
+        }
+    }
+
+    private fun sample(
+        binder: AnimalBinder,
+        count: Int,
+        target: Double,
+    ) {
+        val scheduler = checkNotNull(MockBukkit.getMock()).scheduler
+        val clock = SystemNanoClock()
+        repeat(WARMUP_TICKS) { scheduler.performTicks(1) }
+        var served = 0
+        val simulation = DoubleArray(MEASURED_TICKS)
+        val ticks =
+            DoubleArray(MEASURED_TICKS) { index ->
+                val start = clock.nanos()
+                scheduler.performTicks(1)
+                val elapsed = clock.nanos() - start
+                simulation[index] = binder.lastMillis()
+                served += binder.lastServed
+                elapsed / NANOS_PER_MS
+            }
+        check(binder.lodCounts() == mapOf(Lod.FULL to count)) { "unexpected levels: ${binder.lodCounts()}" }
+        check(served >= count) { "only $served turns for $count animals" }
+        println(
+            "MAnimals: $count animals, $MEASURED_TICKS ticks, $served turns, " +
+                "simulation mean ${simulation.average()} ms, mock mean ${ticks.average()} ms, max ${ticks.max()} ms",
+        )
+        val average = if (count == PEN_SIZE) simulation.average() else ticks.average()
+        check(average <= target) { "average $average ms per tick is above the $target ms target" }
     }
 }

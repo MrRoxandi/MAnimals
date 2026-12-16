@@ -4,7 +4,7 @@ import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.PlaceholderService
 import dev.roxandi.manimals.api.providers.PlaceholderProvider
 import dev.roxandi.manimals.core.animal.Individual
-import org.bukkit.Bukkit
+import dev.roxandi.manimals.core.behavior.local
 import org.bukkit.entity.Entity
 import org.bukkit.entity.Player
 import java.util.Locale
@@ -44,23 +44,20 @@ internal class CorePlaceholders(
             }
 
             "mount_speed" -> {
-                player?.takeIf { Bukkit.isPrimaryThread() }?.let(vehicle)?.let { speed(it) }
+                mount(player)?.let { speed(it) }
             }
 
-            // An animal is bound, with its model and goals, when it is first read: only on the main thread, while a
-            // scoreboard plugin may expand placeholders anywhere.
+            // A scoreboard may expand placeholders anywhere. Reading an animal can bind its model and goals.
             "mount_mood" -> {
-                player
-                    ?.takeIf { Bukkit.isPrimaryThread() }
-                    ?.let(vehicle)
-                    ?.let(animal)
-                    ?.let(mood)
+                mount(player)?.let(animal)?.let(mood)
             }
 
             else -> {
                 null
             }
         }
+
+    private fun mount(player: Player?): Entity? = player?.takeIf { it.local() }?.let(vehicle)?.takeIf { it.local() }
 
     private fun speed(body: Entity): String =
         String.format(Locale.ROOT, "%.1f", hypot(body.velocity.x, body.velocity.z) * TICKS_PER_SECOND)

@@ -34,6 +34,7 @@ import net.kyori.adventure.text.minimessage.MiniMessage
 import org.bukkit.Chunk
 import org.bukkit.Location
 import org.bukkit.Material
+import org.bukkit.entity.Entity
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
@@ -56,6 +57,7 @@ public class OwnershipModule(
     private val dataFolder: Path? = null,
     private val log: (String) -> Unit = {},
     private val schedule: (Location, () -> Unit) -> Unit = { _, task -> task() },
+    private val onEntity: (Entity, () -> Unit) -> Unit = { _, task -> task() },
 ) : AnimalModule,
     Ownership,
     Listener {
@@ -163,26 +165,44 @@ public class OwnershipModule(
         val world = entry?.world?.let(plugin.server::getWorld)
         if (entry == null || world == null) return done(false)
         val place = Location(world, entry.x, entry.y, entry.z)
-        world.getChunkAtAsync(place).thenAccept { chunk ->
-            schedule(place) {
-                val animals = services.animals()
-                val found =
-                    animals.loaded(animal) ?: chunk.entities.firstNotNullOfOrNull {
-                        animals.get(it)?.takeIf { candidate -> candidate.id == animal }
-                    }
-                val body = found?.let(control::body)
-                if (body != null && can(found, player.uniqueId, AccessRights.MANAGE) && whistles(found)) {
-                    body.teleportAsync(player.location).whenComplete { ok, _ -> done(ok == true) }
-                } else {
-                    done(false)
-                }
+        val actor = player.uniqueId
+        val reply: (Boolean) -> Unit = { ok -> onEntity(player) { done(ok) } }
+        world.getChunkAtAsync(place).whenComplete { chunk, failure ->
+            if (failure != null || chunk == null) return@whenComplete reply(false)
+            onEntity(player) {
+                val destination = player.location
+                schedule(place) { summonFrom(chunk, animal, actor, destination, reply) }
             }
+        }
+    }
+
+    private fun summonFrom(
+        chunk: Chunk,
+        animal: UUID,
+        actor: UUID,
+        destination: Location,
+        reply: (Boolean) -> Unit,
+    ) {
+        val animals = services.animals()
+        val found =
+            animals.loaded(animal) ?: chunk.entities.firstNotNullOfOrNull {
+                animals.get(it)?.takeIf { candidate -> candidate.id == animal }
+            } ?: return reply(false)
+        val body = control.body(found) ?: return reply(false)
+        if (plugin.server.isOwnedByCurrentRegion(body) && can(found, actor, AccessRights.MANAGE) && whistles(found)) {
+            body.teleportAsync(destination).whenComplete { ok, _ -> reply(ok == true) }
+        } else {
+            reply(false)
         }
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public fun taming(event: AnimalTameEvent) {
         val player = plugin.server.getPlayer(event.player)
+        if (player != null && !plugin.server.isOwnedByCurrentRegion(player)) {
+            event.isCancelled = true
+            return
+        }
         val limit = player?.let(::limit) ?: rules.defaultLimit
         val body = control.body(event.animal)
         val reason =

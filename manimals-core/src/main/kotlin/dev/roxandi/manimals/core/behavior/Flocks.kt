@@ -2,11 +2,12 @@ package dev.roxandi.manimals.core.behavior
 
 import dev.roxandi.manimals.api.Herd
 import dev.roxandi.manimals.core.scheduler.AnimalScheduler
+import dev.roxandi.manimals.core.scheduler.regionized
 import dev.roxandi.manimals.engine.behavior.BehaviorEvent
 import dev.roxandi.manimals.engine.time.GameClock
 import org.bukkit.entity.Entity
 
-internal fun Entity.local(): Boolean = server.isPrimaryThread || server.isOwnedByCurrentRegion(this)
+internal fun Entity.local(): Boolean = if (regionized) server.isOwnedByCurrentRegion(this) else server.isPrimaryThread
 
 internal class Flock(
     val tick: Long,

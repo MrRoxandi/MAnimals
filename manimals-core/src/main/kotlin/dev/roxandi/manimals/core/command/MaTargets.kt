@@ -1,5 +1,6 @@
 package dev.roxandi.manimals.core.command
 
+import dev.roxandi.manimals.core.behavior.local
 import org.bukkit.Server
 import org.bukkit.command.CommandSender
 import org.bukkit.entity.Entity
@@ -20,11 +21,13 @@ internal class MaTargets(
         text: String?,
     ): Entity? {
         val id = text?.let { runCatching { UUID.fromString(it) }.getOrNull() }
-        return if (text == null) {
-            (sender as? Player)?.getTargetEntity(TARGET_REACH.toInt())
-        } else {
-            id?.let(server::getEntity)
-        }
+        val target =
+            if (text == null) {
+                (sender as? Player)?.takeIf { it.local() }?.getTargetEntity(TARGET_REACH.toInt())
+            } else {
+                id?.let(server::getEntity)
+            }
+        return target?.takeIf { it.local() }
     }
 
     /** The species ids that start with [prefix], in the form the suggestions show. */
