@@ -215,12 +215,17 @@ internal class GoalRun(
     // A drink takes one level of a full cauldron (R-STN-02).
     private fun drinkFrom(station: Station): BehaviorStatus {
         val block = station.at.block
+        if (block.type != Material.WATER_CAULDRON) return BehaviorStatus.FAILED
         val data = block.blockData as? Levelled ?: return BehaviorStatus.FAILED
         val level = data.level
         if (level <= 0) return BehaviorStatus.FAILED
         if (!brain.drink(targeters.waterQuality)) return BehaviorStatus.FAILED
-        data.level = level - 1
-        block.blockData = data
+        if (level == 1) {
+            block.type = Material.CAULDRON
+        } else {
+            data.level = level - 1
+            block.blockData = data
+        }
         return BehaviorStatus.DONE
     }
 

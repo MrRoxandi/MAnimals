@@ -34,6 +34,9 @@ public interface OwnerIndex {
     /** Adds or replaces the entry of [OwnedAnimal.id]. */
     public fun put(entry: OwnedAnimal)
 
+    /** Queue a position/name update preserving the original ownership timestamp. */
+    public fun position(entry: OwnedAnimal): Unit = put(entry)
+
     /** Removes the animal from the index. */
     public fun remove(animal: UUID)
 

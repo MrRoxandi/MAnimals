@@ -76,6 +76,9 @@ public interface AnimalControl {
     /** The loaded body of [animal]. Use it only on the owning entity thread. */
     public fun body(animal: Animal): Mob? = null
 
+    /** Flush current module state to the body before taking an entity snapshot. */
+    public fun save(animal: Animal): Unit = Unit
+
     /** Replaces the movement effects of the current equipment in layer order. */
     public fun equipment(
         animal: Animal,

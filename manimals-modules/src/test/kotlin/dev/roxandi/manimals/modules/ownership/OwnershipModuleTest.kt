@@ -84,6 +84,7 @@ private class Pony(
 
 private class Index : OwnerIndex {
     val entries = linkedMapOf<UUID, OwnedAnimal>()
+    var beforeRead: () -> Unit = {}
 
     override fun put(entry: OwnedAnimal) {
         entries[entry.id] = entry
@@ -95,7 +96,10 @@ private class Index : OwnerIndex {
 
     override fun of(owner: UUID) = entries.values.filter { it.owner == owner }
 
-    override fun get(animal: UUID) = entries[animal]
+    override fun get(animal: UUID): OwnedAnimal? {
+        beforeRead()
+        return entries[animal]
+    }
 }
 
 private class FakeTaming(
@@ -160,7 +164,7 @@ private class Rig :
         at: Double = 0.0,
     ): Pony {
         val id = UUID(1, n)
-        val body = QuietHorse(server, id).apply { location = Location(world, at, 100.0, 0.0) }
+        val body = QuietHorse(server, UUID(2, n)).apply { location = Location(world, at, 100.0, 0.0) }
         server.registerEntity(body)
         return Pony(id).also { animals[id] = it to body }
     }
@@ -192,7 +196,9 @@ private class Rig :
 
     override fun card() = CardSettings()
 
-    override fun get(entity: Entity): Animal? = animals[entity.uniqueId]?.first
+    override fun get(entity: Entity): Animal? = animals.values.find { it.second == entity }?.first
+
+    override fun loaded(id: UUID): Animal? = animals[id]?.first
 
     override fun body(animal: Animal): Mob? = animals[animal.id]?.second
 
@@ -280,6 +286,12 @@ class OwnershipModuleTest {
         player.addAttachment(MockBukkit.createMockPlugin(), "manimals.limit.5", true)
         assertEquals(5, module.limit(player))
         assertTrue(rig.taming.tame(three, player.uniqueId, "feeding", 10.0))
+        module.onForget(one)
+        assertEquals(setOf(two.id, three.id), module.owned(player.uniqueId).map { it.id }.toSet())
+        player.addAttachment(MockBukkit.createMockPlugin(), "manimals.limit.5", false)
+        assertFalse(rig.taming.tame(rig.add(6), player.uniqueId, "feeding", 10.0))
+        module.onForget(two)
+        assertTrue(rig.taming.tame(rig.add(5), player.uniqueId, "feeding", 10.0))
         // An offline buyer has the default limit.
         assertFalse(rig.taming.tame(rig.add(4), UUID(7, 7), "purchase", 0.0).not())
     }
@@ -388,6 +400,7 @@ class OwnershipModuleTest {
             target: Entity,
         ) = PlayerInteractEntityEvent(who, target, EquipmentSlot.HAND).also(module::interacted)
         assertFalse(click(owner, rig.animals.getValue(pony.id).second).isCancelled)
+        stranger.inventory.setItemInMainHand(ItemStack(Material.WHEAT))
         assertTrue(click(stranger, rig.animals.getValue(pony.id).second).isCancelled)
         assertFalse(click(stranger, rig.animals.getValue(wild.id).second).isCancelled)
         module.grant(pony, stranger.uniqueId, setOf(AccessRights.FEED))
@@ -396,10 +409,43 @@ class OwnershipModuleTest {
         assertTrue(click(stranger, rig.animals.getValue(pony.id).second).isCancelled)
         module.grant(pony, stranger.uniqueId, setOf(AccessRights.MILK))
         assertFalse(click(stranger, rig.animals.getValue(pony.id).second).isCancelled)
+
+        fun hit(): Boolean {
+            val source =
+                org.bukkit.damage.DamageSource
+                    .builder(org.bukkit.damage.DamageType.PLAYER_ATTACK)
+                    .withCausingEntity(stranger)
+                    .build()
+            val hit =
+                org.bukkit.event.entity.EntityDamageEvent(
+                    rig.animals.getValue(pony.id).second,
+                    org.bukkit.event.entity.EntityDamageEvent.DamageCause.ENTITY_ATTACK,
+                    source,
+                    1.0,
+                )
+            module.damaged(hit)
+            return hit.isCancelled
+        }
+        assertTrue(hit())
+        module.grant(pony, stranger.uniqueId, setOf(AccessRights.SLAUGHTER))
+        assertFalse(hit())
         stranger.inventory.setItemInMainHand(ItemStack(Material.GLASS_BOTTLE))
         stranger.addAttachment(MockBukkit.createMockPlugin(), "manimals.ownership.bypass", true)
         module.revoke(pony, stranger.uniqueId)
         assertFalse(click(stranger, rig.animals.getValue(pony.id).second).isCancelled)
+    }
+
+    @Test
+    fun `a due herd never waits for the database reader`() {
+        val rig = Rig()
+        val module = module(rig, "owners_index: { flush: 1 }")
+        val owner = rig.server.addPlayer()
+        val herd = (1L..25L).map { rig.add(it) }
+        herd.forEach { rig.taming.owners[it.id] = owner.uniqueId }
+        rig.index.beforeRead = { error("the database reader is blocked") }
+        rig.now = 1_200
+        herd.forEach { module.onSimulate(SimulationTurn(it, Lod.FULL, 1)) }
+        assertEquals(herd.size, rig.index.entries.size)
     }
 
     @Test

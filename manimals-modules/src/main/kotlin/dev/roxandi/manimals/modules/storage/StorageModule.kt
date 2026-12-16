@@ -33,9 +33,10 @@ public class StorageModule(
     private val plugin: Plugin,
     private val material: Material = Material.SADDLE,
     private val save: (Entity) -> ByteArray = { Bukkit.getUnsafe().serializeEntity(it) },
-    private val load: (ByteArray, Location) -> Entity? = { data, at ->
-        Bukkit.getUnsafe().deserializeEntity(data, at.world, true).takeIf { it.spawnAt(at) }
+    private val load: (ByteArray, Location) -> Entity = { data, at ->
+        Bukkit.getUnsafe().deserializeEntity(data, at.world, true)
     },
+    private val spawn: (Entity, Location) -> Boolean = { entity, at -> entity.spawnAt(at) },
 ) : AnimalModule,
     Storage,
     Listener {
@@ -64,6 +65,7 @@ public class StorageModule(
                     .plainText()
                     .serialize(it)
             }
+        services.control().save(animal)
         val entry = StoredAnimal(token, player.uniqueId, animal.species, name, save(body), services.gameTick())
         if (!table.put(entry)) return null
         body.remove()
@@ -82,16 +84,54 @@ public class StorageModule(
             ?.get(key, PersistentDataType.STRING)
             ?.let { runCatching { UUID.fromString(it) }.getOrNull() }
 
+    private val releasing =
+        java.util.concurrent.ConcurrentHashMap
+            .newKeySet<UUID>()
+
     override fun release(
         item: ItemStack,
         at: Location,
     ): Animal? {
         val token = token(item) ?: return null
-        val entry = services.storedAnimals()?.take(token) ?: return null
-        val animal = runCatching { load(entry.data, at) }.getOrNull()?.let(services.animals()::get)
-        // The row is gone; if the server refused the spawn, put it back so the item still works.
-        if (animal == null) services.storedAnimals()?.put(entry)
-        return animal
+        if (!releasing.add(token)) return null
+        return try {
+            runCatching { restore(token, at) }
+                .onFailure { plugin.logger.warning("Cannot release $token: ${it.message}") }
+                .getOrNull()
+        } finally {
+            releasing.remove(token)
+        }
+    }
+
+    private fun restore(
+        token: UUID,
+        at: Location,
+    ): Animal? {
+        val table = services.storedAnimals() ?: return null
+        val entry = table.get(token) ?: return null
+        val pending = entry.pending
+        if (pending != null) {
+            val (id, world, x, z) = pending.split(':')
+            val previous = plugin.server.getWorld(UUID.fromString(world)) ?: return null
+            val uuid = UUID.fromString(id)
+            // Entity data may not have loaded yet even when the terrain is available.
+            val body =
+                plugin.server.getEntity(uuid) ?: previous
+                    .getChunkAt(x.toInt(), z.toInt())
+                    .entities
+                    .firstOrNull { it.uniqueId == uuid }
+            if (body != null) {
+                return services.animals().get(body)?.takeIf { table.confirm(token, pending) }
+            }
+        }
+        val body = load(entry.data, at)
+        val attempt = "${body.uniqueId}:${at.world.uid}:${at.chunk.x}:${at.chunk.z}"
+        if (!table.claim(token, pending, attempt)) return null
+        if (!spawn(body, at)) {
+            table.claim(token, attempt, null)
+            return null
+        }
+        return services.animals().get(body)?.takeIf { table.confirm(token, attempt) }
     }
 
     @EventHandler

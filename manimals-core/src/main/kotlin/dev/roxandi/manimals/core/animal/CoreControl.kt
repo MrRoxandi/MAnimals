@@ -29,6 +29,10 @@ internal class CoreControl(
 ) : AnimalControl {
     override fun body(animal: Animal) = animals.bodyOf(animal)
 
+    override fun save(animal: Animal) {
+        body(animal)?.let(animals::save)
+    }
+
     override fun ridingPose(
         animal: Animal,
         animation: String?,

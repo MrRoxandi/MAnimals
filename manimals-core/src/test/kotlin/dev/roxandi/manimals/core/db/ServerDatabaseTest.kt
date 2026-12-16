@@ -2,7 +2,10 @@ package dev.roxandi.manimals.core.db
 
 import dev.roxandi.manimals.api.JournalKind
 import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.api.StoredAnimal
+import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -37,7 +40,7 @@ class ServerDatabaseTest {
 
     @Test
     fun `migrations and the pedigree work on PostgreSQL`() {
-        PostgreSQLContainer<Nothing>("postgres:16").use { server ->
+        PostgreSQLContainer<Nothing>("postgres:16-alpine").use { server ->
             server.start()
             verify(
                 DatabaseSettings(
@@ -54,6 +57,7 @@ class ServerDatabaseTest {
 
     private fun verify(settings: DatabaseSettings) {
         val database = checkNotNull(Database.open(settings, folder))
+        snapshot(database)
         val pedigree = SqlPedigree(database)
         val s = UUID.randomUUID()
         val d = UUID.randomUUID()
@@ -69,6 +73,26 @@ class ServerDatabaseTest {
         assertEquals(s to d, again.parents(child)?.let { it.sire to it.dam })
         assertEquals(listOf(JournalKind.BIRTH, JournalKind.NOTE), again.journal(child).map { it.kind })
         assertEquals(0.0, again.inbreeding(s, d), 0.0)
+        reopened.read {
+            exec("DROP TABLE stored_animals")
+            exec("DELETE FROM schema_version WHERE version > 2")
+            if (settings.type == DatabaseType.MARIADB) {
+                exec("DELETE FROM schema_version WHERE version = 2")
+                exec("ALTER TABLE owners_index DROP COLUMN z")
+            }
+        }
         reopened.close()
+        checkNotNull(Database.open(settings, folder)).use {
+            snapshot(it)
+            it.read { exec("SELECT species, name, world, x, y, z FROM owners_index") }
+        }
+    }
+
+    private fun snapshot(database: Database) {
+        val table = SqlStoredAnimals(database)
+        val token = UUID.randomUUID()
+        val data = byteArrayOf(0, -1, 1, 0)
+        assertTrue(table.put(StoredAnimal(token, token, NamespacedId.of("horse"), null, data, 1)))
+        assertArrayEquals(data, table.get(token)?.data)
     }
 }

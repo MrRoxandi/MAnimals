@@ -490,21 +490,48 @@ class AnimalBinderTest {
     }
 
     @Test
+    fun `the index resolves the individual only while its separate body is bound`() {
+        val body = spawn()
+        val animal = live(body)
+        assertTrue(body.uniqueId != animal.id)
+        assertNull(binder.loaded(body.uniqueId))
+        assertEquals(animal, binder.loaded(animal.id))
+        unload(body)
+        assertNull(binder.loaded(animal.id))
+        add(body)
+        assertEquals(body, binder.loaded(animal.id)?.let(binder::bodyOf))
+    }
+
+    @Test
+    fun `a group loaded together spreads periodic PDC writes across turns`() {
+        val bodies = List(25) { spawn() }
+        clock.advanceTicks(600)
+        var savedCount = 0
+        for (tick in 600L..650L) {
+            binder.think(tick)
+            val total = bodies.count { saved(it).seenAt != null }
+            assertTrue(total - savedCount <= 8)
+            savedCount = total
+        }
+        assertEquals(bodies.size, savedCount)
+    }
+
+    @Test
     @Tag("R-SIM-08")
     fun `a loaded animal is saved when the flush period passes`() {
         val body = spawn()
         clock.advanceTicks(599)
-        binder.flushDue()
+        binder.think(599)
         assertEquals(0, saved(body).loadedTicks)
         assertNull(saved(body).seenAt)
 
         clock.advanceTicks(1)
-        binder.flushDue()
+        binder.think(600)
         assertEquals(600, saved(body).loadedTicks)
         assertEquals(1_600, saved(body).seenAt)
 
         clock.advanceTicks(100)
-        binder.flushDue()
+        binder.think(700)
         assertEquals(600, saved(body).loadedTicks)
         assertEquals(700, live(body).loadedTicks)
     }
@@ -587,7 +614,7 @@ class AnimalBinderTest {
         assertEquals(100, frozen.loadedTicks)
 
         clock.advanceTicks(5_000)
-        binder.flushDue()
+        binder.think(5_000)
         unload(body)
         add(body)
         assertEquals(frozen, saved(body))

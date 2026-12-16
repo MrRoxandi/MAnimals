@@ -176,6 +176,10 @@ private class Rig :
 
     override fun protection() = guard
 
+    var rights: dev.roxandi.manimals.api.Ownership? = null
+
+    override fun ownership() = rights
+
     override fun species(): Species = this
 
     override fun control(): AnimalControl = this
@@ -480,6 +484,34 @@ class ReproductionBranchesTest {
     private fun pair(rig: Rig): Pair<Animal, Animal> = rig.add(DAM, HORSE, 0.0) to rig.add(SIRE, HORSE, 1.0)
 
     @Test
+    fun `breeding permission is required until the pedigree check completes`() {
+        val rig = Rig()
+        rig.penalty = 0.5
+        rig.pedigree = FakePedigree(0.0)
+        val (dam, _) = pair(rig)
+        val module = rig.module()
+        val player = rig.server.addPlayer().apply { isSneaking = true }
+        val permission = player.addAttachment(MockBukkit.createMockPlugin(), "manimals.breed", true)
+        assertTrue(module.onInteract(dam, player, org.bukkit.inventory.ItemStack(Material.WHEAT)))
+        permission.setPermission("manimals.breed", false)
+        rig.queued.single().invoke()
+        assertTrue(module.castrate(dam))
+    }
+
+    @Test
+    fun `a region closing while kinship is checked prevents conception`() {
+        val rig = Rig()
+        rig.penalty = 0.5
+        rig.pedigree = FakePedigree(0.0)
+        val (dam, sire) = pair(rig)
+        var result: Boolean? = null
+        rig.module().breed(dam, sire) { result = it }
+        rig.guard = Guard(mutableSetOf(ProtectionFlags.BREED))
+        rig.queued.forEach { it() }
+        assertEquals(false, result)
+    }
+
+    @Test
     fun `the pedigree checks kinship before conception and records births`() {
         val rig = Rig()
         rig.penalty = 0.5
@@ -617,6 +649,35 @@ class ReproductionBranchesTest {
         rig.now = 60
         module.onSimulate(SimulationTurn(mare, Lod.FULL, 1))
         assertEquals(listOf(MULE), rig.spawnedSpecies)
+    }
+
+    @Test
+    fun `breeding requires both grants and castration requires management`() {
+        val rig = Rig()
+        val module = rig.module()
+        val (dam, sire) = pair(rig)
+        val plugin = MockBukkit.createMockPlugin()
+        val player = rig.server.addPlayer().apply { isSneaking = true }
+        player.addAttachment(plugin, "manimals.breed", true)
+        val grants = mutableSetOf<UUID>()
+        val ownership =
+            dev.roxandi.manimals.modules.ownership
+                .OwnershipModule(rig, plugin)
+        rig.rights =
+            object : dev.roxandi.manimals.api.Ownership by ownership {
+                override fun can(
+                    animal: Animal,
+                    player: UUID,
+                    right: String,
+                ) = animal.id in grants && right == "breed"
+            }
+        val wheat = org.bukkit.inventory.ItemStack(Material.WHEAT)
+        assertFalse(module.onInteract(dam, player, wheat))
+        grants += dam.id
+        assertFalse(module.onInteract(dam, player, wheat))
+        grants += sire.id
+        assertFalse(module.onInteract(sire, player, org.bukkit.inventory.ItemStack(Material.STICK)))
+        assertTrue(module.onInteract(dam, player, wheat))
     }
 
     @Test

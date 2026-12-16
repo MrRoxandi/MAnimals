@@ -29,9 +29,16 @@ private object Owners : Table("owners_index") {
 public class SqlOwnerIndex(
     private val database: Database,
 ) : OwnerIndex {
-    override fun put(entry: OwnedAnimal) {
+    override fun put(entry: OwnedAnimal) = write(entry, false)
+
+    override fun position(entry: OwnedAnimal) = write(entry, true)
+
+    private fun write(
+        entry: OwnedAnimal,
+        preserveSince: Boolean,
+    ) {
         database.write {
-            Owners.upsert {
+            Owners.upsert(onUpdateExclude = if (preserveSince) listOf(Owners.sinceTick) else null) {
                 it[animal] = entry.id.toString()
                 it[owner] = entry.owner.toString()
                 it[sinceTick] = entry.since

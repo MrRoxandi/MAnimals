@@ -54,6 +54,18 @@ class ContentLoaderTest {
     )?.value
 
     @Test
+    fun `non mapping settings keep the published snapshot`() {
+        var text = "storage: {flush: 30s}"
+        val loader = loader(config = { text })
+        val previous = checkNotNull(loader.reload().snapshot)
+        for (invalid in listOf("- storage", "false", "42")) {
+            text = invalid
+            assertTrue(loader.reload().failed)
+            assertTrue(loader.snapshot() === previous)
+        }
+    }
+
+    @Test
     fun `an empty folder is a valid snapshot`() {
         val report = loader().reload()
         assertFalse(report.failed)

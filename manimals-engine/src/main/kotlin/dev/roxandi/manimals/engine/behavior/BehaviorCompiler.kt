@@ -190,7 +190,7 @@ class BehaviorCompiler(
             val triggers = reactions(merged["triggers"])
             checkActions(regions, triggers, vars)
             if (failed(before)) return null
-            return CompiledBehavior(id, regions, all.toMap(), vars, triggers)
+            return CompiledBehavior(id, regions, all.toMap(), vars, triggers, actions.placeholders.toSet())
         }
 
         private fun failed(before: Int) = diagnostics.drop(before).any { it.severity == Severity.ERROR }

@@ -413,6 +413,10 @@ public class ContentLoader(
             } ?: return null
         val loaded = YamlLoader.load("config.yml", text)
         diagnostics += loaded.diagnostics
+        if (loaded.root != null && loaded.root !is MapNode) {
+            diagnostics +=
+                Diagnostic(DiagnosticCode.YAML_SYNTAX, "config.yml must be a mapping", SourcePos("config.yml", 1, 1))
+        }
         return loaded.root as? MapNode
     }
 

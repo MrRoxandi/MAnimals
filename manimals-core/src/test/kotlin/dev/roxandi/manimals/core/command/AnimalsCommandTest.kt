@@ -27,6 +27,7 @@ import java.util.UUID
 
 private val PET_SPECIES = NamespacedId.of("horse")
 private val PET_ID = UUID(1, 1)
+private val BODY_ID = UUID(2, 1)
 
 private class OwnedPet : Animal {
     override val id = PET_ID
@@ -97,7 +98,14 @@ private class ServicesStub(
 
     override fun animals(): Animals =
         object : Animals {
-            override fun get(entity: Entity): Animal? = pet.takeIf { entity.uniqueId == pet.id }
+            override fun get(entity: Entity): Animal? = pet.takeIf { entity.uniqueId == BODY_ID }
+
+            override fun loaded(id: UUID): Animal? =
+                MockBukkit
+                    .getMock()
+                    ?.getEntity(BODY_ID)
+                    ?.let(::get)
+                    ?.takeIf { it.id == id }
         }
 
     override fun ownership() = ownership
@@ -138,7 +146,7 @@ class AnimalsCommandTest {
     ): Triple<AnimalsCommand, Player, FakeOwnership?> {
         val server = MockBukkit.getMock() ?: MockBukkit.mock()
         if (server.worlds.isEmpty()) server.addSimpleWorld("farm")
-        if (load && server.getEntity(PET_ID) == null) server.registerEntity(HorseMock(server, PET_ID))
+        if (load && server.getEntity(BODY_ID) == null) server.registerEntity(HorseMock(server, BODY_ID))
         val player = server.addPlayer()
         return Triple(
             AnimalsCommand(

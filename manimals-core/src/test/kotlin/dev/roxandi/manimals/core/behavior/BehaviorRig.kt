@@ -87,7 +87,12 @@ internal class ThreadsOfTest : AnimalScheduler {
         task: () -> Unit,
     ) = run(Context.REGION, task)
 
-    override fun runAsync(task: () -> Unit) = run(Context.ASYNC, task)
+    var beforeDecision: () -> Unit = {}
+
+    override fun runAsync(task: () -> Unit) {
+        beforeDecision()
+        run(Context.ASYNC, task)
+    }
 
     override fun runGlobal(task: () -> Unit) = run(Context.SERVER, task)
 

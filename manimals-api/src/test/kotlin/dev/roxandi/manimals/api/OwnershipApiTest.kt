@@ -12,6 +12,27 @@ class OwnershipApiTest {
         OwnedAnimal(UUID(1, 1), UUID(2, 2), NamespacedId.of("horse"), "Bella", UUID(3, 3), 1.0, 2.0, 3.0, 4)
 
     @Test
+    fun `legacy indexes receive position writes through put`() {
+        val entries = mutableMapOf<UUID, OwnedAnimal>()
+        val index =
+            object : OwnerIndex {
+                override fun put(entry: OwnedAnimal) {
+                    entries[entry.id] = entry
+                }
+
+                override fun remove(animal: UUID) {
+                    entries.remove(animal)
+                }
+
+                override fun of(owner: UUID) = entries.values.filter { it.owner == owner }
+
+                override fun get(animal: UUID) = entries[animal]
+            }
+        index.position(entry)
+        assertEquals(entry, index.get(entry.id))
+    }
+
+    @Test
     fun `an index entry compares by value`() {
         assertEquals(entry, entry.copy())
         assertEquals(entry.hashCode(), entry.copy().hashCode())

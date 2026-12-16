@@ -124,7 +124,10 @@ public class Behaviors(
         brain.inbox += BehaviorEvent(if (born) "spawn" else "load")
         brains[body.uniqueId] = brain
         if (!brain.carrier) {
-            brain.release = effects.drive(body, { brain.movement != null }) { applier.move(brain) }
+            brain.release =
+                effects.drive(body, { brain.awake && brain.movement != null }) {
+                    if (brain.awake) applier.move(brain)
+                }
         }
         return brain
     }
@@ -144,22 +147,38 @@ public class Behaviors(
         brain.release()
     }
 
+    internal fun awake(
+        brain: Brain,
+        awake: Boolean,
+    ) {
+        if (brain.awake == awake) return
+        brain.awake = awake
+        brain.revision++
+        if (!awake) effects.halt(brain.body)
+    }
+
     /** Whether [tick] has anything to do now. */
     internal fun busy(brain: Brain): Boolean = brain.due(clock.tick) || (brain.carrier && brain.movement != null)
 
     /** One server tick of one animal; call it on its thread. [full] is the level of detail of the animal now. */
+    @Suppress("TooGenericExceptionCaught")
     internal fun tick(
         brain: Brain,
         full: Boolean = true,
     ) {
-        if (brains[brain.body.uniqueId] !== brain) return
+        if (!brain.awake || brains[brain.body.uniqueId] !== brain) return
         if (brain.carrier) applier.move(brain)
         if (!brain.due(clock.tick)) return
         brain.decided(clock.tick)
-        val conditions = brain.conditionsDue(clock.tick, full)
-        val events = brain.perceive(collector)
-        // ponytail: the shared async pool of the server; a pool of its own when decisions crowd out other plugins.
-        scheduler.runAsync { think(brain, events, conditions) }
+        try {
+            val revision = brain.revision
+            val events = brain.perceive(collector)
+            val conditions = brain.conditionsDue(clock.tick, full)
+            scheduler.runAsync { think(brain, events, conditions, revision) }
+        } catch (e: RuntimeException) {
+            brain.deciding = false
+            warn("MAnimals: cannot prepare behavior of ${brain.species.id}: $e")
+        }
     }
 
     @Suppress("TooGenericExceptionCaught")
@@ -167,16 +186,19 @@ public class Behaviors(
         brain: Brain,
         events: List<BehaviorEvent>,
         conditions: Boolean,
+        revision: Long,
     ) {
         try {
-            val (intents, active) = brain.decide(events, conditions)
+            val (intents, active) = brain.decide(events, conditions, revision)
             if (brain.trace) {
                 val paths = active.mapValues { (_, chain) -> chain.lastOrNull()?.path }
                 log("MAnimals: trace ${brain.body.uniqueId} ${brain.species.id} $paths -> ${intents.map(::describe)}")
             }
             scheduler.runOnEntity(brain.body) {
                 brain.deciding = false
-                if (brains[brain.body.uniqueId] === brain) applier.apply(brain, intents, active)
+                if (brain.awake && brain.revision == revision && brains[brain.body.uniqueId] === brain) {
+                    applier.apply(brain, intents, active)
+                }
             }
         } catch (e: RuntimeException) {
             brain.deciding = false

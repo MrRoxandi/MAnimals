@@ -26,7 +26,6 @@ internal class ProductListener(
         if (event.isCancelled && !event.rightClicked.isCarrier) return
         val animal = animals.get(event.rightClicked) ?: return
         val item = event.player.inventory.itemInMainHand
-        if (item.type.isAir) return
         if (offer(animal, event.player, item)) event.isCancelled = true
     }
 }

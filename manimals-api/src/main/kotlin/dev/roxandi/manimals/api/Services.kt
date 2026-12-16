@@ -80,6 +80,9 @@ public interface MAnimals {
 
 /** Reading live animals. */
 public interface Animals {
+    /** A loaded animal by its persistent MAnimals ID, independent of the entity UUID. */
+    public fun loaded(id: java.util.UUID): Animal? = null
+
     /**
      * The animal of [entity]. Null for a vanilla entity, for data that cannot be read and for a frozen animal, whose
      * species is not in the content now; the data stays on the entity. Call it on the thread of the entity.

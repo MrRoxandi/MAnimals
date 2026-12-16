@@ -6,6 +6,17 @@ All notable changes to MAnimals are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- PostgreSQL can create and upgrade item storage. Interrupted MariaDB position upgrades resume on startup.
+- Storage flushes recent changes and keeps a pending snapshot until the released animal is bound.
+  Retry the same item after an interruption. Back up the database before upgrading.
+- Pet commands, whistles and presence notifications use animal IDs. Death frees ownership slots.
+  Position updates no longer wait for a database read or reset the ownership date.
+- Empty-hand interactions reach riding and breaking. Breeding, castration and player damage respect access rights.
+- Simulation time follows the game clock. Periodic saves share the tick budget, and sleeping animals stop navigating.
+- Behavior decisions use server-thread placeholder values, recover from provider errors and discard stale results.
+- Drinking the last water level empties the cauldron. Reload rejects a non-map settings file.
+
 ## [0.4.0] - 2026-12-16
 
 This release includes the growth and genetics work since 0.2.0. Back up the world and database together

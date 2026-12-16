@@ -384,7 +384,6 @@ public class MAnimalsCore(
     ) {
         serverTicks++
         gameClock.advance()
-        binder.flushDue()
         binder.think(serverTicks)
         if (serverTicks % ANIMATION_PERIOD == 0L) animate()
         if (serverTicks % DEBUG_PERIOD == 0L) debug()

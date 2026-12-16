@@ -2,6 +2,7 @@
 # Modrinth is public, so that step is skipped until the repository variable
 # MODRINTH_PROJECT_ID is set (plus the secret MODRINTH_TOKEN, scope: create versions).
 name: release
+concurrency: release-${{ github.ref }}
 
 on:
   push:
@@ -43,6 +44,7 @@ jobs:
       - name: Prepare version and notes
         run: |
           version="${GITHUB_REF_NAME#v}"
+          [[ "$version" =~ ^[0-9]+[.][0-9]+[.][0-9]+([-+][A-Za-z0-9.-]+)?$ ]]
           grep -qx "manimalsVersion=$version" gradle.properties
           echo "VERSION=$version" >> "$GITHUB_ENV"
           awk -v v="## [$version]" 'index($0, v) == 1 {on=1; next} /^(## |\[)/ {on=0} on' CHANGELOG.md > notes.md
@@ -53,20 +55,36 @@ jobs:
       - name: Build
         run: ./gradlew build --stacktrace
 
+      - name: Check published artifacts
+        id: published
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          MODRINTH_PROJECT: ${{ vars.MODRINTH_PROJECT_ID }}
+          MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+        run: python3 .github/check_release.py
+
       - name: GitHub release
+        if: steps.published.outputs.github != 'yes'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" --title "MAnimals $VERSION" --notes-file notes.md \
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "MAnimals $VERSION" --notes-file notes.md \
             "manimals-plugin/build/libs/MAnimals-$VERSION.jar"
 
+      - name: Resume missing GitHub asset
+        if: steps.published.outputs.upload_jar == 'yes'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" "manimals-plugin/build/libs/MAnimals-$VERSION.jar"
+
       - name: Publish API
+        if: steps.published.outputs.api != 'yes'
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: ./gradlew :manimals-api:publish
 
       - name: Modrinth
-        if: vars.MODRINTH_PROJECT_ID != ''
+        if: vars.MODRINTH_PROJECT_ID != '' && steps.published.outputs.modrinth != 'yes'
         uses: Kir-Antipov/mc-publish@v3.3
         with:
           modrinth-id: ${{ vars.MODRINTH_PROJECT_ID }}

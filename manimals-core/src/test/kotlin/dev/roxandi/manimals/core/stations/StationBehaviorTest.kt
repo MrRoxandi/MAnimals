@@ -194,6 +194,29 @@ class StationBehaviorTest {
     }
 
     @Test
+    fun `the last drink empties the cauldron and a second animal finds no water`() {
+        val rig = open(DRINK)
+        rig.registries.stations.register(type("water", StationUse.DRINK))
+        val block = rig.world.getBlockAt(1, 5, 0).apply { type = Material.WATER_CAULDRON }
+        block.blockData = (block.blockData as Levelled).apply { level = 1 }
+        rig.stations.placed(block)
+        for (expected in listOf(30.0, 10.0)) {
+            val body = rig.spawn("cow")
+            rig.control().setNeeds(checkNotNull(rig.binder.get(body)), mapOf(THIRST to 10.0))
+            rig.run()
+            rig.effects.tickGoals()
+            assertEquals(Material.CAULDRON, block.type)
+            assertEquals(
+                expected,
+                rig.binder
+                    .get(body)
+                    ?.needs
+                    ?.get(THIRST),
+            )
+        }
+    }
+
+    @Test
     @Tag("R-STN-02")
     fun `an animal without thirst does not drink`() {
         val rig = open(DRINK, "hunger: { diet: ['#grain'] }")

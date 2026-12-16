@@ -6,6 +6,7 @@ import org.bukkit.entity.Player
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 
@@ -45,11 +46,23 @@ class PapiConditionTest {
     @Test
     @Tag("R-EXP-02")
     fun `papi is the value of the provider of the bridge`() {
+        val contexts = mutableListOf<Context>()
+        val provider =
+            object : PlaceholderProvider by Twelve {
+                override fun replace(
+                    text: String,
+                    player: Player?,
+                ): String {
+                    contexts += checkNotNull(rig).threads.context
+                    if (contexts.size == 1) error("temporary failure")
+                    return Twelve.replace(text, player)
+                }
+            }
         val rig =
             BehaviorRig(
                 mutableMapOf("species/horse.yml" to PAPI),
                 plugins = { it == "PlaceholderAPI" },
-                placeholders = { Twelve },
+                placeholders = { provider },
             ).also {
                 rig = it
                 val report = it.load()
@@ -57,7 +70,32 @@ class PapiConditionTest {
             }
         val body = rig.spawn("horse")
         val brain = rig.behaviors.brain(body) ?: error("the animal has no behavior")
+        rig.run(1)
+        assertFalse(brain.deciding)
+        rig.run(10)
+        assertTrue(contexts.size >= 2)
+        assertTrue(contexts.all { it == Context.ENTITY })
         assertEquals("12", brain.value("papi", listOf("%x%")))
         assertEquals("%y%", brain.value("papi", listOf("%y%")))
+    }
+
+    @Test
+    fun `a queued decision cannot run through reload or sleep`() {
+        val files = mutableMapOf("species/horse.yml" to PAPI)
+        val test = BehaviorRig(files, plugins = { true }, placeholders = { Twelve }).also { rig = it }
+        assertFalse(test.load().failed)
+        val brain = checkNotNull(test.behaviors.brain(test.spawn("horse")))
+        test.threads.beforeDecision = { test.reload(files.toMap()) }
+        test.run(1)
+        assertFalse(brain.deciding)
+        assertTrue(brain.entered.isEmpty())
+        test.threads.beforeDecision = { test.behaviors.awake(brain, false) }
+        test.run(10)
+        assertTrue(brain.entered.isEmpty())
+        assertTrue("halt" in test.effects.done)
+        test.behaviors.awake(brain, true)
+        test.threads.beforeDecision = {}
+        test.run(10)
+        assertTrue(brain.entered.isNotEmpty())
     }
 }

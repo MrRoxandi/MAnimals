@@ -16,6 +16,7 @@ class CompiledBehavior(
     val states: Map<String, State>,
     val vars: Map<String, VarDecl>,
     val triggers: List<Reaction>,
+    val placeholders: Set<String> = emptySet(),
 ) {
     fun region(name: String): Region? = regions.firstOrNull { it.name == name }
 
