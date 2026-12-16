@@ -6,6 +6,13 @@ All notable changes to MAnimals are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-16
+
+This release includes the growth and genetics work since 0.2.0. Back up the world and database together
+before the first start. Recompile addons against 0.4.0, especially implementations of riding and model services.
+
+### Added
+
 - MarriageMaster spouses can feed, milk and ride the owner's animals. Set `bridges.marriagemaster` to
   `false` before startup to disable family access.
 - Traits and breeds can select movement controllers. Addons can couple a chest minecart to a harness;
@@ -23,8 +30,6 @@ All notable changes to MAnimals are documented here. The format follows
   bonus. The life journal records illnesses, cures and cause of death; veterinarians can see diagnoses in the
   animal card. A `sick` behavior template is available for disease animations.
 
-### Added
-
 - Cosmetics: `cosmetics/*.yml`, `/animals equip` and `unequip`, renders `part`, `attach` and `composite` with size
   variants, the lookup skin > species > template > default, the reasons to refuse an item, hides and enables. API:
   `Cosmetics`, `Cosmetic`, `CosmeticRender`, `CompiledSpecies.templates`, `AnimalControl.tracker` and `modelOf`.
@@ -35,7 +40,7 @@ All notable changes to MAnimals are documented here. The format follows
   stamina, seats from `seat#` bones, the `mount` behavior template and `throw_rider`. API: `Riding`, `RidingSpec`,
   `RideInput`, `RideReasons`, `AnimalMountEvent`, `AnimalDismountEvent`, `AnimalInputEvent`, `CompiledSpecies.riding`,
   `MAnimals.riding()`.
-- Controllers: the choice chain of R-RIDE-02, `ControllerResolveEvent`, the `harness` and `leash` controllers, `Riding.register`,
+- Controllers: movement selection, `ControllerResolveEvent`, the `harness` and `leash` controllers, `Riding.register`,
   `decorate`, `controllerOf` and `setLoad`, `MovementController`, `RideState` and `RideContext`.
 - WorldGuard bridge: the region flags `manimals-ride`, `manimals-fly`, `manimals-breed`, `manimals-wild-spawn` and
   `manimals-damage`, the conditions `region(name)` and `region_flag(name)`, riders thrown off when a region closes
@@ -57,9 +62,9 @@ All notable changes to MAnimals are documented here. The format follows
   let addons deny pairing or customise inherited genes; births populate the pedigree and journal.
 - SQLite (default), MariaDB, or PostgreSQL stores the pedigree and life journal. Choose the backend with `db.type` in `config.yml`.
   Schema migrations run on enable, every write goes through one queued database thread and finishes on disable; the
-  tables are `pedigree`, `owners_index` (empty until ownership arrives) and `life_journal`.
+  tables include `pedigree`, `owners_index`, `stored_animals` and `life_journal`.
 - API: `Pedigree` and `MAnimals.pedigree()` store the parents of a newborn, keep the life journal of an animal and
-  compute Wright's coefficient of inbreeding over a number of generations (R-GEN-03).
+  compute Wright's coefficient of inbreeding over a number of generations.
 
 ### Changed
 
@@ -83,8 +88,9 @@ All notable changes to MAnimals are documented here. The format follows
 
 - The built-in breeds of cow, goat, sheep, chicken and duck move the `yield` gene of a spawned animal again: the gene
   sets `sd: 0.1`, without which the mean of a breed was ignored.
+- Behavior words such as `season_change` and crop actions now detect installed plugins.
 
-### Added
+### Growth and genetics
 
 - Genetics and traits: the `genetics` module rolls the genes, traits and character of a newborn from its two parents
   — a numeric gene is the mean of the parents plus a `mutation` inside the bounds of the species, an allele gene takes
@@ -96,7 +102,7 @@ All notable changes to MAnimals are documented here. The format follows
   `docs/features/genetics.md`.
 - API: `Gene` and `Offspring` values, the `Genetics` service with `MAnimals.genetics()`, `Registries.genetics`,
   `Animal.breed`/`genes`/`personality`/`traits`, `GeneSpec.Range.sd`, `TraitSpec` and `CompiledSpecies.traits`. An
-  animal keeps its traits in the data of the entity, format 8.
+  animal keeps its traits in the data of the entity.
 - The warning `MA-CFG-023` when a breed sets the `mean` of a gene that has no `sd`, so the mean would not move
   anything.
 - The condition `trait('fast')` of a behavior is 1 when the animal has the trait and 0 otherwise.
@@ -108,12 +114,15 @@ All notable changes to MAnimals are documented here. The format follows
   `/ma inspect` shows the stage. See `docs/configuration/species.md`.
 - Behavior templates of a stage: `stages.<stage>.behavior.add_templates` compiles a behavior of its own for a stage of
   a species, with those templates after the `extends` of the species.
-- The look of a breed (Q-250): a breed file overrides `model.stages.<stage>` (`model`, `item`, `scale`) and
+- The look of a breed: a breed file overrides `model.stages.<stage>` (`model`, `item`, `scale`) and
   `model.animations`/`fallback` on top of its species, so one breed can be drawn with its own model. A breed has no
   cosmetic slots.
 - API: `StageSpec.behaviorTemplates`, `StageAppearance`, `CompiledBreed.stages`/`animations`/`animationFallback`,
   `GrowthSpec`, `AgingSpec`, `CompiledSpecies.growth`/`aging`, `Animal.stage` and `ModelBackend.setScale`. An animal
-  keeps its stage in the data of the entity, format 7.
+  keeps its stage in the data of the entity.
+
+### Integrations
+
 - RealisticSeasons bridge: the `season` and `temperature` conditions, the `season_change` event and the `seasons:`
   multipliers of a need come from the season of the world. Without the plugin the words are off and `seasons:` is
   ignored with the warning `MA-CFG-031`; the species still loads. See `docs/features/seasons.md`.
@@ -124,11 +133,6 @@ All notable changes to MAnimals are documented here. The format follows
   `docs/features/crops.md`.
 - The API of a module can register a crop provider (`CropProvider` in `Registries.cropProviders`), and the crop words
   are off with `MA-CFG-030` when CustomCrops is not installed.
-
-### Fixed
-
-- A behavior word that belongs to a plugin (`season_change`, the crop words) now sees the installed plugins: it was
-  built with a check that said no plugin is installed.
 
 ## [0.2.0] - 2026-12-10
 
