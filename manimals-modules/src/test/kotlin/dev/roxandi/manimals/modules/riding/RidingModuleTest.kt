@@ -2,6 +2,7 @@ package dev.roxandi.manimals.modules.riding
 
 import dev.roxandi.manimals.api.Animal
 import dev.roxandi.manimals.api.AnimalMountEvent
+import dev.roxandi.manimals.api.CompiledBreed
 import dev.roxandi.manimals.api.ContentSnapshot
 import dev.roxandi.manimals.api.ControllerResolveEvent
 import dev.roxandi.manimals.api.Gene
@@ -41,6 +42,7 @@ import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.mockbukkit.mockbukkit.MockBukkit
 import org.mockbukkit.mockbukkit.entity.HorseMock
+import org.mockbukkit.mockbukkit.entity.StorageMinecartMock
 import java.util.UUID
 import kotlin.math.hypot
 
@@ -62,7 +64,9 @@ private class Mount(
     var holder: Entity? = null
     var wet = false
 
-    override fun isOnGround(): Boolean = true
+    var grounded = true
+
+    override fun isOnGround(): Boolean = grounded
 
     override fun isLeashed(): Boolean = holder != null
 
@@ -440,9 +444,17 @@ class RidingModuleTest {
         module.mount(rig.pony, player)
         module.onSimulate(turn(rig))
         assertEquals("slow", module.controllerOf(rig.pony))
+        rig.pony.breed = "shire"
+        rig.breeds = mapOf("shire" to CompiledBreed("shire", null, emptyMap(), controller = "heavy"))
+        repeat(20) { module.onSimulate(turn(rig)) }
+        assertEquals("heavy", module.controllerOf(rig.pony))
         rig.enabledIds = setOf("harness")
         repeat(20) { module.onSimulate(turn(rig)) }
         assertEquals("pull", module.controllerOf(rig.pony))
+        rig.traits = mapOf("swift" to TraitSpec("swift", 1.0, controller = "fast"))
+        rig.pony.traits = setOf("swift")
+        repeat(20) { module.onSimulate(turn(rig)) }
+        assertEquals("fast", module.controllerOf(rig.pony))
         rig.enabledIds = setOf("harness", "controller:own")
         repeat(20) { module.onSimulate(turn(rig)) }
         assertEquals("own", module.controllerOf(rig.pony))
@@ -457,6 +469,25 @@ class RidingModuleTest {
         )
         repeat(20) { module.onSimulate(turn(rig)) }
         assertEquals("addon", module.controllerOf(rig.pony))
+    }
+
+    @Test
+    @Tag("R-RIDE-02")
+    fun `air and water mappings override the global movement class`() {
+        val rig = rig(RidingSpec(controllers = mapOf("air" to "glide", "water" to "float")))
+        rig.movement = dev.roxandi.manimals.api.MovementClass.HOVER
+        val module = module(rig)
+        module.register("hover", dev.roxandi.manimals.modules.riding.domain.GroundController)
+        module.mount(rig.pony, rig.server.addPlayer())
+        val body = rig.bodyOf as Mount
+        module.onSimulate(turn(rig))
+        assertEquals("hover", module.controllerOf(rig.pony))
+        body.grounded = false
+        repeat(20) { module.onSimulate(turn(rig)) }
+        assertEquals("glide", module.controllerOf(rig.pony))
+        body.wet = true
+        repeat(20) { module.onSimulate(turn(rig)) }
+        assertEquals("float", module.controllerOf(rig.pony))
     }
 
     @Test
@@ -493,6 +524,103 @@ class RidingModuleTest {
         assertEquals(1.2, hypot(body.velocityNow.x, body.velocityNow.z), 1e-9)
         module.register("ground", dev.roxandi.manimals.modules.riding.domain.GroundController)
         module.decorate("elsewhere") { it }
+    }
+
+    @Test
+    @Tag("R-RIDE-11")
+    fun `hitching requires a nearby cart and a valid stack weight`() {
+        val rig = rig()
+        val module = module(rig)
+        val body = rig.bodyOf as Mount
+        val start = rig.server.addPlayer().location
+        body.teleport(start)
+        rig.enabledIds = setOf("harness")
+        val cart = StorageMinecartMock(rig.server, UUID(2, 2))
+        cart.teleport(start.clone().add(7.0, 0.0, 0.0))
+        assertFalse(module.hitch(rig.pony, cart, 1.0))
+        cart.teleport(start)
+        for (invalid in listOf(-1.0, Double.NaN)) {
+            org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException::class.java) {
+                module.hitch(rig.pony, cart, invalid)
+            }
+        }
+        assertTrue(module.hitch(rig.pony, cart, 0.0))
+        assertTrue(module.hitch(rig.pony, null, 0.0))
+        rig.bodyOf = null
+        assertFalse(module.hitch(rig.pony, cart, 1.0))
+    }
+
+    @Test
+    @Tag("R-RIDE-11")
+    fun `a cart has one mount and is released on harness removal or unload`() {
+        val rig = rig()
+        val links = Trailers(rig.server)
+        val body = rig.bodyOf as Mount
+        val start = rig.server.addPlayer().location
+        body.teleport(start)
+        val cart = StorageMinecartMock(rig.server, UUID(2, 2))
+        cart.teleport(start)
+        val other = UUID(3, 3)
+        assertTrue(links.attach(body.uniqueId, body, cart, 1.0))
+        assertFalse(links.attach(other, body, cart, 1.0))
+        assertEquals(0.0, links.pull(body.uniqueId, body, true, 0.2))
+        rig.server.registerEntity(cart)
+        assertTrue(links.attach(other, body, cart, 1.0))
+        assertTrue(links.attach(other, body, cart, 2.0))
+        assertEquals(0.0, links.pull(other, body, true, 0.2))
+        assertEquals(0.0, links.pull(other, body, false, 0.2))
+        assertTrue(links.attach(body.uniqueId, body, cart, 1.0))
+    }
+
+    @Test
+    @Tag("R-RIDE-02")
+    fun `amphibious mounts use swimming in water and a missing controller defaults to ground`() {
+        val rig = rig()
+        val module = module(rig)
+        val body = rig.bodyOf as Mount
+        rig.movement = dev.roxandi.manimals.api.MovementClass.WATER
+        module.mount(rig.pony, rig.server.addPlayer())
+        module.onSimulate(turn(rig))
+        assertEquals("ground", module.controllerOf(rig.pony))
+        module.register("swimming", dev.roxandi.manimals.modules.riding.domain.GroundController)
+        rig.movement = dev.roxandi.manimals.api.MovementClass.AMPHIBIOUS
+        body.wet = true
+        repeat(20) { module.onSimulate(turn(rig)) }
+        assertEquals("swimming", module.controllerOf(rig.pony))
+        body.wet = false
+        repeat(20) { module.onSimulate(turn(rig)) }
+        assertEquals("ground", module.controllerOf(rig.pony))
+    }
+
+    @Test
+    @Tag("R-RIDE-11")
+    fun `a cart follows with live cargo weight and disconnects across regions`() {
+        val rig = rig()
+        val module = module(rig)
+        val player = rig.server.addPlayer()
+        val body = rig.bodyOf as Mount
+        body.teleport(player.location)
+        val cart = StorageMinecartMock(rig.server, UUID(2, 2))
+        rig.server.registerEntity(cart)
+        cart.teleport(player.location.clone().add(0.0, 0.0, -3.0))
+        cart.inventory.setItem(0, ItemStack(Material.STONE, 32))
+        assertFalse(module.hitch(rig.pony, cart, 2.0))
+        rig.enabledIds = setOf("harness")
+        assertTrue(module.hitch(rig.pony, cart, 2.0))
+        module.mount(rig.pony, player)
+        module.steer(player, RideInput(forward = 1.0))
+        repeat(20) { module.onSimulate(turn(rig)) }
+        assertEquals(0.07, body.velocityNow.length(), 1e-9)
+        assertTrue(cart.velocity.z > 0.0)
+        cart.inventory.clear()
+        repeat(20) { module.onSimulate(turn(rig)) }
+        assertEquals(0.14, body.velocityNow.length(), 1e-9)
+        rig.local = false
+        module.onSimulate(turn(rig))
+        rig.local = true
+        cart.velocity = Vector()
+        module.onSimulate(turn(rig))
+        assertEquals(Vector(), cart.velocity)
     }
 
     @Test

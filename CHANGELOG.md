@@ -6,6 +6,8 @@ All notable changes to MAnimals are documented here. The format follows
 
 ## [Unreleased]
 
+- Traits and breeds can select movement controllers. Addons can couple a chest minecart to a harness;
+  the weight of its contents affects acceleration and speed. Leashes now use the controller selection event.
 - Configure mounted controls and active traits. Mounts now lean in turns, use riding animations, slow to
   a walk when exhausted, recover from food and can throw riders in a panic.
 - Change skins in the animal card, use baked texture sets and breed defaults, and restrict skin changes

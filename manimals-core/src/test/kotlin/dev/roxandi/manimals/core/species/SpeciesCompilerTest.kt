@@ -224,7 +224,7 @@ class SpeciesCompilerTest {
                     "species/horse.yml" to
                         GROUND +
                         "genes: { speed: { min: 0.1, max: 0.3 }, lifespan: { min: 1d, max: 3d } }\n" +
-                        "breeds: { arab: { name: Arab, genes: { speed: { mean: 0.25 } } } }",
+                        "breeds: { arab: { name: Arab, controller: fast, genes: { speed: { mean: 0.25 } } } }",
                     "breeds/horse/arab.yml" to "genes: { lifespan: { mean: 2d } }",
                     "breeds/horse/shire.yml" to "id: horse/shire\nname: Shire",
                 ),
@@ -232,6 +232,7 @@ class SpeciesCompilerTest {
         val horse = species(report, "horse")
         assertEquals(mapOf("speed" to 0.25, "lifespan" to 2.0 * 24 * 60 * 60 * 20), horse.breeds["arab"]?.geneMeans)
         assertEquals("Arab", horse.breeds["arab"]?.name)
+        assertEquals("fast", horse.breeds["arab"]?.controller)
         assertEquals("Shire", horse.breeds["shire"]?.name)
         assertEquals(GeneSpec.Range(0.1, 0.3, 0.0, false), horse.genes["speed"])
     }

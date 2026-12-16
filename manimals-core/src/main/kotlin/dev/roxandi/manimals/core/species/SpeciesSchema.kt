@@ -51,6 +51,7 @@ private fun SchemaScope.breed(): SchemaType =
     section {
         key("name", text())
         key("genes", map(section { key("mean", geneValue(), required = true) }))
+        key("controller", text())
         // Q-250: the look of the breed over the one of its species.
         key("model") {
             key(
@@ -299,6 +300,7 @@ private fun SchemaScope.registerGeneticsSections() {
             section {
                 key("chance", chance(), required = true)
                 key("active", bool())
+                key("controller", text())
                 key("cost", decimal())
                 key("cooldown", duration())
             },

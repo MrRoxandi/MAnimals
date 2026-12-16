@@ -1,6 +1,7 @@
 package dev.roxandi.manimals.api
 
 import org.bukkit.entity.Player
+import org.bukkit.entity.minecart.StorageMinecart
 import org.bukkit.event.HandlerList
 import java.util.UUID
 
@@ -122,6 +123,13 @@ public interface Riding {
 
     /** The id of the controller that moves [animal] now, by the chain of R-RIDE-02; null when it is not moved. */
     public fun controllerOf(animal: Animal): String?
+
+    /** Couple a nearby chest minecart to a harness, or pass null to detach. Weight is per full stack. */
+    public fun hitch(
+        animal: Animal,
+        cart: StorageMinecart?,
+        stackWeight: Double,
+    ): Boolean = false
 
     /** The weight that the harness of [animal] pulls (R-RIDE-11). */
     public fun setLoad(
