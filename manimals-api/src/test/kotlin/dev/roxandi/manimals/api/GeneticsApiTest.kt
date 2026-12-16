@@ -56,6 +56,11 @@ class GeneticsApiTest {
     @Test
     fun `a trait is a name and a chance`() {
         val trait = TraitSpec("fast", 0.1)
+        assertEquals(false, trait.active)
+        assertEquals(0.0, trait.cost)
+        assertEquals(0L, trait.cooldown)
+        val dash = trait.copy(active = true, cost = 30.0, cooldown = 400L)
+        assertEquals(TraitSpec("fast", 0.1, true, 30.0, 400L), dash)
 
         assertEquals("fast", trait.id)
         assertEquals(0.1, trait.chance)

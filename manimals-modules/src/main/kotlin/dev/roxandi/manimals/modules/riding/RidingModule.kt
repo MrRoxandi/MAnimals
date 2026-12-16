@@ -20,6 +20,7 @@ import dev.roxandi.manimals.api.RidingSpec
 import dev.roxandi.manimals.api.SimulationTurn
 import dev.roxandi.manimals.api.providers.ProtectionFlags
 import dev.roxandi.manimals.engine.life.canRide
+import dev.roxandi.manimals.modules.riding.domain.GALLOP
 import dev.roxandi.manimals.modules.riding.domain.GROUND
 import dev.roxandi.manimals.modules.riding.domain.GroundController
 import dev.roxandi.manimals.modules.riding.domain.HARNESS
@@ -37,6 +38,9 @@ import dev.roxandi.manimals.modules.riding.domain.resolve
 import dev.roxandi.manimals.modules.riding.domain.saddled
 import dev.roxandi.manimals.modules.riding.domain.stepStamina
 import net.kyori.adventure.text.minimessage.MiniMessage
+import org.bukkit.NamespacedKey
+import org.bukkit.attribute.Attribute
+import org.bukkit.attribute.AttributeModifier
 import org.bukkit.entity.Mob
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
@@ -46,6 +50,7 @@ import org.bukkit.event.Listener
 import org.bukkit.event.entity.EntityDamageEvent
 import org.bukkit.event.entity.EntityDismountEvent
 import org.bukkit.event.player.PlayerInputEvent
+import org.bukkit.event.player.PlayerSwapHandItemsEvent
 import org.bukkit.inventory.ItemStack
 import org.bukkit.plugin.Plugin
 import org.bukkit.util.Vector
@@ -59,6 +64,10 @@ import kotlin.math.hypot
 private const val ACCEL = 0.02
 private const val BRAKE = 0.04
 private const val TURN_RATE = 6.0
+private const val DRIFT_SHARE = 0.2
+private const val MAX_PITCH = 30.0
+private const val FULL_TURN = 360.0
+private const val FEED_REST_TICKS = 20L
 private const val DEFAULT_SPEED = 0.2
 private const val DEFAULT_STAMINA = 100.0
 private const val DRAIN = 1.0
@@ -69,6 +78,7 @@ private const val RESOLVE_EVERY = 20
 private const val LEASH_SLACK = 3.0
 private const val CONTROLLER = "controller:"
 private const val DEFAULT = "default"
+private val STEP = NamespacedKey("manimals", "ride_step")
 
 /** Sitting on animals, steering them on the ground and their stamina (R-RIDE-01, R-RIDE-03 … R-RIDE-07). */
 @Suppress("TooManyFunctions", "ReturnCount")
@@ -87,11 +97,18 @@ public class RidingModule(
         val seated: MutableList<UUID>,
         var speed: Double,
         var yaw: Double,
-        var stamina: Stamina,
+        val energy: Energy,
         var controller: String = GROUND,
         var age: Int = 0,
     )
 
+    private class Energy(
+        var stamina: Stamina,
+        var cooldown: Long = 0,
+    )
+
+    private val reserves = ConcurrentHashMap<UUID, Energy>()
+    private val mounts = ConcurrentHashMap<UUID, UUID>()
     private val rides = ConcurrentHashMap<UUID, Ride>()
     private val inputs = ConcurrentHashMap<UUID, RideInput>()
 
@@ -114,6 +131,8 @@ public class RidingModule(
 
     override fun onDisable() {
         HandlerList.unregisterAll(this as Listener)
+        mounts.clear()
+        reserves.clear()
         rides.clear()
         inputs.clear()
         leashed.clear()
@@ -121,7 +140,14 @@ public class RidingModule(
     }
 
     override fun onForget(animal: Animal) {
-        rides.remove(animal.id)
+        rides.remove(animal.id)?.let { ride ->
+            ride.seated.forEach {
+                mounts.remove(it)
+                inputs.remove(it)
+            }
+            reset(animal)
+        }
+        reserves.remove(animal.id)
         leashed.remove(animal.id)
         loads.remove(animal.id)
     }
@@ -131,7 +157,17 @@ public class RidingModule(
     override fun riders(animal: Animal): List<UUID> = rides[animal.id]?.seated.orEmpty().toList()
 
     override fun stamina(animal: Animal): Double =
-        rides[animal.id]?.let { it.stamina.value / maxStamina(animal) } ?: 1.0
+        reserves[animal.id]?.let { it.stamina.value / maxStamina(animal) } ?: 1.0
+
+    override fun fed(animal: Animal) {
+        reserves[animal.id]?.let { rest(animal, it, FEED_REST_TICKS) }
+    }
+
+    override fun layout(
+        player: Player,
+        gallop: String?,
+        jump: String?,
+    ) = InputMapper.layout(player, gallop, jump)
 
     override fun check(
         animal: Animal,
@@ -164,9 +200,17 @@ public class RidingModule(
         if (!AnimalMountEvent(animal, player).callEvent() || !body.addPassenger(player)) return RideReasons.CANCELLED
         val ride =
             rides.getOrPut(animal.id) {
-                Ride(player.uniqueId, mutableListOf(), 0.0, body.location.yaw.toDouble(), full(animal))
+                val energy = reserves.getOrPut(animal.id) { Energy(full(animal)) }
+                val step = body.getAttribute(Attribute.STEP_HEIGHT)
+                if (step != null && step.value < 1.0) {
+                    step.addTransientModifier(
+                        AttributeModifier(STEP, 1.0 - step.value, AttributeModifier.Operation.ADD_NUMBER),
+                    )
+                }
+                Ride(player.uniqueId, mutableListOf(), 0.0, body.location.yaw.toDouble(), energy)
             }
         ride.seated += player.uniqueId
+        mounts[player.uniqueId] = body.uniqueId
         if (ride.seated.size == 1) control.emit(animal, "mount")
         return null
     }
@@ -192,7 +236,7 @@ public class RidingModule(
         return true
     }
 
-    @EventHandler
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public fun dismounted(event: EntityDismountEvent) {
         val player = event.entity as? Player ?: return
         val animal = services.animals().get(event.dismounted) ?: return
@@ -201,25 +245,57 @@ public class RidingModule(
 
     @EventHandler
     public fun input(event: PlayerInputEvent) {
-        val key = event.input
-        val input =
-            RideInput(
-                forward = (if (key.isForward) 1.0 else 0.0) - (if (key.isBackward) 1.0 else 0.0),
-                strafe = (if (key.isLeft) 1.0 else 0.0) - (if (key.isRight) 1.0 else 0.0),
-                jump = key.isJump,
-                sprint = key.isSprint,
-            )
-        steer(event.player, input)
+        val animal = mounted(event.player) ?: return
+        val layout =
+            services
+                .species()
+                .get(animal.species)
+                ?.riding
+                ?.input
+                .orEmpty()
+        steer(event.player, InputMapper.map(event.player, event.input, layout), animal)
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public fun swap(event: PlayerSwapHandItemsEvent) {
+        val animal = mounted(event.player) ?: return
+        if (activate(animal, event.player)) event.isCancelled = true
+    }
+
+    internal fun activate(
+        animal: Animal,
+        player: Player,
+    ): Boolean {
+        val ride = rides[animal.id] ?: return false
+        if (ride.driver != player.uniqueId) return false
+        val species = services.species().get(animal.species) ?: return false
+        val key = species.riding?.input?.get("ability_1") ?: "SWAP_HANDS"
+        if (key != "SWAP_HANDS") return false
+        val trait = species.traits.values.firstOrNull { it.active && it.id in animal.traits } ?: return false
+        val energy = ride.energy
+        val left = energy.stamina.value - trait.cost
+        if (energy.cooldown <= 0 && !energy.stamina.exhausted && left >= 0) {
+            energy.stamina = Stamina(left, left == 0.0)
+            energy.cooldown = trait.cooldown
+            control.emit(animal, "ability", mapOf("trait" to trait.id))
+        }
+        return true
+    }
+
+    private fun mounted(player: Player): Animal? {
+        val id = mounts[player.uniqueId] ?: return null
+        val body = plugin.server.getEntity(id) ?: return null
+        return services.animals().get(body)
     }
 
     /** What [player] asks for now; the animal they steer follows it on its next turn. */
     internal fun steer(
         player: Player,
         input: RideInput,
+        animal: Animal? = mounted(player),
     ) {
+        if (animal == null) return
         inputs[player.uniqueId] = input
-        val body = player.vehicle ?: return
-        val animal = services.animals().get(body) ?: return
         if (rides[animal.id]?.driver == player.uniqueId) AnimalInputEvent(animal, player, input).callEvent()
     }
 
@@ -252,6 +328,10 @@ public class RidingModule(
         val animal = turn.animal
         val body = control.body(animal) ?: return
         val ride = rides[animal.id]
+        reserves[animal.id]?.let { energy ->
+            energy.cooldown = (energy.cooldown - turn.elapsed).coerceAtLeast(0)
+            if (ride == null) rest(animal, energy, turn.elapsed)
+        }
         if (ride == null) {
             leashTurn(animal, body)
         } else {
@@ -271,16 +351,21 @@ public class RidingModule(
     ) {
         val input = inputs[ride.driver] ?: RideInput.NONE
         val spec = services.species().get(animal.species)?.riding ?: RidingSpec()
-        val gait = gaitOf(input, ride.stamina.exhausted)
-        ride.stamina = stepStamina(ride.stamina, maxStamina(animal), gait, DRAIN, RECOVER, REST, RESUME)
+        val energy = ride.energy
+        val gait = gaitOf(input, energy.stamina.exhausted)
+        energy.stamina = stepStamina(energy.stamina, maxStamina(animal), gait, DRAIN, recovery(animal), REST, RESUME)
         if (ride.age++ % RESOLVE_EVERY == 0) {
             ride.controller = chosen(animal, plugin.server.getPlayer(ride.driver), situationOf(animal, body), spec)
         }
         val context = context(animal, spec, gait, input.forward < 0.0, null)
         val next = controller(ride.controller).step(RideState(ride.speed, ride.yaw), input, context)
+        val turn = Math.IEEEremainder(next.yaw - ride.yaw, FULL_TURN).coerceIn(-TURN_RATE, TURN_RATE)
+        val drift = if (gait == GALLOP) turn * DRIFT_SHARE else 0.0
         ride.speed = next.speed
         ride.yaw = next.yaw
-        move(animal, body, next, input.jump)
+        move(animal, body, next, input.jump, next.yaw - drift)
+        val pitch = Math.toDegrees(-atan2(body.velocity.y, context.top)).coerceIn(-MAX_PITCH, MAX_PITCH)
+        control.ridingPose(animal, "ride_${gait ?: "idle"}", pitch, -turn)
     }
 
     // R-RIDE-02: a leashed animal that could be ridden goes after the holder, at a walk, until it is close.
@@ -328,8 +413,9 @@ public class RidingModule(
         body: Mob,
         state: RideState,
         jump: Boolean,
+        headingYaw: Double = state.yaw,
     ) {
-        val (x, z) = heading(state.yaw, state.speed)
+        val (x, z) = heading(headingYaw, state.speed)
         val up = if (jump && body.isOnGround) jumpPower(animal.geneNumbers["jump"] ?: 0.0) else body.velocity.y
         body.setRotation(state.yaw.toFloat(), 0f)
         body.velocity = Vector(x, up, z)
@@ -383,10 +469,12 @@ public class RidingModule(
     ) {
         val ride = rides[animal.id] ?: return
         if (!ride.seated.remove(player.uniqueId)) return
+        mounts.remove(player.uniqueId)
         inputs.remove(player.uniqueId)
         AnimalDismountEvent(animal, player).callEvent()
         if (ride.seated.isEmpty()) {
             rides.remove(animal.id)
+            reset(animal)
             control.emit(animal, "dismount")
         } else if (ride.driver == player.uniqueId) {
             ride.driver = ride.seated.first()
@@ -439,7 +527,27 @@ public class RidingModule(
             .count { it.startsWith("seat#") }
             .coerceAtLeast(1)
 
-    private fun maxStamina(animal: Animal): Double = animal.geneNumbers["stamina"] ?: DEFAULT_STAMINA
+    private fun reset(animal: Animal) {
+        control.ridingPose(animal, null, 0.0, 0.0)
+        val step = control.body(animal)?.getAttribute(Attribute.STEP_HEIGHT) ?: return
+        step.modifiers.filter { it.key == STEP }.forEach(step::removeModifier)
+    }
+
+    private fun recovery(animal: Animal) = (animal.geneNumbers["recovery"] ?: RECOVER).coerceAtLeast(0.0)
+
+    private fun rest(
+        animal: Animal,
+        energy: Energy,
+        ticks: Long,
+    ) {
+        val max = maxStamina(animal)
+        energy.stamina = stepStamina(energy.stamina, max, null, DRAIN, recovery(animal) * ticks, REST, RESUME)
+        if (energy.cooldown == 0L && energy.stamina.value == max && !rides.containsKey(animal.id)) {
+            reserves.remove(animal.id)
+        }
+    }
+
+    private fun maxStamina(animal: Animal): Double = animal.geneNumbers["stamina"]?.takeIf { it > 0 } ?: DEFAULT_STAMINA
 
     private fun full(animal: Animal) = Stamina(maxStamina(animal))
 }

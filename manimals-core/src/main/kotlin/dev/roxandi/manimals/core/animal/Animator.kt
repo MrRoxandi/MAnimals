@@ -39,6 +39,16 @@ internal class Animator(
 
     var equipment: List<dev.roxandi.manimals.api.CosmeticEffects> = emptyList()
     private var lastState: String? = null
+    private var riding: String? = null
+
+    fun ride(
+        animation: String?,
+        pitch: Double,
+        roll: Double,
+    ) {
+        riding = animation
+        models.tilt(tracker, pitch, roll)
+    }
 
     private val flies = movement == MovementClass.FLYING || movement == MovementClass.HOVER
     private var seen = body.location
@@ -53,13 +63,13 @@ internal class Animator(
         seen = here
         seenAt = now
         val motion = settings().motion(moved, body.isInWater, flies && !body.isOnGround)
-        val state = pose.animation ?: motion.animation
+        val state = riding ?: pose.animation ?: motion.animation
         if (state != lastState) {
             lastState = state
             equipment.mapNotNull { it.sounds[state] }.forEach { body.world.playSound(here, it, 1f, 1f) }
         }
         val override = equipment.asReversed().firstNotNullOfOrNull { it.animations[state] }
-        val effective = if (override == null) pose else pose.copy(animation = override)
+        val effective = pose.copy(animation = override ?: riding ?: pose.animation)
         play(player.tick(now, effective, motion) ?: return)
     }
 

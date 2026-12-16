@@ -17,6 +17,25 @@ import org.mockbukkit.mockbukkit.MockBukkit
 
 /** The content that ships in the jar: it loads without a diagnostic, and its species behave as the scenarios say. */
 class BuiltinContentTest {
+    @Test
+    @Tag("R-RIDE-09")
+    fun `S-12 panic checks the rider once and a dismount ends the ride`() {
+        withContent { snapshot ->
+            val world = SimWorld(seed = 6)
+            val horse = world.add("horse", behavior(snapshot, "horse"), animalValues() + ("ridden" to true))
+            world.tick(mapOf("horse" to listOf(BehaviorEvent("mount"))))
+            assertEquals("activity/ridden", horse.runtime.activePath("activity"))
+            assertTrue(horse.runtime.goto("mood", "panic"))
+            world.ticks(3)
+            assertEquals("activity/buck", horse.runtime.activePath("activity"))
+            horse.values["ridden"] = false
+            world.tick(mapOf("horse" to listOf(BehaviorEvent("dismount"))))
+            // Idle can immediately select another activity on this same tick.
+            assertTrue(horse.runtime.activePath("activity") !in setOf("activity/ridden", "activity/buck"))
+            assertEquals(1, world.journal.count { it.endsWith("-> activity/buck") })
+        }
+    }
+
     private val species = listOf("chicken", "cow", "duck", "goat", "horse", "sheep")
 
     private fun withContent(body: (CoreSnapshot) -> Unit) {

@@ -24,6 +24,10 @@ class AnimationResolverTest {
             // The variant of the mood is looked for on every link of the chain.
             Triple(quadruped, "run" to "scared", "walk_scared"),
             Triple(quadruped, "run" to null, "walk"),
+            Triple(quadruped, "ride_gallop" to "scared", "walk_scared"),
+            Triple(quadruped, "ride_trot" to null, "walk"),
+            Triple(quadruped, "ride_walk" to null, "walk"),
+            Triple(quadruped, "ride_idle" to null, "idle"),
             Triple(quadruped, "fly" to null, "idle"),
             Triple(quadruped, "lie_down" to "scared", "lie_down"),
             Triple(bird, "run" to null, "walk"),

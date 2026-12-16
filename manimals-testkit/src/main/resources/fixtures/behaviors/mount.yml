@@ -8,6 +8,14 @@ regions:
       ridden:
         animation: ride_idle
         blocks: [rest, graze]
+        transitions:
+          - when: mood=panic -> ^buck
+      buck:
+        blocks: [rest, graze]
+        on_enter:
+          - throw_rider{chance=50%}
+        transitions:
+          - when: '!(mood=panic) -> ^ridden'
     transitions:
       - on: mount -> ridden
       - on: dismount -> ^idle

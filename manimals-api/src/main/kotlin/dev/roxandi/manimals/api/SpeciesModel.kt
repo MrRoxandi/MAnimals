@@ -72,6 +72,9 @@ public sealed interface GeneSpec {
 public data class TraitSpec(
     public val id: String,
     public val chance: Double,
+    public val active: Boolean = false,
+    public val cost: Double = 0.0,
+    public val cooldown: Long = 0,
 )
 
 /** A place for cosmetics: its layer, the bones it attaches to and how many items it holds. */

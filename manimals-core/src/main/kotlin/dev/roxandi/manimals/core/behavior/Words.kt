@@ -180,6 +180,7 @@ private val WORKING_EVENTS =
         word("timeout"),
         word("need_low") { optional("need", TEXT) },
         word("need_critical") { optional("need", TEXT) },
+        word("ability") { optional("trait", TEXT) },
         word("fed") {
             optional("item", ValueType.ID)
             optional("quality", ValueType.INT)

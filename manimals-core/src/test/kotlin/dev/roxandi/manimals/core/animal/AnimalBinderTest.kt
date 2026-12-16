@@ -408,6 +408,18 @@ class AnimalBinderTest {
     private fun played() = models.journal.filter { it.startsWith("play") || it.startsWith("stop") }
 
     @Test
+    fun `the mounted gait overrides body motion until the driver leaves`() {
+        draw(HORSE, stage("adult", "test_bird"))
+        val body = spawn()
+        val animator = checkNotNull(binder.animatorOf(checkNotNull(binder.get(body))))
+        animator.ride("ride_gallop", 10.0, -6.0)
+        move(body, 0.0)
+        animator.ride(null, 0.0, 0.0)
+        move(body, 0.0)
+        assertEquals(listOf("play test_bird walk LOOP", "play test_bird idle LOOP"), played())
+    }
+
+    @Test
     fun `the movement picks the animation and the same one is not sent again`() {
         draw(HORSE, stage("adult", "test_bird"))
         val body = spawn()

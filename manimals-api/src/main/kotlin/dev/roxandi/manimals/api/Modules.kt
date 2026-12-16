@@ -82,6 +82,14 @@ public interface AnimalControl {
         effects: List<CosmeticEffects>,
     ) {}
 
+    /** Override the movement animation and lean in degrees while mounted. Null clears the override. */
+    public fun ridingPose(
+        animal: Animal,
+        animation: String?,
+        pitch: Double,
+        roll: Double,
+    ) {}
+
     /** The type of a station at [location], on the owning region. */
     public fun stationAt(location: Location): NamespacedId? = null
 

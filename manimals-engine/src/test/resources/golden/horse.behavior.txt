@@ -1,7 +1,7 @@
 behavior horse
 region activity initial activity/idle
-  transition on mount -> activity/ridden  # behaviors/mount.yml:12:13
-  transition on dismount -> activity/idle  # behaviors/mount.yml:13:13
+  transition on mount -> activity/ridden  # behaviors/mount.yml:20:13
+  transition on dismount -> activity/idle  # behaviors/mount.yml:21:13
   transition on command(name=work) -> activity/work  # behaviors/worker.yml:11:13
   interrupt on signal(name=panic) -> activity/flee priority=100  # behaviors/grazer.yml:45:13
   interrupt when "mood == 'alert'" -> activity/idle  # behaviors/grazer.yml:47:15
@@ -55,6 +55,11 @@ region activity initial activity/idle
   state activity/ridden  # behaviors/mount.yml:8:7
     animation ride_idle
     blocks rest, graze
+    transition when "mood == 'panic'" -> activity/buck  # behaviors/mount.yml:12:19
+  state activity/buck  # behaviors/mount.yml:13:7
+    blocks rest, graze
+     on_enter throw_rider(chance=0.5)  # behaviors/mount.yml:16:13
+    transition when "!(mood == 'panic')" -> activity/ridden  # behaviors/mount.yml:18:19
   state activity/work  # behaviors/worker.yml:7:7
     animation walk
     transition after 30s -> activity/idle  # behaviors/worker.yml:9:16

@@ -29,6 +29,15 @@ internal class CoreControl(
 ) : AnimalControl {
     override fun body(animal: Animal) = animals.bodyOf(animal)
 
+    override fun ridingPose(
+        animal: Animal,
+        animation: String?,
+        pitch: Double,
+        roll: Double,
+    ) {
+        animals.animatorOf(animal)?.ride(animation, pitch, roll)
+    }
+
     override fun equipment(
         animal: Animal,
         effects: List<dev.roxandi.manimals.api.CosmeticEffects>,

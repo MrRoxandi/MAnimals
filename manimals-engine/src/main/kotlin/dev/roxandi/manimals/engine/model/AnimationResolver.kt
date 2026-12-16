@@ -11,7 +11,17 @@ private const val FIRST_VARIANT = 2
 private const val LAST_VARIANT = 9
 
 // TODO(Q-99): the chain of every species; its own `fallback` replaces single links.
-private val DEFAULT_FALLBACK = mapOf("run" to "walk", "walk" to IDLE, "glide" to "fly", "fly" to "fly_idle")
+private val DEFAULT_FALLBACK =
+    mapOf(
+        "run" to "walk",
+        "walk" to IDLE,
+        "glide" to "fly",
+        "fly" to "fly_idle",
+        "ride_gallop" to "run",
+        "ride_trot" to "walk",
+        "ride_walk" to "walk",
+        "ride_idle" to IDLE,
+    )
 
 /** What the body does, and the standard animation that shows it when the state names none. */
 enum class Motion(
