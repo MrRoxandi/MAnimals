@@ -39,7 +39,13 @@ public data class ContentFile(
     val extension: String = "yml",
 ) {
     /** The path from the content root, used in diagnostics. */
-    public val path: String get() = if (category.isEmpty()) "$id.$extension" else "$category/$id.$extension"
+    public val path: String
+        get() {
+            val prefix = if (origin == FileOrigin.PACK && ':' in id) "packs/${id.substringBefore(':')}/" else ""
+            val folder = if (category.isEmpty()) "" else "$category/"
+            val local = if (prefix.isEmpty()) id else id.substringAfter(':')
+            return "$prefix$folder$local.$extension"
+        }
 }
 
 /** Where the content files come from: a folder of the server, a pack, or the jar of the plugin. */

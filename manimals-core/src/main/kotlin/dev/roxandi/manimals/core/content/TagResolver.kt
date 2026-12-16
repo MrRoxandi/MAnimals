@@ -24,6 +24,21 @@ public class TagResolver(
     private val diagnostics: MutableList<Diagnostic>,
 ) {
     public fun resolve(files: Map<String, MapNode>): Tags {
+        val groups = files.entries.groupBy { it.key.substringBefore(':', "") }
+        val items = linkedMapOf<String, Set<String>>()
+        val diet = linkedMapOf<String, Set<String>>()
+        val entities = linkedMapOf<String, Set<String>>()
+        for ((pack, group) in groups) {
+            val tags = resolveGroup(group.associate { it.key.substringAfter(':') to it.value })
+            val prefix = if (pack.isEmpty()) "" else "$pack:"
+            items += tags.items.mapKeys { prefix + it.key }
+            diet += tags.diet.mapKeys { prefix + it.key }
+            entities += tags.entities.mapKeys { prefix + it.key }
+        }
+        return Tags(items, diet, entities)
+    }
+
+    private fun resolveGroup(files: Map<String, MapNode>): Tags {
         files.filterKeys { it !in FILES }.forEach { (id, tree) ->
             diagnostics +=
                 Diagnostic(

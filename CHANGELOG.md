@@ -7,6 +7,8 @@ All notable changes to MAnimals are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- [Content packs](docs/configuration/packs.md) from folders or ZIPs, with dependencies, namespaced
+  content, priority patches, create-only model and item imports, and `/ma pack` management.
 - Natural, gene-filtered colour variants under species and breeds, breed-specific cosmetic skins,
   and animation profiles with transitions, bone layers and timed behavior events. Includes a
   pigeon with two breeds and four [example models](docs/models/).

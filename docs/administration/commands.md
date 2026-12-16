@@ -2,7 +2,7 @@
 
 MAnimals registers `/ma` through Cloud on Paper 1.21.4 and newer. All commands need the permission
 `manimals.admin`, or the matching `manimals.admin.<command>` (`reload`, `validate`, `spawn`, `inspect`, `debug`,
-`behavior`, `time`). `manimals.admin.*` grants all of them; the console always has every permission.
+`behavior`, `time`, `pack`). `manimals.admin.*` grants all of them; the console always has every permission.
 
 The arguments are plain text after `/ma`; a quoted piece stays together. A command that cannot do what it was asked
 says why instead of doing something else.
@@ -17,6 +17,19 @@ says why instead of doing something else.
 `reload` builds the content again and keeps the old content on an error. `validate` runs the same checks without
 publishing anything. Both list every error and warning with its file and line. With `species`, `validate` also says
 whether that species is in the published content.
+
+## Content packs
+
+```text
+/ma pack list
+/ma pack info <id>
+/ma pack enable <id>
+/ma pack disable <id>
+```
+
+`manimals.admin.pack` grants these commands. `list` shows the last published packs and any missing
+requirements. `info` includes authors and priority. Both switches reload content and persist on success.
+See [installing and authoring packs](../configuration/packs.md).
 
 ## Spawning
 

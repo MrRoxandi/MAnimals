@@ -3,6 +3,7 @@
 ## Configuration
 
 - [config.yml](configuration/config.md)
+- [Content packs](configuration/packs.md)
 - [Curves](configuration/curves.md)
 - [Species and breeds](configuration/species.md)
 - [Needs and realism presets](configuration/needs.md)

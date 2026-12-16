@@ -18,6 +18,19 @@ private fun read(
 
 class CurveTest {
     @Test
+    fun `pack curve lookup follows the expression file and falls back to global`() {
+        val global = read("bite: [[0, 0], [1, 1]]\nother: [[0, 0], [1, 2]]")
+        val curves = global + ("sky:bite" to global.getValue("other"))
+        val compiler = ExpressionCompiler(testRegistry(), VirtualClock(), curves) {}
+        val diagnostics = mutableListOf<Diagnostic>()
+        val at = dev.roxandi.quill.core.SourcePos("packs/sky/behaviors/hunt.yml", 1, 1)
+        val formula = compiler.formula("curve(bite, 1) + curve(other, 1)", at, diagnostics)
+        assertEquals(4.0, formula?.evaluateGame(FakeContext(), 0.0))
+        assertEquals(1.0, compiler.formula("curve(bite, 1)", AT, diagnostics)?.evaluateGame(FakeContext(), 0.0))
+        assertNull(compiler.formula("java.lang.Runtime.getRuntime()", at, diagnostics))
+    }
+
+    @Test
     fun `a curve is linear between its points and flat outside them`() {
         val curve = read(Fixtures.all().getValue("curves.yml")).getValue("lay_by_hunger")
         val table =

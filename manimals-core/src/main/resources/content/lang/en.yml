@@ -8,7 +8,7 @@ command:
   noTarget: "MAnimals: point at an animal or give its entity id"
   noBehavior: "MAnimals: this animal has no behavior"
   usage: |-
-    MAnimals: /ma <reload|validate|spawn|inspect|debug|behavior|time>
+    MAnimals: /ma <reload|validate|spawn|inspect|debug|behavior|time|pack>
     MAnimals: /ma spawn <species> [breed] [gene=value…] [--at world,x,y,z]
     MAnimals: /ma inspect [entity] [--source <path>]
     MAnimals: /ma debug <lod|tag>
@@ -17,6 +17,15 @@ command:
   reload:
     done: "content revision {revision} published"
     failed: "content is not reloaded; revision {revision} stays"
+  pack:
+    usage: "/ma pack list | /ma pack info|enable|disable <id>"
+    unknown: "Unknown pack. Run /ma pack list."
+    empty: "No content packs installed."
+    active: "active"
+    disabled: "disabled"
+    requires: "requires"
+    priority: "Priority"
+    authors: "Authors"
   cosmetic:
     usage: "/ma cosmetic tune <item> <species> <x> <y> <z> <scale>"
     saved: "Fit saved. Run /ma reload to apply."

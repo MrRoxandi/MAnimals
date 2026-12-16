@@ -89,8 +89,17 @@ public class Localization(
             Localization(
                 files
                     .filterKeys { it.startsWith("lang/") }
-                    .mapKeys { (key, _) -> key.removePrefix("lang/").lowercase(Locale.ROOT) }
-                    .mapValues { (_, root) -> flatten(root) },
+                    .entries
+                    .groupBy { it.key.removePrefix("lang/").substringAfter(':').lowercase(Locale.ROOT) }
+                    .mapValues { (_, group) ->
+                        buildMap {
+                            for ((key, root) in group) {
+                                val pack = key.removePrefix("lang/").substringBefore(':', "")
+                                val prefix = if (pack.isEmpty()) "" else "$pack:"
+                                for ((name, value) in flatten(root)) put(prefix + name, value)
+                            }
+                        }
+                    },
                 log,
             )
 

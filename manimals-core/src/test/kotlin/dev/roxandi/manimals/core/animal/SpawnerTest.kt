@@ -3,6 +3,7 @@ package dev.roxandi.manimals.core.animal
 import dev.roxandi.manimals.api.Gene
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.core.MAnimalsCore
+import dev.roxandi.manimals.core.command.MaCommands
 import dev.roxandi.manimals.testkit.SeededRandom
 import org.bukkit.Location
 import org.bukkit.NamespacedKey
@@ -81,6 +82,31 @@ class SpawnerTest {
     private fun spawn(): Individual = core.spawner().spawn(horse, location, "arab") as Individual
 
     private fun horses() = location.world.entities.filterIsInstance<Horse>()
+
+    @Test
+    @Tag("R-CFG-15")
+    fun `pack commands freeze and restore only the namespaced horse`() {
+        val pack = root.resolve("packs/farm").createDirectories()
+        pack.resolve("pack.yml").writeText("id: farm\nversion: 1.2.0\nauthors: [Ada]")
+        pack.resolve("species").createDirectories().resolve("horse.yml").writeText(HORSE_FILE)
+        core.reload()
+        val commands = MaCommands(core, mock)
+
+        fun run(line: String) = commands.handle(mock.consoleSender, "pack $line").joinToString()
+
+        assertTrue("farm" in run("list"))
+        assertTrue("Ada" in run("info farm"))
+        assertEquals(listOf("farm"), commands.suggest(mock.consoleSender, "pack disable fa"))
+        val animal = core.spawner().spawn(NamespacedId.of("farm", "horse"), location, "arab") as Individual
+        val body = horses().single()
+        run("disable farm")
+        core.reload()
+        assertNull(core.animals().get(body))
+        assertEquals(animal.id, IndividualCodec().read(body.persistentDataContainer)?.id)
+        assertTrue(horse in checkNotNull(core.snapshot()).species)
+        run("enable farm")
+        assertEquals(animal.id, (core.animals().get(body) as Individual).id)
+    }
 
     @Test
     @Tag("R-SPC-05")
