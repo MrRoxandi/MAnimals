@@ -4,6 +4,7 @@ import dev.roxandi.manimals.api.Lod
 import dev.roxandi.manimals.api.SimulationTurn
 import dev.roxandi.manimals.api.providers.ModelTransform
 import dev.roxandi.manimals.api.providers.Vec3
+import dev.roxandi.manimals.core.scheduler.nearbyEntities
 import dev.roxandi.manimals.modules.rp.domain.Memories
 import dev.roxandi.manimals.modules.shared.MODEL
 import dev.roxandi.manimals.modules.shared.ModuleRig
@@ -140,12 +141,12 @@ class InteractionModuleTest {
 
     @Test
     fun `missing dependencies and failed pickup leave the cooldown available`() {
-        val actions = InteractionModule(rig, plugin) { memory }
+        val actions = InteractionModule(rig, plugin, ::nearbyEntities) { memory }
         val tool = ItemStack(Material.BUNDLE)
         player.isSneaking = true
         assertFalse(actions.onInteract(animal, player, tool))
         rig.bodyOf = HorseMock(rig.server, animal.id)
-        assertFalse(InteractionModule(rig, plugin) { null }.onInteract(animal, player, tool))
+        assertFalse(InteractionModule(rig, plugin, ::nearbyEntities) { null }.onInteract(animal, player, tool))
         actions.onInteract(animal, player, tool)
         assertTrue(rig.emitted.isEmpty())
         assertTrue(actions.onInteract(animal, player, ItemStack(Material.CHEST_MINECART)))
@@ -158,7 +159,7 @@ class InteractionModuleTest {
         rig.bodyOf = body
         rig.backend.bones[MODEL] = setOf("hit#head", "scar#neck")
         rig.backend.transforms["hit#head"] = ModelTransform(offset = Vec3(1.0, 101.0, 1.0))
-        val actions = InteractionModule(rig, plugin) { memory }
+        val actions = InteractionModule(rig, plugin, ::nearbyEntities) { memory }
         player.isSneaking = true
         player.inventory.setItemInMainHand(ItemStack(Material.BRUSH))
         actions.clicked(PlayerInteractAtEntityEvent(player, body, Vector()))
@@ -174,7 +175,7 @@ class InteractionModuleTest {
     @Test
     fun `only one treat consumed and inspection reports scars to its viewer`() {
         rig.bodyOf = HorseMock(rig.server, animal.id)
-        val actions = InteractionModule(rig, plugin) { memory }
+        val actions = InteractionModule(rig, plugin, ::nearbyEntities) { memory }
         val sugar = ItemStack(Material.SUGAR, 2)
         assertFalse(actions.onInteract(animal, player, sugar))
         player.isSneaking = true
@@ -195,7 +196,7 @@ class InteractionModuleTest {
         player.isSneaking = true
         val near = rig.server.addPlayer().apply { teleport(here.clone().add(3.0, 0.0, 4.0)) }
         val far = rig.server.addPlayer().apply { teleport(here.clone().add(4.0, 0.0, 4.0)) }
-        val actions = InteractionModule(rig, plugin) { memory }
+        val actions = InteractionModule(rig, plugin, ::nearbyEntities) { memory }
         actions.settings = RpRules(YamlLoader.load("config.yml", "rp: {emote_radius: 5}").root as MapNode)
         assertTrue(actions.onInteract(animal, player, ItemStack(Material.FEATHER)))
         assertNotNull(near.nextMessage())

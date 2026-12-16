@@ -1,9 +1,13 @@
 package truffles
 
 import dev.roxandi.manimals.api.Animal
+import dev.roxandi.manimals.api.BehaviorStateType
+import dev.roxandi.manimals.api.BehaviorStatus
 import dev.roxandi.manimals.api.ControllerResolveEvent
 import dev.roxandi.manimals.api.MovementController
 import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.api.Registries
+import dev.roxandi.manimals.api.Registry
 import dev.roxandi.manimals.api.RideContext
 import dev.roxandi.manimals.api.RideInput
 import dev.roxandi.manimals.api.RideState
@@ -20,7 +24,23 @@ import org.junit.jupiter.api.Test
 class TrufflesModuleTest {
     private val riding = mockk<Riding>()
     private val plugin = mockk<Plugin>(relaxed = true)
-    private val module = TrufflesModule(riding, plugin)
+    private val module = TrufflesModule(riding, plugin) { animal, _ -> "sniffer" in animal.traits }
+
+    @Test
+    fun `a truffle search reports the host result to the behavior`() {
+        val types = mockk<Registry<BehaviorStateType>>()
+        val registries = mockk<Registries>()
+        every { registries.behaviorStates } returns types
+        val state = slot<BehaviorStateType>()
+        every { types.register(capture(state), false) } returns Unit
+        module.onLoad(registries)
+        assertEquals(module.id, state.captured.id)
+        val animal = mockk<Animal>()
+        every { animal.traits } returnsMany listOf(setOf("sniffer"), emptySet())
+        val hunt = state.captured.create(emptyMap())
+        assertEquals(BehaviorStatus.DONE, hunt.onTick(animal, mockk()))
+        assertEquals(BehaviorStatus.FAILED, hunt.onTick(animal, mockk()))
+    }
 
     @Test
     fun `R-RIDE-02 only a ridden war mount in air gets the override`() {

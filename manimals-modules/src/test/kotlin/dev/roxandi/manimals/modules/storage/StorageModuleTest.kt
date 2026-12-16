@@ -85,7 +85,10 @@ private class Rig :
     AnimalControl,
     Animals,
     Ownership {
-    val server = MockBukkit.mock()
+    val regions =
+        dev.roxandi.manimals.modules.shared
+            .RegionServer()
+    val server = MockBukkit.mock(regions)
     val plugin = MockBukkit.createMockPlugin()
     val world = server.addSimpleWorld("farm")
     val table = Table()
@@ -321,6 +324,12 @@ class StorageModuleTest {
         val item = checkNotNull(module.store(rig.add(1), rig.server.addPlayer()))
         val token = checkNotNull(module.token(item))
         assertTrue(rig.table.claim(token, null, "${UUID(8, 8)}:${rig.world.uid}:0:0"))
+        rig.regions.foreignChunkX = 0
+        assertNull(module(rig).release(item, Location(rig.world, 17.0, 100.0, 1.0)))
+        rig.regions.foreignChunkX = 1
+        assertNull(module(rig).release(item, Location(rig.world, 17.0, 100.0, 1.0)))
+        assertEquals(0, spawned)
+        rig.regions.foreignChunkX = null
         assertNotNull(module(rig).release(item, Location(rig.world, 1.0, 100.0, 1.0)))
         assertEquals(1, spawned)
         assertTrue(rig.table.rows.isEmpty())

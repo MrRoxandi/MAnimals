@@ -46,7 +46,8 @@ private fun List<Source>.forbid(
     }
 
 // Only the supertype list counts: taking a clock as a constructor parameter does not make a class a clock.
-private const val PARENS = """\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)"""
+// Alternatives have disjoint prefixes; avoid a recursive regex frame per constructor character.
+private const val PARENS = """\((?:[^()]++|\((?:[^()]++|\([^()]*\))*+\))*+\)"""
 private const val SUPERTYPE = """(?:[\w.]+(?:<[^<>{}]*>)?(?:$PARENS)?\s*,\s*)*(?:[\w.]+\.)?"""
 
 private fun Source.implements(type: String) =
@@ -149,7 +150,20 @@ fun randomnessOnlyInRandomSources(sources: List<Source>) =
 fun bukkitSchedulerOnlyInPaperScheduler(sources: List<Source>) =
     sources.forbid(
         Regex("""\bBukkit\.getScheduler\b|\bBukkitRunnable\b|\b(server|getServer\(\))\.(scheduler|getScheduler)\b"""),
-    ) { !it.path.endsWith("/PaperScheduler.kt") }
+    ) { !it.path.endsWith("/PaperScheduler.kt") } +
+        sources.forbid(
+            Regex("""\bworld\.(entities|getEntities|getEntitiesByClass)\b"""),
+        ) { it.isMain && !it.path.endsWith("/PaperScheduler.kt") } +
+        sources.forbid(
+            Regex("""\b(getNearbyEntities|getNearbyPlayers)\s*\("""),
+        ) { it.isMain && !it.path.endsWith("/RegionQueries.kt") } +
+        sources.forbid(
+            Regex(
+                """\.(?:loadedChunks|getLoadedChunks|get(?:GlobalRegion|Region|Async)Scheduler)\b""" +
+                    """|\.(?:globalRegion|region|async)Scheduler\b""" +
+                    """|\.(?:scheduler|getScheduler\(\))\.(?:execute|run|runDelayed|runAtFixedRate)\b""",
+            ),
+        ) { it.isMain && !it.path.endsWith("/FoliaScheduler.kt") }
 
 // Rule 10.
 fun animalModulesAreRegisteredAndTested(sources: List<Source>): List<String> {

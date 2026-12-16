@@ -8,6 +8,15 @@ import org.bukkit.entity.Entity
  * scheduler is the only place that knows about the server's threads.
  */
 public interface AnimalScheduler {
+    /** Regionized servers drive animation on each model's own entity clock. */
+    public val independentRegions: Boolean get() = false
+
+    /** Still usable during shutdown, after normal scheduling has stopped. */
+    public fun owns(entity: Entity): Boolean = true
+
+    /** Recover bodies already present at enable, delivering each on its owner. */
+    public fun forEachLoaded(visit: (Entity) -> Unit): Unit = Unit
+
     /**
      * Runs [task] in the context of [entity], the only place its world may change. A scheduler runs it at once when
      * the caller is already in that context, so a tick that owns its animals pays no task per animal.

@@ -151,7 +151,10 @@ private class Rig :
     MAnimals,
     AnimalControl,
     Animals {
-    val server = MockBukkit.mock()
+    val regions =
+        dev.roxandi.manimals.modules.shared
+            .RegionServer()
+    val server = MockBukkit.mock(regions)
     val world = QuietWorld().also { server.addWorld(it) }
     val index = Index()
     val taming = FakeTaming(this)
@@ -245,6 +248,28 @@ private class Rig :
 }
 
 class OwnershipModuleTest {
+    @Test
+    fun `a transfer removes grants and replaces the owner index`() {
+        val rig = Rig()
+        val module = module(rig)
+        val a = rig.server.addPlayer().uniqueId
+        val b = rig.server.addPlayer().uniqueId
+        val pony = rig.add(1)
+        rig.taming.tame(pony, a, "feeding", 10.0)
+        assertTrue(module.grant(pony, b, setOf(AccessRights.FEED)))
+        assertTrue(rig.taming.tame(rig.add(2), b, "feeding", 10.0))
+        assertTrue(AnimalTameEvent(pony, b, "transfer").callEvent())
+        rig.taming.owners[pony.id] = b
+        dev.roxandi.manimals.api
+            .AnimalOwnershipTransfer(pony, a, b)
+            .callEvent()
+        assertEquals(b, rig.index.get(pony.id)?.owner)
+        assertTrue(module.access(pony).isEmpty())
+        rig.index.entries.remove(pony.id) // Simulate the queued SQL write not being visible yet.
+        assertFalse(rig.taming.tame(rig.add(3), b, "feeding", 10.0))
+        assertTrue(rig.taming.tame(rig.add(4), a, "feeding", 10.0))
+    }
+
     @TempDir
     lateinit var folder: Path
 
@@ -496,6 +521,10 @@ class OwnershipModuleTest {
         module.summon(pony.id, owner) { results += it }
         assertEquals(false, results.last())
         rig.taming.trust = 90.0
+        rig.regions.local = false
+        module.summon(pony.id, owner) { results += it }
+        assertEquals(false, results.last())
+        rig.regions.local = true
         module.summon(pony.id, stranger) { results += it }
         assertEquals(false, results.last())
         module.summon(pony.id, owner) { results += it }

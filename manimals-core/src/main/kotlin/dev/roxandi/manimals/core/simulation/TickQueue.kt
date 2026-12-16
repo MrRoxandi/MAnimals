@@ -38,6 +38,7 @@ public class TickQueue<K : Any>(
 
     /** Nanoseconds the last [tick] spent on its animals: the choice, the turns it ran, and the work of the earlier
      * turns that a scheduler ran outside it. */
+    @Volatile
     public var lastNanos: Long = 0
         private set
 

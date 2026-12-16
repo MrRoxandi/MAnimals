@@ -224,6 +224,25 @@ private class Bond : Listener {
 }
 
 class TamingModuleTest {
+    @Test
+    @Tag("R-RP-05")
+    fun `only the current owner can transfer and a veto leaves the bond intact`() {
+        val rig = Rig(setOf(TamingMethods.FEEDING))
+        val (module, bond) = module(rig)
+        val a = UUID(1, 2)
+        val b = UUID(2, 3)
+        assertFalse(module.transfer(rig.animal, a, b))
+        assertTrue(module.tame(rig.animal, a, TamingMethods.FEEDING, 30.0))
+        bond.veto = true
+        assertFalse(module.transfer(rig.animal, a, b))
+        assertEquals(30.0, module.trust(rig.animal))
+        bond.veto = false
+        assertFalse(module.transfer(rig.animal, a, a))
+        assertTrue(module.transfer(rig.animal, a, b))
+        assertEquals(b, module.owner(rig.animal))
+        assertFalse(module.transfer(rig.animal, a, b))
+    }
+
     @TempDir
     lateinit var folder: Path
 

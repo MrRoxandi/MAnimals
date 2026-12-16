@@ -114,6 +114,43 @@ class LodTest {
     private lateinit var binder: AnimalBinder
     private lateinit var spawner: CoreSpawner
 
+    @Test
+    @Tag("R-SIM-10")
+    fun `a stalled region gets one pending turn and a rebound body rejects old work`() {
+        val pending = mutableListOf<() -> Unit>()
+        val delayed =
+            object : AnimalScheduler by Immediate {
+                override fun runOnEntity(
+                    entity: Entity,
+                    task: () -> Unit,
+                ) {
+                    pending += task
+                }
+            }
+        binder =
+            AnimalBinder(
+                service,
+                codec,
+                { _, _ -> },
+                clock,
+                delayed,
+                { 1 },
+                {},
+                modules = { listOf(recorder) },
+            )
+        val body = spawn()
+        binder.think(1)
+        binder.think(2)
+        assertEquals(1, pending.size)
+        binder.release(body)
+        binder.bind(body)
+        pending.removeAt(0).invoke()
+        assertEquals(0, levels.size)
+        binder.think(3)
+        pending.single().invoke()
+        assertEquals(1, levels.size)
+    }
+
     @BeforeEach
     fun setUp() {
         mock = MockBukkit.mock()

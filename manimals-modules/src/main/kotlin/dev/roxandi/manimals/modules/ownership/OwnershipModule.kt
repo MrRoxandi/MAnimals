@@ -6,6 +6,7 @@ import dev.roxandi.manimals.api.Animal
 import dev.roxandi.manimals.api.AnimalBirthEvent
 import dev.roxandi.manimals.api.AnimalBondChangeEvent
 import dev.roxandi.manimals.api.AnimalModule
+import dev.roxandi.manimals.api.AnimalOwnershipTransfer
 import dev.roxandi.manimals.api.AnimalTameEvent
 import dev.roxandi.manimals.api.BondReasons
 import dev.roxandi.manimals.api.ContentSnapshot
@@ -34,6 +35,7 @@ import net.kyori.adventure.text.minimessage.MiniMessage
 import org.bukkit.Chunk
 import org.bukkit.Location
 import org.bukkit.Material
+import org.bukkit.entity.Entity
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
@@ -56,6 +58,7 @@ public class OwnershipModule(
     private val dataFolder: Path? = null,
     private val log: (String) -> Unit = {},
     private val schedule: (Location, () -> Unit) -> Unit = { _, task -> task() },
+    private val onEntity: (Entity, () -> Unit) -> Unit = { _, task -> task() },
 ) : AnimalModule,
     Ownership,
     Listener {
@@ -163,32 +166,57 @@ public class OwnershipModule(
         val world = entry?.world?.let(plugin.server::getWorld)
         if (entry == null || world == null) return done(false)
         val place = Location(world, entry.x, entry.y, entry.z)
-        world.getChunkAtAsync(place).thenAccept { chunk ->
-            schedule(place) {
-                val animals = services.animals()
-                val found =
-                    animals.loaded(animal) ?: chunk.entities.firstNotNullOfOrNull {
-                        animals.get(it)?.takeIf { candidate -> candidate.id == animal }
-                    }
-                val body = found?.let(control::body)
-                if (body != null && can(found, player.uniqueId, AccessRights.MANAGE) && whistles(found)) {
-                    body.teleportAsync(player.location).whenComplete { ok, _ -> done(ok == true) }
-                } else {
-                    done(false)
-                }
+        val actor = player.uniqueId
+        val reply: (Boolean) -> Unit = { ok -> onEntity(player) { done(ok) } }
+        world.getChunkAtAsync(place).whenComplete { chunk, failure ->
+            if (failure != null || chunk == null) return@whenComplete reply(false)
+            onEntity(player) {
+                val destination = player.location
+                schedule(place) { summonFrom(chunk, animal, actor, destination, reply) }
             }
+        }
+    }
+
+    private fun summonFrom(
+        chunk: Chunk,
+        animal: UUID,
+        actor: UUID,
+        destination: Location,
+        reply: (Boolean) -> Unit,
+    ) {
+        val animals = services.animals()
+        val found =
+            animals.loaded(animal) ?: chunk.entities.firstNotNullOfOrNull {
+                animals.get(it)?.takeIf { candidate -> candidate.id == animal }
+            } ?: return reply(false)
+        val body = control.body(found) ?: return reply(false)
+        if (plugin.server.isOwnedByCurrentRegion(body) && can(found, actor, AccessRights.MANAGE) && whistles(found)) {
+            body.teleportAsync(destination).whenComplete { ok, _ -> reply(ok == true) }
+        } else {
+            reply(false)
         }
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public fun taming(event: AnimalTameEvent) {
         val player = plugin.server.getPlayer(event.player)
+        if (player != null && !plugin.server.isOwnedByCurrentRegion(player)) {
+            event.isCancelled = true
+            return
+        }
         val limit = player?.let(::limit) ?: rules.defaultLimit
         val body = control.body(event.animal)
         val reason =
             when {
                 overLimit(countOf(event.player), limit) -> "ownership.limit"
-                body != null && chunkFull(animalsIn(body.chunk), rules.perChunk) -> "ownership.chunk"
+
+                event.method != "transfer" && body != null &&
+                    chunkFull(
+                        animalsIn(body.chunk),
+                        rules.perChunk,
+                    )
+                -> "ownership.chunk"
+
                 else -> null
             }
         if (reason != null) {
@@ -200,6 +228,17 @@ public class OwnershipModule(
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public fun birth(event: AnimalBirthEvent.Pre) {
         if (chunkFull(animalsIn(event.location.chunk), rules.perChunk)) event.isCancelled = true
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public fun transferred(event: AnimalOwnershipTransfer) {
+        val animal = event.animal
+        val name = state(animal)?.name
+        control.writeData(animal, OwnershipData, OwnershipState(name = name))
+        store(animal, event.owner, name, newOwner = true)
+        // The index write is queued; a read here could still see the previous owner.
+        counts.computeIfPresent(event.previous) { _, count -> (count - 1).coerceAtLeast(0) }
+        counts.computeIfPresent(event.owner) { _, count -> count + 1 }
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
@@ -238,7 +277,7 @@ public class OwnershipModule(
         val animal = services.animals().get(event.rightClicked) ?: return
         val player = event.player
         if (services.taming()?.owner(animal) == null || player.hasPermission(BYPASS)) return
-        val held = player.inventory.itemInMainHand.type
+        val held = player.inventory.getItem(event.hand).type
         if (held.isAir) return
         val right = interactionRight(animal, player, held)
         if (!can(animal, player.uniqueId, right)) {
@@ -252,6 +291,7 @@ public class OwnershipModule(
         player: Player,
         held: Material,
     ): String {
+        if (held == Material.LEAD) return AccessRights.MANAGE
         if (player.isSneaking) {
             val spec = services.species().get(animal.species)?.reproduction
             val item = registries.itemProviders.refOf(player.inventory.itemInMainHand)

@@ -23,22 +23,37 @@ class ExpressionCompiler(
     private val warn: (String) -> Unit,
 ) {
     private val registry = registry
-    private val scope =
-        registry.scope().also { scope -> if (curves.isNotEmpty()) scope.curves(curves) }
-    private val compiler =
-        QuillCompiler(scope, TickClock(clock), DurationUnit.TICKS) { warn("${it.pos}: ${it.message}") }
+    private val tickClock = TickClock(clock)
+    private val curves = curves
+    private val global = compiler(curves)
+    private val byPack = mutableMapOf<String, QuillCompiler>()
+
+    private fun compiler(named: Map<String, Curve>): QuillCompiler {
+        val scope = registry.scope()
+        if (named.isNotEmpty()) scope.curves(named)
+        return QuillCompiler(scope, tickClock, DurationUnit.TICKS) { warn("${it.pos}: ${it.message}") }
+    }
+
+    private fun compiler(at: SourcePos): QuillCompiler {
+        if (!at.file.startsWith("packs/")) return global
+        val prefix = at.file.removePrefix("packs/").substringBefore('/') + ":"
+        return byPack.getOrPut(prefix) {
+            val local = curves.filterKeys { it.startsWith(prefix) }.mapKeys { it.key.removePrefix(prefix) }
+            if (local.isEmpty()) global else compiler(curves + local)
+        }
+    }
 
     fun condition(
         source: String,
         at: SourcePos,
         diagnostics: MutableList<Diagnostic>,
-    ): CompiledExpr<Boolean>? = compile(source, at, diagnostics) { sink -> compiler.condition(source, at, sink) }
+    ): CompiledExpr<Boolean>? = compile(source, at, diagnostics) { sink -> compiler(at).condition(source, at, sink) }
 
     fun formula(
         source: String,
         at: SourcePos,
         diagnostics: MutableList<Diagnostic>,
-    ): CompiledExpr<Double>? = compile(source, at, diagnostics) { sink -> compiler.formula(source, at, sink) }
+    ): CompiledExpr<Double>? = compile(source, at, diagnostics) { sink -> compiler(at).formula(source, at, sink) }
 
     @Suppress("ReturnCount")
     private fun <T : Any> compile(

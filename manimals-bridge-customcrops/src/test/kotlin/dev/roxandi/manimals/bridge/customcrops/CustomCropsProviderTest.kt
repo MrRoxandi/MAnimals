@@ -47,10 +47,19 @@ class CustomCropsProviderTest {
     private val config = mockk<CropConfig>()
     private lateinit var world: WorldMock
     private lateinit var provider: CustomCropsProvider
+    private var local = true
 
     @BeforeEach
     fun setUp() {
-        MockBukkit.mock()
+        MockBukkit.mock(
+            object : org.mockbukkit.mockbukkit.ServerMock() {
+                override fun isOwnedByCurrentRegion(
+                    world: World,
+                    chunkX: Int,
+                    chunkZ: Int,
+                ) = local
+            },
+        )
         world = WorldMock()
         every { api.getCustomCropsWorld(any<World>()) } returns crops
         every { crops.bukkitWorld() } returns world
@@ -111,6 +120,13 @@ class CustomCropsProviderTest {
         every { crop.config(state) } returns null
 
         assertNull(provider.cropAt(block()))
+    }
+
+    @Test
+    @Tag("R-SIM-10")
+    fun `foreign chunks are skipped before asking the crop plugin for their contents`() {
+        local = false
+        assertTrue(provider.cropsAround(Location(world, 0.0, 10.0, 0.0), 8.0).isEmpty())
     }
 
     @Test

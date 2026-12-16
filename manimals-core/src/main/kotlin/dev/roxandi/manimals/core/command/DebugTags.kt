@@ -1,6 +1,10 @@
 package dev.roxandi.manimals.core.command
 
+import dev.roxandi.manimals.core.behavior.local
 import dev.roxandi.manimals.core.scheduler.AnimalScheduler
+import dev.roxandi.manimals.core.scheduler.nearby
+import dev.roxandi.manimals.core.scheduler.ownsSightLine
+import dev.roxandi.manimals.core.scheduler.regionized
 import net.kyori.adventure.text.Component
 import org.bukkit.Location
 import org.bukkit.Server
@@ -32,7 +36,7 @@ internal class DebugTags(
     private val server: Server,
     private val scheduler: AnimalScheduler,
     private val lines: (Entity) -> List<String>?,
-    private val create: (Entity) -> TagDisplay = ::floatingText,
+    private val create: (Entity) -> TagDisplay = { floatingText(it, scheduler) },
 ) {
     private val tags = ConcurrentHashMap<UUID, TagDisplay>()
 
@@ -55,19 +59,17 @@ internal class DebugTags(
     fun tick() {
         tags.forEach { (id, display) ->
             val body = server.getEntity(id)
-            if (body == null || !body.isValid || !display.isValid) {
-                display.remove()
-                tags.remove(id)
+            if (body == null) {
+                if (tags.remove(id, display)) display.remove()
                 return@forEach
             }
             scheduler.runOnEntity(body) {
                 if (tags[id] !== display) return@runOnEntity
-                display.move(body.location.add(0.0, body.height + TAG_RISE, 0.0))
-                val text = lines(body)
+                val text = if (body.isValid && display.isValid) lines(body) else null
                 if (text == null) {
-                    display.remove()
-                    tags.remove(id)
+                    if (tags.remove(id, display)) display.remove()
                 } else {
+                    display.move(body.location.add(0.0, body.height + TAG_RISE, 0.0))
                     display.text(text)
                 }
             }
@@ -92,63 +94,78 @@ internal class Nameplates(
     private val radius: () -> Double,
     private val rows: (Entity) -> List<String>?,
     private val isDebug: (Entity) -> Boolean,
-    private val create: (Entity) -> TagDisplay = ::floatingText,
+    private val create: (Entity) -> TagDisplay = { floatingText(it, scheduler) },
 ) {
-    private val plates = ConcurrentHashMap<UUID, TagDisplay>()
+    private class Plate(
+        val display: TagDisplay,
+        val seen: Long,
+    )
+
+    private val plates = ConcurrentHashMap<UUID, Plate>()
+
+    @Volatile
+    private var generation = 0L
 
     /**
      * Shows the plate of every animal a sneaking player stands near and takes the rest away; call it on the server
      * thread. The plate itself is built and moved on the thread of its animal.
      */
     fun tick() {
-        val wanted = wanted()
-        plates.keys
-            .toList()
-            .filter { it !in wanted }
-            .forEach { id -> plates.remove(id)?.remove() }
-        wanted.forEach { (id, seen) ->
-            val (body, text) = seen
-            val plate = plates[id]
-            scheduler.runOnEntity(body) {
-                if (plates[id] !== plate && plate != null) return@runOnEntity
-                if (plate != null && (!body.isValid || !plate.isValid)) {
-                    plate.remove()
-                    plates.remove(id)
-                    return@runOnEntity
+        val pass = ++generation
+        val reach = radius()
+        server.onlinePlayers.forEach { player ->
+            scheduler.runOnEntity(player) {
+                if (pass != generation || !player.isSneaking) return@runOnEntity
+                player.nearby(reach).forEach body@{ entity ->
+                    if (!entity.local() || !entity.isValid || isDebug(entity)) return@body
+                    val text = rows(entity) ?: return@body
+                    if (player.ownsSightLine(entity) && player.hasLineOfSight(entity)) show(entity, text, pass)
                 }
-                val display = plate ?: create(body).also { plates[id] = it }
-                display.move(body.location.add(0.0, body.height + TAG_RISE, 0.0))
-                display.text(text)
             }
         }
+        // Region callbacks finish after this method returns. Expire only completed passes there.
+        val oldest = if (regionized) pass - 1 else pass
+        expire(oldest)
+    }
+
+    private fun expire(oldest: Long) {
+        plates.forEach { (id, plate) ->
+            if (plate.seen < oldest && plates.remove(id, plate)) plate.display.remove()
+        }
+    }
+
+    private fun show(
+        entity: Entity,
+        text: List<String>,
+        pass: Long,
+    ) {
+        val id = entity.uniqueId
+        val plate = plates[id]
+        if (plate?.seen == pass || pass != generation) return
+        val display =
+            if (plate != null && plate.display.isValid) {
+                plate.display
+            } else {
+                plate?.display?.remove()
+                create(entity)
+            }
+        plates[id] = Plate(display, pass)
+        display.move(entity.location.add(0.0, entity.height + TAG_RISE, 0.0))
+        display.text(text)
     }
 
     /** Takes every plate away; the plugin stops or the nameplate is switched off. */
     fun removeAll() {
-        plates.values.forEach(TagDisplay::remove)
+        generation++
+        plates.values.forEach { it.display.remove() }
         plates.clear()
-    }
-
-    // The animals a sneaking player stands near, with a line of sight and without the debug tag, and their rows, which
-    // are built once for the check and the plate alike.
-    private fun wanted(): Map<UUID, Pair<Entity, List<String>>> {
-        val reach = radius()
-        val result = HashMap<UUID, Pair<Entity, List<String>>>()
-        server.onlinePlayers.forEach { player ->
-            if (!player.isSneaking) return@forEach
-            val bodies = player.getNearbyEntities(reach, reach, reach)
-            bodies.forEach body@{ entity ->
-                if (isDebug(entity)) return@body
-                val text = rows(entity) ?: return@body
-                if (!player.hasLineOfSight(entity)) return@body
-                result[entity.uniqueId] = entity to text
-            }
-        }
-        return result
     }
 }
 
-private fun floatingText(entity: Entity): TagDisplay {
+private fun floatingText(
+    entity: Entity,
+    scheduler: AnimalScheduler,
+): TagDisplay {
     val display =
         entity.world.spawn(
             entity.location.clone().add(0.0, entity.height + TAG_RISE, 0.0),
@@ -159,18 +176,20 @@ private fun floatingText(entity: Entity): TagDisplay {
             it.isPersistent = false
         }
     return object : TagDisplay {
-        override val isValid: Boolean get() = display.isValid
+        override val isValid: Boolean get() = display.local() && display.isValid
 
         override fun text(lines: List<String>) {
-            display.text(Component.text(lines.joinToString("\n")))
+            scheduler.runOnEntity(display) { display.text(Component.text(lines.joinToString("\n"))) }
         }
 
         override fun move(to: Location) {
-            display.teleport(to)
+            scheduler.runOnEntity(display) {
+                if (regionized) display.teleportAsync(to) else display.teleport(to)
+            }
         }
 
         override fun remove() {
-            display.remove()
+            if (display.local()) display.remove() else scheduler.runOnEntity(display) { display.remove() }
         }
     }
 }

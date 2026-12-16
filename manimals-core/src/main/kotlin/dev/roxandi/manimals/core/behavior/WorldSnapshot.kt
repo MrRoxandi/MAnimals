@@ -4,6 +4,7 @@ import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.providers.ProtectionFlags
 import dev.roxandi.manimals.api.providers.ProtectionProvider
 import dev.roxandi.manimals.api.providers.SeasonProvider
+import dev.roxandi.manimals.core.scheduler.nearby
 import dev.roxandi.manimals.core.time.dayTime
 import dev.roxandi.manimals.engine.behavior.BehaviorEvent
 import dev.roxandi.manimals.engine.behavior.Call
@@ -78,7 +79,7 @@ internal class WorldSnapshot(
     /** The temperature where the animal is, or null without a `SeasonProvider`. */
     val temperature: Double? = null,
     /** The owner when they are online, else null. */
-    val owner: Player? = null,
+    val owner: UUID? = null,
     /** How far the owner is, or null when they are offline or in another world. */
     val ownerDistance: Double? = null,
     /** The trust in the owner, 0 for a wild animal. */
@@ -141,8 +142,8 @@ internal class WorldSnapshotCollector(
             held = seen.held,
             season = season?.season(world)?.lowercase(),
             temperature = season?.temperature(world, location),
-            owner = owner,
-            ownerDistance = owner?.takeIf { it.world == world }?.location?.distance(location),
+            owner = bonded?.owner?.takeIf { owner != null },
+            ownerDistance = owner?.takeIf { it.local() && it.world == world }?.location?.distance(location),
             trust = bonded?.trust ?: 0.0,
             regions = guard?.regions(location).orEmpty(),
             deniedFlags =
@@ -167,7 +168,7 @@ internal class WorldSnapshotCollector(
         val neighbors = ArrayList<Neighbor>()
         val observer = speciesOf(body)
         val held = HashSet<String>()
-        body.getNearbyEntities(radius, radius, radius).forEach {
+        body.nearby(radius).forEach {
             if (it !is LivingEntity || !it.local()) return@forEach
             val distance = it.location.distance(here)
             if (distance > radius) return@forEach

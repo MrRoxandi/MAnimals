@@ -234,7 +234,7 @@ public class RidingModule(
     override fun dismount(animal: Animal) {
         val ride = rides[animal.id] ?: return
         control.body(animal)?.eject()
-        ride.seated.toList().forEach { uuid -> plugin.server.getPlayer(uuid)?.let { left(animal, it) } }
+        ride.seated.toList().forEach { uuid -> localPlayer(uuid)?.let { left(animal, it) } }
     }
 
     override fun onInteract(
@@ -297,6 +297,9 @@ public class RidingModule(
         }
         return true
     }
+
+    private fun localPlayer(id: UUID): Player? =
+        plugin.server.getPlayer(id)?.takeIf { plugin.server.isOwnedByCurrentRegion(it) }
 
     private fun mounted(player: Player): Animal? {
         val id = mounts[player.uniqueId] ?: return null
@@ -366,7 +369,7 @@ public class RidingModule(
             leashTurn(animal, body)
         } else {
             // R-RIDE-10: a region that no longer allows riding throws the riders off.
-            if (ride.age % RESOLVE_EVERY == 0 && !open(animal, plugin.server.getPlayer(ride.driver))) {
+            if (ride.age % RESOLVE_EVERY == 0 && !open(animal, localPlayer(ride.driver))) {
                 dismount(animal)
             } else {
                 rideTurn(animal, body, ride)
@@ -429,7 +432,7 @@ public class RidingModule(
         val guard = services.protection() ?: return next
         val (x, z) = heading(next.yaw, next.speed)
         val at = body.location.add(x, next.vertical ?: 0.0, z)
-        return if (guard.allowed(ProtectionFlags.FLY, at, plugin.server.getPlayer(ride.driver))) {
+        return if (guard.allowed(ProtectionFlags.FLY, at, localPlayer(ride.driver))) {
             next
         } else {
             next.copy(speed = 0.0, vertical = -BRAKE)
@@ -457,7 +460,7 @@ public class RidingModule(
         spec: RidingSpec,
         base: RideContext,
     ): RideContext {
-        val rider = plugin.server.getPlayer(ride.driver)
+        val rider = localPlayer(ride.driver)
         val current = situationOf(animal, body)
         val takeoff = input.jump || (input.sprint && ride.speed >= base.top)
         val situation = if (current == GROUND && takeoff && "air" in spec.controllers) "air" else current

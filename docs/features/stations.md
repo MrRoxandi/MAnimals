@@ -72,8 +72,8 @@ adds `stations.dirt_per_animal_hour` (0.25 by default) for the game time of its 
 right-click with a cleaning tool — a shovel by default, `stations.cleaning_items` — cleans the stall. A clean stall
 has nothing to clean, and the tool does nothing then.
 
-## Folia
+## Region ownership
 
-The index is read on the thread of the animal that searches, and the block events that fill it run on the thread of
-their region, so the stations work on Folia; the slot of dirt is added in the simulation turn of the animal, which is
-also a regional task.
+Block events update the station index. The animal looks up its home during its simulation turn. On a regionized
+server, the search skips foreign chunks and the goal checks ownership again before using a cached station.
+[Folia support is not enabled](../development/region-scheduling.md).

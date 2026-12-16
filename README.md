@@ -65,7 +65,7 @@ species, behaviour and recipe is plain YAML that you can change without touching
 
 - A public API: write your own modules, needs, station types and menu tabs the same way the
   built-in ones are written.
-- Built for Folia: the world is touched only on the thread of the entity or its region. Folia support itself is not tested yet.
+- Paper only. The [region scheduler and performance checks](docs/development/region-scheduling.md) are work in progress; Folia is not enabled.
 
 ## Roadmap
 

@@ -30,6 +30,13 @@ public object BondReasons {
 
 /** Taming and trust of animals (R-TAME-01 … R-TAME-07). Call on the thread that owns the animal. */
 public interface Taming {
+    /** Compare and transfer a live bond. The new owner must pass the normal player limit. */
+    public fun transfer(
+        animal: Animal,
+        previous: UUID,
+        owner: UUID,
+    ): Boolean = false
+
     /** The player the animal belongs to, or null for a wild animal. */
     public fun owner(animal: Animal): UUID?
 
@@ -102,5 +109,34 @@ public class AnimalBondChangeEvent(
 
         @JvmStatic
         public fun getHandlerList(): HandlerList = HANDLER_LIST
+    }
+}
+
+/** Successful change of owner, after the bond has been written. */
+public class AnimalOwnershipTransfer(
+    animal: Animal,
+    public val previous: UUID,
+    public val owner: UUID,
+) : AnimalPostEvent(animal) {
+    override fun getHandlers(): HandlerList = HANDLERS
+
+    public companion object {
+        private val HANDLERS = HandlerList()
+
+        @JvmStatic public fun getHandlerList(): HandlerList = HANDLERS
+    }
+}
+
+/** Cancellable attempt to lead an owned animal away without its passport. */
+public class AnimalTheftEvent(
+    animal: Animal,
+    public val player: UUID,
+) : AnimalPreEvent(animal) {
+    override fun getHandlers(): HandlerList = HANDLERS
+
+    public companion object {
+        private val HANDLERS = HandlerList()
+
+        @JvmStatic public fun getHandlerList(): HandlerList = HANDLERS
     }
 }

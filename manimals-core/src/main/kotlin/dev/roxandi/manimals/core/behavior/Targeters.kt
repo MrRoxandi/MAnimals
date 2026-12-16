@@ -3,6 +3,8 @@ package dev.roxandi.manimals.core.behavior
 import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.StationUse
 import dev.roxandi.manimals.api.providers.CropProvider
+import dev.roxandi.manimals.core.scheduler.nearby
+import dev.roxandi.manimals.core.scheduler.regionized
 import dev.roxandi.manimals.core.stations.Station
 import dev.roxandi.manimals.core.stations.Stations
 import org.bukkit.Location
@@ -125,7 +127,7 @@ internal class Targeters(
         radius: Double?,
     ): Target? {
         val seen = brain.world ?: return null
-        val player = seen.owner ?: return null
+        val player = seen.owner?.let(brain.body.server::getPlayer)?.takeIf { it.local() } ?: return null
         return Target(player).takeIf { radius == null || (seen.ownerDistance ?: Double.MAX_VALUE) <= radius }
     }
 
@@ -153,7 +155,7 @@ internal class Targeters(
     ): List<Entity> {
         val here = brain.body.location
         return brain.body
-            .getNearbyEntities(radius, radius, radius)
+            .nearby(radius)
             .filter { it is LivingEntity && it.local() && wanted(it) }
             .map { it to it.location.distanceSquared(here) }
             .filter { it.second <= radius * radius }
@@ -208,7 +210,11 @@ internal class Targeters(
                     // Reading a block of an unloaded chunk would load it on the tick; an animal cannot eat there.
                     val bx = here.blockX + x
                     val bz = here.blockZ + z
-                    val loaded = world.isChunkLoaded(bx shr CHUNK_SHIFT, bz shr CHUNK_SHIFT)
+                    val cx = bx shr CHUNK_SHIFT
+                    val cz = bz shr CHUNK_SHIFT
+                    val loaded =
+                        (!regionized || brain.body.server.isOwnedByCurrentRegion(world, cx, cz)) &&
+                            world.isChunkLoaded(cx, cz)
                     val block = if (loaded) world.getBlockAt(bx, y, bz) else null
                     if (block == null || block.type.key.key !in wanted) continue
                     // The center of the block, lifted by [below] to the place an animal stands on it.
@@ -272,6 +278,7 @@ internal class Targeters(
             val id = runCatching { UUID.fromString(text) }.getOrNull() ?: return null
             return brain.body.server
                 .getEntity(id)
+                ?.takeIf { it.local() }
                 ?.let(::Target)
         }
         val numbers = parts.takeLast(AXES).mapNotNull(String::toDoubleOrNull)

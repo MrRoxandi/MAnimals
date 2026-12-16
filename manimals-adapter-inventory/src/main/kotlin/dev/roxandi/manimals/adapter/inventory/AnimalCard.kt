@@ -97,13 +97,14 @@ public class AnimalCard(
                         ?.let { ids ->
                             listOf(CardLine("gui.card.plain")) +
                                 ids.sorted().map { id ->
-                                    val label = species?.skins?.get(id)?.name ?: id
+                                    val key = species?.skins?.get(id)?.name
+                                    val label = key?.let { services.texts().line(it, player) } ?: id
                                     CardLine("gui.card.skin", mapOf("id" to id, "value" to label))
                                 }
                         }.orEmpty(),
                 "genes" to geneLines(animal.genes, species?.genes.orEmpty(), animal.traits, exact),
             )
-        val name = species?.name ?: animal.species.path
+        val name = species?.name?.let { services.texts().line(it, player) } ?: animal.species.path
         request(player, animal.id, CardData(name, lines, event.rightClicked.uniqueId))
     }
 

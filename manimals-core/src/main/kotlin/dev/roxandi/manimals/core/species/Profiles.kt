@@ -69,7 +69,7 @@ internal fun compileProfiles(
     val profiles = files.filterKeys { it.startsWith("animations/") }.mapKeys { it.key.substringAfter('/') }
     return profiles.mapValues { (id, node) ->
         val chain = linkedMapOf(id to node)
-        var parent = node.text("extends")
+        var parent = node.text("extends")?.let { profileId(id, it, profiles) }
         while (parent != null) {
             val base = files["animations/$parent"]
             if (base == null || parent in chain) {
@@ -77,13 +77,23 @@ internal fun compileProfiles(
                 break
             }
             chain[parent] = base
-            parent = base.text("extends")
+            val owner = parent
+            parent = base.text("extends")?.let { profileId(owner, it, profiles) }
         }
         val sink = DiagnosticSink()
         val tree = LayerStack.merge(chain.values.reversed(), sink, GAME_VALUES)
         diagnostics += sink.diagnostics
         reader.read(tree)
     }
+}
+
+internal fun profileId(
+    owner: String,
+    name: String,
+    profiles: Map<String, *>,
+): String {
+    val local = "${owner.substringBefore(':')}:$name"
+    return if (':' in owner && local in profiles) local else name
 }
 
 private fun MapNode.sections(key: String) =

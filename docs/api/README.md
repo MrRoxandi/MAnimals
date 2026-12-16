@@ -16,7 +16,7 @@ off the add-on classpath. Tests need the API and Paper on their runtime classpat
 
 The host assembles its module list before loading. `MAnimals.modules()` only lists and looks up
 loaded modules; there is no public late-registration or automatic jar discovery hook. A host
-integrating the example must supply a `Plugin` and its `Riding` instance to `TrufflesModule`
+integrating the example must supply a `Plugin`, its `Riding` instance and a truffle search callback to `TrufflesModule`
 and include the instance in that list. Skip the example when riding is disabled.
 
 1. Implement `AnimalModule`. Give it a unique `NamespacedId.of("truffles", "hunting")`.
@@ -31,7 +31,12 @@ and include the instance in that list. Skip the example when riding is disabled.
 4. Release listeners and resources in `onDisable`. Optional services such as `MAnimals.riding()`
    return null when unavailable. An empty `Animal.needs` can mean no simulation has run yet.
 
-## Truffles: selecting and decorating a controller
+## Truffles: searching and decorating a controller
+
+Set `class: truffles:hunting` on a behavior state. Once on entry, the first decision calls
+`findTruffle(animal, body)` on the body's owning thread. The host chooses how to check the
+site and award the item. Return `true` for `goal_done`, `false` for `goal_failed`. Handle both
+events in the behavior. Keep the callback local and non-blocking.
 
 [TrufflesModule](../../examples/addon-truffles/src/main/kotlin/truffles/TrufflesModule.kt)
 listens for `ControllerResolveEvent`. It leaves an existing selection alone and selects `flying`

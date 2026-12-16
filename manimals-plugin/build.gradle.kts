@@ -46,10 +46,12 @@ tasks.register<Test>("validateContent") {
     useJUnitPlatform { includeTags("validateContent") }
 }
 
-// The load of the farm of the release: one hundred animals next to a player, measured by the counter of `/ma debug lod`.
+// Keep the large scenario opt-in so normal unit tests do not start a thousand mock mobs.
 tasks.register<Test>("loadTest") {
     group = "verification"
-    description = "Measures the tick of one hundred built-in farm animals against the 20 ms target."
+    description = "Measures 100 and 1,000 loaded farm animals against the 20 and 40 ms tick targets."
+    systemProperty("manimals.largeFarm", "true")
+    testLogging.showStandardStreams = true
     val test = sourceSets["test"]
     testClassesDirs = test.output.classesDirs
     classpath = test.runtimeClasspath
@@ -102,6 +104,21 @@ tasks.shadowJar {
     exclude("META-INF/services/javax.script.ScriptEngineFactory")
     // Module descriptors of the libraries, which describe packages that are gone.
     exclude("META-INF/versions/*/module-info.class")
+}
+
+// Keep the opt-in descriptor out of build/libs and the release workflow.
+tasks.register<Zip>("foliaSmokeJar") {
+    group = "verification"
+    description = "Build an experimental jar for isolated Folia smoke tests."
+    val pluginJar = tasks.shadowJar.flatMap { it.archiveFile }
+    dependsOn(tasks.shadowJar)
+    archiveFileName = "MAnimals-folia-smoke.jar"
+    destinationDirectory = layout.buildDirectory.dir("smoke")
+    from(zipTree(pluginJar)) {
+        filesMatching("paper-plugin.yml") {
+            filter { line -> if (line.startsWith("name:")) "$line\nfolia-supported: true" else line }
+        }
+    }
 }
 
 // ShadedJarTest runs the relocated libraries from the built jar.

@@ -177,9 +177,20 @@ internal class IntentApplier(
                 val entity = target.entity
                 val use = use(brain, call, target, order)
                 when {
-                    entity == null -> scheduler.runAtRegion(target.at) { mechanic.apply(use) }
-                    entity == brain.body -> mechanic.apply(use)
-                    else -> scheduler.runOnEntity(entity) { mechanic.apply(use) }
+                    entity == null -> {
+                        scheduler.runAtRegion(target.at) {
+                            // A block action can also feed the animal, which may have moved before delivery.
+                            if (brain.body.local() && brainOf(brain.body) === brain) mechanic.apply(use)
+                        }
+                    }
+
+                    entity == brain.body -> {
+                        mechanic.apply(use)
+                    }
+
+                    else -> {
+                        scheduler.runOnEntity(entity) { mechanic.apply(use) }
+                    }
                 }
             }
         }

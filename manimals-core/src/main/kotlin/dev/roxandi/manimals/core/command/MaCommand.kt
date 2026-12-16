@@ -69,24 +69,37 @@ internal class MaCommand(
             }
 
             2 -> {
-                when (args[0]) {
-                    "validate", "spawn" -> targets.speciesIds(args[1])
-                    "cosmetic" -> listOf("tune").filter { it.startsWith(args[1]) }
-                    "behavior" -> listOf("graph", "trace", "set", "emit").filter { it.startsWith(args[1]) }
-                    "debug" -> listOf("lod", "tag").filter { it.startsWith(args[1]) }
-                    "time" -> listOf("0", "1", "2", "10").filter { it.startsWith(args[1]) }
-                    else -> emptyList()
-                }
+                suggestArgument(args[0], args[1])
             }
 
             else -> {
                 if (args.dropLast(1) == listOf("behavior", "graph")) {
                     targets.speciesIds(args.last())
                 } else {
-                    emptyList()
+                    actions.packSuggestions(args)
                 }
             }
         }
+    }
+
+    private fun suggestArgument(
+        sub: String,
+        prefix: String,
+    ): List<String> {
+        val options =
+            when (sub) {
+                "validate", "spawn", "preview" -> return targets.speciesIds(prefix)
+                "docs", "schema" -> listOf("export")
+                "lang" -> listOf("extract")
+                "new" -> listOf("species")
+                "cosmetic" -> listOf("tune")
+                "pack" -> packActions
+                "behavior" -> listOf("graph", "trace", "set", "emit")
+                "debug" -> listOf("lod", "tag")
+                "time" -> listOf("0", "1", "2", "10")
+                else -> emptyList()
+            }
+        return options.filter { it.startsWith(prefix) }
     }
 
     private fun dispatch(
@@ -95,9 +108,11 @@ internal class MaCommand(
         sender: CommandSender,
     ): List<String> =
         when (sub) {
+            in TOOL_COMMANDS -> actions.tools?.run(sub, rest, sender) ?: replies.usage(sender)
             "reload" -> reload(sender)
             "validate" -> validate(rest, sender)
             "cosmetic" -> tune(rest, sender)
+            "pack" -> actions.pack(rest, sender, replies)
             "spawn" -> spawn.run(sender, rest)
             "inspect" -> inspect.inspect(sender, rest)
             "debug" -> inspect.debug(sender, rest)
@@ -140,7 +155,7 @@ internal class MaCommand(
                     listOf(replies.line("command.validate.notSpecies", sender, "id" to asked))
                 }
 
-                actions.species().any { it.id == id } -> {
+                id in report.candidates -> {
                     listOf(replies.line("command.validate.compiled", sender, "id" to id.toString()))
                 }
 
@@ -166,6 +181,8 @@ internal class MaCommand(
 
     companion object {
         const val ROOT = "manimals.admin"
-        val SUBCOMMANDS = listOf("reload", "validate", "spawn", "inspect", "debug", "behavior", "time", "cosmetic")
+        val SUBCOMMANDS =
+            listOf("reload", "validate", "spawn", "inspect", "debug", "behavior", "time", "cosmetic", "pack") +
+                TOOL_COMMANDS
     }
 }

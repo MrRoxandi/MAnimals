@@ -29,6 +29,17 @@ class PaperSchedulerTest {
     }
 
     @Test
+    @Tag("R-SIM-10")
+    fun `startup recovers entities loaded before listeners on Paper`() {
+        val scheduler = PaperScheduler(MockBukkit.createMockPlugin())
+        val world = mock.addSimpleWorld("farm")
+        val pig = world.spawnEntity(Location(world, 0.0, 5.0, 0.0), EntityType.PIG)
+        var visits = 0
+        scheduler.forEachLoaded { if (it == pig) visits++ }
+        assertEquals(1, visits)
+    }
+
+    @Test
     fun `all four kinds of work are scheduled`() {
         val plugin = MockBukkit.createMockPlugin()
         val scheduler = PaperScheduler(plugin)

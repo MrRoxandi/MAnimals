@@ -38,6 +38,8 @@ public class ReproductionModule(
     private val plugin: Plugin,
     private val async: (() -> Unit) -> Unit,
     private val nextTick: (Entity, Long, () -> Unit) -> Unit,
+    private val forEachLoaded: ((Entity) -> Unit) -> Unit,
+    private val nearbyEntities: (Location, Double) -> Collection<Entity>,
 ) : AnimalModule,
     Reproduction {
     override val id: NamespacedId = NamespacedId.of("reproduction")
@@ -52,7 +54,8 @@ public class ReproductionModule(
     }
 
     override fun onEnable(snapshot: ContentSnapshot) {
-        eggs = FertileEggs(plugin, services, registries.itemProviders, nextTick, ::birth).also(FertileEggs::start)
+        eggs = FertileEggs(plugin, services, registries.itemProviders, nextTick, nearbyEntities, ::birth)
+        eggs?.start(forEachLoaded)
     }
 
     override fun onDisable() {
@@ -116,9 +119,9 @@ public class ReproductionModule(
         if (radius <= 0) return false
         val where = body.location
         val match =
-            body.world
-                .getNearbyEntities(where, radius, radius, radius)
+            nearbyEntities(where, radius)
                 .filterIsInstance<Mob>()
+                .filter { plugin.server.isOwnedByCurrentRegion(it) }
                 .filter { it != body && it.location.distanceSquared(where) <= radius * radius }
                 .sortedBy { it.location.distanceSquared(where) }
                 .asSequence()
@@ -140,7 +143,7 @@ public class ReproductionModule(
     ): Boolean {
         if (services.protection()?.allowed(ProtectionFlags.BREED, pair.dam.body.location) == false) return false
         if (actor == null) return true
-        val player = plugin.server.getPlayer(actor) ?: return false
+        val player = plugin.server.getPlayer(actor)?.takeIf { plugin.server.isOwnedByCurrentRegion(it) } ?: return false
         return player.hasPermission("manimals.breed") &&
             allowed(pair.dam.animal, player, AccessRights.BREED) &&
             allowed(pair.sire.animal, player, AccessRights.BREED)
@@ -197,7 +200,8 @@ public class ReproductionModule(
 
     @Suppress("CyclomaticComplexMethod")
     private fun parent(animal: Animal): Parent? {
-        val body = control.body(animal)?.takeIf { it.isValid && !it.isDead } ?: return null
+        val body = control.body(animal)?.takeIf { plugin.server.isOwnedByCurrentRegion(it) } ?: return null
+        if (!body.isValid || body.isDead) return null
         val current = services.animals().get(body) ?: return null
         val species = services.species().get(current.species) ?: return null
         val settings = species.reproduction ?: return null

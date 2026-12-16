@@ -21,6 +21,18 @@ command:
 `{name}` is filled by the command. `/ma` and the `message`, `actionbar` and `emote` mechanics read these keys; a text
 that is not a key is shown as written, so old configs keep working. `/ma reload` applies changed language files.
 
+### Extracting literals
+
+Run `/ma lang extract` to move single-line names in your species, templates, breeds, variants and skins into
+`lang/en.yml`. For example, `name: 'Farm cow'` in `species/cow.yml` becomes `name: 'species.cow.name'`.
+Translate the same key in `lang/ru.yml` or another locale. If the English file is missing, extraction starts
+from the bundled English messages so existing commands still work.
+
+Extraction also handles `message` and `actionbar` text (including `message{text=Hello} @players`) and
+long-form `emote` icons in behaviors. Use the long form for complex or quoted arguments. Known keys and
+template substitutions stay in place. A conflicting English key stops extraction. Edited files are
+[backed up](config.md); check the changes with `/ma validate` and apply them with `/ma reload`.
+
 ## Placeholders
 
 Both placeholder plugins show the same four values, because both ask the same service of the core:

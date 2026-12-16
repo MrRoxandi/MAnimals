@@ -14,6 +14,7 @@ import org.bukkit.block.Block
 import org.bukkit.block.BlockFace
 import org.bukkit.entity.Entity
 import org.bukkit.entity.Item
+import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
 import org.bukkit.event.HandlerList
@@ -24,6 +25,7 @@ import org.bukkit.event.player.PlayerInteractEvent
 import org.bukkit.inventory.ItemStack
 import org.bukkit.plugin.Plugin
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 @Suppress("TooManyFunctions", "ReturnCount")
 internal class FertileEggs(
@@ -31,13 +33,14 @@ internal class FertileEggs(
     private val services: MAnimals,
     private val items: ItemProviders,
     private val nextTick: (Entity, Long, () -> Unit) -> Unit,
+    private val nearbyEntities: (Location, Double) -> Collection<Entity>,
     private val birth: (NamespacedId, Parents, Location, Offspring, Imprint?) -> Boolean,
 ) : Listener {
-    private val eggs = mutableMapOf<UUID, Any>()
+    private val eggs = ConcurrentHashMap<UUID, Any>()
 
-    fun start() {
+    fun start(forEachLoaded: ((Entity) -> Unit) -> Unit) {
         plugin.server.pluginManager.registerEvents(this, plugin)
-        plugin.server.worlds.forEach { world -> world.getEntitiesByClass(Item::class.java).forEach(::track) }
+        forEachLoaded { if (it is Item) track(it) }
     }
 
     fun stop() {
@@ -151,7 +154,7 @@ internal class FertileEggs(
         if (!config.needsWarmth) return true
         val below = where.block.getRelative(BlockFace.DOWN)
         val brooding =
-            where.world.getNearbyEntities(where, BROOD_RADIUS, BROOD_RADIUS, BROOD_RADIUS).any { entity ->
+            nearbyEntities(where, BROOD_RADIUS).any { entity ->
                 val animal = services.animals().get(entity)
                 animal?.species == species && services.control().inState(animal, "activity/brood/sit")
             }
@@ -172,7 +175,10 @@ internal class FertileEggs(
                                     face.modY.toDouble(),
                                     face.modZ.toDouble(),
                                 )
-                            target.world.isChunkLoaded(target.blockX shr CHUNK_SHIFT, target.blockZ shr CHUNK_SHIFT) &&
+                            val x = target.blockX shr CHUNK_SHIFT
+                            val z = target.blockZ shr CHUNK_SHIFT
+                            plugin.server.isOwnedByCurrentRegion(target.world, x, z) &&
+                                target.world.isChunkLoaded(x, z) &&
                                 isHeatSource(target.block, config)
                         }
             }
@@ -193,8 +199,9 @@ internal class FertileEggs(
         species: NamespacedId,
         config: IncubationSpec,
     ): Imprint? =
-        where.world
-            .getNearbyPlayers(where, config.imprintRadius)
+        nearbyEntities(where, config.imprintRadius)
+            .filterIsInstance<Player>()
+            .filter { plugin.server.isOwnedByCurrentRegion(it) }
             .filter { it.location.distanceSquared(where) <= config.imprintRadius * config.imprintRadius }
             .minByOrNull { it.location.distanceSquared(where) }
             ?.let { player ->
