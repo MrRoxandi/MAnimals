@@ -1,0 +1,54 @@
+name: API release
+on:
+  push:
+    tags: ['api-v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency: api-${{ github.ref }}
+
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Check API and local Maven artifacts
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' manimals-api/build.gradle.kts)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if [[ $GITHUB_EVENT_NAME == push ]]; then
+            [[ "$GITHUB_REF_NAME" == "api-v$version" ]]
+          fi
+          echo "API_VERSION=$version" >> "$GITHUB_ENV"
+          ./gradlew :manimals-api:check :manimals-api:apiCheck :addon-truffles:build :manimals-api:publishToMavenLocal
+      - name: Publish signed API to Maven Central
+        if: github.event_name == 'push'
+        env:
+          ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+          ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.SIGNING_KEY }}
+          ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.SIGNING_PASSWORD }}
+        run: |
+          url="https://repo.maven.apache.org/maven2/io/github/mrroxandi/manimals-api/$API_VERSION/manimals-api-$API_VERSION.pom"
+          status=$(curl -sS -o /dev/null -w '%{http_code}' "$url")
+          if [[ "$status" == 200 ]]; then
+            echo "API $API_VERSION already published; skipping."
+            exit 0
+          fi
+          [[ "$status" == 404 ]]
+          # Central needs the public certificate to verify the detached signatures.
+          export GNUPGHOME="$(mktemp -d)"
+          trap 'rm -rf "$GNUPGHOME"' EXIT
+          printf '%s' "$ORG_GRADLE_PROJECT_signingInMemoryKey" | gpg --batch --import
+          fingerprint=$(gpg --list-keys --with-colons | awk -F: '$1=="fpr" && !seen++ {print $10}')
+          [[ "$fingerprint" =~ ^[A-F0-9]{40}$ ]]
+          gpg --armor --export "$fingerprint" | curl -fsS --data-urlencode 'keytext@-' https://keyserver.ubuntu.com/pks/add
+          curl -fsS --retry 5 --retry-all-errors --retry-delay 10 \
+            "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x$fingerprint" -o /dev/null
+          ./gradlew --no-configuration-cache -PcentralRelease :manimals-api:publishToMavenCentral

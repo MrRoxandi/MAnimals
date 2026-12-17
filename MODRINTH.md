@@ -7,14 +7,14 @@ plain YAML you can change.
 MAnimals is built for roleplay and survival servers where a farm should be a place you look after, not
 a pen full of mobs.
 
-> **Status:** in development. The farm is playable; growth, genetics, breeding, taming and riding are on
-> the way.
+Breed animals with inherited traits, tame them, share access and transfer ownership with passports.
+Content packs can add species, custom equipment and mounts. Flying drakes require additional models.
 
 ## Features
 
 ### A living farm
 
-- **Five species out of the box:** chicken, cow, sheep, goat and duck, each with breeds.
+- **Farm species:** chicken, cow, sheep, goat and duck, each with breeds.
 - **Needs:** hunger, thirst and energy, with realism presets from relaxed to hardcore. A neglected animal
   loses weight, health and, in the end, its life.
 - **Feeding:** rations, favourite food and food quality that matters. Animals graze, eat dropped food and
@@ -38,7 +38,7 @@ a pen full of mobs.
 
 ### For developers
 
-- A public API: write your own modules, needs, station types and menu tabs the same way the built-in ones
+- API 1.0.0 candidate (pending review): write your own modules, needs, station types and menu tabs the same way the built-in ones
   are written.
 - Behaviour, species, templates and tags are YAML files, with diagnostics that point to the line.
 
@@ -46,16 +46,16 @@ a pen full of mobs.
 
 1. Install the requirements below.
 2. Put `MAnimals-<version>.jar` into `plugins/` and start the server.
-3. Spawn an animal with `/ma spawn manimals:cow` and watch it for a while.
+3. Spawn an animal with `/ma spawn cow` and watch it for a while.
 
 Edit the files in `plugins/MAnimals/` and apply them with `/ma reload`.
 
 ## Requirements
 
 - Paper 1.21.4+ or 26.x, Java 25
-- [BetterModel](https://modrinth.com/project/bettermodel) 3.8.0+
+- [BetterModel](https://modrinth.com/plugin/bettermodel) 3.8.0+
 
-Optional: CraftEngine (items and blocks), RoseLoot (loot tables), PlaceholderAPI, MiniPlaceholders.
+Optional: CustomCrops, MarriageMaster, WorldGuard, RealisticSeasons, CraftEngine (items and blocks), RoseLoot (loot tables), PlaceholderAPI, MiniPlaceholders.
 
 ## Commands and permissions
 

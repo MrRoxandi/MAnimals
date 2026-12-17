@@ -1,5 +1,8 @@
 # MAnimals documentation
 
+Start with the [installation steps](../README.md#quick-start), then check the
+[model requirements](features/models.md) and [admin commands](administration/commands.md).
+
 ## Add-ons
 
 - [API guide, compatibility policy and Truffles example](api/README.md)
@@ -19,6 +22,8 @@
 - [Behavior](features/behavior.md)
 - [Feeding](features/feeding.md)
 - [Genetics and traits](features/genetics.md)
+- [Reproduction and growth](features/reproduction.md)
+- [Health and treatment](features/health.md)
 - [Taming and trust](features/taming.md)
 - [Animal memory, gestures and scars](features/roleplay.md)
 - [Professions, pack animals and working dogs](features/workers.md)
@@ -40,11 +45,13 @@
 ## Administration
 
 - [Commands](administration/commands.md)
+- [WorldGuard integration](features/worldguard.md)
 - [Region scheduling and performance checks](development/region-scheduling.md)
 
 ## Release
 
+- [Plugin and API publishing](release/publishing.md)
+
 - [0.1.0 manual checklist](release/v0.1.md)
-- [0.2.0 manual checklist](release/v0.2.md)
-- [0.4.0 manual checklist](release/v0.4.md)
-- [0.5.0 manual checklist](release/v0.5.md)
+- [Changelog](../CHANGELOG.md)
+- [Modrinth project setup](release/modrinth.md)

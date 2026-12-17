@@ -4,7 +4,17 @@ plugins {
     id("manimals.kotlin")
     id("manimals.test")
     id("manimals.paper")
-    `maven-publish`
+    id("com.vanniktech.maven.publish") version "0.37.0"
+}
+
+group = "io.github.mrroxandi"
+version = "1.0.0"
+
+tasks.withType<Jar>().configureEach {
+    if (name.endsWith("javadocJar", ignoreCase = true)) {
+        from(rootProject.file("docs/api/README.md"))
+        from("api/manimals-api.api")
+    }
 }
 
 kotlin {
@@ -38,31 +48,35 @@ dependencies {
     testImplementation(libs.mockk)
 }
 
-java {
-    withSourcesJar()
-}
+mavenPublishing {
+    if (providers.gradleProperty("centralRelease").isPresent) {
+        require(providers.environmentVariable("GITHUB_REF_NAME").get() == "api-v${project.version}")
+        publishToMavenCentral(automaticRelease = true)
+        signAllPublications()
+    }
 
-publishing {
-    publications {
-        create<MavenPublication>("api") {
-            from(components["java"])
-            pom {
-                licenses {
-                    license {
-                        name = "LGPL-3.0-or-later"
-                        url = "https://www.gnu.org/licenses/lgpl-3.0.html"
-                    }
-                }
+    pom {
+        name = "MAnimals API"
+        description = "Public API for MAnimals add-ons on Paper."
+        url = "https://github.com/MrRoxandi/MAnimals"
+        licenses {
+            license {
+                name = "LGPL-3.0-or-later"
+                url = "https://www.gnu.org/licenses/lgpl-3.0.html"
             }
         }
-    }
-    repositories {
-        maven("https://maven.pkg.github.com/MrRoxandi/MAnimals") {
-            name = "GitHubPackages"
-            credentials {
-                username = providers.environmentVariable("GITHUB_ACTOR").orNull
-                password = providers.environmentVariable("GITHUB_TOKEN").orNull
+        developers {
+            developer {
+                id = "MrRoxandi"
+                name = "Roxandi"
+                url = "https://github.com/MrRoxandi"
             }
+        }
+        scm {
+            url = "https://github.com/MrRoxandi/MAnimals"
+            connection = "scm:git:https://github.com/MrRoxandi/MAnimals.git"
+            developerConnection = "scm:git:ssh://git@github.com/MrRoxandi/MAnimals.git"
+            tag = "api-v${project.version}"
         }
     }
 }

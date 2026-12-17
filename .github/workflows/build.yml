@@ -25,6 +25,8 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v6
 
+      - run: python3 -m unittest discover -s .github
+
       - name: Lint
         run: ./gradlew ktlintCheck detekt --stacktrace
 

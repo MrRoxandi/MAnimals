@@ -14,7 +14,7 @@ version: 1.2.0
 authors: [Ada]
 priority: 10
 requires:
-  manimals: ">=0.4"
+  manimals: ">=0.1"
 ```
 
 `packs/sky/species/pony.yml`:
@@ -41,7 +41,7 @@ Optional manifest sections (replace `requires` above):
 
 ```yaml
 requires:
-  manimals: ">=0.4"
+  manimals: ">=0.1"
   bettermodel: "*"
   craftengine: "*"
   packs: { fantasy_base: ">=1.0" }
