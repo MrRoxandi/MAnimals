@@ -1,6 +1,7 @@
 # The farm
 
-The plugin ships five farm species; each is a file in `species/` that you may replace or patch like any other.
+Install the [optional species](../configuration/species.md#optional-species) you want from the table below.
+For example, copy `cow.yml` into `plugins/MAnimals/species/` to enable dairy cows.
 
 | Species | Gives | How |
 | --- | --- | --- |

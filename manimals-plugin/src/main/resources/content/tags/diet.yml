@@ -13,6 +13,10 @@ meat:
 fish:
   - fish
 
+cat_food:
+  - minecraft:cod
+  - minecraft:salmon
+
 nectar:
   - nectar
 

@@ -26,6 +26,7 @@ species/sheep:
       -: grazer
       -: pet
       -: mount
+  config-version: 2
   name: <white>Овца
   model:
     stages:

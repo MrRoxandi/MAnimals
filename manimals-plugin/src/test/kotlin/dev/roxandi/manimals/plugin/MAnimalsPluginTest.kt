@@ -1,5 +1,7 @@
 package dev.roxandi.manimals.plugin
 
+import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.core.content.roleplayEnabled
 import io.papermc.paper.plugin.bootstrap.PluginProviderContext
 import io.papermc.paper.plugin.loader.PluginClasspathBuilder
 import io.papermc.paper.plugin.loader.library.ClassPathLibrary
@@ -16,7 +18,17 @@ class MAnimalsPluginTest {
     fun `plugin loads and enables`() {
         MockBukkit.mock()
         try {
-            assertTrue(MockBukkit.load(MAnimalsPlugin::class.java).isEnabled)
+            val plugin = MockBukkit.load(MAnimalsPlugin::class.java)
+            assertTrue(plugin.isEnabled)
+            val core = plugin.core
+            assertNotNull(core.pet())
+            assertNotNull(core.taming())
+            val ids = setOf("rp-memory", "rp-interactions", "rp-documents")
+            assertTrue(ids.none { core.modules.get(NamespacedId.of(it)) != null })
+            assertTrue(!roleplayEnabled("rp: { enabled: false }"))
+            assertTrue(!roleplayEnabled("rp: { enabled: 'true' }"))
+            val enabled = roleplayEnabled("rp: { enabled: true }")
+            assertEquals(ids, rpModules(plugin, core, enabled).map { it.id.path }.toSet())
         } finally {
             MockBukkit.unmock()
         }

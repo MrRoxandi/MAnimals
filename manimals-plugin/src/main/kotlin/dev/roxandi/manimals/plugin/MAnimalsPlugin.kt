@@ -5,6 +5,7 @@ import dev.roxandi.manimals.adapter.bettermodel.onBetterModelReload
 import dev.roxandi.manimals.core.MAnimalsCore
 import dev.roxandi.manimals.core.command.MaCommands
 import dev.roxandi.manimals.core.content.bridgeEnabled
+import dev.roxandi.manimals.core.content.roleplayEnabled
 import dev.roxandi.manimals.modules.BuiltinModules
 import org.bukkit.plugin.java.JavaPlugin
 
@@ -16,6 +17,7 @@ open class MAnimalsPlugin : JavaPlugin() {
     override fun onLoad() {
         core = MAnimalsCore(this)
         val config = dataFolder.resolve("config.yml").takeIf { it.isFile }?.readText()
+        val roleplay = roleplayEnabled(config)
         val bridges =
             builtinModules(
                 // In onLoad no plugin is enabled yet: a plugin that loads before this one is only loaded.
@@ -27,13 +29,13 @@ open class MAnimalsPlugin : JavaPlugin() {
             BuiltinModules.modules(core, dataFolder.toPath(), logger::warning) +
                 bridges +
                 reproductionModule(this, core) +
-                healthModule(this, core) +
-                tamingModules(this, core) +
+                healthModule(this, core, roleplay) +
+                tamingModule(this, core) +
+                rpModules(this, core, roleplay) +
                 ownershipModule(this, core, bridgeEnabled(config, "marriagemaster")) +
                 storageModule(this, core) +
                 petModule(this, core) +
                 appearanceModules(core) +
-                rpModules(this, core) +
                 ridingModule(this, core) +
                 cardModule(this, core),
         )

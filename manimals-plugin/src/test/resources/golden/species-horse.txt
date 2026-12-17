@@ -26,6 +26,7 @@ species/horse:
       -: grazer
       -: pet
       -: mount
+  config-version: 2
   name: <white>Лошадь
   model:
     stages:

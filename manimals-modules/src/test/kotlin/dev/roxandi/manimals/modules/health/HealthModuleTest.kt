@@ -124,6 +124,11 @@ class HealthModuleTest {
         val professional = server.addPlayer()
         professional.addAttachment(plugin, "manimals.profession.vet", true)
         assertTrue(module.onInteract(animal, professional, ItemStack(Material.HONEY_BOTTLE)))
+        assertEquals(ill.illnesses, services.data?.illnesses)
+        services.data = ill
+        val rp = HealthModule(services, plugin, { it() }, { _, next -> next() }, { 0.0 }, ::nearbyEntities, true)
+        rp.onLoad(CoreRegistries())
+        assertTrue(rp.onInteract(animal, professional, ItemStack(Material.HONEY_BOTTLE)))
         assertEquals(emptyMap<String, Illness>(), services.data?.illnesses)
     }
 

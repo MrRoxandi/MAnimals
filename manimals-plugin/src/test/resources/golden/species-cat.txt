@@ -1,0 +1,38 @@
+species/cat:
+  name: Cat
+  body:
+    type: CAT
+    movement: ground
+    remove_goals:
+      -: water_avoiding_random_stroll
+      -: panic
+      -: tamable_animal_panic
+      -: breed
+      -: cat_tempt
+      -: cat_avoid_entity
+      -: cat_lie_on_bed
+      -: cat_relax_on_owner
+      -: cat_sit_on_block
+      -: follow_owner
+      -: sit_when_ordered_to
+      -: non_tame_random
+      -: nearest_attackable
+      -: leap_at
+      -: ocelot_attack
+  behavior:
+    extends:
+      -: house_cat
+  personality:
+    bravery: 0.35
+    aggression: 0.15
+    curiosity: 0.8
+    sociability: 0.55
+    docility: 0.6
+  taming:
+    -: feeding
+  needs:
+    hunger:
+      decay: 0/h
+      diet:
+        -: #cat_food
+      favorite: minecraft:salmon

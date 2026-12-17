@@ -39,14 +39,10 @@ internal fun reproductionModule(
         ::nearbyEntities,
     )
 
-internal fun tamingModules(
+internal fun tamingModule(
     plugin: Plugin,
     core: MAnimalsCore,
-): List<AnimalModule> =
-    listOf(
-        TamingModule(core, plugin, plugin.dataFolder.toPath(), plugin.logger::warning),
-        DocumentsModule(core, plugin, core::onAnimal, core.scheduler::runOnEntity),
-    )
+): AnimalModule = TamingModule(core, plugin, plugin.dataFolder.toPath(), plugin.logger::warning)
 
 internal fun appearanceModules(core: MAnimalsCore): List<AnimalModule> =
     listOf(CosmeticsModule(core), SkinsModule(core))
@@ -54,7 +50,15 @@ internal fun appearanceModules(core: MAnimalsCore): List<AnimalModule> =
 internal fun rpModules(
     plugin: Plugin,
     core: MAnimalsCore,
-): List<AnimalModule> = listOf(MemoryModule(core, plugin), InteractionModule(core, plugin, ::nearbyEntities))
+    enabled: Boolean,
+): List<AnimalModule> {
+    if (!enabled) return emptyList()
+    return listOf(
+        DocumentsModule(core, plugin, core::onAnimal, core.scheduler::runOnEntity),
+        MemoryModule(core, plugin),
+        InteractionModule(core, plugin, ::nearbyEntities),
+    )
+}
 
 internal fun ridingModule(
     plugin: Plugin,
@@ -94,8 +98,17 @@ internal fun ownershipModule(
 internal fun healthModule(
     plugin: Plugin,
     core: MAnimalsCore,
+    roleplay: Boolean,
 ): AnimalModule =
-    HealthModule(core, plugin, core.scheduler::runAsync, core.scheduler::runOnEntity, core::stallDirt, ::nearbyEntities)
+    HealthModule(
+        core,
+        plugin,
+        core.scheduler::runAsync,
+        core.scheduler::runOnEntity,
+        core::stallDirt,
+        ::nearbyEntities,
+        roleplay,
+    )
 
 /**
  * The modules the plugin carries. A bridge is added only when its plugin is installed and `bridges.<name>` of

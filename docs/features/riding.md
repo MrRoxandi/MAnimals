@@ -64,7 +64,8 @@ of ice that lowers the brake, for example). An id nobody registered runs as `gro
 
 ## Flight and swimming
 
-The bundled `drake` extends `flyer`. Supply your own `drake_baby` and `drake` models for the hatchling
+Install the [optional `drake.yml`](../configuration/species.md#optional-species), which extends `flyer`.
+Supply your own `drake_baby` and `drake` models for the hatchling
 and later stages. Only the adult can be ridden. To configure another species:
 
 ```yaml

@@ -7,6 +7,7 @@ import dev.roxandi.manimals.engine.config.ListNode
 import dev.roxandi.manimals.engine.config.MapNode
 import dev.roxandi.manimals.engine.config.RawNode
 import dev.roxandi.manimals.engine.config.ScalarNode
+import dev.roxandi.manimals.testkit.Fixtures
 import dev.roxandi.manimals.testkit.GoldenFile
 import dev.roxandi.manimals.testkit.SimWorld
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -14,6 +15,14 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.mockbukkit.mockbukkit.MockBukkit
+import java.io.File
+
+internal fun installExamples(folder: File) {
+    val species = folder.resolve("species").apply { mkdirs() }
+    Fixtures.all().forEach { (path, text) ->
+        if (path.startsWith("optional/species/")) species.resolve(path.substringAfterLast('/')).writeText(text)
+    }
+}
 
 /** The content that ships in the jar: it loads without a diagnostic, and its species behave as the scenarios say. */
 class BuiltinContentTest {
@@ -36,7 +45,8 @@ class BuiltinContentTest {
         }
     }
 
-    private val species = listOf("chicken", "cow", "dog", "drake", "duck", "goat", "horse", "pigeon", "sheep")
+    private val species = listOf("cat", "pigeon")
+    private val examples = listOf("chicken", "cow", "dog", "drake", "duck", "goat", "horse", "sheep")
 
     @Test
     fun `working dogs switch from gathering to guarding and can stand down`() {
@@ -53,7 +63,7 @@ class BuiltinContentTest {
 
     @Test
     fun `a startled pigeon lifts on the wing beat or on timeout without a model`() {
-        withContent { snapshot ->
+        withContent(includeExamples = false) { snapshot ->
             val bird = snapshot.species.getValue(NamespacedId.of("pigeon"))
             assertEquals(setOf("rock", "fantail"), bird.breeds.keys)
             val beat = checkNotNull(bird.profile).markers.getValue("launch").single()
@@ -72,10 +82,29 @@ class BuiltinContentTest {
         }
     }
 
-    private fun withContent(body: (CoreSnapshot) -> Unit) {
+    @Test
+    fun `a pet cat follows commands and flees danger even when told to sit`() {
+        withContent(includeExamples = false) { snapshot ->
+            val world = SimWorld(seed = 3)
+            val cat = world.add("cat", behavior(snapshot, "cat"), animalValues())
+            world.tick(mapOf("cat" to listOf(BehaviorEvent("command", mapOf("name" to "sit")))))
+            assertEquals("activity/sit", cat.runtime.activePath("activity"), world.text())
+            world.tick(mapOf("cat" to listOf(BehaviorEvent("damaged"))))
+            assertEquals("activity/flee", cat.runtime.activePath("activity"), world.text())
+        }
+    }
+
+    private fun withContent(
+        includeExamples: Boolean = true,
+        body: (CoreSnapshot) -> Unit,
+    ) {
         MockBukkit.mock()
         try {
             val plugin = MockBukkit.load(MAnimalsPlugin::class.java)
+            if (includeExamples) {
+                installExamples(plugin.dataFolder)
+                plugin.core.reload()
+            }
             body(plugin.core.snapshot() ?: error("the content did not load"))
         } finally {
             MockBukkit.unmock()
@@ -85,7 +114,7 @@ class BuiltinContentTest {
     @Test
     @Tag("validateContent")
     fun `the built-in species load without a diagnostic`() {
-        withContent { snapshot ->
+        withContent(includeExamples = false) { snapshot ->
             val found = snapshot.diagnostics.map { "${it.code.id} ${it.pos.file}: ${it.message}" }
             assertEquals(emptyList<String>(), found)
             assertEquals(species.map { NamespacedId.of(it) }.toSet(), snapshot.species.keys)
@@ -169,9 +198,10 @@ class BuiltinContentTest {
 
     @Test
     @Tag("validateContent")
-    fun `the merged tree of every built-in species is as the golden file says`() {
+    fun `the default and optional species compile together and match their golden files`() {
         withContent { snapshot ->
-            species.forEach { id ->
+            assertTrue(snapshot.diagnostics.isEmpty(), snapshot.diagnostics.toString())
+            (species + examples).forEach { id ->
                 val lines = mutableListOf<String>()
                 render("species/$id", snapshot.files.getValue("species/$id"), "", lines)
                 GoldenFile.assertMatches("species-$id.txt", lines.joinToString("\n", postfix = "\n"))

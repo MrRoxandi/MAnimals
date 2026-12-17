@@ -24,6 +24,7 @@ species/drake:
     seats:
       -: seat#rider
       -: seat#passenger
+  config-version: 2
   name: Drake
   model:
     stages:

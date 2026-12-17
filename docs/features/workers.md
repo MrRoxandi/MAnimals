@@ -1,7 +1,9 @@
 # Professions, pack animals and working dogs
 
-The `rp-interactions` module handles these features. To [tame](taming.md) a built-in
-horse, sheep or dog, right-click repeatedly with an empty hand.
+Enable [roleplay](roleplay.md) with `rp.enabled: true` in `config.yml` and restart first.
+
+The `rp-interactions` module handles these features. Install the [optional species](../configuration/species.md#optional-species)
+used in your scenario (`horse.yml`, `sheep.yml` or `dog.yml`). To [tame](taming.md) one, right-click repeatedly with an empty hand.
 
 ## Professions
 
@@ -22,7 +24,8 @@ multiplier wins. The shared care cooldown still applies.
 | `leatherworker` | Harness |
 | `trainer` | Train |
 
-`manimals.profession.vet` also includes `manimals.vet`. [Treatment](health.md) uses the
+With roleplay enabled, `manimals.profession.vet` grants the [treatment](health.md) bonus.
+Grant `manimals.vet` separately for exact diagnoses. Treatment uses the
 medicine's veterinary multiplier, independently of the trust multiplier.
 
 ## Bags and caravans

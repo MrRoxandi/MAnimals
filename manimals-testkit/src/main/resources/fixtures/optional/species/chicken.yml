@@ -1,0 +1,11 @@
+name: '<white>Курица'
+extends: [farm_bird]
+model: { stages: { baby: { model: chicken, scale: 0.6, duration: 2gd }, adult: { model: chicken } } }
+reproduction:
+  type: eggs
+  cooldown: 1gd
+  incubation: { days: 3, needs_warmth: true }
+breeds:
+  leghorn: { name: Leghorn, genes: { yield: { mean: 1.2 } } }
+  orpington: { name: Orpington }
+  silkie: { name: Silkie, genes: { yield: { mean: 0.7 } } }

@@ -1,5 +1,27 @@
 # Species and breeds
 
+Only `cat` (vanilla `CAT` body with custom behavior) and `pigeon` load by default.
+
+Run `/ma spawn cat`. The cat watches its surroundings, naps under cover during the day,
+and runs at night. A startled cat hisses and flees, even if told to sit. Offer raw salmon
+to [tame it](../features/taming.md); raw cod is also a snack. A social cat visits its
+owner and purrs. Build trust to unlock [pet commands](../features/pet-commands.md).
+`sit` keeps the cat in place. No custom cat model or roleplay setting is needed.
+
+For pigeons, install the [four models](../features/models.md) and try `/ma spawn pigeon rock`
+or `/ma spawn pigeon fantail`. Drop grain nearby to watch them forage. Both starter species
+use `decay: 0/h` for hunger, so feeding is optional.
+
+## Optional species
+
+With the server stopped, copy the files you need from [the optional examples](../examples/optional/species/)
+into `plugins/MAnimals/species/`: `chicken.yml`, `cow.yml`, `dog.yml`, `drake.yml`, `duck.yml`,
+`goat.yml`, `horse.yml` or `sheep.yml`. **Do this before upgrading** if you use these species.
+Keep existing custom files. All abstract templates, tags and behaviors remain available.
+Start the server and run `/ma validate`.
+
+## Defining a species
+
 One species is one file in `plugins/MAnimals/species/`. The path is its id: `species/horse.yml` is `manimals:horse`,
 `species/fantasy/griffin.yml` is `manimals:fantasy/griffin`. A species may take values from `templates/` with
 `extends`.

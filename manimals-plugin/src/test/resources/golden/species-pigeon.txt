@@ -16,7 +16,7 @@ species/pigeon:
       -: dove
   needs:
     hunger:
-      decay: 3/h
+      decay: 0/h
       diet:
         -: #grain
   breeds:

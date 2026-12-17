@@ -43,6 +43,7 @@ public class HealthModule(
     private val nextTick: (Entity, () -> Unit) -> Unit,
     private val stallDirt: (Location) -> Double,
     private val nearbyEntities: (Location, Double) -> Collection<Entity>,
+    private val professions: Boolean = false,
 ) : AnimalModule,
     Listener {
     override val id: NamespacedId = NamespacedId.of("health")
@@ -230,7 +231,7 @@ public class HealthModule(
                 .sorted()
                 .firstOrNull { diseases[it]?.cure?.item == held } ?: return false
         val cure = checkNotNull(diseases[diagnosis]?.cure)
-        val vet = player.hasPermission(VETERINARIAN) || player.hasPermission("manimals.profession.vet")
+        val vet = player.hasPermission(VETERINARIAN) || (professions && player.hasPermission("manimals.profession.vet"))
         val works = random(animal, diagnosis, health.treatments) < cureChance(cure.chance, vet, cure.vetMultiplier)
         val remaining = if (works) health.illnesses - diagnosis else health.illnesses
         if (save(animal, health.copy(illnesses = remaining, treatments = health.treatments + 1))) {

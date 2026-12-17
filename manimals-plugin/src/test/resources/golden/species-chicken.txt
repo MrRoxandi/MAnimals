@@ -41,6 +41,7 @@ species/chicken:
       -: prey
       -: grazer
       -: farm_bird
+  config-version: 2
   name: <white>Курица
   model:
     stages:

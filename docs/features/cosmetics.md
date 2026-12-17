@@ -65,7 +65,8 @@ Armor bonuses stack. Sounds play when the model enters a state. Higher `order` l
 for animations. For attachments, the item model key takes priority over numeric custom model data and
 the configured item variant. Omit `bone` to use the next bone in the species slot's `bones` list.
 
-Use `/ma cosmetic tune bow horse 0 0.1 0 1.2` (item, species, X, Y, Z, scale) with
+With the [optional horse](../configuration/species.md#optional-species) installed,
+use `/ma cosmetic tune bow horse 0 0.1 0 1.2` (item, species, X, Y, Z, scale) with
 `manimals.admin.cosmetic`. Adjustments are saved in `data/cosmetic-fits.properties`. Run `/ma reload`
 to apply. A size-specific fit takes precedence. `/ma validate` shows one row per species and item:
 `+` matches, `-` no slot or render, `?` model unavailable for checking, `!` missing bones.
