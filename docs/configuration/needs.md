@@ -22,12 +22,12 @@ needs:
 - `diet` is the ration of the animal: a list of names from [`tags/diet.yml`](tags.md#rations). An item feeds the
   animal when it belongs to any of them, through any item provider. A need without a diet has no food.
 - `favorite` is the favourite food: an item such as `minecraft:hay_block` or a ration name. It gives the same
-  satisfaction as any other food and also the emotion `excitement` (R-PRD-02); see [Feeding](../features/feeding.md).
+  satisfaction as any other food and also the emotion `excitement`; see [Feeding](../features/feeding.md).
 
 The multiplier of activity, the season and the realism preset applies on top of `decay`, so the content can be
 written for a normal day and a preset changes how harsh the world is.
 
-A need may also fall faster or slower in a season of [RealisticSeasons](seasons.md); a season without an entry is 1,
+A need may also fall faster or slower in a season of [RealisticSeasons](../features/seasons.md); a season without an entry is 1,
 and without the plugin the field is ignored with the warning `MA-CFG-031`:
 
 ```yaml

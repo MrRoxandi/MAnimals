@@ -1,7 +1,7 @@
 # Products
 
-A farm animal gives products (R-PRD-03): eggs in a nest, milk with a bucket, wool with shears, manure in a stall. A
-product has a quality from 1 to 5 and is written onto its item with the data of the animal (R-PRD-04).
+A farm animal gives products: eggs in a nest, milk with a bucket, wool with shears, manure in a stall. A
+product has a quality from 1 to 5 and is written onto its item with the data of the animal.
 
 ## When a product comes
 
@@ -12,7 +12,7 @@ product has a quality from 1 to 5 and is written onto its item with the data of 
 
 ## Quality
 
-The quality is computed when the product comes, from the inputs of the animal (R-PRD-03):
+The quality is computed when the product comes, from the inputs of the animal:
 
 | Input | Where it comes from | Default weight |
 | --- | --- | --- |
@@ -44,14 +44,14 @@ products:
 | `cooldown` | The shortest time between two products of this key. Default none; a timer product waits `every` anyway. |
 | `station` | The [station](stations.md) type where a timer product lands, such as `nest`; without a station, or when none is near, it lands at the animal. |
 | `consume_tool` | The action takes one tool from the hand of a player who is not in creative mode. Default `false`. |
-| `chance`, `from`, `scales_with` | Read and kept, but not used yet (Q-249). |
+| `chance`, `from`, `scales_with` | Read and kept, but not used yet. |
 
 Feeding comes first: a click with food feeds the animal and gives no product. A click with a tool that the species has
 a product for is the animal's even when the cooldown is not over, so the game does not milk it a second time.
 
 ## The item
 
-The item carries the data of the animal (R-PRD-04) as keys of the `manimals` namespace on the item: `quality` (a
+The item carries the data of the animal as keys of the `manimals` namespace on the item: `quality` (a
 number, which feeding reads when the item is eaten), `v` (the format, `1`), `product`, `species` and `farm`, as
 texts. The farm is the name of the world the animal lives in until animals have owners.
 

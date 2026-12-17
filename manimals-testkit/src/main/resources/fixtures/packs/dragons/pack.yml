@@ -2,7 +2,7 @@ id: dragons
 version: 1.2.0
 authors: [Roxandi]
 requires:
-  manimals: ">=0.4"
+  manimals: ">=0.1"
   craftengine: "*"
   packs: { fantasy_base: ">=1.0" }
 assets:

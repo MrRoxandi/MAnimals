@@ -29,6 +29,8 @@ run/
 logs/
 *.log
 secret.key
+secrets.txt
+__pycache__/
 
 # OS
 .DS_Store

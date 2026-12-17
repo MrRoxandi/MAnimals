@@ -1,7 +1,6 @@
 # Stations
 
-A station is a block an animal looks for: a feeder, a drinker, a nest, an incubator, a stall, a coop or a hive
-(R-STN-01). The plugin keeps every station of the world in an index by chunk, so an animal finds the nearest one
+A station is a block an animal looks for: a feeder, a drinker, a nest, an incubator, a stall, a coop or a hive. The plugin keeps every station of the world in an index by chunk, so an animal finds the nearest one
 without the server scanning blocks every tick.
 
 ## Kinds of station
@@ -67,7 +66,7 @@ A behavior may also use the targeter for an action, such as `particles{p=flame} 
 
 ## The stall
 
-A stall is the home of an animal and keeps dirt (R-STN-03). Every animal within `search_radius` of a `stall` station
+A stall is the home of an animal and keeps dirt. Every animal within `search_radius` of a `stall` station
 adds `stations.dirt_per_animal_hour` (0.25 by default) for the game time of its turn, up to a full load. A
 right-click with a cleaning tool — a shovel by default, `stations.cleaning_items` — cleans the stall. A clean stall
 has nothing to clean, and the tool does nothing then.

@@ -103,9 +103,9 @@ For dropped food, `eat{r=8, bite=ground.eat, contact=6}` starts the clip when th
 the food. Its `contact` marker sets the bite time, with `6` ticks as the fallback. The goal checks
 the food again before taking one item.
 
-## Animations without a profile
+## Animations
 
-The movement of an animal picks the animation:
+Without a profile, the movement of an animal picks the animation:
 
 | The body | Animation |
 | --- | --- |
@@ -129,8 +129,8 @@ model:
 
 A standing animal now and then plays one of `idle2` to `idle9`, if the model has any.
 
-Behaviors do not drive the animals yet, so animations that belong to states and moods, such as `eat`, `sleep` or
-`walk_scared`, are not played.
+For actions such as eating and sleeping, match the animation names in the
+[behavior](behavior.md) to the clips in the model.
 
 ## Bone names
 

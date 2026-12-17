@@ -1,0 +1,4 @@
+jdk:
+  - openjdk25
+install:
+  - JAVA_TOOL_OPTIONS="-XX:ActiveProcessorCount=2 -XX:+UseSerialGC" bash gradlew --priority=low --no-parallel --max-workers=1 :manimals-api:publishToMavenLocal

@@ -1,7 +1,7 @@
 # Commands to a tame animal
 
 `/animals command <animal>` lists what the animal obeys; `/animals command <animal> <name>` gives a command. The
-animal obeys a command when its trust in the owner reaches the threshold of the command (R-TAME-06):
+animal obeys a command when its trust in the owner reaches the threshold of the command:
 
 | Command | Default trust | What the animal does |
 |---------|---------------|----------------------|

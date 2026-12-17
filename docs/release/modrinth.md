@@ -1,6 +1,6 @@
 # Modrinth project setup
 
-What to prepare once, before the first release is published. The text of the page is `MODRINTH.md` in the root of
+What to prepare once, before the first release is published. The text of the page is [MODRINTH.md](../../MODRINTH.md) in the root of
 the repository; paste it into the description of the project.
 
 ## The page
@@ -16,9 +16,7 @@ the repository; paste it into the description of the project.
 
 ## Dependencies on the version page
 
-Required: BetterModel. Optional: CraftEngine, RoseLoot, PlaceholderAPI and MiniPlaceholders.
+Required: BetterModel. Optional: CustomCrops, MarriageMaster, WorldGuard, RealisticSeasons, CraftEngine, RoseLoot, PlaceholderAPI and MiniPlaceholders.
 
-## Publishing
 
-`release.yml` publishes a version to Modrinth on a `v*` tag once the repository variable `MODRINTH_PROJECT_ID` and
-the secret `MODRINTH_TOKEN` (scope: create versions) are set. Create the project first, as a draft, and copy its id.
+Project pages: [Modrinth](https://modrinth.com/project/QY8XkTGC) and [Hangar](https://hangar.papermc.io/MrRoxandi/MAnimals).

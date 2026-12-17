@@ -1,6 +1,9 @@
 # Writing an MAnimals add-on
 
-The API is a **1.0 candidate** pending human review. Use the same checkout for the host and the
+The API is a **1.0.0 candidate** pending human review. Its proposed tag is `api-v1.0.0`,
+independent of plugin tags `v0.1.0` and `v0.1.0-beta.1`. After approval and publication,
+use `compileOnly("io.github.mrroxandi:manimals-api:1.0.0")` in Gradle Kotlin DSL.
+Do not bundle the API. Use the same checkout for the host and the
 add-on while it is under review. The [Truffles example](../../examples/addon-truffles) builds a
 module library, not a standalone Paper plugin. Run from the repository root with Java 25:
 

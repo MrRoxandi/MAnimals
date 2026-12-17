@@ -1,7 +1,7 @@
 # Feeding
 
 An animal eats the food of its ration: from a hand, from the ground, or the grass it grazes. Eating raises its hunger
-and its weight (R-PRD-01, R-PRD-02).
+and its weight.
 
 ## The ration
 

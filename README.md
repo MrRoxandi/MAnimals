@@ -5,20 +5,20 @@
 <h1 align="center">MAnimals</h1>
 
 <p align="center">
-  <b>Living animals for Paper</b> — from chickens and cows to horses and, one day, dragons.<br>
+  <b>Living animals for Paper</b> — from chickens and cows to horses and dragons.<br>
   Real needs, real products, real behaviour. Fully configurable in YAML.
 </p>
 
 <p align="center">
-  <a href="https://github.com/MrRoxandi/MAnimals/actions/workflows/build.yml"><img alt="Build" src="https://github.com/MrRoxandi/MAnimals/actions/workflows/build.yml/badge.svg"></a>
   <img alt="Paper" src="https://img.shields.io/badge/Paper-1.21.4%2B%20%7C%2026.x-0b6e99">
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-LGPL--3.0--or--later-blue"></a>
 </p>
 
 ![MAnimals banner](assets/manimals-banner.webp)
 
-> **Status:** active development, not released yet. The farm is playable; the features under
-> [Roadmap](#roadmap) are on their way.
+[Modrinth](https://modrinth.com/project/QY8XkTGC) · [Hangar](https://hangar.papermc.io/MrRoxandi/MAnimals) · [Documentation](docs/README.md) · [Changelog](CHANGELOG.md)
+
+**First release: 0.1.0** (`v0.1.0`). A tag such as `v0.1.0-beta.1` identifies a test build.
 
 ## What is MAnimals?
 
@@ -61,30 +61,31 @@ species, behaviour and recipe is plain YAML that you can change without touching
 - **Placeholders** for PlaceholderAPI and MiniPlaceholders.
 - `/ma` commands to spawn, inspect, debug and reload without a restart.
 
-### For developers
+### Beyond the farm
 
-- A public API: write your own modules, needs, station types and menu tabs the same way the
-  built-in ones are written.
-- Paper only. The [region scheduler and performance checks](docs/development/region-scheduling.md) are work in progress; Folia is not enabled.
+- Breed animals with [inherited traits](docs/features/genetics.md) and care for them as they grow.
+- [Earn trust](docs/features/taming.md), share access and transfer ownership with a passport.
+- Equip [cosmetics](docs/features/cosmetics.md), train working animals and configure [riding and flight](docs/features/riding.md).
+  A flying drake needs custom models and a trusted adult mount.
+- Add species and behaviors with [content packs](docs/configuration/packs.md).
 
-## Roadmap
+## Quick start
 
-Planned, in rough order: growth stages and ageing, genetics and breeding, taming and ownership,
-riding, flight and swimming, herds and predators, and a roleplay layer with passports and brands.
+1. Run Paper 1.21.4+ or 26.x with Java 25. Folia is [not enabled](docs/development/region-scheduling.md).
+2. With the server stopped, place [BetterModel](https://github.com/toxicity188/BetterModel) 3.8.0+ and
+   `MAnimals-0.1.0.jar` in `plugins/`. Follow the [model guide](docs/features/models.md) for custom visuals.
+3. Start the server. As an operator, run `/ma validate`, then `/ma spawn cow`. Look at the cow and run `/ma inspect`.
+4. Edit [configuration](docs/configuration/config.md) in `plugins/MAnimals/`. Run `/ma validate` before `/ma reload`.
 
-## Requirements
+Optional integrations: CraftEngine, CustomCrops, MarriageMaster, WorldGuard, RealisticSeasons,
+RoseLoot, PlaceholderAPI and MiniPlaceholders.
 
-- Paper 1.21.4+ or 26.x, Java 25
-- [BetterModel](https://github.com/toxicity188/BetterModel) 3.8.0+
+## For developers
 
-Optional integrations: [CraftEngine](https://github.com/Xiao-MoMi/craft-engine) items and blocks,
-[RoseLoot](https://github.com/Rosewood-Development/RoseLoot) tables,
-[PlaceholderAPI](https://github.com/PlaceholderAPI/PlaceholderAPI) and
-[MiniPlaceholders](https://github.com/MiniPlaceholders/MiniPlaceholders).
+The [API guide](docs/api/README.md) includes a working module example. The proposed artifact
+`io.github.mrroxandi:manimals-api:1.0.0` is a candidate pending review, versioned separately from the plugin.
 
-## Documentation
-
-The documentation for server owners is being written and will live in [`docs/`](docs/README.md).
+[Contributing](CONTRIBUTING.md) · [Security reports](SECURITY.md)
 
 ## License
 

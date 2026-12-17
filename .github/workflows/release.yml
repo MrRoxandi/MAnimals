@@ -1,100 +1,46 @@
-# On a v* tag: GitHub release, manimals-api to GitHub Packages, and a Modrinth version.
-# Modrinth is public, so that step is skipped until the repository variable
-# MODRINTH_PROJECT_ID is set (plus the secret MODRINTH_TOKEN, scope: create versions).
-name: release
-concurrency: release-${{ github.ref }}
-
+name: Plugin release
 on:
   push:
-    tags: ["v*"]
+    tags: ['v*']
+  workflow_dispatch:
 
 permissions:
-  contents: write
-  packages: write
-
-env:
-  GAME_VERSIONS: | # Minecraft versions listed on Modrinth
-    1.21.4
-    1.21.5
-    1.21.6
-    1.21.7
-    1.21.8
-    1.21.9
-    1.21.10
-    1.21.11
-    26.1
-    26.1.1
-    26.1.2
-    26.2
-    26.3
+  contents: read
+concurrency: plugin-${{ github.ref }}
 
 jobs:
   release:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v7
-
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 25
-
       - uses: gradle/actions/setup-gradle@v6
-
-      - name: Prepare version and notes
+      - name: Validate release version
         run: |
-          version="${GITHUB_REF_NAME#v}"
-          [[ "$version" =~ ^[0-9]+[.][0-9]+[.][0-9]+([-+][A-Za-z0-9.-]+)?$ ]]
-          grep -qx "manimalsVersion=$version" gradle.properties
-          echo "VERSION=$version" >> "$GITHUB_ENV"
-          awk -v v="## [$version]" 'index($0, v) == 1 {on=1; next} /^(## |\[)/ {on=0} on' CHANGELOG.md > notes.md
-
-      - name: Validate content
-        run: ./gradlew :manimals-plugin:validateContent --stacktrace
-
-      - name: Build
-        run: ./gradlew build --stacktrace
-
-      - name: Check published artifacts
-        id: published
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          MODRINTH_PROJECT: ${{ vars.MODRINTH_PROJECT_ID }}
-          MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+          python3 -m unittest discover -s .github
+          version=$(sed -n 's/^manimalsVersion=//p' gradle.properties)
+          if [[ $GITHUB_EVENT_NAME == push ]]; then
+            [[ "$GITHUB_REF_NAME" == "v$version" ]]
+          fi
+          echo "RELEASE_TAG=v$version" >> "$GITHUB_ENV"
+      - name: Verify and package
+        run: ./gradlew build apiCheck koverVerify checkCoverageConfig :manimals-plugin:validateContent :manimals-plugin:shadowJar
+      - name: Preview release
+        if: github.event_name == 'workflow_dispatch'
         run: python3 .github/check_release.py
-
-      - name: GitHub release
-        if: steps.published.outputs.github != 'yes'
+      - name: Publish plugin
+        if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release create "$GITHUB_REF_NAME" --verify-tag --title "MAnimals $VERSION" --notes-file notes.md \
-            "manimals-plugin/build/libs/MAnimals-$VERSION.jar"
-
-      - name: Resume missing GitHub asset
-        if: steps.published.outputs.upload_jar == 'yes'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$GITHUB_REF_NAME" "manimals-plugin/build/libs/MAnimals-$VERSION.jar"
-
-      - name: Publish API
-        if: steps.published.outputs.api != 'yes'
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: ./gradlew :manimals-api:publish
-
-      - name: Modrinth
-        if: vars.MODRINTH_PROJECT_ID != '' && steps.published.outputs.modrinth != 'yes'
-        uses: Kir-Antipov/mc-publish@v3.3
-        with:
-          modrinth-id: ${{ vars.MODRINTH_PROJECT_ID }}
-          modrinth-token: ${{ secrets.MODRINTH_TOKEN }}
-          files: manimals-plugin/build/libs/MAnimals-${{ env.VERSION }}.jar
-          name: MAnimals ${{ env.VERSION }}
-          version: ${{ env.VERSION }}
-          version-type: release
-          loaders: |
-            paper
-            purpur
-          game-versions: ${{ env.GAME_VERSIONS }}
-          changelog-file: notes.md
+          MODRINTH_PROJECT_ID: ${{ vars.MODRINTH_PROJECT_ID }}
+          MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+          HANGAR_OWNER: ${{ vars.HANGAR_OWNER }}
+          HANGAR_PROJECT: ${{ vars.HANGAR_PROJECT }}
+          HANGAR_API_KEY: ${{ secrets.HANGAR_API_KEY }}
+          GAME_VERSIONS: 1.21.4 1.21.5 1.21.6 1.21.7 1.21.8 1.21.9 1.21.10 1.21.11 26.1 26.1.1 26.1.2 26.2 26.3
+        run: python3 .github/check_release.py
