@@ -10,8 +10,8 @@ plugins {
 group = "io.github.mrroxandi"
 version = "1.0.0"
 
-tasks.withType<Jar>().configureEach {
-    if (name.endsWith("javadocJar", ignoreCase = true)) {
+tasks.withType<org.gradle.api.tasks.bundling.AbstractArchiveTask>().configureEach {
+    if (name == "plainJavadocJar") {
         from(rootProject.file("docs/api/README.md"))
         from("api/manimals-api.api")
     }
