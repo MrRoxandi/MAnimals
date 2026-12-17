@@ -26,6 +26,7 @@ species/goat:
       -: grazer
       -: pet
       -: mount
+  config-version: 2
   name: <white>Коза
   model:
     stages:

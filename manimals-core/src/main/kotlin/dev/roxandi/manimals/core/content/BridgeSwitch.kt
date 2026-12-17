@@ -13,9 +13,17 @@ public fun bridgeEnabled(
     config: String?,
     plugin: String,
 ): Boolean {
-    val node = (bridgeConfig(config)?.get(plugin)) as? ScalarNode
+    val node = section(config, "bridges")?.get(plugin) as? ScalarNode
     return node?.type != ScalarType.BOOL || node.value.toBoolean()
 }
 
-private fun bridgeConfig(config: String?): MapNode? =
-    (config?.let { YamlLoader.load("config.yml", it).root } as? MapNode)?.get("bridges") as? MapNode
+/** RP listeners and services are registered only at startup and only on explicit opt-in. */
+public fun roleplayEnabled(config: String?): Boolean {
+    val node = section(config, "rp")?.get("enabled") as? ScalarNode
+    return node?.type == ScalarType.BOOL && node.value.toBoolean()
+}
+
+private fun section(
+    config: String?,
+    name: String,
+): MapNode? = (config?.let { YamlLoader.load("config.yml", it).root } as? MapNode)?.get(name) as? MapNode

@@ -1,0 +1,62 @@
+id: house_cat
+abstract: true
+extends: [base/animal, pet]
+regions:
+  activity:
+    interrupts:
+      - on: damaged -> ^flee
+        priority: 100
+    states:
+      idle:
+        choose:
+          options:
+            - seek_food: need(hunger)
+            - seek_water: need(thirst)
+            - visit: 0.35 + sociability * 0.4 ?owner_near(12)
+            - sprint: 0.2 + curiosity * 0.35 ?night
+            - sleep: 0.36 ?!night & sheltered
+            - wander: 0.16 + curiosity * 0.2
+            - watch: 0.35 - bravery * 0.1
+      sprint:
+        goal: wander{r=6, speed=1.35}
+        after: 3s -> ^idle
+        cooldown: 35s
+      wander:
+        goal: wander{r=5, speed=0.85}
+        cooldown: 4s
+      watch:
+        goal: stop
+        after: 4s..9s -> ^idle
+        cooldown: 10s
+      sleep:
+        goal: stop
+        after: 12s..24s -> ^idle
+        cooldown: 90s
+        transitions:
+          - on: fed -> ^idle
+      visit:
+        goal: follow{target=owner, distance=2, speed=1.1}
+        transitions:
+          - when: owner_near(3) -> ^purr
+          - on: goal_failed -> ^idle
+        after: 12s -> ^idle
+        cooldown: 30s
+      purr:
+        goal: look_at{target=owner}
+        on_enter:
+          - sound{s=entity.cat.purr, volume=0.5}
+        after: 4s -> ^idle
+      follow_owner:
+        transitions:
+          - on: owner_leave -> ^idle
+          - on: goal_failed -> ^idle
+      flee:
+        goal: flee{r=10, speed=1.5}
+        on_enter:
+          - sound{s=entity.cat.hiss}
+        transitions:
+          - on: goal_done -> ^idle
+triggers:
+  - on: fed
+    do:
+      - sound{s=entity.cat.purreow}

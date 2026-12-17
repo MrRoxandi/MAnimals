@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+- Roleplay is now opt-in. Set `rp.enabled: true` in `config.yml` and restart to enable
+  memory, scars, care gestures, professions, passports, journals and theft checks.
+  The starter cat and pigeon do not lose hunger over time.
+
+- Only `cat` (vanilla `CAT` body with custom behavior) and `pigeon` load by default.
+  To keep chicken, cow, dog, drake, duck, goat, horse or sheep, copy the matching YAML files from
+  `docs/examples/optional/species/` to `plugins/MAnimals/species/` before upgrading. Keep existing
+  custom files. All abstract templates, tags and behaviors remain available.
+
 ## [0.1.0]
 
 First public release of MAnimals for Paper. Plugin tag: `v0.1.0`. Prerelease example:

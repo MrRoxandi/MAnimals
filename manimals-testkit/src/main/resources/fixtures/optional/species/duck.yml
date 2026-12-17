@@ -1,0 +1,7 @@
+name: '<white>Утка'
+extends: [farm_bird]
+model: { stages: { adult: { model: duck } } }
+# Until a duck egg of a content pack exists, a duck lays the egg of the game; swimming comes with P5-01.
+breeds:
+  pekin: { name: Pekin, genes: { yield: { mean: 1.1 } } }
+  mallard: { name: Mallard }

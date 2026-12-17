@@ -65,8 +65,8 @@ letters, digits, dots, underscores and hyphens. Links, traversal segments and de
 
 ## Patches and disabling
 
-To adjust a built-in species, put `name: Meadow horse` in
-`packs/sky/patches/manimals/species/horse.yml`. To patch a different pack, replace `manimals` with
+To adjust a built-in species, put `name: Barn cat` in
+`packs/sky/patches/manimals/species/cat.yml`. To patch a different pack, replace `manimals` with
 its ID. Patches merge directly after the targeted file, so a template patch reaches its descendants.
 Use normal merge operators such as `tags+` or `weight: "*1.5"`. A patch cannot set `id`, `extends`
 or `abstract`. Higher `priority` wins (default `0`); ties apply in ascending pack ID order.

@@ -1,5 +1,10 @@
 # Animal memory, gestures and scars
 
+**Off by default.** Set `rp.enabled` to `true` in `plugins/MAnimals/config.yml` as shown
+below and restart the server. This enables player memory, scars, gestures, emotes,
+professions, pack animal interactions, passports, journals and theft checks.
+Taming and pet commands work without it. Existing RP settings alone do not enable RP.
+
 Successful hand feeding and care improve an animal's attitude toward that player. Hits lower it,
 including hits from projectiles. Each animal remembers the strongest likes and dislikes, from
 −1 to 1. This is separate from its bond with its owner.
@@ -35,6 +40,7 @@ memory:
   feed_gain: 0.05
   care_gain: 0.1
 rp:
+  enabled: true
   cooldown_ticks: 1200
   trust_gain: 1
   emote_radius: 0

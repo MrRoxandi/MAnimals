@@ -4,6 +4,8 @@ An animal can eat the plantings of CustomCrops, feed them its manure and till th
 optional: it is added only when CustomCrops is installed, and `bridges.customcrops: false` of `config.yml` turns it
 off.
 
+The cow examples below require the [optional `cow.yml`](../configuration/species.md#optional-species).
+
 ## Crops as food without the bridge
 
 The items of CustomCrops are items of CraftEngine, so the crops are food through the ordinary item tags, without this

@@ -71,9 +71,12 @@ species; a duration gene is written with its unit, such as `lifespan=30d`. An al
 here. A value outside the bounds is refused before anything is spawned.
 
 ```text
-/ma spawn horse arab speed=0.3 --at world,0,64,0
-/ma spawn chicken --at world,10,70,10
+/ma spawn cat
+/ma spawn pigeon rock --at world,10,70,10
 ```
+
+With the [optional horse](../configuration/species.md#optional-species) installed, try
+`/ma spawn horse arab speed=0.3 --at world,0,64,0`.
 
 ## One animal
 
@@ -102,7 +105,7 @@ every decision of that animal to the server log. `set` moves a region on the nex
 does. `emit` delivers an event to the animal, for example `emit petted` or `emit signal name=danger`.
 
 ```text
-/ma behavior graph horse
+/ma behavior graph cat
 /ma behavior trace on 6f3c2a4e-…
 /ma behavior set activity walk 6f3c2a4e-…
 /ma behavior emit damaged by=player 6f3c2a4e-…

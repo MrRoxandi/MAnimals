@@ -18,7 +18,10 @@ class PetBehaviorTest {
 
     private fun horse(): Pair<SimWorld, SimWorld.SimAnimal> {
         MockBukkit.mock()
-        val snapshot = checkNotNull(MockBukkit.load(MAnimalsPlugin::class.java).core.snapshot())
+        val plugin = MockBukkit.load(MAnimalsPlugin::class.java)
+        installExamples(plugin.dataFolder)
+        plugin.core.reload()
+        val snapshot = checkNotNull(plugin.core.snapshot())
         val world = SimWorld(seed = 3)
         val values =
             mapOf<String, Any?>(

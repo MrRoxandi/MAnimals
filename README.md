@@ -5,8 +5,8 @@
 <h1 align="center">MAnimals</h1>
 
 <p align="center">
-  <b>Living animals for Paper</b> — from chickens and cows to horses and dragons.<br>
-  Real needs, real products, real behaviour. Fully configurable in YAML.
+  <b>Living pets and wildlife for Paper</b><br>
+  Custom behaviour and models, configured in YAML.
 </p>
 
 <p align="center">
@@ -22,10 +22,10 @@
 
 ## What is MAnimals?
 
-MAnimals turns vanilla animals into animals that live on your server. They get hungry and thirsty,
-graze, rest, take a dust bath, sit in a nest, run from predators.
-A farm stops being a pen full of mobs and becomes a place you have to look after — which is exactly
-what a roleplay server needs.
+Start with a cat that naps under cover, runs at night and purrs beside its owner,
+and a pigeon that takes flight when startled. Neither needs daily feeding.
+Add [farm species](docs/configuration/species.md#optional-species) or enable
+[roleplay](docs/features/roleplay.md) when they fit your server.
 
 Under the hood the body of an animal stays a vanilla entity, so it plays nicely with the rest of
 your server. Models are drawn by [BetterModel](https://github.com/toxicity188/BetterModel), and every
@@ -33,9 +33,9 @@ species, behaviour and recipe is plain YAML that you can change without touching
 
 ## Features
 
-### A living farm
+### Pets and optional farm mechanics
 
-- **Species out of the box:** chicken, cow, sheep, goat and duck, each with breeds.
+- **Default species:** a cat with a vanilla `CAT` body and custom behaviour, and a pigeon.
 - **Needs:** hunger, thirst and energy with realism presets, from relaxed to hardcore. A neglected
   animal loses weight, health and, in the end, its life.
 - **Feeding:** rations and favourite food, with food quality that matters. Animals graze, eat dropped
@@ -64,7 +64,7 @@ species, behaviour and recipe is plain YAML that you can change without touching
 ### Beyond the farm
 
 - Breed animals with [inherited traits](docs/features/genetics.md) and care for them as they grow.
-- [Earn trust](docs/features/taming.md), share access and transfer ownership with a passport.
+- [Earn trust](docs/features/taming.md) and share access. Optional roleplay adds passport transfers.
 - Equip [cosmetics](docs/features/cosmetics.md), train working animals and configure [riding and flight](docs/features/riding.md).
   A flying drake needs custom models and a trusted adult mount.
 - Add species and behaviors with [content packs](docs/configuration/packs.md).
@@ -74,8 +74,12 @@ species, behaviour and recipe is plain YAML that you can change without touching
 1. Run Paper 1.21.4+ or 26.x with Java 25. Folia is [not enabled](docs/development/region-scheduling.md).
 2. With the server stopped, place [BetterModel](https://github.com/toxicity188/BetterModel) 3.8.0+ and
    `MAnimals-0.1.0.jar` in `plugins/`. Follow the [model guide](docs/features/models.md) for custom visuals.
-3. Start the server. As an operator, run `/ma validate`, then `/ma spawn cow`. Look at the cow and run `/ma inspect`.
+3. Start the server. As an operator, run `/ma validate`, then `/ma spawn cat`. Look at the cat and run `/ma inspect`.
 4. Edit [configuration](docs/configuration/config.md) in `plugins/MAnimals/`. Run `/ma validate` before `/ma reload`.
+
+**Upgrading?** To keep chicken, cow, dog, drake, duck, goat, horse or sheep, copy the corresponding
+[optional species files](docs/examples/optional/species/) into `plugins/MAnimals/species/` **before upgrading**.
+Keep any files you have already customised. All abstract templates, tags and behaviours remain available.
 
 Optional integrations: CraftEngine, CustomCrops, MarriageMaster, WorldGuard, RealisticSeasons,
 RoseLoot, PlaceholderAPI and MiniPlaceholders.

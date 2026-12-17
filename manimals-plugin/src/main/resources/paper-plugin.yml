@@ -52,8 +52,6 @@ permissions:
     default: false
   manimals.profession.vet:
     default: false
-    children:
-      manimals.vet: true
   manimals.profession.breeder:
     default: false
   manimals.profession.smith:

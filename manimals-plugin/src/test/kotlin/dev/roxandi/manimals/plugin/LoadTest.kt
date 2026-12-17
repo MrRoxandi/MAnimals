@@ -179,6 +179,7 @@ class LoadTest {
         val server = MockBukkit.mock()
         try {
             val folder = root.resolve("pens-$pens").createDirectories()
+            installExamples(folder.toFile())
             val failure = AtomicReference<String>()
             val core =
                 MAnimalsCore(

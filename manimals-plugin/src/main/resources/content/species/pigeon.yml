@@ -6,7 +6,7 @@ model:
     adult: { model: pigeon_rock }
 behavior: { extends: [dove] }
 needs:
-  hunger: { decay: 3/h, diet: ['#grain'] }
+  hunger: { decay: 0/h, diet: ['#grain'] }
 breeds:
   rock:
     name: Rock dove

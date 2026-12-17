@@ -9,7 +9,16 @@ regions:
       - on: sense{tag=#predator, r=10} -> ^launch
         priority: 75
     states:
+      idle:
+        choose:
+          options:
+            - seek_food: 0.28 + need(hunger)
+            - seek_water: need(thirst)
+            - sleep: 0.36 ?night
+            - wander: 0.15 + 0.2 * curiosity
+            - flee: 2.0 ?mood=fear
       seek_food:
+        cooldown: 20s
         animation: walk
         goal: eat{r=8, bite=ground.eat, contact=6}
         transitions:

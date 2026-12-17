@@ -1,4 +1,5 @@
 species/dog:
+  config-version: 2
   name: <white>Собака
   body:
     type: WOLF
