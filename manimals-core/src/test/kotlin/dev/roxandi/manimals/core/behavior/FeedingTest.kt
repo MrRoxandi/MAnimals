@@ -284,6 +284,28 @@ class FeedingTest {
 
     @Test
     @Tag("R-PRD-01")
+    fun `a cow leaves a block placed on its grazing target alone`() {
+        val rig = open(GRAZE)
+        for (x in -4..4) {
+            for (y in 0..8) {
+                for (z in -4..4) rig.world.getBlockAt(x, y, z).type = Material.AIR
+            }
+        }
+        val block = rig.world.getBlockAt(2, 4, 0)
+        block.type = Material.GRASS_BLOCK
+        val body = rig.spawn("cow")
+        rig.control().setNeeds(checkNotNull(rig.binder.get(body)), mapOf(HUNGER to 10.0))
+        rig.run()
+        rig.effects.tickGoals()
+        block.type = Material.CHEST
+        body.teleport(Location(rig.world, 2.5, 5.0, 0.5))
+        rig.effects.tickGoals()
+        assertEquals(Material.CHEST, block.type)
+        assertEquals(10.0, hunger(rig, body))
+    }
+
+    @Test
+    @Tag("R-PRD-01")
     fun `grazing turns the grass into dirt and feeds by the grass quality`() {
         val rig = open(GRAZE)
         // A clean ground: MockBukkit's world answers grass in places the test did not build.
