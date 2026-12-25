@@ -237,6 +237,7 @@ internal class GoalRun(
         if (!brain.drink(targeters.waterQuality)) return BehaviorStatus.FAILED
         if (level == 1) {
             block.type = Material.CAULDRON
+            station.index.cauldronChanged(block, block.type)
         } else {
             data.level = level - 1
             block.blockData = data
