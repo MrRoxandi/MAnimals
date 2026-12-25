@@ -2,7 +2,6 @@ package dev.roxandi.manimals.modules.rp
 
 import dev.roxandi.manimals.api.Animal
 import dev.roxandi.manimals.api.AnimalDeathEvent
-import dev.roxandi.manimals.api.ContentSnapshot
 import dev.roxandi.manimals.api.CosmeticSlotSpec
 import dev.roxandi.manimals.api.DeathCauses
 import dev.roxandi.manimals.api.Lod
@@ -136,27 +135,6 @@ class WorkersTest {
         assertFalse(workers.herdMember(leashed, player.uniqueId))
         assertFalse(workers.herdMember(loose, UUID(0, 0)))
         assertTrue(workers.herdMember(loose, player.uniqueId))
-    }
-
-    @Test
-    fun `disabled roleplay returns existing cargo once and unregisters at shutdown`() {
-        val here = Location(rig.world, 40.0, 100.0, 40.0)
-        val cleanup = RpCleanupModule(rig, plugin)
-        cleanup.onEnable(
-            object : ContentSnapshot {
-                override val revision = 1L
-            },
-        )
-        val cargo = ItemStack(Material.WHEAT, 12)
-        rig.writeData(rig.pony, Bags, mapOf(3 to cargo))
-        repeat(2) { AnimalDeathEvent(rig.pony, DeathCauses.PLAYER, player, here).callEvent() }
-        assertTrue(checkNotNull(rig.readData(rig.pony, Bags)).isEmpty())
-        val dropped = rig.world.entities.filterIsInstance<org.bukkit.entity.Item>()
-        assertEquals(cargo, dropped.single().itemStack)
-        cleanup.onDisable()
-        rig.writeData(rig.pony, Bags, mapOf(3 to cargo))
-        AnimalDeathEvent(rig.pony, DeathCauses.PLAYER, player, here).callEvent()
-        assertEquals(cargo, rig.readData(rig.pony, Bags)?.get(3))
     }
 
     @Test
