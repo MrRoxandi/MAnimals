@@ -109,6 +109,16 @@ class WorkersTest {
     }
 
     @Test
+    fun `a non canine watch state never searches for monsters`() {
+        rig.skinOwner = player.uniqueId
+        rig.bodyOf = body
+        body.location = Location(rig.world, 40.0, 100.0, 40.0)
+        activity = "activity/watch"
+        val module = InteractionModule(rig, plugin, { _, _ -> error("unexpected guard patrol") })
+        module.onSimulate(SimulationTurn(rig.pony, Lod.FULL, 1))
+    }
+
+    @Test
     fun `dogs exclude another owners herd and animals already on leads`() {
         val workers = Workers(rig, ::nearbyEntities)
         val leashed =
@@ -140,7 +150,8 @@ class WorkersTest {
         rig.writeData(rig.pony, Bags, mapOf(3 to cargo))
         repeat(2) { AnimalDeathEvent(rig.pony, DeathCauses.PLAYER, player, here).callEvent() }
         assertTrue(checkNotNull(rig.readData(rig.pony, Bags)).isEmpty())
-        assertEquals(cargo, rig.world.entities.filterIsInstance<org.bukkit.entity.Item>().single().itemStack)
+        val dropped = rig.world.entities.filterIsInstance<org.bukkit.entity.Item>()
+        assertEquals(cargo, dropped.single().itemStack)
         cleanup.onDisable()
         rig.writeData(rig.pony, Bags, mapOf(3 to cargo))
         AnimalDeathEvent(rig.pony, DeathCauses.PLAYER, player, here).callEvent()
