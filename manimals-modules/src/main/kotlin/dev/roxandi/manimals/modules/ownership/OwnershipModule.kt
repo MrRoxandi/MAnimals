@@ -30,8 +30,7 @@ import dev.roxandi.manimals.modules.ownership.domain.knownRights
 import dev.roxandi.manimals.modules.ownership.domain.limitOf
 import dev.roxandi.manimals.modules.ownership.domain.overLimit
 import dev.roxandi.manimals.modules.ownership.domain.revoke
-import dev.roxandi.quill.core.MapNode
-import dev.roxandi.quill.core.YamlLoader
+import dev.roxandi.manimals.modules.settings
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.minimessage.MiniMessage
 import org.bukkit.Chunk
@@ -51,7 +50,6 @@ import org.bukkit.event.world.EntitiesUnloadEvent
 import org.bukkit.inventory.EquipmentSlot
 import org.bukkit.inventory.ItemStack
 import org.bukkit.plugin.Plugin
-import java.nio.file.Files
 import java.nio.file.Path
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -91,12 +89,12 @@ public class OwnershipModule(
     }
 
     override fun onEnable(snapshot: ContentSnapshot) {
-        readRules()
+        readRules(snapshot)
         plugin.server.pluginManager.registerEvents(this, plugin)
         plugin.server.onlinePlayers.forEach { load(it.uniqueId) }
     }
 
-    override fun onReload(snapshot: ContentSnapshot) = readRules()
+    override fun onReload(snapshot: ContentSnapshot) = readRules(snapshot)
 
     override fun onDisable() {
         HandlerList.unregisterAll(this as Listener)
@@ -455,9 +453,8 @@ public class OwnershipModule(
             null
         }
 
-    private fun readRules() {
-        val text = dataFolder?.resolve("config.yml")?.takeIf(Files::isRegularFile)?.let(Files::readString)
-        rules = ownershipRules(text?.let { YamlLoader.load("config.yml", it).root as? MapNode }, log)
+    private fun readRules(snapshot: ContentSnapshot) {
+        rules = ownershipRules(snapshot.settings(dataFolder), log)
     }
 }
 

@@ -12,9 +12,7 @@ import dev.roxandi.manimals.engine.emotion.Personality
 import dev.roxandi.manimals.modules.genetics.config.geneticsRules
 import dev.roxandi.manimals.modules.genetics.domain.GeneticsRules
 import dev.roxandi.manimals.modules.genetics.domain.cross
-import dev.roxandi.quill.core.MapNode
-import dev.roxandi.quill.core.YamlLoader
-import java.nio.file.Files
+import dev.roxandi.manimals.modules.settings
 import java.nio.file.Path
 
 /**
@@ -47,11 +45,11 @@ public class GeneticsModule(
     }
 
     override fun onEnable(snapshot: ContentSnapshot) {
-        readRules()
+        readRules(snapshot)
     }
 
     override fun onReload(snapshot: ContentSnapshot) {
-        readRules()
+        readRules(snapshot)
     }
 
     override fun offspring(
@@ -71,9 +69,8 @@ public class GeneticsModule(
         seed: Long,
     ): Offspring? = services.species().get(species)?.let { cross(it, mother, father, seed, axes, rules) }
 
-    private fun readRules() {
-        val text = dataFolder?.resolve("config.yml")?.takeIf(Files::isRegularFile)?.let(Files::readString)
-        val root = text?.let { YamlLoader.load("config.yml", it).root as? MapNode }
+    private fun readRules(snapshot: ContentSnapshot) {
+        val root = snapshot.settings(dataFolder)
         rules = geneticsRules(root, log)
     }
 }

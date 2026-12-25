@@ -11,6 +11,7 @@ import dev.roxandi.manimals.api.providers.ModelTracker
 import dev.roxandi.manimals.engine.random.SeededRandom
 import dev.roxandi.manimals.modules.rp.domain.Memories
 import dev.roxandi.manimals.modules.rp.domain.scar
+import dev.roxandi.manimals.modules.settings
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
@@ -56,7 +57,7 @@ public class MemoryModule(
     }
 
     override fun onReload(snapshot: ContentSnapshot) {
-        settings = rules(plugin.dataFolder.toPath(), plugin.logger::warning)
+        settings = RpRules(snapshot.settings(plugin.dataFolder.toPath()), plugin.logger::warning)
     }
 
     override fun onDisable() = HandlerList.unregisterAll(this as Listener)

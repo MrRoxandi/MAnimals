@@ -14,6 +14,7 @@ import dev.roxandi.manimals.api.SimulationTurn
 import dev.roxandi.manimals.api.Taming
 import dev.roxandi.manimals.api.TamingMethods
 import dev.roxandi.manimals.engine.random.SeededRandom
+import dev.roxandi.manimals.modules.settings
 import dev.roxandi.manimals.modules.taming.config.tamingRules
 import dev.roxandi.manimals.modules.taming.domain.MAX_TRUST
 import dev.roxandi.manimals.modules.taming.domain.TamingRules
@@ -24,8 +25,6 @@ import dev.roxandi.manimals.modules.taming.domain.feedingChance
 import dev.roxandi.manimals.modules.taming.domain.hold
 import dev.roxandi.manimals.modules.taming.domain.treat
 import dev.roxandi.manimals.modules.taming.domain.upkeep
-import dev.roxandi.quill.core.MapNode
-import dev.roxandi.quill.core.YamlLoader
 import net.kyori.adventure.text.minimessage.MiniMessage
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
@@ -35,7 +34,6 @@ import org.bukkit.event.Listener
 import org.bukkit.event.entity.EntityDamageEvent
 import org.bukkit.inventory.ItemStack
 import org.bukkit.plugin.Plugin
-import java.nio.file.Files
 import java.nio.file.Path
 import java.util.UUID
 
@@ -61,11 +59,11 @@ public class TamingModule(
     }
 
     override fun onEnable(snapshot: ContentSnapshot) {
-        readRules()
+        readRules(snapshot)
         plugin.server.pluginManager.registerEvents(this, plugin)
     }
 
-    override fun onReload(snapshot: ContentSnapshot) = readRules()
+    override fun onReload(snapshot: ContentSnapshot) = readRules(snapshot)
 
     override fun onDisable() = HandlerList.unregisterAll(this as Listener)
 
@@ -242,9 +240,8 @@ public class TamingModule(
             null
         }
 
-    private fun readRules() {
-        val text = dataFolder?.resolve("config.yml")?.takeIf(Files::isRegularFile)?.let(Files::readString)
-        rules = tamingRules(text?.let { YamlLoader.load("config.yml", it).root as? MapNode }, log)
+    private fun readRules(snapshot: ContentSnapshot) {
+        rules = tamingRules(snapshot.settings(dataFolder), log)
     }
 }
 

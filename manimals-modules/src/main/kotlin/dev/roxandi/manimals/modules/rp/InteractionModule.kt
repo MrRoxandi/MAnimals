@@ -11,6 +11,7 @@ import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.Registries
 import dev.roxandi.manimals.api.SimulationTurn
 import dev.roxandi.manimals.modules.rp.domain.bonus
+import dev.roxandi.manimals.modules.settings
 import net.kyori.adventure.text.minimessage.MiniMessage
 import org.bukkit.Location
 import org.bukkit.Material
@@ -69,7 +70,7 @@ public class InteractionModule(
     }
 
     override fun onReload(snapshot: ContentSnapshot) {
-        settings = rules(plugin.dataFolder.toPath(), plugin.logger::warning)
+        settings = RpRules(snapshot.settings(plugin.dataFolder.toPath()), plugin.logger::warning)
     }
 
     override fun onDisable() = HandlerList.unregisterAll(this as Listener)

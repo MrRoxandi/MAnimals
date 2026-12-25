@@ -4,8 +4,6 @@ import dev.roxandi.manimals.adapter.bettermodel.BetterModelBackend
 import dev.roxandi.manimals.adapter.bettermodel.onBetterModelReload
 import dev.roxandi.manimals.core.MAnimalsCore
 import dev.roxandi.manimals.core.command.MaCommands
-import dev.roxandi.manimals.core.content.bridgeEnabled
-import dev.roxandi.manimals.core.content.roleplayEnabled
 import dev.roxandi.manimals.modules.BuiltinModules
 import org.bukkit.plugin.java.JavaPlugin
 
@@ -16,23 +14,22 @@ open class MAnimalsPlugin : JavaPlugin() {
 
     override fun onLoad() {
         core = MAnimalsCore(this)
-        val config = dataFolder.resolve("config.yml").takeIf { it.isFile }?.readText()
-        val roleplay = roleplayEnabled(config)
+        val files = core.moduleFiles
         val bridges =
             builtinModules(
                 // In onLoad no plugin is enabled yet: a plugin that loads before this one is only loaded.
                 hasPlugin = { server.pluginManager.getPlugin(it) != null },
-                enabled = { bridgeEnabled(config, it) },
+                enabled = { files.enabled("bridge-$it") },
                 version = pluginMeta.version,
             )
         core.onLoad(
             BuiltinModules.modules(core, dataFolder.toPath(), logger::warning) +
                 bridges +
                 reproductionModule(this, core) +
-                healthModule(this, core, roleplay) +
+                healthModule(this, core, files.enabled("rp-interactions") && files.enabled("rp-memory")) +
                 tamingModule(this, core) +
-                rpModules(this, core, roleplay) +
-                ownershipModule(this, core, bridgeEnabled(config, "marriagemaster")) +
+                rpModules(this, core, true) +
+                ownershipModule(this, core, files.enabled("bridge-marriagemaster")) +
                 storageModule(this, core) +
                 petModule(this, core) +
                 appearanceModules(core) +
@@ -53,12 +50,13 @@ open class MAnimalsPlugin : JavaPlugin() {
             }
         }
         core.onEnable()
+        core.moduleFiles.install()
         MaRuntime.enable?.invoke()
         logger.info("MAnimals ${pluginMeta.version} enabled")
     }
 
     override fun onDisable() {
-        core.onDisable()
+        if (::core.isInitialized) core.onDisable()
     }
 }
 

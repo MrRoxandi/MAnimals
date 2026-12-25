@@ -1,6 +1,8 @@
 package dev.roxandi.manimals.plugin
 
 import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.core.MAnimalsCore
+import dev.roxandi.manimals.core.animal.Individual
 import dev.roxandi.manimals.core.content.roleplayEnabled
 import io.papermc.paper.plugin.bootstrap.PluginProviderContext
 import io.papermc.paper.plugin.loader.PluginClasspathBuilder
@@ -12,14 +14,57 @@ import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.mockbukkit.mockbukkit.MockBukkit
+import java.util.UUID
 
 class MAnimalsPluginTest {
+    @Test
+    fun `pet uses the published module settings on reload and keeps startup registration`() {
+        MockBukkit.mock()
+        try {
+            val plugin = MockBukkit.load(MAnimalsPlugin::class.java)
+            val pet = requireNotNull(plugin.core.pet())
+            val cat = Individual(UUID.randomUUID(), NamespacedId.of("cat"), null, 1, emptyMap())
+            val path = plugin.dataFolder.resolve("modules/pet.yaml")
+            path.writeText("enabled: false\npet: {commands: {follow: 0}}")
+            assertTrue(!plugin.core.reload().failed)
+            assertEquals(setOf("follow"), pet.available(cat))
+            assertTrue(plugin.core.pet() === pet)
+        } finally {
+            MockBukkit.unmock()
+        }
+    }
+
+    @Test
+    fun `server can start with every optional mechanic switched off`() {
+        MockBukkit.mock()
+        try {
+            val plugin = MockBukkit.load(MAnimalsPlugin::class.java)
+            val root = plugin.dataFolder
+            plugin.core.onDisable()
+            root.resolve("modules").listFiles()!!.forEach { it.writeText("enabled: false") }
+            plugin.onLoad()
+            plugin.core.onEnable()
+            val core: MAnimalsCore = plugin.core
+            assertTrue(core.modules.all().isEmpty())
+            assertTrue(core.species().all().isNotEmpty())
+            assertTrue(core.snapshot()!!.behaviors.isEmpty())
+            assertTrue(core.taming() == null && core.pet() == null && core.storage() == null)
+        } finally {
+            MockBukkit.unmock()
+        }
+    }
+
     @Test
     fun `plugin loads and enables`() {
         MockBukkit.mock()
         try {
             val plugin = MockBukkit.load(MAnimalsPlugin::class.java)
             assertTrue(plugin.isEnabled)
+            val files = plugin.dataFolder.resolve("modules")
+            for (name in listOf("pet", "behavior", "feeding", "card", "taming", "needs", "bridge-worldguard")) {
+                assertTrue(files.resolve("$name.yaml").readText().contains("enabled: true"))
+            }
+            assertTrue(files.resolve("rp-memory.yaml").readText().contains("enabled: false"))
             val core = plugin.core
             assertNotNull(core.pet())
             assertNotNull(core.taming())

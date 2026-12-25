@@ -11,15 +11,13 @@ import dev.roxandi.manimals.modules.pet.config.petRules
 import dev.roxandi.manimals.modules.pet.domain.PetRules
 import dev.roxandi.manimals.modules.pet.domain.allowed
 import dev.roxandi.manimals.modules.pet.domain.available
-import dev.roxandi.quill.core.MapNode
-import dev.roxandi.quill.core.YamlLoader
+import dev.roxandi.manimals.modules.settings
 import org.bukkit.event.EventHandler
 import org.bukkit.event.HandlerList
 import org.bukkit.event.Listener
 import org.bukkit.event.player.PlayerJoinEvent
 import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.plugin.Plugin
-import java.nio.file.Files
 import java.nio.file.Path
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -47,12 +45,12 @@ public class PetModule(
     private val pending = ConcurrentHashMap<UUID, List<String>>()
 
     override fun onEnable(snapshot: ContentSnapshot) {
-        readRules()
+        readRules(snapshot)
         active = true
         plugin.server.pluginManager.registerEvents(this, plugin)
     }
 
-    override fun onReload(snapshot: ContentSnapshot) = readRules()
+    override fun onReload(snapshot: ContentSnapshot) = readRules(snapshot)
 
     override fun onDisable() {
         active = false
@@ -109,8 +107,7 @@ public class PetModule(
 
     private fun trust(animal: Animal): Double = services.taming()?.trust(animal) ?: 0.0
 
-    private fun readRules() {
-        val text = dataFolder?.resolve("config.yml")?.takeIf(Files::isRegularFile)?.let(Files::readString)
-        rules = petRules(text?.let { YamlLoader.load("config.yml", it).root as? MapNode }, log)
+    private fun readRules(snapshot: ContentSnapshot) {
+        rules = petRules(snapshot.settings(dataFolder), log)
     }
 }

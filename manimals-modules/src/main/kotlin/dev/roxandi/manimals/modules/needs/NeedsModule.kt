@@ -20,8 +20,7 @@ import dev.roxandi.manimals.modules.needs.domain.NeedStatus
 import dev.roxandi.manimals.modules.needs.domain.NeedThresholds
 import dev.roxandi.manimals.modules.needs.domain.Starvation
 import dev.roxandi.manimals.modules.needs.domain.Thresholds
-import dev.roxandi.quill.core.MapNode
-import dev.roxandi.quill.core.YamlLoader
+import dev.roxandi.manimals.modules.settings
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.UUID
@@ -69,11 +68,11 @@ public class NeedsModule(
     }
 
     override fun onEnable(snapshot: ContentSnapshot) {
-        readSettings()
+        readSettings(snapshot)
     }
 
     override fun onReload(snapshot: ContentSnapshot) {
-        readSettings()
+        readSettings(snapshot)
     }
 
     override fun onSimulate(turn: SimulationTurn) {
@@ -132,9 +131,8 @@ public class NeedsModule(
         if (whole > 0) control.damage(animal, whole, if (dehydrated) DEHYDRATION else STARVATION)
     }
 
-    private fun readSettings() {
-        val text = text("config.yml")
-        val root = text?.let { YamlLoader.load("config.yml", it).root as? MapNode }
+    private fun readSettings(snapshot: ContentSnapshot) {
+        val root = snapshot.settings(dataFolder)
         settings = needsSettings(root, ::preset, log)
     }
 

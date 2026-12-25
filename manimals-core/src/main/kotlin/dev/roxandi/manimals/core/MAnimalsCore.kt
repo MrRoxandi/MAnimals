@@ -54,6 +54,7 @@ import dev.roxandi.manimals.core.content.DEFAULT_FLUSH_PERIOD
 import dev.roxandi.manimals.core.content.DevMode
 import dev.roxandi.manimals.core.content.DirectoryContentSource
 import dev.roxandi.manimals.core.content.LoadReport
+import dev.roxandi.manimals.core.content.ModuleFiles
 import dev.roxandi.manimals.core.content.Tags
 import dev.roxandi.manimals.core.db.Database
 import dev.roxandi.manimals.core.db.DatabaseSettings
@@ -151,8 +152,14 @@ public class MAnimalsCore(
     /** The modules and their load order. */
     public val modules: ModuleRegistry = ModuleRegistry(log)
 
+    public val moduleFiles: ModuleFiles = ModuleFiles(contentRoot, log)
+
+    private val hasPlugin: (String) -> Boolean = { name ->
+        moduleFiles.enabled("bridge-${name.lowercase()}") && plugin.server.pluginManager.getPlugin(name) != null
+    }
+
     internal val schemas: SchemaRegistry =
-        SchemaRegistry(GAME_VALUES) { name -> plugin.server.pluginManager.getPlugin(name) != null }
+        SchemaRegistry(GAME_VALUES, hasPlugin)
             .apply { registerSpecies() }
 
     // What the regions allow, or null without a protection bridge: then everything is allowed (R-BRG-04).
@@ -167,12 +174,11 @@ public class MAnimalsCore(
         if (Files.isRegularFile(file)) file.readText() else null
     }
 
-    private val hasPlugin: (String) -> Boolean = { name -> plugin.server.pluginManager.getPlugin(name) != null }
-
     private val loader: ContentLoader =
         ContentLoader(
             sources = listOf(BuiltinContentSource(), DirectoryContentSource(contentRoot)),
             dataRoot = contentRoot,
+            modules = moduleFiles,
             plugins = {
                 plugin.server.pluginManager.plugins
                     .filter { it.isEnabled || it == plugin }
@@ -180,7 +186,7 @@ public class MAnimalsCore(
             },
             backend = { models() },
             schemas = schemas,
-            compiler = SpeciesCompiler { name -> plugin.server.pluginManager.getPlugin(name) != null },
+            compiler = SpeciesCompiler(hasPlugin),
             config = configText,
             items = registries.itemProviders,
             log = log,
@@ -190,9 +196,9 @@ public class MAnimalsCore(
                     gameClock,
                     hasPlugin,
                     ::modelAnimations,
-                    needs = { registries.needs.all().map { it.id.path } },
+                    needs = if (moduleFiles.enabled("needs")) ({ registries.needs.all().map { it.id.path } }) else null,
                     log = log,
-                ),
+                ).takeIf { moduleFiles.enabled("behavior") },
         )
 
     private val speciesService: Species =
@@ -446,7 +452,7 @@ public class MAnimalsCore(
         registries.placeholders.register(placeholders)
         registries.placeholderProviders.register(UnknownPlaceholders)
         modules.forEach(this.modules::register)
-        val ordered = this.modules.resolve()
+        val ordered = this.modules.resolve(moduleFiles.disabled(modules))
         ordered.forEach { it.onLoad(registries) }
         this.modules.loaded(ordered)
         this.modules.freeze()

@@ -108,7 +108,9 @@ public class CoreSnapshot(
     /** The cosmetics of `cosmetics/` by id (P4-05). */
     public val cosmetics: Map<String, dev.roxandi.manimals.api.Cosmetic> = emptyMap(),
     public val devMode: Boolean = false,
-) : ContentSnapshot {
+    override val moduleSettings: MapNode? = null,
+) : ContentSnapshot,
+    dev.roxandi.manimals.engine.config.ModuleSettings {
     public companion object {
         /** An empty snapshot for standalone callers. */
         public fun empty(): CoreSnapshot = CoreSnapshot(0, emptyMap(), emptyList())
@@ -131,6 +133,7 @@ public class ContentLoader(
     private val dataRoot: java.nio.file.Path? = null,
     private val backend: () -> dev.roxandi.manimals.api.providers.ModelBackend? = { null },
     private val plugins: () -> Map<String, String> = { emptyMap() },
+    private val modules: ModuleFiles? = null,
     private val log: (String) -> Unit = {},
 ) {
     @Volatile
@@ -196,7 +199,7 @@ public class ContentLoader(
         val patches = PatchApplier(batch.targeted(parsed.mapValues { it.value.file }), patchSink, batch.info.keys)
         diagnostics += patchSink.diagnostics
         val templates = parsed.values.filter { it.file.category == "templates" }.associate { it.file.id to it.root }
-        val settings = settings(diagnostics, edits)
+        val settings = mergedSettings(diagnostics, edits)
         val devMode = devMode(settings, diagnostics)
         val constants = (settings?.get("constants") as? MapNode)?.entries?.mapValues { it.value.value }.orEmpty()
         val flushPeriod = flushPeriod(settings, diagnostics)
@@ -260,6 +263,12 @@ public class ContentLoader(
                     db,
                     cosmetics,
                     devMode = devMode,
+                    moduleSettings =
+                        settings?.let {
+                            it.copy(
+                                entries = it.entries.filterKeys(moduleSections::contains),
+                            )
+                        },
                 ).also { published = it }
             } else {
                 null
@@ -468,6 +477,14 @@ public class ContentLoader(
             }
         }
         return (if (concrete) validate(merged, diagnostics) else merged) to resolved.abstract
+    }
+
+    private fun mergedSettings(
+        diagnostics: MutableList<Diagnostic>,
+        edits: ConfigFiles?,
+    ): MapNode? {
+        val defaults = settings(diagnostics, edits)
+        return modules?.settings(defaults, diagnostics) ?: defaults
     }
 
     /** The tree of `config.yml`; a broken config is a diagnostic like any other. */

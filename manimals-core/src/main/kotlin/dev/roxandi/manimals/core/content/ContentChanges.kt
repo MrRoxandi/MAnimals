@@ -36,7 +36,7 @@ internal class ContentChanges(
             }
             record(root.resolve("config.yml"))
             record(root.resolve("curves.yml"))
-            for (name in CONTENT_CATEGORIES + listOf("packs", "menus", "worlds", "presets")) {
+            for (name in CONTENT_CATEGORIES + listOf("packs", "menus", "worlds", "presets", "modules")) {
                 val directory = root.resolve(name)
                 if (directory.isDirectory()) {
                     try {
