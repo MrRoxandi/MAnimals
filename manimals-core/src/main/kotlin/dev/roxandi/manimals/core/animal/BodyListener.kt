@@ -58,15 +58,27 @@ internal class BodyListener(
         if (event.rightClicked.isCarrier) event.isCancelled = true
     }
 
-    // Last, so that the drops of other plugins are gone before the table of the animal is rolled (R-HLTH-05).
+    private val pending = java.util.concurrent.ConcurrentHashMap<EntityDeathEvent, () -> Unit>()
+
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public fun died(event: EntityDeathEvent) {
-        if (deaths?.handle(event) == true) {
-            binder.forget(event.entity)
+        deaths?.prepare(event)?.let {
+            pending[event] = it
             return
         }
         if (!event.entity.isCarrier) return
         event.drops.clear()
         event.droppedExp = 0
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public fun finalized(event: EntityDeathEvent) {
+        val finish = pending.remove(event) ?: return
+        if (event.isCancelled) return
+        try {
+            finish()
+        } finally {
+            binder.forget(event.entity)
+        }
     }
 }

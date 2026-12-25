@@ -142,6 +142,12 @@ class DeathHandlerTest {
     private fun handler(loot: List<LootProvider> = emptyList()): DeathHandler =
         DeathHandler(binder, service, CoreItemProviders(), { loot }) { fired += it }
 
+    private fun DeathHandler.handle(event: EntityDeathEvent): Boolean {
+        val finish = prepare(event) ?: return false
+        finish()
+        return true
+    }
+
     private fun spawn(): LivingEntity {
         val body = checkNotNull(spawner.spawnBody(HORSE, location, null, emptyMap())).body as LivingEntity
         binder.bind(body)
@@ -158,6 +164,26 @@ class DeathHandlerTest {
         body: LivingEntity,
         damager: Entity,
     ) = EntityDamageByEntityEvent(damager, body, EntityDamageEvent.DamageCause.ENTITY_ATTACK, 1.0)
+
+    @Test
+    fun `a later highest listener can still prevent death cleanup`() {
+        val plugin = MockBukkit.createMockPlugin()
+        mock.pluginManager.registerEvents(BodyListener(binder, handler()), plugin)
+        mock.pluginManager.registerEvents(
+            object : org.bukkit.event.Listener {
+                @org.bukkit.event.EventHandler(priority = org.bukkit.event.EventPriority.HIGHEST)
+                fun cancel(event: EntityDeathEvent) {
+                    event.isCancelled = true
+                }
+            },
+            plugin,
+        )
+        val event = death(spawn())
+        mock.pluginManager.callEvent(event)
+        assertTrue(event.isCancelled)
+        assertTrue(fired.isEmpty())
+        assertEquals(1, binder.tracked())
+    }
 
     @Test
     fun `cancelled death leaves the animal and its drops alone`() {
@@ -274,9 +300,11 @@ class DeathHandlerTest {
         every { provider.drop("horse", any()) } returns false
         val event = death(spawn())
 
-        handler(listOf(provider)).handle(event)
-
-        assertEquals(listOf(Material.BEEF), event.drops.map { it.type })
+        val finish = checkNotNull(handler(listOf(provider)).prepare(event))
+        verify(exactly = 0) { provider.drop(any(), any()) }
+        finish()
+        val items = location.world.entities.filterIsInstance<org.bukkit.entity.Item>()
+        assertEquals(listOf(Material.BEEF), items.map { it.itemStack.type })
     }
 
     @Test
