@@ -163,6 +163,14 @@ class AnimalsCommandTest {
     private fun text(lines: List<String>) = lines.joinToString("\n")
 
     @Test
+    fun `the list uses the containing block west and north of zero`() {
+        val animal = entry("Bella").copy(x = -0.5, y = -1.5, z = -2.5)
+        val (command, player, _) = setup(FakeOwnership(mutableListOf(animal)))
+        val line = command.handle(player, emptyList()).single()
+        assertTrue("-1 -2 -3" in line, line)
+    }
+
+    @Test
     fun `the list shows numbers, names and places`() {
         val (command, player, _) = setup(FakeOwnership(mutableListOf(entry("Bella"), entry(null, UUID(1, 2)))))
         val lines = command.handle(player, emptyList())

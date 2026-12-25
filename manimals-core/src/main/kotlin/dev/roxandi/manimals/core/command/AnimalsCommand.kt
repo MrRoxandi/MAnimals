@@ -9,6 +9,7 @@ import dev.roxandi.manimals.core.i18n.Localization
 import org.bukkit.Server
 import org.bukkit.command.CommandSender
 import org.bukkit.entity.Player
+import kotlin.math.floor
 
 /**
  * `/animals` for players: the list of their animals and `name`, `access`, `release` and `whistle` of one of them
@@ -51,9 +52,9 @@ internal class AnimalsCommand(
                 mapOf(
                     "number" to (index + 1).toString(),
                     "name" to label(entry),
-                    "x" to entry.x.toInt().toString(),
-                    "y" to entry.y.toInt().toString(),
-                    "z" to entry.z.toInt().toString(),
+                    "x" to floor(entry.x).toInt().toString(),
+                    "y" to floor(entry.y).toInt().toString(),
+                    "z" to floor(entry.z).toInt().toString(),
                 ),
             )
         }
