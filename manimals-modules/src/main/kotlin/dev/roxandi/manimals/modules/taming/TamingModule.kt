@@ -30,9 +30,10 @@ import dev.roxandi.quill.core.YamlLoader
 import net.kyori.adventure.text.minimessage.MiniMessage
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
+import org.bukkit.event.EventPriority
 import org.bukkit.event.HandlerList
 import org.bukkit.event.Listener
-import org.bukkit.event.entity.EntityDamageByEntityEvent
+import org.bukkit.event.entity.EntityDamageEvent
 import org.bukkit.inventory.ItemStack
 import org.bukkit.plugin.Plugin
 import java.nio.file.Files
@@ -174,10 +175,12 @@ public class TamingModule(
         return false
     }
 
-    @EventHandler(ignoreCancelled = true)
-    public fun struck(event: EntityDamageByEntityEvent) {
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public fun struck(event: EntityDamageEvent) {
+        if (event.finalDamage <= 0) return
+        val attacker = event.damageSource.causingEntity as? Player ?: return
         val animal = services.animals().get(event.entity) ?: return
-        val current = state(animal)?.takeIf { it.owner != null && it.owner == event.damager.uniqueId } ?: return
+        val current = state(animal)?.takeIf { it.owner == attacker.uniqueId } ?: return
         change(animal, current, beaten(current, services.gameTick(), rules), BondReasons.HIT)
     }
 

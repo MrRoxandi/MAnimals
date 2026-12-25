@@ -33,6 +33,7 @@ import org.bukkit.entity.EntityType
 import org.bukkit.entity.Mob
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
+import org.bukkit.event.EventPriority
 import org.bukkit.event.Listener
 import org.bukkit.event.entity.EntityDamageByEntityEvent
 import org.bukkit.event.entity.EntityDamageEvent
@@ -196,21 +197,28 @@ private class Rig(
 private fun blow(
     attacker: Player,
     target: Entity,
+    direct: Entity = attacker,
+    damage: Double = 1.0,
 ) = EntityDamageByEntityEvent(
-    attacker,
+    direct,
     target,
-    EntityDamageEvent.DamageCause.ENTITY_ATTACK,
+    if (direct == attacker) EntityDamageEvent.DamageCause.ENTITY_ATTACK else EntityDamageEvent.DamageCause.PROJECTILE,
     org.bukkit.damage.DamageSource
         .builder(org.bukkit.damage.DamageType.PLAYER_ATTACK)
         .withCausingEntity(attacker)
-        .withDirectEntity(attacker)
+        .withDirectEntity(direct)
         .build(),
-    1.0,
+    damage,
 )
 
 private class Bond : Listener {
     val changes = mutableListOf<Pair<Double, String>>()
     var veto = false
+
+    @EventHandler(priority = EventPriority.HIGHEST)
+    fun cancelDamage(event: EntityDamageByEntityEvent) {
+        if (veto) event.isCancelled = true
+    }
 
     @EventHandler
     fun changed(event: AnimalBondChangeEvent) {
@@ -351,6 +359,28 @@ class TamingModuleTest {
         module.struck(
             blow(rig.server.addPlayer(), rig.body),
         )
+        assertEquals(20.0, module.trust(rig.animal))
+        assertEquals(BondReasons.HIT, bond.changes.last().second)
+    }
+
+    @Test
+    @Tag("R-TAME-05")
+    fun `only actual damage counts and the owner is responsible for a projectile`() {
+        val rig = Rig(setOf(TamingMethods.FEEDING))
+        val (module, bond) = module(rig)
+        val owner = rig.server.addPlayer()
+        module.tame(rig.animal, owner.uniqueId, TamingMethods.FEEDING, 30.0)
+        rig.now = 42
+        blow(owner, rig.body, damage = 0.0).callEvent()
+        bond.veto = true
+        blow(owner, rig.body).callEvent()
+        assertEquals(-1L, rig.state?.lastHit)
+        assertEquals(30.0, module.trust(rig.animal))
+
+        bond.veto = false
+        val arrow = rig.world.spawnEntity(rig.body.location, EntityType.ARROW)
+        blow(owner, rig.body, arrow).callEvent()
+        assertEquals(42L, rig.state?.lastHit)
         assertEquals(20.0, module.trust(rig.animal))
         assertEquals(BondReasons.HIT, bond.changes.last().second)
     }
