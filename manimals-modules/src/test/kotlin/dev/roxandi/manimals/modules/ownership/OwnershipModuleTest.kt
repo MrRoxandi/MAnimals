@@ -180,7 +180,9 @@ private class Rig :
 
     override fun taming(): Taming = taming
 
-    override fun ownerIndex(): OwnerIndex = index
+    var indexAvailable = true
+
+    override fun ownerIndex(): OwnerIndex? = index.takeIf { indexAvailable }
 
     override fun species(): Species = error("not used")
 
@@ -248,6 +250,39 @@ private class Rig :
 }
 
 class OwnershipModuleTest {
+    @Test
+    fun `a missing index refuses both a purchase and a transfer`() {
+        val rig = Rig()
+        module(rig)
+        val pony = rig.add(1)
+        val buyer = rig.server.addPlayer()
+        rig.indexAvailable = false
+        assertFalse(AnimalTameEvent(pony, buyer.uniqueId, "transfer").callEvent())
+        assertFalse(rig.taming.tame(pony, buyer.uniqueId, "purchase", 0.0))
+    }
+
+    @Test
+    fun `the last slot in the chunk can imprint the animal already born in it`() {
+        val rig = Rig()
+        module(rig, "limits: { per_chunk: 1 }")
+        val pony = rig.add(1)
+        assertTrue(rig.taming.tame(pony, rig.server.addPlayer().uniqueId, "imprinting", 80.0))
+    }
+
+    @Test
+    fun `unloading preserves the new chunk before the position flush`() {
+        val rig = Rig()
+        module(rig)
+        val pony = rig.add(1)
+        assertTrue(rig.taming.tame(pony, rig.server.addPlayer().uniqueId, "breaking", 80.0))
+        val body = checkNotNull(rig.body(pony))
+        body.teleport(Location(rig.world, 64.0, 100.0, 0.0))
+        org.bukkit.event.world
+            .EntitiesUnloadEvent(body.chunk, listOf(body))
+            .callEvent()
+        assertEquals(64.0, rig.index.get(pony.id)?.x)
+    }
+
     @Test
     fun `a transfer removes grants and replaces the owner index`() {
         val rig = Rig()

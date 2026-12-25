@@ -43,6 +43,7 @@ import org.bukkit.event.HandlerList
 import org.bukkit.event.Listener
 import org.bukkit.event.entity.EntityDamageEvent
 import org.bukkit.event.player.PlayerInteractEntityEvent
+import org.bukkit.event.world.EntitiesUnloadEvent
 import org.bukkit.plugin.Plugin
 import java.nio.file.Files
 import java.nio.file.Path
@@ -191,7 +192,10 @@ public class OwnershipModule(
             } ?: return reply(false)
         val body = control.body(found) ?: return reply(false)
         if (plugin.server.isOwnedByCurrentRegion(body) && can(found, actor, AccessRights.MANAGE) && whistles(found)) {
-            body.teleportAsync(destination).whenComplete { ok, _ -> reply(ok == true) }
+            body.teleportAsync(destination).whenComplete { ok, _ ->
+                if (ok == true) onEntity(body) { savePosition(body) }
+                reply(ok == true)
+            }
         } else {
             reply(false)
         }
@@ -204,15 +208,21 @@ public class OwnershipModule(
             event.isCancelled = true
             return
         }
+        val count = countOf(event.player)
+        if (count == null) {
+            event.isCancelled = true
+            player?.let { say(it, "animals.failed", emptyMap()) }
+            return
+        }
         val limit = player?.let(::limit) ?: rules.defaultLimit
         val body = control.body(event.animal)
         val reason =
             when {
-                overLimit(countOf(event.player), limit) -> "ownership.limit"
+                overLimit(count, limit) -> "ownership.limit"
 
-                event.method != "transfer" && body != null &&
+                rules.perChunk > 0 && event.method != "transfer" && body != null &&
                     chunkFull(
-                        animalsIn(body.chunk),
+                        animalsIn(body.chunk, body),
                         rules.perChunk,
                     )
                 -> "ownership.chunk"
@@ -227,7 +237,7 @@ public class OwnershipModule(
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public fun birth(event: AnimalBirthEvent.Pre) {
-        if (chunkFull(animalsIn(event.location.chunk), rules.perChunk)) event.isCancelled = true
+        if (rules.perChunk > 0 && chunkFull(animalsIn(event.location.chunk), rules.perChunk)) event.isCancelled = true
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
@@ -253,9 +263,8 @@ public class OwnershipModule(
             }
 
             BondReasons.FLED, BondReasons.RELEASED -> {
-                val entry = services.ownerIndex()?.get(animal.id)
                 services.ownerIndex()?.remove(animal.id)
-                entry?.let { counts.remove(it.owner) }
+                counts.clear()
                 control.writeData(animal, OwnershipData, OwnershipState())
                 control.body(animal)?.customName(null)
                 flushed.remove(animal.id)
@@ -303,6 +312,19 @@ public class OwnershipModule(
         return if (held == Material.BUCKET || held == Material.GLASS_BOTTLE) AccessRights.MILK else AccessRights.FEED
     }
 
+    // The binder still owns the live data here. Its NORMAL handler detaches it on unload.
+    @EventHandler(priority = EventPriority.LOWEST)
+    public fun unloading(event: EntitiesUnloadEvent) {
+        event.entities.forEach(::savePosition)
+    }
+
+    private fun savePosition(entity: Entity) {
+        val animal = services.animals().get(entity) ?: return
+        flushed.remove(animal.id)
+        val owner = owner(animal) ?: return
+        store(animal, owner, state(animal)?.name)
+    }
+
     override fun onSimulate(turn: SimulationTurn) {
         val animal = turn.animal
         val owner = services.taming()?.owner(animal) ?: return
@@ -339,9 +361,17 @@ public class OwnershipModule(
 
     private fun owner(animal: Animal): UUID? = services.taming()?.owner(animal)
 
-    private fun countOf(owner: UUID): Int = counts.getOrPut(owner) { services.ownerIndex()?.of(owner)?.size ?: 0 }
+    private fun countOf(owner: UUID): Int? {
+        val index = services.ownerIndex() ?: return null
+        return runCatching { counts.getOrPut(owner) { index.of(owner).size } }
+            .onFailure { log("MAnimals: cannot check ownership limit: ${it.message}") }
+            .getOrNull()
+    }
 
-    private fun animalsIn(chunk: Chunk): Int = chunk.entities.count { services.animals().get(it) != null }
+    private fun animalsIn(
+        chunk: Chunk,
+        existing: Entity? = null,
+    ): Int = chunk.entities.count { it != existing && services.animals().get(it) != null }
 
     private fun say(
         player: Player,
