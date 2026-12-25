@@ -129,9 +129,14 @@ public class StorageModule(
                 if (!plugin.server.isOwnedByCurrentRegion(body)) return null
                 return services.animals().get(body)?.takeIf { table.confirm(token, pending) }
             }
+            // Once spawning began, a missing body may have moved, unloaded or died with its cargo.
+            if (pending.endsWith(SPAWNING)) {
+                plugin.logger.warning("Cannot verify release of $token ($pending); keeping the snapshot for recovery")
+                return null
+            }
         }
         val body = load(entry.data, at)
-        val attempt = "${body.uniqueId}:${at.world.uid}:${at.chunk.x}:${at.chunk.z}"
+        val attempt = "${body.uniqueId}:${at.world.uid}:${at.chunk.x}:${at.chunk.z}$SPAWNING"
         if (!table.claim(token, pending, attempt)) return null
         if (!spawn(body, at)) {
             table.claim(token, attempt, null)
@@ -167,3 +172,4 @@ public class StorageModule(
 
 private const val HALF = 0.5
 private const val CHUNK_SHIFT = 4
+private const val SPAWNING = ":spawning"

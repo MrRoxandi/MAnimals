@@ -318,6 +318,21 @@ class StorageModuleTest {
     }
 
     @Test
+    fun `missing body after a failed confirmation cannot replay its inventory`() {
+        val rig = Rig()
+        val module = module(rig)
+        val item = checkNotNull(module.store(rig.add(1), rig.server.addPlayer()))
+        val at = Location(rig.world, 1.0, 100.0, 1.0)
+        rig.table.outage = true
+        assertNull(module.release(item, at))
+        rig.bodies.getValue(UUID(2, 100)).remove()
+        rig.table.outage = false
+        assertNull(module(rig).release(item, at))
+        assertEquals(1, spawned)
+        assertEquals(1, rig.table.rows.size)
+    }
+
+    @Test
     fun `restart after reservation but before spawning retries the saved snapshot`() {
         val rig = Rig()
         val module = module(rig)
