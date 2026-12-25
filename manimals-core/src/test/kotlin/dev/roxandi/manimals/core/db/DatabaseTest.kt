@@ -35,6 +35,16 @@ class DatabaseTest {
         HikariDataSource(HikariConfig().apply { jdbcUrl = "jdbc:sqlite:${folder.resolve(file).toAbsolutePath()}" })
 
     @Test
+    fun `malformed database selectors are reported`() {
+        for (yaml in listOf("db: postgres", "db: {type: [postgresql]}")) {
+            val root = YamlLoader.load("config.yml", yaml).root as MapNode
+            val diagnostics = mutableListOf<dev.roxandi.manimals.engine.config.Diagnostic>()
+            dbSettings(root, diagnostics)
+            assertEquals(1, diagnostics.size, yaml)
+        }
+    }
+
+    @Test
     fun `migrations create the schema on an empty database`() {
         val data = dataSource("empty.db")
         Migrator.migrate(data)

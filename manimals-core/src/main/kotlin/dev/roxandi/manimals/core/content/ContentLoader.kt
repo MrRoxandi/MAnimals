@@ -110,7 +110,7 @@ public class CoreSnapshot(
     public val devMode: Boolean = false,
 ) : ContentSnapshot {
     public companion object {
-        /** The snapshot before any content was loaded; a failed first load still gives modules something. */
+        /** An empty snapshot for standalone callers. */
         public fun empty(): CoreSnapshot = CoreSnapshot(0, emptyMap(), emptyList())
     }
 }

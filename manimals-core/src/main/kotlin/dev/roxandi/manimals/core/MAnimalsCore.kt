@@ -443,13 +443,13 @@ public class MAnimalsCore(
         startupVisitors += visit
     }
 
-    /** Loads the content and enables the modules with the snapshot; a failed first load gives an empty one. */
+    /** A failed first load must not redirect persistent writes to the default SQLite file. */
     public fun onEnable() {
         gameClock.advance(clockFile.load())
         clockLoaded = true
         val report = loader.reload()
         logSummary("load", report)
-        val snapshot = report.snapshot ?: loader.snapshot() ?: CoreSnapshot.empty()
+        val snapshot = checkNotNull(report.snapshot) { "Invalid MAnimals content; correct the errors above and restart" }
         localizationValue = Localization.of(snapshot.files, log)
         openDatabase(snapshot.db)
         modules.all().forEach { it.onEnable(snapshot) }

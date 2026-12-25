@@ -9,8 +9,9 @@ import dev.roxandi.manimals.core.behavior.ThreadsOfTest
 import dev.roxandi.manimals.testkit.SeededRandom
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
@@ -90,7 +91,7 @@ class PedigreeWiringTest {
     }
 
     @Test
-    fun `a wrong db section is reported and the defaults are used`() {
+    fun `a wrong db section is reported without opening another database`() {
         Files.writeString(
             root.resolve("config.yml"),
             """
@@ -101,10 +102,20 @@ class PedigreeWiringTest {
         val logs = mutableListOf<String>()
         val core = core(logs)
         core.onLoad(emptyList())
-        core.onEnable()
-        assertNotNull(core.pedigree())
+        assertThrows(IllegalStateException::class.java) { core.onEnable() }
+        assertNull(core.pedigree())
         assertTrue(logs.any { "db.type is sqlite, mariadb or postgresql" in it }, logs.toString())
         core.onDisable()
-        assertTrue(Files.isRegularFile(root.resolve("manimals.db")))
+        assertFalse(Files.exists(root.resolve("manimals.db")))
+    }
+
+    @Test
+    fun `a failed first content load cannot redirect writes to the default database`() {
+        Files.writeString(root.resolve("config.yml"), "db: {file: farm.db}\nconstants: [")
+        val core = core()
+        core.onLoad(emptyList())
+        assertThrows(IllegalStateException::class.java) { core.onEnable() }
+        core.onDisable()
+        assertFalse(Files.exists(root.resolve("manimals.db")))
     }
 }

@@ -58,7 +58,11 @@ public fun dbSettings(
     settings: MapNode?,
     diagnostics: MutableList<Diagnostic>,
 ): DatabaseSettings {
-    val section = settings?.get("db") as? MapNode ?: return DatabaseSettings()
+    val section = settings?.get("db") ?: return DatabaseSettings()
+    if (section !is MapNode) {
+        diagnostics += Diagnostic(DiagnosticCode.WRONG_VALUE, "db must be a mapping", section.pos)
+        return DatabaseSettings()
+    }
     val defaults = DatabaseSettings(type = databaseType(section["type"], diagnostics))
     return DatabaseSettings(
         type = defaults.type,
@@ -75,25 +79,14 @@ public fun dbSettings(
 private fun databaseType(
     node: dev.roxandi.quill.core.RawNode?,
     diagnostics: MutableList<Diagnostic>,
-): DatabaseType =
-    when ((node as? ScalarNode)?.value?.lowercase()) {
-        null, "sqlite" -> {
-            DatabaseType.SQLITE
-        }
-
-        "mariadb" -> {
-            DatabaseType.MARIADB
-        }
-
-        "postgresql" -> {
-            DatabaseType.POSTGRESQL
-        }
-
-        else -> {
-            diagnostics += Diagnostic(DiagnosticCode.WRONG_VALUE, "db.type is sqlite, mariadb or postgresql", node.pos)
-            DatabaseType.SQLITE
-        }
+): DatabaseType {
+    if (node == null) return DatabaseType.SQLITE
+    val type = DatabaseType.entries.find { it.name.equals((node as? ScalarNode)?.value, ignoreCase = true) }
+    if (type == null) {
+        diagnostics += Diagnostic(DiagnosticCode.WRONG_VALUE, "db.type is sqlite, mariadb or postgresql", node.pos)
     }
+    return type ?: DatabaseType.SQLITE
+}
 
 private fun password(
     node: dev.roxandi.quill.core.RawNode?,
