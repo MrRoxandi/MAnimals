@@ -2,6 +2,7 @@ package dev.roxandi.manimals.modules.rp
 
 import dev.roxandi.manimals.api.Animal
 import dev.roxandi.manimals.api.AnimalControl
+import dev.roxandi.manimals.api.AnimalDeathEvent
 import dev.roxandi.manimals.api.ModuleDataCodec
 import dev.roxandi.manimals.api.NamespacedId
 import org.bukkit.NamespacedKey
@@ -45,6 +46,16 @@ internal object Bags : ModuleDataCodec<Map<Int, ItemStack>> {
         } catch (_: IllegalArgumentException) {
             null
         }
+
+    fun drop(
+        control: AnimalControl,
+        event: AnimalDeathEvent,
+    ) {
+        val cargo = read(control, event.animal) ?: return
+        if (cargo.isNotEmpty() && control.writeData(event.animal, this, emptyMap())) {
+            cargo.values.forEach { event.location.world.dropItemNaturally(event.location, it) }
+        }
+    }
 
     fun swap(
         control: AnimalControl,

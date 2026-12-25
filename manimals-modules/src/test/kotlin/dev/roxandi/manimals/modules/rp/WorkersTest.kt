@@ -128,6 +128,26 @@ class WorkersTest {
     }
 
     @Test
+    fun `disabled roleplay returns existing cargo once and unregisters at shutdown`() {
+        val here = Location(rig.world, 40.0, 100.0, 40.0)
+        val cleanup = RpCleanupModule(rig, plugin)
+        cleanup.onEnable(
+            object : dev.roxandi.manimals.api.ContentSnapshot {
+                override val revision = 1L
+            },
+        )
+        val cargo = ItemStack(Material.WHEAT, 12)
+        rig.writeData(rig.pony, Bags, mapOf(3 to cargo))
+        repeat(2) { AnimalDeathEvent(rig.pony, DeathCauses.PLAYER, player, here).callEvent() }
+        assertTrue(checkNotNull(rig.readData(rig.pony, Bags)).isEmpty())
+        assertEquals(cargo, rig.world.entities.filterIsInstance<org.bukkit.entity.Item>().single().itemStack)
+        cleanup.onDisable()
+        rig.writeData(rig.pony, Bags, mapOf(3 to cargo))
+        AnimalDeathEvent(rig.pony, DeathCauses.PLAYER, player, here).callEvent()
+        assertEquals(cargo, rig.readData(rig.pony, Bags)?.get(3))
+    }
+
+    @Test
     fun `cargo drops exactly once on death`() {
         val here = Location(rig.world, 40.0, 100.0, 40.0)
         val cargo = ItemStack(Material.WHEAT, 12)

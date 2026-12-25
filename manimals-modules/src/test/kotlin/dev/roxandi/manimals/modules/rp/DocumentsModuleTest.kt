@@ -55,6 +55,28 @@ class DocumentsModuleTest {
     fun stop() = MockBukkit.unmock()
 
     @Test
+    fun `release with roleplay disabled revokes the seal but keeps the journal`() {
+        val cleanup = RpCleanupModule(rig, MockBukkit.createMockPlugin())
+        cleanup.onEnable(
+            object : dev.roxandi.manimals.api.ContentSnapshot {
+                override val revision = 1L
+            },
+        )
+        rig.skinOwner = owner.uniqueId
+        val paper = ItemStack(Material.PAPER)
+        docs.record(animal, "birth")
+        assertTrue(docs.present(animal, owner, paper))
+        rig.skinOwner = null
+        dev.roxandi.manimals.api
+            .AnimalBondChangeEvent(animal, 1.0, 0.0, dev.roxandi.manimals.api.BondReasons.RELEASED)
+            .callEvent()
+        rig.skinOwner = owner.uniqueId
+        cleanup.onDisable()
+        assertFalse(docs.present(animal, buyer, paper))
+        assertTrue((rig.data[animal.id] as Passport).entries.single().endsWith("birth"))
+    }
+
+    @Test
     @Tag("R-RP-04")
     fun `a victory requires a distinct killer and the journal keeps the latest fifty entries`() {
         val body = HorseMock(rig.server, animal.id)

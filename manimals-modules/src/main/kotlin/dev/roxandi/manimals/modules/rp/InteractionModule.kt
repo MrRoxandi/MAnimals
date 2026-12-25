@@ -61,12 +61,7 @@ public class InteractionModule(
     override fun onSimulate(turn: SimulationTurn) = workers.work(turn, settings)
 
     @EventHandler
-    public fun unloadBags(event: AnimalDeathEvent) {
-        val cargo = Bags.read(services.control(), event.animal) ?: return
-        if (cargo.isNotEmpty() && services.control().writeData(event.animal, Bags, emptyMap())) {
-            cargo.values.forEach { event.location.world.dropItemNaturally(event.location, it) }
-        }
-    }
+    public fun unloadBags(event: AnimalDeathEvent) = Bags.drop(services.control(), event)
 
     override fun onEnable(snapshot: ContentSnapshot) {
         onReload(snapshot)
