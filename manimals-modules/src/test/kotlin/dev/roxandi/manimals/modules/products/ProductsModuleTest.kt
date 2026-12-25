@@ -308,6 +308,22 @@ class ProductsModuleTest {
     }
 
     @Test
+    @Tag("R-PRD-03")
+    fun `changing a cooldown counts time since the last action even when it used to be zero`() {
+        val control = Control().apply { needs = needs(100.0) }
+        val cow = Chicken()
+        val free = MILK.copy(cooldown = 0)
+        val module = module(control, free)
+        assertEquals(5, module.act(cow, free))
+        module.onSimulate(turn(cow, 40))
+        assertNull(module.act(cow, MILK))
+        module.onSimulate(turn(cow, 60))
+        assertEquals(5, module.act(cow, MILK))
+        module.onSimulate(turn(cow, 50))
+        assertEquals(5, module.act(cow, MILK.copy(cooldown = 50)))
+    }
+
+    @Test
     fun `milking gives a product once per cooldown`() {
         val control = Control().apply { needs = needs(100.0) }
         val cow = Chicken()

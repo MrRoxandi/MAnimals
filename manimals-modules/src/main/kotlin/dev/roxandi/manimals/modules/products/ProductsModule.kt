@@ -126,7 +126,7 @@ public class ProductsModule(
         spec: ProductSpec,
     ): Int? {
         val control = services.control()
-        return stateOf(animal, spec).takeIf { it.cooldown.take() }?.let { state ->
+        return stateOf(animal, spec).takeIf { it.cooldown.take(spec.cooldown) }?.let { state ->
             quality(animal, state, control.needs(animal)).also { state.average.reset() }
         }
     }

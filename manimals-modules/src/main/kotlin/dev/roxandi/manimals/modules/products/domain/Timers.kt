@@ -33,17 +33,21 @@ public class Cooldown(
         require(ticks >= 0) { "a cooldown cannot be negative" }
     }
 
-    private var left = 0L
+    // Keep counting after the old period ends: reload may increase it before the next action.
+    private var sinceAction = Long.MAX_VALUE
 
-    /** The time that passed; the cooldown never goes below zero. */
+    /** The time that passed since the last action. */
     public fun tick(elapsed: Long) {
-        left = (left - elapsed).coerceAtLeast(0L)
+        sinceAction += elapsed.coerceIn(0L, Long.MAX_VALUE - sinceAction)
     }
 
     /** True and the cooldown starts again when the action may give a product now; false while it is cooling. */
-    public fun take(): Boolean {
-        if (left > 0) return false
-        left = ticks
+    public fun take(): Boolean = take(ticks)
+
+    internal fun take(duration: Long): Boolean {
+        require(duration >= 0) { "a cooldown cannot be negative" }
+        if (sinceAction < duration) return false
+        sinceAction = 0L
         return true
     }
 }
