@@ -150,20 +150,21 @@ public class SkinsModule(
         skin: String,
     ): Boolean {
         val backend = services.models() ?: return false
-        val base = control.modelOf(animal)?.let(backend::listBones) ?: return false
-        val model =
-            services
-                .species()
-                .get(animal.species)
-                ?.skins
-                ?.get(skin)
-                ?.stages
-                ?.get(animal.stage ?: return false)
-                ?.model
-                ?: return false
-        val id = NamespacedId.parse(if (':' in model) model else "manimals:$model") ?: return false
-        return missingTags(base, backend.listBones(id)).isNotEmpty()
+        val stage = animal.stage ?: return false
+        val spec = services.species().get(animal.species) ?: return false
+        val stages = spec.skins[skin]?.stages ?: return false
+        val model = stages[stage]?.model ?: stages["*"]?.model ?: return false
+        val breed = spec.breeds[animal.breed]
+        val natural = breed?.variants?.get(animal.variant) ?: spec.variants[animal.variant]
+        val base =
+            natural?.stages?.get(stage)?.model ?: natural?.stages?.get("*")?.model
+                ?: breed?.stages?.get(stage)?.model ?: spec.stages.firstOrNull { it.name == stage }?.model
+        val original = base?.let(::modelId) ?: control.modelOf(animal) ?: return false
+        val id = modelId(model) ?: return true
+        return missingTags(backend.listBones(original), backend.listBones(id)).isNotEmpty()
     }
+
+    private fun modelId(name: String): NamespacedId? = NamespacedId.parse(if (':' in name) name else "manimals:$name")
 
     private companion object {
         val KEY = NamespacedKey("manimals", "skins")

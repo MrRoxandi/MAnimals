@@ -1,13 +1,16 @@
 package dev.roxandi.manimals.core.content
 
+import dev.roxandi.manimals.api.CompiledSkin
 import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.Cosmetic
 import dev.roxandi.manimals.api.CosmeticRender
 import dev.roxandi.manimals.api.providers.ModelBackend
 import dev.roxandi.manimals.api.providers.Vec3
+import dev.roxandi.manimals.core.animal.look
 import dev.roxandi.manimals.core.animal.modelId
 import dev.roxandi.manimals.engine.config.Diagnostic
 import dev.roxandi.manimals.engine.config.DiagnosticCode
+import dev.roxandi.manimals.engine.life.StageAge
 import dev.roxandi.manimals.engine.model.BoneTagParser
 import dev.roxandi.manimals.engine.model.missingTags
 import dev.roxandi.quill.core.SourcePos
@@ -75,19 +78,33 @@ internal fun cosmeticMatrix(
     }
 }
 
+private fun CompiledSpecies.baseModels(
+    skin: CompiledSkin,
+    stage: String,
+): Set<String> {
+    val age = StageAge(stage)
+    return (breeds.values + null)
+        .filter { skin.allows(it?.id) }
+        .flatMapTo(mutableSetOf()) { breed ->
+            val choices = variants.keys + breed?.variants.orEmpty().keys + null
+            choices.mapNotNull { look(breed, age, 1.0, variant = it).model }
+        }
+}
+
 private fun validateSkins(
     spec: CompiledSpecies,
     bones: (String) -> Set<String>,
     diagnostics: MutableList<Diagnostic>,
 ) {
     for (skin in spec.skins.values) {
-        for ((stage, look) in skin.stages) {
-            val base = spec.stages.firstOrNull { it.name == stage }?.model
-            val variants = spec.breeds.values.mapNotNull { it.stages[stage]?.model } + listOfNotNull(base)
-            val missing = look.model?.let { missingTags(variants.flatMap(bones), bones(it)) }.orEmpty()
-            val noTextures = look.textures?.let { bones(it).isEmpty() } == true
+        val common = skin.stages["*"]
+        for (stage in spec.stages.map { it.name }) {
+            val model = skin.stages[stage]?.model ?: common?.model
+            val textures = skin.stages[stage]?.textures ?: common?.textures
+            val missing = model?.let { missingTags(spec.baseModels(skin, stage).flatMap(bones), bones(it)) }.orEmpty()
+            val noTextures = textures?.let { bones(it).isEmpty() } == true
             if (missing.isNotEmpty() || noTextures) {
-                val issue = if (noTextures) "missing textures ${look.textures}" else "missing bones $missing"
+                val issue = if (noTextures) "missing textures $textures" else "missing bones $missing"
                 diagnostics +=
                     Diagnostic(
                         DiagnosticCode.SKIN_BONES,

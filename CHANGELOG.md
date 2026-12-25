@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Skin checks now include shared models and compare their bones with the applicable breeds and natural variants.
+
 - The cosmetics module releases model trackers when animals unload and avoids redrawing freshly equipped items.
 
 - The optional horse and drake can be ridden after breaking them in with the default starting trust.
