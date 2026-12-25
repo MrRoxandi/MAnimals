@@ -225,12 +225,22 @@ class FeedingTest {
 
     @Test
     @Tag("R-PRD-02")
-    fun `a favourite food is recognised by an item or a ration`() {
+    fun `a favourite food is recognised by item`() {
         val rig = open()
         val cow = rig.compiled("cow")
         assertTrue(checkNotNull(rig.feeding.food(cow, ItemStack(Material.MELON_SEEDS))).favorite)
         assertFalse(checkNotNull(rig.feeding.food(cow, ItemStack(Material.WHEAT))).favorite)
         assertEquals("minecraft:melon_seeds", rig.feeding.food(cow, ItemStack(Material.MELON_SEEDS))?.item)
+    }
+
+    @Test
+    @Tag("R-PRD-02")
+    fun `a favourite ration accepts all of its items`() {
+        val rig = open(needs = "hunger: { diet: ['#grain', '#seeds'], favorite: grain }")
+        val cow = rig.compiled("cow")
+        assertTrue(checkNotNull(rig.feeding.food(cow, ItemStack(Material.WHEAT))).favorite)
+        assertTrue(checkNotNull(rig.feeding.food(cow, ItemStack(Material.HAY_BLOCK))).favorite)
+        assertFalse(checkNotNull(rig.feeding.food(cow, ItemStack(Material.MELON_SEEDS))).favorite)
     }
 
     @Test
