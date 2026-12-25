@@ -155,11 +155,9 @@ public class StorageModule(
                 if (!plugin.server.isOwnedByCurrentRegion(body)) return null
                 return Attempt(body, pending, pending)
             }
-            // Once spawning began, a missing body may have moved, unloaded or died with its cargo.
-            if (pending.endsWith(SPAWNING)) {
-                plugin.logger.warning("Cannot verify release of ${entry.token} ($pending); retaining snapshot")
-                return null
-            }
+            // Legacy claims also survive a crash between spawning and confirmation.
+            plugin.logger.warning("Cannot verify release of ${entry.token} ($pending); retaining snapshot")
+            return null
         }
         val body = load(entry.data, at)
         val attempt = "${body.uniqueId}:${at.world.uid}:${at.chunk.x}:${at.chunk.z}$SPAWNING"
@@ -190,6 +188,7 @@ public class StorageModule(
     @EventHandler
     public fun used(event: PlayerInteractEvent) {
         if (event.action != Action.RIGHT_CLICK_BLOCK || event.hand != EquipmentSlot.HAND) return
+        if (event.useItemInHand() == org.bukkit.event.Event.Result.DENY) return
         val item = event.item ?: return
         val id = token(item) ?: return
         event.isCancelled = true

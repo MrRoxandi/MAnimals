@@ -339,7 +339,7 @@ class StorageModuleTest {
     }
 
     @Test
-    fun `restart after reservation but before spawning retries the saved snapshot`() {
+    fun `a legacy reservation cannot prove that the body never spawned`() {
         val rig = Rig()
         val module = module(rig)
         val item = checkNotNull(module.store(rig.add(1), rig.server.addPlayer()))
@@ -351,9 +351,24 @@ class StorageModuleTest {
         assertNull(module(rig).release(item, Location(rig.world, 17.0, 100.0, 1.0)))
         assertEquals(0, spawned)
         rig.regions.foreignChunkX = null
-        assertNotNull(module(rig).release(item, Location(rig.world, 1.0, 100.0, 1.0)))
-        assertEquals(1, spawned)
-        assertTrue(rig.table.rows.isEmpty())
+        assertNull(module(rig).release(item, Location(rig.world, 1.0, 100.0, 1.0)))
+        assertEquals(0, spawned)
+        assertEquals(1, rig.table.rows.size)
+    }
+
+    @Test
+    fun `denied item use leaves the saddle and snapshot untouched`() {
+        val rig = Rig()
+        val player = rig.server.addPlayer()
+        val item = checkNotNull(module(rig).store(rig.add(1), player))
+        player.inventory.setItemInMainHand(item)
+        val block = rig.world.getBlockAt(5, 99, 5)
+        val event = PlayerInteractEvent(player, Action.RIGHT_CLICK_BLOCK, item, block, BlockFace.UP, EquipmentSlot.HAND)
+        event.setUseItemInHand(org.bukkit.event.Event.Result.DENY)
+        rig.server.pluginManager.callEvent(event)
+        assertEquals(0, spawned)
+        assertEquals(1, rig.table.rows.size)
+        assertEquals(item, player.inventory.itemInMainHand)
     }
 
     @Test
