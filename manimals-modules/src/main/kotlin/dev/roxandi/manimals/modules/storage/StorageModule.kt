@@ -22,6 +22,7 @@ import org.bukkit.event.Listener
 import org.bukkit.event.block.Action
 import org.bukkit.event.player.PlayerInteractEvent
 import org.bukkit.inventory.EquipmentSlot
+import org.bukkit.inventory.InventoryHolder
 import org.bukkit.inventory.ItemStack
 import org.bukkit.persistence.PersistentDataType
 import org.bukkit.plugin.Plugin
@@ -49,6 +50,9 @@ public class StorageModule(
     override val requires: Set<NamespacedId> = setOf(NamespacedId.of("ownership"))
 
     private val key = NamespacedKey(plugin, "stored")
+    private val storing =
+        java.util.concurrent.ConcurrentHashMap
+            .newKeySet<UUID>()
 
     override fun onEnable(snapshot: ContentSnapshot) {
         plugin.server.pluginManager.registerEvents(this, plugin)
@@ -57,6 +61,36 @@ public class StorageModule(
     override fun onDisable() {
         HandlerList.unregisterAll(this as Listener)
         releasing.clear()
+        storing.clear()
+    }
+
+    public fun storeAsync(
+        animal: Animal,
+        player: Player,
+        unchanged: () -> Boolean,
+        done: (Boolean) -> Unit,
+    ) {
+        val body = services.control().body(animal) ?: return done(false)
+        val table = services.storedAnimals() ?: return done(false)
+        val attempt = StoreAttempt(animal, player, body)
+        if (animal.id in storing || !attempt.allowed()) return done(false)
+        val at = body.location
+        val entry = attempt.snapshot()
+        val cargo = attempt.cargo()?.map { it?.clone() }
+        if (!storing.add(animal.id)) return done(false)
+        CompletableFuture
+            .supplyAsync({ table.put(entry) }, Executor { runAsync(it::run) })
+            .whenCompleteAsync({ saved, failure ->
+                if (failure != null) plugin.logger.warning("Cannot store ${animal.id}: ${failure.message}")
+                val active = storing.remove(animal.id)
+                val ok = saved == true && active && attempt.allowed() && unchanged() && attempt.cargo() == cargo
+                if (ok) {
+                    attempt.deliver(entry)
+                } else if (saved == true) {
+                    runAsync { table.take(entry.token) }
+                }
+                done(ok)
+            }, Executor { schedule(at, it::run) })
     }
 
     override fun store(
@@ -65,22 +99,55 @@ public class StorageModule(
     ): ItemStack? {
         val table = services.storedAnimals() ?: return null
         val body = services.control().body(animal) ?: return null
-        if (services.ownership()?.can(animal, player.uniqueId, AccessRights.MANAGE) != true) return null
-        val token = UUID.randomUUID()
-        val name =
-            body.customName()?.let {
-                net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
-                    .plainText()
-                    .serialize(it)
-            }
-        services.control().save(animal)
-        val entry = StoredAnimal(token, player.uniqueId, animal.species, name, save(body), services.gameTick())
+        val attempt = StoreAttempt(animal, player, body)
+        if (animal.id in storing || !attempt.allowed()) return null
+        val entry = attempt.snapshot()
         if (!table.put(entry)) return null
-        body.remove()
-        return item(token, animal.species, name).also {
-            player.inventory.addItem(it).values.forEach { rest ->
-                player.world.dropItem(player.location, rest)
+        return attempt.deliver(entry)
+    }
+
+    private inner class StoreAttempt(
+        val animal: Animal,
+        val player: Player,
+        val body: Entity,
+    ) {
+        fun allowed(): Boolean =
+            plugin.server.isOwnedByCurrentRegion(body) && plugin.server.isOwnedByCurrentRegion(player) &&
+                body.isValid && player.isOnline && services.control().body(animal) === body &&
+                services.ownership()?.can(animal, player.uniqueId, AccessRights.MANAGE) == true
+
+        fun cargo(): List<ItemStack?>? = (body as? InventoryHolder)?.inventory?.contents?.asList()
+
+        fun snapshot(): StoredAnimal {
+            val name =
+                body.customName()?.let {
+                    net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
+                        .plainText()
+                        .serialize(it)
+                }
+            services.control().save(animal)
+            return StoredAnimal(
+                UUID.randomUUID(),
+                player.uniqueId,
+                animal.species,
+                name,
+                save(body),
+                services.gameTick(),
+            )
+        }
+
+        fun deliver(entry: StoredAnimal): ItemStack {
+            val item = ItemStack(material)
+            item.editMeta {
+                it.persistentDataContainer.set(key, PersistentDataType.STRING, entry.token.toString())
+                it.displayName(Component.text(entry.name ?: entry.species.path))
             }
+            body.remove()
+            player.inventory
+                .addItem(item)
+                .values
+                .forEach { player.world.dropItem(player.location, it) }
+            return item
         }
     }
 
@@ -224,18 +291,6 @@ public class StorageModule(
         if (!player.isOnline || player.world != at.world) return null
         return player.inventory.itemInMainHand.takeIf { token(it) == id }
     }
-
-    private fun item(
-        token: UUID,
-        species: NamespacedId,
-        name: String?,
-    ): ItemStack =
-        ItemStack(material).apply {
-            editMeta {
-                it.persistentDataContainer.set(key, PersistentDataType.STRING, token.toString())
-                it.displayName(Component.text(name ?: species.path))
-            }
-        }
 }
 
 private fun local(at: Location): Boolean =

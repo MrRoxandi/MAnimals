@@ -19,6 +19,7 @@ import kotlin.math.floor
 internal class AnimalsCommand(
     private val core: MAnimals,
     private val server: Server,
+    private val store: (Animal, Player, (Boolean) -> Unit) -> Unit,
     private val lang: () -> Localization,
 ) {
     private fun text(
@@ -143,8 +144,17 @@ internal class AnimalsCommand(
         if (args[0].equals("command", ignoreCase = true)) {
             return order(sender, animal, args.getOrNull(2).orEmpty(), name)
         }
-        val stored = core.storage()?.store(animal, sender) != null
-        return text(if (stored) "animals.stored" else "animals.failed", sender, "name" to name)
+        if (core.storage() == null) return text("animals.failed", sender)
+        store(animal, sender) { stored ->
+            val key = if (stored) "animals.stored" else "animals.failed"
+            val line = lang().line(key, sender, mapOf("name" to name))
+            sender.sendMessage(
+                net.kyori.adventure.text.minimessage.MiniMessage
+                    .miniMessage()
+                    .deserialize(line),
+            )
+        }
+        return emptyList()
     }
 
     private fun equip(

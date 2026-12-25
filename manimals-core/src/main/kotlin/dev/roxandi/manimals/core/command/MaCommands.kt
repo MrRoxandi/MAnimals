@@ -1,16 +1,21 @@
 package dev.roxandi.manimals.core.command
 
+import dev.roxandi.manimals.api.Animal
 import dev.roxandi.manimals.core.MAnimalsCore
 import org.bukkit.Server
 import org.bukkit.command.CommandSender
+import org.bukkit.entity.Player
 
 /** The command handlers shared by the Cloud routes and programmatic callers. */
 public class MaCommands(
     core: MAnimalsCore,
     server: Server,
+    store: (Animal, Player, (Boolean) -> Unit) -> Unit = { animal, player, done ->
+        done(core.storage()?.store(animal, player) != null)
+    },
 ) {
     private val command = MaCommand(CoreMaActions(core), server, { core.localization })
-    private val animals = AnimalsCommand(core, server) { core.localization }
+    private val animals = AnimalsCommand(core, server, store) { core.localization }
 
     /** The lines of `/animals` for [sender]. */
     public fun animals(

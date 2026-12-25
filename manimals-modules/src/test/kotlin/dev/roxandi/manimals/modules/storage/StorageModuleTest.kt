@@ -270,6 +270,100 @@ class StorageModuleTest {
     }
 
     @Test
+    fun `refusal shutdown and missing animals never issue a saddle`() {
+        val rig = Rig()
+        val database = ArrayDeque<() -> Unit>()
+        val module = module(rig, runAsync = database::addLast)
+        val player = rig.server.addPlayer()
+        val pony = rig.add(1)
+        val results = mutableListOf<Boolean>()
+
+        fun start(target: Pony = pony) = module.storeAsync(target, player, { true }) { results += it }
+
+        start(Pony(UUID(7, 7)))
+        rig.withTable = false
+        start()
+        rig.withTable = true
+        rig.mayManage = false
+        start()
+        assertTrue(database.isEmpty())
+        rig.mayManage = true
+        rig.table.refuse = true
+        start()
+        database.removeFirst()()
+        rig.table.refuse = false
+        start()
+        assertNull(module.store(pony, player))
+        module.onDisable()
+        database.removeFirst()()
+        database.removeFirst()()
+        assertEquals(List(5) { false }, results)
+        assertTrue(rig.table.rows.isEmpty())
+        assertFalse(rig.bodies.getValue(pony.id).isDead)
+        assertFalse(player.inventory.contains(Material.SADDLE))
+    }
+
+    @Test
+    fun `changing horse inventory while storage is pending cancels the command`() {
+        val rig = Rig()
+        val database = ArrayDeque<() -> Unit>()
+        val module = module(rig, runAsync = database::addLast)
+        val pony = rig.add(1)
+        val body = rig.bodies.getValue(pony.id)
+        body.inventory.saddle = ItemStack(Material.SADDLE)
+        var stored: Boolean? = null
+        module.storeAsync(pony, rig.server.addPlayer(), { true }) { stored = it }
+        body.inventory.saddle = null
+        database.removeFirst()()
+        assertEquals(false, stored)
+        assertFalse(body.isDead)
+        database.removeFirst()()
+        assertTrue(rig.table.rows.isEmpty())
+    }
+
+    @Test
+    fun `command waits for durable storage and rechecks access and cargo before removal`() {
+        val rig = Rig()
+        val database = ArrayDeque<() -> Unit>()
+        val region = ArrayDeque<() -> Unit>()
+        val module = module(rig, runAsync = database::addLast, schedule = { _, task -> region.addLast(task) })
+        val player = rig.server.addPlayer()
+        val pony = rig.add(1)
+        val body = rig.bodies.getValue(pony.id)
+        val results = mutableListOf<Boolean>()
+        var same = true
+
+        fun start() = module.storeAsync(pony, player, { same }) { results += it }
+
+        start()
+        assertTrue(rig.table.rows.isEmpty())
+        assertFalse(body.isDead)
+        start()
+        assertEquals(1, database.size)
+        database.removeFirst()()
+        rig.mayManage = false
+        region.removeFirst()()
+        database.removeFirst()()
+        assertTrue(rig.table.rows.isEmpty())
+        rig.mayManage = true
+        start()
+        database.removeFirst()()
+        same = false
+        region.removeFirst()()
+        database.removeFirst()()
+        assertFalse(body.isDead)
+        assertTrue(rig.table.rows.isEmpty())
+        same = true
+        start()
+        database.removeFirst()()
+        assertFalse(body.isDead)
+        region.removeFirst()()
+        assertTrue(body.isDead)
+        assertTrue(player.inventory.contains(Material.SADDLE))
+        assertEquals(listOf(false, false, false, true), results)
+    }
+
+    @Test
     fun `storing removes the animal and gives an item that holds the token`() {
         val rig = Rig()
         val module = module(rig)

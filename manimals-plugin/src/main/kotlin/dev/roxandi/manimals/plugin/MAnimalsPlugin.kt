@@ -3,8 +3,11 @@ package dev.roxandi.manimals.plugin
 import dev.roxandi.manimals.adapter.bettermodel.BetterModelBackend
 import dev.roxandi.manimals.adapter.bettermodel.onBetterModelReload
 import dev.roxandi.manimals.core.MAnimalsCore
+import dev.roxandi.manimals.core.animal.Individual
 import dev.roxandi.manimals.core.command.MaCommands
 import dev.roxandi.manimals.modules.BuiltinModules
+import dev.roxandi.manimals.modules.storage.StorageModule
+import org.bukkit.Server
 import org.bukkit.plugin.java.JavaPlugin
 
 // Open because MockBukkit loads a generated subclass.
@@ -36,7 +39,7 @@ open class MAnimalsPlugin : JavaPlugin() {
                 ridingModule(this, core) +
                 cardModule(this, core),
         )
-        MaRuntime.commands = MaCommands(core, server)
+        MaRuntime.commands = commands(core, server)
     }
 
     override fun onEnable() {
@@ -60,6 +63,22 @@ open class MAnimalsPlugin : JavaPlugin() {
         if (::core.isInitialized) core.onDisable()
     }
 }
+
+internal fun commands(
+    core: MAnimalsCore,
+    server: Server,
+): MaCommands =
+    MaCommands(core, server) { animal, player, done ->
+        val storage = core.storage()
+        if (storage is StorageModule && animal is Individual) {
+            storage.storeAsync(animal, player, {
+                val current = core.animals().loaded(animal.id) as? Individual
+                current?.sections == animal.sections && current.skin == animal.skin
+            }) { ok -> core.scheduler.runOnEntity(player) { done(ok) } }
+        } else {
+            done(storage?.store(animal, player) != null)
+        }
+    }
 
 /** The Cloud manager and the commands, filled by the bootstrap and by [MAnimalsPlugin]. */
 internal object MaRuntime {

@@ -10,6 +10,7 @@ import dev.roxandi.manimals.core.animal.GoalController
 import dev.roxandi.manimals.core.animal.Individual
 import dev.roxandi.manimals.core.animal.IndividualCodec
 import dev.roxandi.manimals.modules.BuiltinModules
+import dev.roxandi.manimals.modules.storage.StorageModule
 import org.bukkit.GameMode
 import org.bukkit.Material
 import org.bukkit.NamespacedKey
@@ -102,6 +103,7 @@ class HandFeedingTest {
     private val player = server.addPlayer()
     private var cards = 0
     private val offers = mutableListOf<Material>()
+    private val database = ArrayDeque<() -> Unit>()
 
     @BeforeEach
     fun start() {
@@ -131,6 +133,7 @@ class HandFeedingTest {
         core.onLoad(
             BuiltinModules.modules(core, folder.toPath()) + probe + tamingModule(plugin, core) +
                 ownershipModule(plugin, core, false) + petModule(plugin, core) +
+                StorageModule(core, plugin, save = { byteArrayOf(1) }, runAsync = database::addLast) +
                 AnimalCard(plugin, core, { cards++ }, { _, _ -> cards++ }, { error(it) }),
         )
         core.onEnable()
@@ -159,6 +162,24 @@ class HandFeedingTest {
         (core.animals() as AnimalBinder).bind(body)
         core.control().setNeeds(animal, mapOf(NamespacedId.of("hunger") to 30.0))
         return body
+    }
+
+    @Test
+    fun `store command rejects a stale bond snapshot and accepts a fresh one`() {
+        val body = bind(false)
+        player.inventory.setItemInMainHand(ItemStack(Material.SALMON, 2))
+        assertFalse(PlayerInteractEntityEvent(player, body).callEvent())
+        val commands = commands(core, server)
+        val args = listOf("store", "1")
+        assertTrue(commands.animals(player, args).isEmpty())
+        assertFalse(PlayerInteractEntityEvent(player, body).callEvent())
+        database.removeFirst()()
+        assertFalse(body.isDead)
+        database.removeFirst()()
+        assertTrue(commands.animals(player, args).isEmpty())
+        database.removeFirst()()
+        assertTrue(body.isDead)
+        assertTrue(player.inventory.contains(Material.SADDLE))
     }
 
     @Test

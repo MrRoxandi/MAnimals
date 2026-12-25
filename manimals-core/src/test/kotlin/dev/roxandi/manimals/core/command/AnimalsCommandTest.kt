@@ -160,6 +160,7 @@ class AnimalsCommandTest {
             AnimalsCommand(
                 ServicesStub(ownership, OwnedPet(), petService, storageService, cosmeticsService, skinsService, taming),
                 server,
+                { animal, sender, done -> done(storageService?.store(animal, sender) != null) },
             ) {
                 lang
             },
@@ -340,9 +341,11 @@ class AnimalsCommandTest {
     @Test
     fun `storing tells whether the animal went into an item`() {
         val (command, player, _) = setup(FakeOwnership(mutableListOf(entry("Bella"))), null, FakeStorage(true))
-        assertTrue(command.handle(player, listOf("store", "1")).single().isNotBlank())
+        assertTrue(command.handle(player, listOf("store", "1")).isEmpty())
+        assertTrue((player as org.mockbukkit.mockbukkit.entity.PlayerMock).nextMessage()!!.isNotBlank())
         val (failing, other, _) = setup(FakeOwnership(mutableListOf(entry("Bella"))), null, FakeStorage(false))
-        assertTrue(failing.handle(other, listOf("store", "1")).single().isNotBlank())
+        assertTrue(failing.handle(other, listOf("store", "1")).isEmpty())
+        assertTrue((other as org.mockbukkit.mockbukkit.entity.PlayerMock).nextMessage()!!.isNotBlank())
         val (none, third, _) = setup(FakeOwnership(mutableListOf(entry("Bella"))))
         assertTrue(none.handle(third, listOf("store", "1")).single().isNotBlank())
     }
