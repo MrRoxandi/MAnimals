@@ -8,8 +8,13 @@ Wait for confirmation before interacting with the animal again. While the databa
 the animal stays in the world. If your access changes, the animal unloads, or someone changes its cargo,
 the command stops without issuing a saddle. Retry once the animal is available and its inventory is stable.
 
-The database keeps the snapshot until the animal has spawned and been recognized. If a release is interrupted,
-keep the item and restore access to the database and original world. The plugin checks the saved entity ID
+The plugin takes the saddle just before spawning the animal. You can then change slots. If spawning or
+confirmation fails, the saddle returns to your inventory or drops at your feet if the inventory is full.
+If you are offline or in another region, look at the release spot instead.
+
+The database keeps the snapshot until the animal has spawned and been recognized. An orderly shutdown
+clears attempts that have not yet started spawning. If a release is interrupted, keep the item if you
+still have it and restore access to the database and original world. The plugin checks the saved entity ID
 and release chunk. If it cannot determine whether a spawn succeeded, it retains the snapshot and blocks
 another spawn. This also applies to unfinished releases from older versions. An administrator should
 check the world and backups before intervening.

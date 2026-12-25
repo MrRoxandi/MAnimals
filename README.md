@@ -18,7 +18,7 @@
 
 [Modrinth](https://modrinth.com/project/QY8XkTGC) · [Hangar](https://hangar.papermc.io/MrRoxandi/MAnimals) · [Documentation](docs/README.md) · [Changelog](CHANGELOG.md)
 
-**First release: 0.1.0** (`v0.1.0`). A tag such as `v0.1.0-beta.1` identifies a test build.
+**Current release: [0.2.0](https://github.com/MrRoxandi/MAnimals/releases/tag/v0.2.0)**. A tag such as `v0.2.0-beta.1` identifies a test build.
 
 ## What is MAnimals?
 
@@ -73,7 +73,7 @@ species, behaviour and recipe is plain YAML that you can change without touching
 
 1. Run Paper 1.21.4+ or 26.x with Java 25. Folia is [not enabled](docs/development/region-scheduling.md).
 2. With the server stopped, place [BetterModel](https://github.com/toxicity188/BetterModel) 3.8.0+ and
-   `MAnimals-0.1.0.jar` in `plugins/`. Follow the [model guide](docs/features/models.md) for custom visuals.
+   `MAnimals-0.2.0.jar` in `plugins/`. Follow the [model guide](docs/features/models.md) for custom visuals.
 3. Start the server. As an operator, run `/ma validate`, then `/ma spawn cat`. Look at the cat and run `/ma inspect`.
 4. Edit [configuration](docs/configuration/config.md) in `plugins/MAnimals/`. Run `/ma validate` before `/ma reload`.
 
