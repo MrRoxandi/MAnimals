@@ -132,6 +132,17 @@ class CosmeticsModuleTest {
     private fun saddle() = ItemStack(Material.SADDLE)
 
     @Test
+    fun `without ownership no one can add or take equipment`() {
+        val rig = Rig()
+        val module = module(rig)
+        val player = rig.server.addPlayer()
+        assertNull(module.equip(rig.pony, player, saddle()))
+        rig.ownershipEnabled = false
+        assertFalse(module.unequip(rig.pony, player, "saddle"))
+        assertEquals(CosmeticReasons.NOT_ALLOWED, module.equip(rig.pony, player, saddle()))
+    }
+
+    @Test
     @Tag("R-COS-05")
     fun `a sized part uses its full bone name for both visibility changes`() {
         val rig = Rig()

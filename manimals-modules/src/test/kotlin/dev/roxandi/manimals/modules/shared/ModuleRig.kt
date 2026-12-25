@@ -177,7 +177,9 @@ internal open class ModuleRig :
 
     override fun species(): Species = this
 
-    override fun ownership(): Ownership = this
+    var ownershipEnabled = true
+
+    override fun ownership(): Ownership? = if (ownershipEnabled) this else null
 
     override fun models(): ModelBackend = backend
 

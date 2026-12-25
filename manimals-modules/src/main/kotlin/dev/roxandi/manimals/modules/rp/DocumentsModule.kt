@@ -157,11 +157,10 @@ public class DocumentsModule(
         val meta = item.itemMeta
         val seal = meta.persistentDataContainer
         val token = seal.get(PassportData.seal, PersistentDataType.STRING)
-        if (token != null) {
-            if (data.brand != owner || data.serial == null || token != "${animal.id}:${data.serial}") return false
-        }
+        if (token != null && !validSeal(data, owner, animal, token)) return false
         if (player.uniqueId != owner) {
-            if (token == null || !taming.transfer(animal, owner, player.uniqueId)) return false
+            if (token == null || services.ownership() == null) return false
+            if (!taming.transfer(animal, owner, player.uniqueId)) return false
         }
         val current = read(animal) ?: return false
         val issued = current.copy(brand = player.uniqueId, serial = java.util.UUID.randomUUID())
@@ -171,6 +170,13 @@ public class DocumentsModule(
         meta.lore((listOf("${animal.id}", "Brand: ${issued.brand}") + issued.entries).map { Component.text(it) })
         return item.setItemMeta(meta)
     }
+
+    private fun validSeal(
+        data: Passport,
+        owner: java.util.UUID,
+        animal: Animal,
+        token: String,
+    ) = data.brand == owner && data.serial != null && token == "${animal.id}:${data.serial}"
 }
 
 private const val HISTORY = 50

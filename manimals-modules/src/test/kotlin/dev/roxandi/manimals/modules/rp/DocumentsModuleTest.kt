@@ -214,6 +214,9 @@ class DocumentsModuleTest {
         docs.record(animal, "injury")
         assertTrue(docs.present(animal, owner, paper))
         val copy = paper.clone()
+        rig.ownershipEnabled = false
+        assertFalse(docs.present(animal, buyer, paper))
+        rig.ownershipEnabled = true
         assertTrue(docs.present(animal, buyer, paper))
         assertEquals(buyer.uniqueId, rig.skinOwner)
         assertFalse(docs.present(animal, owner, copy))

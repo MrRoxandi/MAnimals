@@ -55,7 +55,7 @@ public class SkinsModule(
         // TODO(Q-266): only the actual owner may change a bound skin.
         val bound = services.species().get(animal.species)?.ownerBound == true
         if ((bound && services.taming()?.owner(animal) != player.uniqueId) ||
-            services.ownership()?.can(animal, player.uniqueId, AccessRights.MANAGE) == false
+            services.ownership()?.can(animal, player.uniqueId, AccessRights.MANAGE) != true
         ) {
             return SkinReasons.NOT_ALLOWED
         }

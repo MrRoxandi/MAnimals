@@ -80,7 +80,7 @@ public class CosmeticsModule(
         item: ItemStack,
     ): String? {
         val cosmetic = of(item) ?: return CosmeticReasons.NOT_A_COSMETIC
-        if (services.ownership()?.can(animal, player.uniqueId, AccessRights.MANAGE) == false) {
+        if (services.ownership()?.can(animal, player.uniqueId, AccessRights.MANAGE) != true) {
             return CosmeticReasons.NOT_ALLOWED
         }
         refusal(fitting(animal, cosmetic))?.let { return it }
@@ -102,7 +102,7 @@ public class CosmeticsModule(
     ): Boolean {
         val current = state(animal)
         val entry = current.slots[slot]?.lastOrNull() ?: return false
-        if (services.ownership()?.can(animal, player.uniqueId, AccessRights.MANAGE) == false) return false
+        if (services.ownership()?.can(animal, player.uniqueId, AccessRights.MANAGE) != true) return false
         val cosmetic = of(ref(entry))
         val returned = restore(entry) ?: legacy(entry) ?: return false
         val free = player.inventory.storageContents.indexOfFirst { it == null || it.type.isAir }

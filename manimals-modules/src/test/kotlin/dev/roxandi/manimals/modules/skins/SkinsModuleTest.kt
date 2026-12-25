@@ -44,6 +44,16 @@ class SkinsModuleTest {
     private val pinto = CompiledSkin("pinto", null)
 
     @Test
+    fun `missing ownership cannot authorize changing a skin`() {
+        val rig = rig(black)
+        val module = module(rig)
+        val player = rig.server.addPlayer()
+        module.grant(player, HORSE, "black")
+        rig.ownershipEnabled = false
+        assertEquals(SkinReasons.NOT_ALLOWED, module.set(rig.pony, player, "black"))
+    }
+
+    @Test
     @Tag("R-SKIN-03")
     fun `a scale override still inherits the common skin model and its missing tags`() {
         val stages = mapOf("*" to StageAppearance("ghost"), "adult" to StageAppearance(scale = 1.1))
