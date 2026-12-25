@@ -109,7 +109,7 @@ public class ReproductionModule(
         right: String,
     ): Boolean =
         player.hasPermission("manimals.ownership.bypass") ||
-            services.ownership()?.can(animal, player.uniqueId, right) != false
+            (services.ownership()?.can(animal, player.uniqueId, right) ?: (right == AccessRights.BREED))
 
     private fun selectPartner(
         animal: Animal,

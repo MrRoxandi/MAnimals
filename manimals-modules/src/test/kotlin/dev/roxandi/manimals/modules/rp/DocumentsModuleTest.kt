@@ -55,6 +55,27 @@ class DocumentsModuleTest {
     fun stop() = MockBukkit.unmock()
 
     @Test
+    fun `recording an injury while taming is disabled preserves the issued passport`() {
+        rig.skinOwner = owner.uniqueId
+        val paper = ItemStack(Material.PAPER)
+        assertTrue(docs.present(animal, owner, paper))
+        val disabled =
+            DocumentsModule(
+                object : dev.roxandi.manimals.api.MAnimals by rig {
+                    override fun taming(): Taming? = null
+                },
+                MockBukkit.createMockPlugin(),
+                { _, task -> task() },
+                { _, task -> task() },
+            )
+        val body = HorseMock(rig.server, animal.id)
+        val source = DamageSource.builder(DamageType.FALL).build()
+        disabled.hurt(EntityDamageEvent(body, EntityDamageEvent.DamageCause.FALL, source, 1.0))
+        assertTrue((rig.data[animal.id] as Passport).entries.single().endsWith("injury FALL"))
+        assertTrue(docs.present(animal, buyer, paper))
+    }
+
+    @Test
     fun `release with roleplay disabled revokes the seal but keeps the journal`() {
         val cleanup = RpCleanupModule(rig, MockBukkit.createMockPlugin())
         cleanup.onEnable(

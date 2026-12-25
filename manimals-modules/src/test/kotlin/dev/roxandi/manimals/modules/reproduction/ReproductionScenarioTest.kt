@@ -747,6 +747,8 @@ class ReproductionBranchesTest {
         assertFalse(module.onInteract(dam, player, org.bukkit.inventory.ItemStack(Material.DIAMOND)))
         assertTrue(module.onInteract(dam, player, wheat))
         assertFalse(module.onInteract(rig.add(UUID(8, 8), NamespacedId.of("cat"), 1.0), player, wheat))
+        assertFalse(module.onInteract(sire, player, stick))
+        player.addAttachment(plugin, "manimals.ownership.bypass", true)
         assertTrue(module.onInteract(sire, player, stick))
         assertFalse(module.onInteract(sire, player, stick))
     }

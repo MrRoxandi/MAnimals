@@ -62,7 +62,8 @@ public class DocumentsModule(
         detail: String,
     ) {
         val data = read(animal) ?: return
-        val owner = services.taming()?.owner(animal)
+        val taming = services.taming()
+        val owner = if (taming == null) data.brand else taming.owner(animal)
         val entries = (data.entries + "${services.gameTick()}: $detail").takeLast(HISTORY)
         val serial = data.serial.takeIf { owner == data.brand }
         services.control().writeData(animal, PassportData, Passport(owner, serial, entries))
