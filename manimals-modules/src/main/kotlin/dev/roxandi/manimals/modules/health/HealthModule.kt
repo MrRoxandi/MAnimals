@@ -123,7 +123,8 @@ public class HealthModule(
                 save(animal, before.copy(riskDay = day))
                 for ((id, spec) in diseases) {
                     if (id in before.illnesses || spec.dailyRisk == 0.0) continue
-                    if (random(animal, id, day) < risk(animal, body.location, spec, before, season)) infect(animal, id)
+                    val roll = random(animal, id, day).stream(DAILY_RISK).nextDouble()
+                    if (roll < risk(animal, body.location, spec, before, season)) infect(animal, id)
                 }
             }
         }
@@ -195,7 +196,8 @@ public class HealthModule(
                         contagion.chance,
                         immune(target, spec, health),
                     )
-                if (random(target, id, now xor animal.id.leastSignificantBits) < chance) infect(target, id)
+                val roll = random(target, id, now xor animal.id.leastSignificantBits).stream(CONTAGION).nextDouble()
+                if (roll < chance) infect(target, id)
             }
         }
     }
@@ -232,7 +234,8 @@ public class HealthModule(
                 .firstOrNull { diseases[it]?.cure?.item == held } ?: return false
         val cure = checkNotNull(diseases[diagnosis]?.cure)
         val vet = player.hasPermission(VETERINARIAN) || (professions && player.hasPermission("manimals.profession.vet"))
-        val works = random(animal, diagnosis, health.treatments) < cureChance(cure.chance, vet, cure.vetMultiplier)
+        val roll = random(animal, diagnosis, health.treatments).nextDouble()
+        val works = roll < cureChance(cure.chance, vet, cure.vetMultiplier)
         val remaining = if (works) health.illnesses - diagnosis else health.illnesses
         if (save(animal, health.copy(illnesses = remaining, treatments = health.treatments + 1))) {
             if (player.gameMode != GameMode.CREATIVE) item.amount -= 1
@@ -313,6 +316,8 @@ public class HealthModule(
 private val HUNGER = NamespacedId.of("hunger")
 private const val VETERINARIAN = "manimals.vet"
 private const val AGING_STREAM = 17L
+private const val DAILY_RISK = 18L
+private const val CONTAGION = 19L
 
 private fun immune(
     animal: Animal,
@@ -324,7 +329,7 @@ private fun random(
     animal: Animal,
     disease: String,
     ordinal: Long,
-): Double = SeededRandom(animal.id.leastSignificantBits xor ordinal).stream(disease.hashCode().toLong()).nextDouble()
+): SeededRandom = SeededRandom(animal.id.leastSignificantBits xor ordinal).stream(disease.hashCode().toLong())
 
 private fun diagnosisTab(state: (Animal) -> HealthState?): GuiTab =
     object : GuiTab {
