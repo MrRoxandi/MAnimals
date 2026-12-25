@@ -72,6 +72,12 @@ groups to `ownership`.
 
 With `needs` off, `feeding` still uses each species' diet for treats and
 taming. The animal's saved hunger, thirst and weight stay unchanged.
+With `feeding` off, grazing and crop eating leave world blocks untouched.
+
+With `ownership` off, equipment changes, skin changes and passport transfers
+are unavailable. Old access grants are cleared when the bond ends. With
+`reproduction` off, existing fertile eggs remain protected from throwing
+and dispensing.
 
 `simulation` controls module simulation turns and catch-up. Behavior and
 growth have separate switches. `storage` controls saddle storage. Saving

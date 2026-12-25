@@ -7,6 +7,10 @@
   seed missing roleplay and integration switches and supply defaults for module settings.
 - Invalid initial content now stops startup before opening a fallback database. Failed reloads
   keep the previous settings. Uncertain saddle releases retain their snapshots and block repeats.
+- `/animals store` saves in the background and rechecks access and cargo before issuing a saddle.
+  Denied item use no longer releases an animal. Cancelled deaths preserve the animal and its cargo.
+- Disabling ownership locks equipment, skin changes and transfers. Existing fertile eggs remain
+  protected with reproduction off. Disabling feeding leaves grass and crops untouched.
 - Feeding the last item can tame an animal without opening its card. Favorite foods accept ration
   names. Damage from an owner's projectile now counts toward trust loss.
 - Sleeping animals retain elapsed time across unloads. Catch-up respects stage changes, needs,
