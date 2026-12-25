@@ -282,6 +282,8 @@ public class MAnimalsCore(
         }
     }
 
+    public var isStoring: (UUID) -> Boolean = { false }
+
     private val binder =
         AnimalBinder(
             species = speciesService,
@@ -295,6 +297,7 @@ public class MAnimalsCore(
             appearance = Appearance({ models }, { snapshot()?.animation ?: AnimationSettings() }, log),
             behaviors = behaviors.takeIf { moduleFiles.enabled("behavior") },
             enabled = moduleFiles::enabled,
+            storing = { isStoring(it) },
             simulation = { snapshot()?.simulation ?: SimulationSettings() },
             modules = { modules.all() },
             axes = axes,

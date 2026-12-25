@@ -180,6 +180,7 @@ class HandFeedingTest {
         assertFalse(body.isDead)
         database.removeFirst()()
         assertTrue(commands.animals(player, args).isEmpty())
+        server.scheduler.performTicks(1)
         database.removeFirst()()
         assertTrue(body.isDead)
         assertTrue(player.inventory.contains(Material.SADDLE))

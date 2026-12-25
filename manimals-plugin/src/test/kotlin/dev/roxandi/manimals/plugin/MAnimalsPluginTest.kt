@@ -23,7 +23,8 @@ class MAnimalsPluginTest {
         try {
             val plugin = MockBukkit.load(MAnimalsPlugin::class.java)
             val files = plugin.dataFolder.resolve("modules")
-            for ((name, dependent) in mapOf("genetics" to "reproduction", "behavior" to "pet", "simulation" to "riding")) {
+            val dependencies = mapOf("genetics" to "reproduction", "behavior" to "pet", "simulation" to "riding")
+            for ((name, dependent) in dependencies) {
                 plugin.core.onDisable()
                 files.resolve("$name.yaml").writeText("enabled: false")
                 plugin.onLoad()

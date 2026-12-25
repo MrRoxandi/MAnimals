@@ -174,6 +174,7 @@ public class AnimalBinder(
     private val seasonOf: (Entity) -> String? = { null },
     private val nanos: NanoClock = SystemNanoClock(),
     private val enabled: (String) -> Boolean = { true },
+    private val storing: (UUID) -> Boolean = { false },
 ) : Animals {
     private val live = ConcurrentHashMap<UUID, LiveAnimal>()
 
@@ -387,7 +388,8 @@ public class AnimalBinder(
         settings: SimulationSettings,
         flush: Boolean,
     ) {
-        if (animal.since == null) return
+        // Defer simulation until the storage write completes. The next turn covers the elapsed time.
+        if (animal.since == null || storing(animal.data.id)) return
         // The scheduler runs this task later than think, so the queue learns the cost from here.
         val started = nanos.nanos()
         try {

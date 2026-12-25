@@ -64,10 +64,12 @@ public class StorageModule(
         storing.clear()
     }
 
+    public val isStoring: (UUID) -> Boolean = storing::contains
+
     public fun storeAsync(
         animal: Animal,
         player: Player,
-        unchanged: () -> Boolean,
+        state: () -> Any?,
         done: (Boolean) -> Unit,
     ) {
         val body = services.control().body(animal) ?: return done(false)
@@ -76,6 +78,7 @@ public class StorageModule(
         if (animal.id in storing || !attempt.allowed()) return done(false)
         val at = body.location
         val entry = attempt.snapshot()
+        val savedState = state() ?: return done(false)
         val cargo = attempt.cargo()?.map { it?.clone() }
         if (!storing.add(animal.id)) return done(false)
         CompletableFuture
@@ -83,7 +86,9 @@ public class StorageModule(
             .whenCompleteAsync({ saved, failure ->
                 if (failure != null) plugin.logger.warning("Cannot store ${animal.id}: ${failure.message}")
                 val active = storing.remove(animal.id)
-                val ok = saved == true && active && attempt.allowed() && unchanged() && attempt.cargo() == cargo
+                val ok =
+                    saved == true && active && attempt.allowed() &&
+                        state() == savedState && attempt.cargo() == cargo
                 if (ok) {
                     attempt.deliver(entry)
                 } else if (saved == true) {

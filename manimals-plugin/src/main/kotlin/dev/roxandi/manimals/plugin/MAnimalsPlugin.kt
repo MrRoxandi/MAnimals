@@ -67,18 +67,20 @@ open class MAnimalsPlugin : JavaPlugin() {
 internal fun commands(
     core: MAnimalsCore,
     server: Server,
-): MaCommands =
-    MaCommands(core, server) { animal, player, done ->
+): MaCommands {
+    val builtin = core.storage() as? StorageModule
+    if (builtin != null) core.isStoring = builtin.isStoring
+    return MaCommands(core, server) { animal, player, done ->
         val storage = core.storage()
         if (storage is StorageModule && animal is Individual) {
             storage.storeAsync(animal, player, {
-                val current = core.animals().loaded(animal.id) as? Individual
-                current?.sections == animal.sections && current.skin == animal.skin
+                (core.animals().loaded(animal.id) as? Individual)?.copy(loadedTicks = 0)
             }) { ok -> core.scheduler.runOnEntity(player) { done(ok) } }
         } else {
             done(storage?.store(animal, player) != null)
         }
     }
+}
 
 /** The Cloud manager and the commands, filled by the bootstrap and by [MAnimalsPlugin]. */
 internal object MaRuntime {
