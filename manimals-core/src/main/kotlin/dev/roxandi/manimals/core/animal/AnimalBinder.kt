@@ -108,8 +108,7 @@ private class LiveAnimal(
         tick: Long,
     ) {
         if (since == null || finished) return
-        // Loaded time includes sleeping turns skipped since the last simulation. Catch-up still owes them.
-        data = at(tick).copy(seenAt = simulatedAt, behavior = brain?.snapshot() ?: data.behavior)
+        data = at(tick).copy(seenAt = tick, behavior = brain?.snapshot() ?: data.behavior)
         since = tick
         codec.write(body.persistentDataContainer, data)
     }
@@ -224,7 +223,24 @@ public class AnimalBinder(
 
     /** Saves the animal of [entity] now. Call it on the thread of the entity. */
     public fun save(entity: Entity) {
-        find(entity)?.save(codec, clock.tick)
+        find(entity)?.let { checkpoint(it) }
+    }
+
+    // Settle skipped loaded ticks before a transfer or unload. Only time after this save is unloaded age.
+    @Suppress("TooGenericExceptionCaught")
+    private fun checkpoint(animal: LiveAnimal) {
+        if (animal.since == null || animal.finished) return
+        val now = clock.tick
+        val elapsed = now - animal.simulatedAt
+        if (elapsed > 0) {
+            animal.simulatedAt = now
+            try {
+                advance(animal, Lod.SLEEPING, elapsed, 0.0)
+            } catch (failure: RuntimeException) {
+                log("MAnimals: final turn failed for ${animal.data.id}: $failure")
+            }
+        }
+        animal.save(codec, now)
     }
 
     /** Tells the modules that the animal of [entity] died, so that they drop what they keep for it. */
@@ -243,7 +259,7 @@ public class AnimalBinder(
     /** Saves the animal of [entity] and forgets it. Call it on the thread of the entity. */
     public fun release(entity: Entity) {
         val animal = find(entity) ?: return
-        animal.save(codec, clock.tick)
+        checkpoint(animal)
         animal.finished = true
         animal.brain?.let { behaviors?.detach(it) }
         live.remove(entity.uniqueId, animal)
@@ -255,7 +271,7 @@ public class AnimalBinder(
     public fun releaseAll() {
         live.forEach { (id, animal) ->
             if (scheduler.owns(animal.body)) {
-                closing(id, "save") { animal.save(codec, clock.tick) }
+                closing(id, "save") { checkpoint(animal) }
                 closing(id, "detach behavior") { animal.brain?.let { behaviors?.detach(it) } }
                 closing(id, "strip model") { appearance.strip(animal.body) }
             } else {
@@ -376,7 +392,7 @@ public class AnimalBinder(
         val started = nanos.nanos()
         try {
             work(animal, now, settings)
-            if (flush) animal.save(codec, clock.tick)
+            if (flush) animal.save(codec, animal.simulatedAt)
             animal.turnFailed = false
         } catch (failure: RuntimeException) {
             if (!animal.turnFailed) log("MAnimals: turn failed for ${animal.data.id}: $failure")
@@ -404,6 +420,15 @@ public class AnimalBinder(
         if (skipsTurn(animal, lod, now, settings)) return
         val (elapsed, speed) = progress(animal, now)
         animal.worked = now
+        advance(animal, lod, elapsed, speed)
+    }
+
+    private fun advance(
+        animal: LiveAnimal,
+        lod: Lod,
+        elapsed: Long,
+        speed: Double,
+    ) {
         val spec = reader.spec(animal.data) ?: return
         val stage = grow(animal, spec, elapsed)
         val data = animal.at(clock.tick).view(spec)
@@ -754,7 +779,7 @@ public class AnimalBinder(
             animal.data = grown
             animal.brain?.animal = animal.at(clock.tick).view(spec)
             // Saved at once: later bounds must not change what was rolled.
-            animal.save(codec, clock.tick)
+            animal.save(codec, animal.simulatedAt)
         }
     }
 }

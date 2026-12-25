@@ -332,6 +332,7 @@ class LodTest {
         binder.think(702)
         assertEquals(702L, steps.sum() + catchUps.sum())
         assertEquals(602L, binder.get(body)?.loadedTicks)
+        assertEquals(702L, checkNotNull(binder.get(body)).livedTicks + catchUps.sum())
     }
 
     @Test

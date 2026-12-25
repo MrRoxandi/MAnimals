@@ -657,8 +657,7 @@ class AnimalBinderTest {
         // The time of an unloaded chunk is not the time of the animal.
         clock.advanceTicks(10_000)
         add(body)
-        // No simulation turn ran between binding and unloading.
-        assertEquals(before.copy(seenAt = 1_000), live(body))
+        assertEquals(before.copy(seenAt = 1_050), live(body))
         assertEquals(2, removed.size)
     }
 
