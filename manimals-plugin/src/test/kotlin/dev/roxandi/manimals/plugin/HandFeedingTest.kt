@@ -10,6 +10,7 @@ import dev.roxandi.manimals.core.animal.GoalController
 import dev.roxandi.manimals.core.animal.Individual
 import dev.roxandi.manimals.core.animal.IndividualCodec
 import dev.roxandi.manimals.modules.BuiltinModules
+import dev.roxandi.manimals.modules.ownership.OwnershipModule
 import dev.roxandi.manimals.modules.storage.StorageModule
 import org.bukkit.GameMode
 import org.bukkit.Material
@@ -132,11 +133,13 @@ class HandFeedingTest {
             }
         core.onLoad(
             BuiltinModules.modules(core, folder.toPath()) + probe + tamingModule(plugin, core) +
-                ownershipModule(plugin, core, false) + petModule(plugin, core) +
+                OwnershipModule(core, plugin, runAsync = database::addLast, isFood = core::isFood) +
+                petModule(plugin, core) +
                 StorageModule(core, plugin, save = { byteArrayOf(1) }, runAsync = database::addLast) +
                 AnimalCard(plugin, core, { cards++ }, { _, _ -> cards++ }, { error(it) }),
         )
         core.onEnable()
+        database.removeFirst()() // Finish the owner's join query before attempting to tame.
         player.teleport(world.spawnLocation)
         player.gameMode = GameMode.SURVIVAL
     }
