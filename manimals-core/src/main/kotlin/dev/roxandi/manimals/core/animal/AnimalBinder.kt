@@ -425,7 +425,7 @@ public class AnimalBinder(
         }
         val brain = animal.brain
         if (lod != Lod.SLEEPING && brain != null) {
-            behaviors?.takeIf { it.busy(brain) }?.tick(brain, lod == Lod.FULL)
+            behaviors?.tick(brain, lod == Lod.FULL)
         }
     }
 

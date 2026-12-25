@@ -138,9 +138,11 @@ internal class Brain(
     var revision = 0L
 
     var awake = true
+    var fullDetail = true
     private var replacements = emptyMap<String, String>()
 
-    var decideAt = 0L
+    var decidedAt = Long.MIN_VALUE
+    var perceiveAt = 0L
 
     // The next tick at which the `when` conditions of a full-detail animal may be looked at (R-SIM-01).
     private var conditionsAt = 0L
@@ -196,12 +198,13 @@ internal class Brain(
             subscribed = behavior.events()
         }
         mood = null
+        perceiveAt = clock.tick
         near.clear()
         radius = eventRadius()
     }
 
     /** The radius, the events and the snapshot of one decision; call it on the thread of [body]. */
-    fun perceive(collector: WorldSnapshotCollector): List<BehaviorEvent> {
+    fun perceive(collector: WorldSnapshotCollector): MutableList<BehaviorEvent> {
         val previous = world
         val current = collector.collect(body, radius)
         val keys = behavior.placeholders
@@ -509,9 +512,6 @@ internal class Brain(
         return asked.coerceAtMost(settings().maxRadius)
     }
 
-    /** Whether the next decision is due at [now]; call [decided] when one starts. */
-    fun due(now: Long): Boolean = !deciding && now >= decideAt
-
     /**
      * Whether a decision at [now] looks at the `when` conditions. At full detail they are looked at once in
      * [CONDITION_TICKS] ticks (R-SIM-01); a simplified animal looks at them at every decision.
@@ -523,11 +523,6 @@ internal class Brain(
         val due = !full || now >= conditionsAt
         if (full && due) conditionsAt = now + CONDITION_TICKS
         return due
-    }
-
-    fun decided(now: Long) {
-        deciding = true
-        decideAt = now + settings().period
     }
 }
 

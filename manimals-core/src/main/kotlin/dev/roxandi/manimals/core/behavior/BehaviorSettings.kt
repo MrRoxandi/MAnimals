@@ -37,7 +37,7 @@ private const val MOST_BLOCK_RADIUS = 16
 
 /** The `behavior`, `personality` and `emotions` sections of `config.yml`. Radii are in blocks. */
 public data class BehaviorSettings(
-    /** How often an animal decides, in ticks. */
+    /** Ticks between routine world scans at full detail. */
     val period: Long = PERIOD,
     /** An interrupt of this priority leaves a state before its `min_time`. */
     val forcePriority: Int = FORCE_PRIORITY,

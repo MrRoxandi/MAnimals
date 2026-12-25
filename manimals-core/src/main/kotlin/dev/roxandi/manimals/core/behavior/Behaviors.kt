@@ -125,7 +125,7 @@ public class Behaviors(
             return old
         }
         val brain = Brain(body, animal, species, behavior, clock, settings, placeholders, ::warn, tags, feeding, update)
-        brain.decideAt = clock.tick
+        brain.perceiveAt = clock.tick
         brain.inbox += BehaviorEvent(if (born) "spawn" else "load")
         brains[body.uniqueId] = brain
         if (!brain.carrier) {
@@ -162,9 +162,6 @@ public class Behaviors(
         if (!awake) effects.halt(brain.body)
     }
 
-    /** Whether [tick] has anything to do now. */
-    internal fun busy(brain: Brain): Boolean = brain.due(clock.tick) || (brain.carrier && brain.movement != null)
-
     /** One server tick of one animal; call it on its thread. [full] is the level of detail of the animal now. */
     @Suppress("TooGenericExceptionCaught")
     internal fun tick(
@@ -172,19 +169,30 @@ public class Behaviors(
         full: Boolean = true,
     ) {
         if (!brain.awake || brains[brain.body.uniqueId] !== brain) return
+        brain.fullDetail = full
         if (brain.carrier) applier.move(brain)
-        if (!brain.due(clock.tick)) return
-        brain.decided(clock.tick)
+        if (brain.deciding || brain.decidedAt == clock.tick) return
+        brain.decidedAt = clock.tick
+        brain.deciding = true
         try {
             val revision = brain.revision
-            val events = brain.perceive(collector).toMutableList()
-            if ("herd" in brain.species.tags) herd()?.let { flocks.update(brain, it, events) }
+            val events = events(brain)
             val conditions = brain.conditionsDue(clock.tick, full)
             scheduler.runAsync { think(brain, events, conditions, revision) }
         } catch (e: RuntimeException) {
             brain.deciding = false
             warn("MAnimals: cannot prepare behavior of ${brain.species.id}: $e")
         }
+    }
+
+    // Timers advance between world scans. An incoming event needs a fresh snapshot for its guards.
+    private fun events(brain: Brain): List<BehaviorEvent> {
+        val now = clock.tick
+        if (brain.fullDetail && now < brain.perceiveAt && brain.inbox.isEmpty()) return emptyList()
+        val events = brain.perceive(collector)
+        if (now >= brain.perceiveAt) brain.perceiveAt = now + settings().period
+        if ("herd" in brain.species.tags) herd()?.let { flocks.update(brain, it, events) }
+        return events
     }
 
     @Suppress("TooGenericExceptionCaught")

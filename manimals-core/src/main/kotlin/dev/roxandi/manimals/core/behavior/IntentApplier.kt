@@ -49,9 +49,15 @@ internal class IntentApplier(
         intents.forEach { intent ->
             when (intent) {
                 // The loop of a state comes from the pose.
-                is Intent.Animation -> if (intent.once) brain.playOnce(clock.tick, intent.name)
+                is Intent.Animation -> {
+                    if (intent.once) brain.playOnce(clock.tick, intent.name)
+                }
 
-                is Intent.Action -> act(brain, intent.call, intent.targeter, activity)
+                is Intent.Action -> {
+                    if (brain.fullDetail || (intent.call.name != "sound" && intent.call.name != "particles")) {
+                        act(brain, intent.call, intent.targeter, activity)
+                    }
+                }
             }
         }
     }
