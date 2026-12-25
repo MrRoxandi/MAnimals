@@ -1,5 +1,6 @@
 package dev.roxandi.manimals.modules.riding
 
+import com.destroystokyo.paper.event.entity.EntityRemoveFromWorldEvent
 import dev.roxandi.manimals.api.Animal
 import dev.roxandi.manimals.api.AnimalMountEvent
 import dev.roxandi.manimals.api.CompiledBreed
@@ -88,23 +89,69 @@ private class Mount(
     }
 }
 
-class RidingModuleTest {
+private fun rig(spec: RidingSpec? = RidingSpec(requires = setOf("saddle"))): ModuleRig =
+    ModuleRig().also { rig ->
+        rig.riding = spec
+        rig.trust = 80.0
+        rig.wornIds = listOf("saddle")
+        rig.bodyOf = Mount(rig, rig.pony.id)
+    }
+
+private fun module(rig: ModuleRig) = RidingModule(rig, MockBukkit.createMockPlugin("Test"))
+
+private fun turn(rig: ModuleRig) = SimulationTurn(rig.pony, Lod.FULL, 1)
+
+class RideLifecycleTest {
     @AfterEach
     fun stop() {
         MockBukkit.unmock()
     }
 
-    private fun rig(spec: RidingSpec? = RidingSpec(requires = setOf("saddle"))): ModuleRig =
-        ModuleRig().also { rig ->
-            rig.riding = spec
-            rig.trust = 80.0
-            rig.wornIds = listOf("saddle")
-            rig.bodyOf = Mount(rig, rig.pony.id)
-        }
+    @Test
+    @Tag("R-RIDE-03")
+    fun `removing riding on reload ends an active ride once`() {
+        val rig = rig()
+        val module = module(rig)
+        val player = rig.server.addPlayer()
+        assertNull(module.mount(rig.pony, player))
+        module.steer(player, RideInput(forward = 1.0))
+        rig.riding = null
+        repeat(2) { module.onSimulate(turn(rig)) }
+        assertNull(module.driver(rig.pony))
+        assertTrue(checkNotNull(rig.bodyOf).passengers.isEmpty())
+        assertEquals(listOf("mount", "dismount"), rig.emitted)
+    }
 
-    private fun module(rig: ModuleRig) = RidingModule(rig, MockBukkit.createMockPlugin("Test"))
+    @Test
+    @Tag("R-RIDE-11")
+    fun `removing the mount releases the cart even without a riding turn`() {
+        val rig = rig()
+        val module = module(rig)
+        module.onEnable(
+            object : ContentSnapshot {
+                override val revision = 1L
+            },
+        )
+        val start = rig.server.addPlayer().location
+        val first = Mount(rig, UUID(9, 9)).also { it.teleport(start) }
+        rig.bodyOf = first
+        rig.enabledIds = setOf("harness")
+        val cart = StorageMinecartMock(rig.server, UUID(2, 2)).also { it.teleport(start) }
+        assertTrue(module.hitch(rig.pony, cart, 1.0))
+        val other = Pony(UUID(3, 3))
+        rig.bodyOf = Mount(rig, other.id).also { it.teleport(start) }
+        assertFalse(module.hitch(other, cart, 1.0))
+        rig.server.pluginManager.callEvent(EntityRemoveFromWorldEvent(first, first.world))
+        assertTrue(module.hitch(other, cart, 1.0))
+        module.onDisable()
+    }
+}
 
-    private fun turn(rig: ModuleRig) = SimulationTurn(rig.pony, Lod.FULL, 1)
+class RidingModuleTest {
+    @AfterEach
+    fun stop() {
+        MockBukkit.unmock()
+    }
 
     @Test
     @Tag("R-RIDE-08")

@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Unloading a mount releases its cart. Removing `riding` from a species now ends active rides
+  on the next simulation turn after reload.
+
 - Roleplay is now opt-in. Set `rp.enabled: true` in `config.yml` and restart to enable
   memory, scars, care gestures, professions, passports, journals and theft checks.
   The starter cat and pigeon do not lose hunger over time.

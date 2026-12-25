@@ -1,5 +1,6 @@
 package dev.roxandi.manimals.modules.riding
 
+import com.destroystokyo.paper.event.entity.EntityRemoveFromWorldEvent
 import dev.roxandi.manimals.api.AccessRights
 import dev.roxandi.manimals.api.Animal
 import dev.roxandi.manimals.api.AnimalDismountEvent
@@ -357,6 +358,11 @@ public class RidingModule(
 
     override fun controllerOf(animal: Animal): String? = rides[animal.id]?.controller ?: leashed[animal.id]?.controller
 
+    @EventHandler
+    public fun removed(event: EntityRemoveFromWorldEvent) {
+        if (event.entity is Mob) trailers.unload(event.entity.uniqueId)
+    }
+
     override fun onSimulate(turn: SimulationTurn) {
         val animal = turn.animal
         val body = control.body(animal) ?: return
@@ -383,7 +389,7 @@ public class RidingModule(
         ride: Ride,
     ) {
         val input = inputs[ride.driver] ?: RideInput.NONE
-        val spec = services.species().get(animal.species)?.riding ?: RidingSpec()
+        val spec = services.species().get(animal.species)?.riding ?: return dismount(animal)
         val energy = ride.energy
         val gait = gaitOf(input, energy.stamina.exhausted)
         val cargo = trailers.pull(animal.id, body, harnessed(animal), kotlin.math.abs(ride.speed))
