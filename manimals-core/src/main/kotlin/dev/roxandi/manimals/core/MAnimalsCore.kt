@@ -233,6 +233,11 @@ public class MAnimalsCore(
         paths.navigator = navigator ?: GridNavigator
     }
 
+    internal fun behaviorPlaceholders() =
+        registries.placeholderProviders.get(NamespacedId.of("placeholderapi"))
+            ?: registries.placeholderProviders.get(CORE_ID)
+            ?: UnknownPlaceholders
+
     private val behaviors =
         Behaviors(
             content = { snapshot()?.behaviors.orEmpty() },
@@ -248,7 +253,7 @@ public class MAnimalsCore(
                     ?: PaperEffects(plugin, scheduler, { snapshot()?.behavior ?: BehaviorSettings() }) { text, player ->
                         localizationValue.find(text, player) ?: text
                     }.also { it.paths = paths },
-            placeholders = { registries.placeholderProviders.get(CORE_ID) ?: UnknownPlaceholders },
+            placeholders = ::behaviorPlaceholders,
             feeding = { feeding },
             stations = { stations },
             seasons = seasons,

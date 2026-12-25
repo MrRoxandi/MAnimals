@@ -127,6 +127,23 @@ class MAnimalsCoreTest {
     }
 
     @Test
+    fun `behavior resolves the registered placeholder provider before the fallback`() {
+        val core = core()
+        val provider =
+            object : dev.roxandi.manimals.api.providers.PlaceholderProvider {
+                override val id = NamespacedId.of("placeholderapi")
+
+                override fun replace(
+                    text: String,
+                    player: org.bukkit.entity.Player?,
+                ) = "resolved"
+            }
+        core.registries.placeholderProviders.register(provider)
+        core.onLoad(emptyList())
+        assertEquals("resolved", core.behaviorPlaceholders().replace("%test%", null))
+    }
+
+    @Test
     fun `modules load in order and their registries freeze`() {
         val a = RecordingModule("a")
         val b = RecordingModule("b", requires = setOf(NamespacedId.of("a")))

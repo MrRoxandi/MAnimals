@@ -125,8 +125,8 @@ internal fun builtinModules(
         if (hasPlugin(ROSE_LOOT) && enabled(ROSE_LOOT_CONFIG)) add(RoseLootBridge())
         if (hasPlugin(WORLD_GUARD) && enabled(WORLD_GUARD_CONFIG)) add(WorldGuardBridge())
         if (hasPlugin(REALISTIC_SEASONS) && enabled(REALISTIC_SEASONS_CONFIG)) add(RealisticSeasonsBridge())
-        if (hasPlugin(PLACEHOLDER_API)) add(PlaceholderApiBridge(version))
-        if (hasPlugin(MINI_PLACEHOLDERS)) add(MiniPlaceholdersBridge(version))
+        if (hasPlugin(PLACEHOLDER_API) && enabled("placeholderapi")) add(PlaceholderApiBridge(version))
+        if (hasPlugin(MINI_PLACEHOLDERS) && enabled("miniplaceholders")) add(MiniPlaceholdersBridge(version))
     }
 
 internal fun cardModule(
