@@ -2,6 +2,7 @@ package dev.roxandi.manimals.core.animal
 
 import com.destroystokyo.paper.event.entity.EntityAddToWorldEvent
 import com.destroystokyo.paper.event.entity.EntityRemoveFromWorldEvent
+import dev.roxandi.manimals.api.AnimalModule
 import dev.roxandi.manimals.api.BodySpec
 import dev.roxandi.manimals.api.CompiledSkin
 import dev.roxandi.manimals.api.CompiledSpecies
@@ -10,6 +11,7 @@ import dev.roxandi.manimals.api.GeneSpec
 import dev.roxandi.manimals.api.GrowthSpec
 import dev.roxandi.manimals.api.MovementClass
 import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.api.SimulationTurn
 import dev.roxandi.manimals.api.Species
 import dev.roxandi.manimals.api.StageAppearance
 import dev.roxandi.manimals.api.StageSpec
@@ -102,6 +104,22 @@ private fun species(
     removedGoals = setOf(PANIC),
 )
 
+private class TurnRecorder : AnimalModule {
+    override val id = NamespacedId.of("test", "recorder")
+    val turns = mutableListOf<SimulationTurn>()
+
+    override fun onSimulate(turn: SimulationTurn) {
+        turns += turn
+    }
+}
+
+private fun stage(
+    name: String,
+    model: String?,
+    duration: Long? = null,
+    scale: Double = 1.0,
+) = StageSpec(name, model, null, scale, duration, null)
+
 class AnimalBinderTest {
     private val speed = GeneSpec.Range(0.2, 0.3, 0.0, false)
     private val horse = species(HORSE, BodySpec.Vanilla(EntityType.HORSE), mapOf("speed" to speed))
@@ -117,6 +135,7 @@ class AnimalBinderTest {
     private val removed = mutableListOf<Pair<Mob, Set<NamespacedId>>>()
     private val logs = mutableListOf<String>()
     private val models = FakeModelBackend()
+    private val recorder = TurnRecorder()
 
     private lateinit var mock: ServerMock
     private lateinit var location: Location
@@ -150,14 +169,8 @@ class AnimalBinderTest {
             Appearance({ models }) { logs += it },
             // The tests run the animals at full detail; the levels of detail have their own tests (LodTest).
             simulation = { SimulationSettings(lod = LodSettings(fullRadius = Double.POSITIVE_INFINITY)) },
+            modules = { listOf(recorder) },
         )
-
-    private fun stage(
-        name: String,
-        model: String?,
-        duration: Long? = null,
-        scale: Double = 1.0,
-    ) = StageSpec(name, model, null, scale, duration, null)
 
     /** Puts the animal of [body] into the stage [name] with [ticks] lived in it, as an older save would. */
     private fun putStage(
@@ -691,7 +704,12 @@ class AnimalBinderTest {
         binder.refresh()
 
         assertEquals(Gene.Number(0.5), live(body).genes["speed"])
+        tick(1)
         unload(body)
+        clock.advanceTicks(10)
+        binder.bind(body)
+        assertEquals(listOf(false, true), recorder.turns.map { it.catchUp })
+        assertEquals(listOf(Gene.Number(0.5), Gene.Number(0.5)), recorder.turns.map { it.animal.genes["speed"] })
         assertEquals(own, saved(body).genes["speed"])
     }
 

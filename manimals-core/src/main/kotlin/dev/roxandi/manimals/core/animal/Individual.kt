@@ -74,7 +74,14 @@ public data class Individual(
             }
         }
         // Most animals are inside the bounds: then nothing is copied.
-        val fixed = genes.mapValues { (name, gene) -> clamped(name, gene) }
-        return if (genes.all { (name, gene) -> fixed.getValue(name) === gene }) this else copy(genes = fixed)
+        var fixed: MutableMap<String, Gene>? = null
+        for ((name, gene) in genes) {
+            val value = clamped(name, gene)
+            if (value !== gene) {
+                if (fixed == null) fixed = genes.toMutableMap()
+                fixed[name] = value
+            }
+        }
+        return if (fixed == null) this else copy(genes = fixed)
     }
 }

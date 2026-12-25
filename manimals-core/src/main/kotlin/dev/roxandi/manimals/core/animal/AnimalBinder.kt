@@ -194,7 +194,7 @@ public class AnimalBinder(
 
     init {
         behaviors?.speciesOf = { entity -> find(entity)?.let { species.get(it.data.species) } }
-        behaviors?.current = { brain -> find(brain.body)?.at(clock.tick) ?: brain.animal }
+        behaviors?.current = { brain -> get(brain.body) ?: brain.animal }
     }
 
     public override fun get(entity: Entity): Individual? {
@@ -402,18 +402,18 @@ public class AnimalBinder(
         animal.worked = now
         val spec = reader.spec(animal.data) ?: return
         val stage = grow(animal, spec, elapsed)
-        val data = animal.at(clock.tick)
+        val data = animal.at(clock.tick).within(spec)
         animal.brain?.animal = data
         val turn = SimulationTurn(data, lod, elapsed, speed = speed, season = seasonOf(animal.body))
-        if (simulate(animal, turn)) finishTurn(animal, lod, stage)
+        if (simulate(animal, turn)) finishTurn(animal, lod, stage, data)
     }
 
     private fun finishTurn(
         animal: LiveAnimal,
         lod: Lod,
         stage: String?,
+        data: Individual,
     ) {
-        val data = animal.data
         if (stage == null) {
             animal.growth?.let {
                 val age = it.age(data.stage, data.stageTicks)
@@ -519,7 +519,7 @@ public class AnimalBinder(
         val stage = grow(animal, spec, elapsed)
         val turn =
             SimulationTurn(
-                animal.at(clock.tick),
+                animal.at(clock.tick).within(spec),
                 Lod.SLEEPING,
                 elapsed,
                 catchUp = true,
@@ -552,7 +552,7 @@ public class AnimalBinder(
                 animal.data.variant,
             ).let {
                 // R-GEN-05: the `size` gene scales the model of the stage, it does not replace it.
-                it.copy(scale = it.scale * sizeScale(animal.data.genes))
+                it.copy(scale = it.scale * sizeScale(animal.data.within(spec).genes))
             }
     }
 
@@ -602,7 +602,7 @@ public class AnimalBinder(
         val changed = change(live.data)
         if (changed != live.data) {
             live.data = changed
-            live.brain?.animal = live.at(clock.tick)
+            live.brain?.let { brain -> get(live.body)?.let { brain.animal = it } }
         }
     }
 
@@ -726,7 +726,7 @@ public class AnimalBinder(
         val look = look(animal, spec)
         animal.animator = appearance.draw(body, spec, look, animal.data.seed, clock.tick)
         animal.brain =
-            behaviors?.attach(body, animal.at(clock.tick), spec, animal.born) { changed ->
+            behaviors?.attach(body, animal.at(clock.tick).within(spec), spec, animal.born) { changed ->
                 // Not `at(tick)`: the loaded time since the last save is not added to the data here.
                 animal.data =
                     animal.data.copy(
@@ -751,7 +751,7 @@ public class AnimalBinder(
         val grown = animal.data.withNewGenes(spec).withPersonality(spec, mood().personalitySpread, axes())
         if (grown != animal.data) {
             animal.data = grown
-            animal.brain?.animal = animal.at(clock.tick)
+            animal.brain?.animal = animal.at(clock.tick).within(spec)
             // Saved at once: later bounds must not change what was rolled.
             animal.save(codec, clock.tick)
         }
