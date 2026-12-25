@@ -160,6 +160,18 @@ class DeathHandlerTest {
     ) = EntityDamageByEntityEvent(damager, body, EntityDamageEvent.DamageCause.ENTITY_ATTACK, 1.0)
 
     @Test
+    fun `cancelled death leaves the animal and its drops alone`() {
+        mock.pluginManager.registerEvents(BodyListener(binder, handler()), MockBukkit.createMockPlugin())
+        val body = spawn()
+        val event = death(body)
+        event.isCancelled = true
+        mock.pluginManager.callEvent(event)
+        assertTrue(fired.isEmpty())
+        assertEquals(1, event.drops.size)
+        assertEquals(1, binder.tracked())
+    }
+
+    @Test
     @Tag("R-HLTH-04")
     fun `a player kill is published once with its cause, killer and place`() {
         val body = spawn()

@@ -59,7 +59,7 @@ internal class BodyListener(
     }
 
     // Last, so that the drops of other plugins are gone before the table of the animal is rolled (R-HLTH-05).
-    @EventHandler(priority = EventPriority.HIGHEST)
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public fun died(event: EntityDeathEvent) {
         if (deaths?.handle(event) == true) {
             binder.forget(event.entity)

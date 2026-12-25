@@ -91,6 +91,13 @@ class LodTest {
     private val steps = mutableListOf<Long>()
     private val catchUps = mutableListOf<Long>()
     private val forgotten = mutableListOf<java.util.UUID>()
+    private var beforeTurn: (SimulationTurn) -> Unit = {}
+    private val first =
+        object : AnimalModule {
+            override val id = NamespacedId.of("test", "first")
+
+            override fun onSimulate(turn: SimulationTurn) = beforeTurn(turn)
+        }
     private val recorder =
         object : AnimalModule {
             override val id = NamespacedId.of("test", "recorder")
@@ -165,7 +172,7 @@ class LodTest {
                 { 600 },
                 { },
                 simulation = { settings },
-                modules = { listOf(recorder) },
+                modules = { listOf(first, recorder) },
                 nanos = NanoClock { 0L },
             )
         spawner = CoreSpawner(service, codec, SeededRandom(1)) { }
@@ -260,6 +267,40 @@ class LodTest {
         }
         // The first turn is a tick, the second covers the minute the sleeping animal is left alone.
         assertEquals(listOf(1L, 1_200L), steps)
+    }
+
+    @Test
+    fun `death interrupts the current turn and cancels future work`() {
+        val body = spawn()
+        mock.addPlayer().teleport(body.location)
+        beforeTurn = { binder.forget(body) }
+        binder.think(1)
+        binder.think(2)
+        assertEquals(1, forgotten.size)
+        assertEquals(emptyList<Lod>(), levels)
+    }
+
+    @Test
+    fun `death during catch-up stops the remaining modules`() {
+        val body = spawn()
+        binder.release(body)
+        clock.advance(10)
+        beforeTurn = { binder.forget(body) }
+        binder.bind(body)
+        assertEquals(1, forgotten.size)
+        assertEquals(emptyList<Long>(), catchUps)
+    }
+
+    @Test
+    fun `a failing animal does not starve another animal`() {
+        val body = spawn()
+        val id = checkNotNull(binder.get(body)).id
+        mock.addPlayer().teleport(body.location)
+        spawn()
+        beforeTurn = { if (it.animal.id == id) error("broken turn") }
+        binder.think(1)
+        binder.think(2)
+        assertEquals(listOf(Lod.FULL, Lod.FULL), levels)
     }
 
     @Test

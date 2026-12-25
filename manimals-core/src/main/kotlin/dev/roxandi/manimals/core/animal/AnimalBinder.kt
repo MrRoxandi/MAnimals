@@ -70,6 +70,10 @@ private class LiveAnimal(
     /** The animal was never saved: it is new in the world. */
     var born = data.seenAt == null
 
+    // Death is synchronous inside damage(), but removal from the world can come later.
+    var finished = false
+    var turnFailed = false
+
     /** The level of detail from the last look at the players near the animal (R-SIM-01…03). */
     @Volatile
     var lod: Lod = Lod.FULL
@@ -99,7 +103,7 @@ private class LiveAnimal(
         codec: IndividualCodec,
         tick: Long,
     ) {
-        if (since == null) return
+        if (since == null || finished) return
         // Loaded time includes sleeping turns skipped since the last simulation. Catch-up still owes them.
         data = at(tick).copy(seenAt = simulatedAt, behavior = brain?.snapshot() ?: data.behavior)
         since = tick
@@ -218,8 +222,13 @@ public class AnimalBinder(
     /** Tells the modules that the animal of [entity] died, so that they drop what they keep for it. */
     public fun forget(entity: Entity) {
         val animal = find(entity) ?: return
+        if (animal.finished) return
+        animal.finished = true
+        animal.brain?.let { behaviors?.detach(it) }
+        animal.brain = null
         val data = animal.at(clock.tick)
         modules().forEach { it.onForget(data) }
+        byId.remove(data.id, animal)
         onDeath(entity)
     }
 
@@ -227,6 +236,7 @@ public class AnimalBinder(
     public fun release(entity: Entity) {
         val animal = find(entity) ?: return
         animal.save(codec, clock.tick)
+        animal.finished = true
         animal.brain?.let { behaviors?.detach(it) }
         live.remove(entity.uniqueId, animal)
         byId.remove(animal.data.id, animal)
@@ -294,7 +304,7 @@ public class AnimalBinder(
         if (animal.animationPending || (animal.animator == null && animal.profile == null)) return
         animal.animationPending = true
         scheduler.runOnEntityLater(animal.body, ANIMATION_PERIOD) {
-            if (live[animal.body.uniqueId] !== animal) return@runOnEntityLater
+            if (animal.finished || live[animal.body.uniqueId] !== animal) return@runOnEntityLater
             try {
                 animate(animal)
             } finally {
@@ -345,6 +355,7 @@ public class AnimalBinder(
         }
     }
 
+    @Suppress("TooGenericExceptionCaught")
     private fun turn(
         animal: LiveAnimal,
         now: Long,
@@ -357,6 +368,10 @@ public class AnimalBinder(
         try {
             work(animal, now, settings)
             if (flush) animal.save(codec, clock.tick)
+            animal.turnFailed = false
+        } catch (failure: RuntimeException) {
+            if (!animal.turnFailed) log("MAnimals: turn failed for ${animal.data.id}: $failure")
+            animal.turnFailed = true
         } finally {
             queue.record(nanos.nanos() - started)
         }
@@ -384,8 +399,15 @@ public class AnimalBinder(
         val stage = grow(animal, spec, elapsed)
         val data = animal.at(clock.tick)
         val turn = SimulationTurn(data, lod, elapsed, speed = speed, season = seasonOf(animal.body))
-        modules().forEach { it.onSimulate(turn) }
-        onTurn(animal.body, elapsed)
+        if (simulate(animal, turn)) finishTurn(animal, lod, stage)
+    }
+
+    private fun finishTurn(
+        animal: LiveAnimal,
+        lod: Lod,
+        stage: String?,
+    ) {
+        val data = animal.data
         if (stage == null) {
             animal.growth?.let {
                 val age = it.age(data.stage, data.stageTicks)
@@ -467,6 +489,18 @@ public class AnimalBinder(
         return lod.level(distance ?: Double.POSITIVE_INFINITY)
     }
 
+    private fun simulate(
+        animal: LiveAnimal,
+        turn: SimulationTurn,
+    ): Boolean {
+        for (module in modules()) {
+            module.onSimulate(turn)
+            if (animal.finished) return false
+        }
+        onTurn(animal.body, turn.elapsed)
+        return !animal.finished
+    }
+
     // The catch-up after a load: one step for the game time the animal was not loaded (R-SIM-05).
     private fun catchUp(animal: LiveAnimal) {
         val seen = animal.data.seenAt ?: return
@@ -481,8 +515,7 @@ public class AnimalBinder(
                     catchUp = true,
                     season = seasonOf(animal.body),
                 )
-            modules().forEach { it.onSimulate(turn) }
-            onTurn(animal.body, elapsed)
+            simulate(animal, turn)
         }
     }
 
@@ -519,7 +552,7 @@ public class AnimalBinder(
         task: () -> Unit,
     ) {
         // The animal may be released before the task runs.
-        scheduler.runOnEntity(animal.body) { if (live[animal.body.uniqueId] === animal) task() }
+        scheduler.runOnEntity(animal.body) { if (!animal.finished && find(animal.body) === animal) task() }
     }
 
     private fun find(entity: Entity): LiveAnimal? = live[entity.uniqueId]?.takeIf { it.body === entity }
@@ -535,8 +568,7 @@ public class AnimalBinder(
         byId[data.id] = animal
         changes.add(entity.uniqueId)
         catchUp(animal)
-        apply(animal)
-        return animal
+        return animal.takeUnless { it.finished }?.also(::apply)
     }
 
     /**
