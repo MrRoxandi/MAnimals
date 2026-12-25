@@ -58,9 +58,9 @@ public fun dbSettings(
     settings: MapNode?,
     diagnostics: MutableList<Diagnostic>,
 ): DatabaseSettings {
-    val section = settings?.get("db") ?: return DatabaseSettings()
+    val section = settings?.get("db")
     if (section !is MapNode) {
-        diagnostics += Diagnostic(DiagnosticCode.WRONG_VALUE, "db must be a mapping", section.pos)
+        if (section != null) diagnostics += Diagnostic(DiagnosticCode.WRONG_VALUE, "db must be a mapping", section.pos)
         return DatabaseSettings()
     }
     val defaults = DatabaseSettings(type = databaseType(section["type"], diagnostics))

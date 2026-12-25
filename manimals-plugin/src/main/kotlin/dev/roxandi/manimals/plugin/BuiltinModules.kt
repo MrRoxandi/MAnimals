@@ -120,13 +120,14 @@ internal fun builtinModules(
     version: String = "",
 ): List<AnimalModule> =
     buildList {
-        if (hasPlugin(CRAFT_ENGINE) && enabled(CRAFT_ENGINE_CONFIG)) add(CraftEngineBridge())
-        if (hasPlugin(CUSTOM_CROPS) && enabled(CUSTOM_CROPS_CONFIG)) add(CustomCropsBridge())
-        if (hasPlugin(ROSE_LOOT) && enabled(ROSE_LOOT_CONFIG)) add(RoseLootBridge())
-        if (hasPlugin(WORLD_GUARD) && enabled(WORLD_GUARD_CONFIG)) add(WorldGuardBridge())
-        if (hasPlugin(REALISTIC_SEASONS) && enabled(REALISTIC_SEASONS_CONFIG)) add(RealisticSeasonsBridge())
-        if (hasPlugin(PLACEHOLDER_API) && enabled("placeholderapi")) add(PlaceholderApiBridge(version))
-        if (hasPlugin(MINI_PLACEHOLDERS) && enabled("miniplaceholders")) add(MiniPlaceholdersBridge(version))
+        fun active(name: String) = hasPlugin(name) && enabled(name.lowercase())
+        if (active(CRAFT_ENGINE)) add(CraftEngineBridge())
+        if (active(CUSTOM_CROPS)) add(CustomCropsBridge())
+        if (active(ROSE_LOOT)) add(RoseLootBridge())
+        if (active(WORLD_GUARD)) add(WorldGuardBridge())
+        if (active(REALISTIC_SEASONS)) add(RealisticSeasonsBridge())
+        if (active(PLACEHOLDER_API)) add(PlaceholderApiBridge(version))
+        if (active(MINI_PLACEHOLDERS)) add(MiniPlaceholdersBridge(version))
     }
 
 internal fun cardModule(
@@ -137,16 +138,10 @@ internal fun cardModule(
         core.scheduler.runOnEntityLater(player, 1, task)
     }, plugin.logger::warning)
 
-// The name of the plugin in `paper-plugin.yml` and the key of `bridges` in `config.yml`.
 private const val CRAFT_ENGINE = "CraftEngine"
-private const val CRAFT_ENGINE_CONFIG = "craftengine"
 private const val CUSTOM_CROPS = "CustomCrops"
-private const val CUSTOM_CROPS_CONFIG = "customcrops"
 private const val ROSE_LOOT = "RoseLoot"
-private const val ROSE_LOOT_CONFIG = "roseloot"
 private const val WORLD_GUARD = "WorldGuard"
-private const val WORLD_GUARD_CONFIG = "worldguard"
 private const val REALISTIC_SEASONS = "RealisticSeasons"
-private const val REALISTIC_SEASONS_CONFIG = "realisticseasons"
 private const val PLACEHOLDER_API = "PlaceholderAPI"
 private const val MINI_PLACEHOLDERS = "MiniPlaceholders"
