@@ -14,7 +14,14 @@ riding:
   min_trust: 50
 ```
 
-Seats are the `seat#<name>` bones of the model; the first rider steers, a model without seat bones has one seat.
+Each `seat#<name>` bone adds one place. A model without seat bones has one place. The first rider steers.
+Paper positions passengers on the body. Moving or reordering bones does not position riders, and
+`riding.seats` is ignored with a warning.
+
+The optional horse and drake use `breaking` and `min_trust: 10`, matching the default starting trust.
+Right-click an adult repeatedly with an empty hand until it bonds with you, then click again to ride.
+If you change `taming.trust.start`, adjust the examples' threshold or provide a way to earn more trust.
+
 W/S/A/D and Space come from the client input: forward is a trot, forward with the sprint key is a gallop, backwards
 or sideways alone is a walk, A/D turn. A gallop spends stamina (the gene `stamina`, 100 by default); at zero the animal
 walks until it has recovered 30%. The `recovery` gene controls recovery per tick. Standing doubles recovery;
@@ -66,7 +73,8 @@ of ice that lowers the brake, for example). An id nobody registered runs as `gro
 
 Install the [optional `drake.yml`](../configuration/species.md#optional-species), which extends `flyer`.
 Supply your own `drake_baby` and `drake` models for the hatchling
-and later stages. Only the adult can be ridden. To configure another species:
+and later stages. Only the adult can be ridden. `/ma spawn drake` gives you an adult to tame.
+For imprinting, first configure [egg reproduction](reproduction.md). To configure another species:
 
 ```yaml
 extends: [flyer]

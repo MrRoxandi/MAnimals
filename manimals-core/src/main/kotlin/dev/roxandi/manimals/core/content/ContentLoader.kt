@@ -461,6 +461,12 @@ public class ContentLoader(
         val merged = LayerStack.merge(resolved.layers, sink, GAME_VALUES, MergeRules())
         diagnostics += sink.diagnostics
         val concrete = category == "species" && !resolved.abstract
+        if (concrete) {
+            (merged["riding"] as? MapNode)?.get("seats")?.let {
+                val message = "riding.seats is ignored; seat# bones set capacity and Paper positions passengers"
+                diagnostics += Diagnostic(DiagnosticCode.UNUSED_PARAM, message, it.pos)
+            }
+        }
         return (if (concrete) validate(merged, diagnostics) else merged) to resolved.abstract
     }
 

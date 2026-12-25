@@ -46,3 +46,5 @@ species/horse:
     bags:
   taming:
     -: breaking
+  riding:
+    min_trust: 10

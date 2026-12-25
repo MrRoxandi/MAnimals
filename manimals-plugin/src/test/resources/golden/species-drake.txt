@@ -21,18 +21,11 @@ species/drake:
       stamina_drain: 2/s
       glide: true
       dive: true
-    seats:
-      -: seat#rider
-      -: seat#passenger
+    min_trust: 10
   config-version: 2
   name: Drake
   model:
     stages:
-      egg:
-        item: minecraft:dragon_egg
-        incubation:
-          days: 7
-          heat: lava_nearby
       hatchling:
         model: drake_baby
         scale: 0.3
@@ -59,6 +52,7 @@ species/drake:
     head:
     decor:
   taming:
+    -: breaking
     -: imprinting
   worldguard:
     require_flag: manimals-fly
