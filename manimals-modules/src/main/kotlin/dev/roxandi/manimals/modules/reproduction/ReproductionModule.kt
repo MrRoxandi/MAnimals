@@ -260,7 +260,11 @@ public class ReproductionModule(
         val reproduction = services.species().get(dam.species)?.reproduction ?: return
         val stored = state(dam) ?: return
         val pregnancy = stored.pregnancy ?: return
-        if (services.gameTick() < pregnancy.due || turn.catchUp) return
+        if (turn.catchUp) {
+            pauseUnsimulatedTime(turn, stored, pregnancy)
+            return
+        }
+        if (services.gameTick() < pregnancy.due) return
         val body = control.body(dam) ?: return
         val inherited =
             services.genetics()?.offspring(
@@ -290,6 +294,23 @@ public class ReproductionModule(
                 null
             }
         control.writeData(dam, ReproductionData, stored.copy(pregnancy = next))
+    }
+
+    private fun pauseUnsimulatedTime(
+        turn: SimulationTurn,
+        stored: BreedingState,
+        pregnancy: Pregnancy,
+    ) {
+        val body = control.body(turn.animal) ?: return
+        val seen = lastSavedTick(body.persistentDataContainer) ?: return
+        val skipped = services.gameTick() - seen - turn.elapsed
+        if (skipped <= 0) return
+        val shifted =
+            stored.copy(
+                pregnancy = pregnancy.copy(due = deadline(pregnancy.due, skipped)),
+                cooldownUntil = deadline(stored.cooldownUntil, skipped),
+            )
+        control.writeData(turn.animal, ReproductionData, shifted)
     }
 
     private fun birth(

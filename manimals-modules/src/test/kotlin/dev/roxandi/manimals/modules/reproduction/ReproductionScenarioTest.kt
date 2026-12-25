@@ -30,6 +30,8 @@ import dev.roxandi.manimals.api.providers.ItemRef
 import dev.roxandi.manimals.api.providers.ProtectionFlags
 import dev.roxandi.manimals.api.providers.ProtectionProvider
 import dev.roxandi.manimals.api.providers.SeasonProvider
+import dev.roxandi.manimals.core.animal.Individual
+import dev.roxandi.manimals.core.animal.IndividualCodec
 import dev.roxandi.manimals.core.registry.CoreRegistries
 import dev.roxandi.manimals.core.scheduler.nearbyEntities
 import dev.roxandi.manimals.engine.random.SeededRandom
@@ -317,6 +319,27 @@ class ReproductionScenarioTest {
     @AfterEach
     fun stop() {
         MockBukkit.unmock()
+    }
+
+    @Test
+    @Tag("R-SIM-05")
+    fun `only simulated ticks advance pregnancy and the maternal cooldown after unloading`() {
+        val rig = Rig()
+        val dam = rig.add(DAM, HORSE, 0.0)
+        val sire = rig.add(SIRE, HORSE, 2.0)
+        val module = rig.module()
+        module.breed(dam, sire) { assertTrue(it) }
+        val holder = checkNotNull(rig.body(dam)).persistentDataContainer
+        IndividualCodec().write(holder, Individual(DAM, HORSE, null, 1, emptyMap(), seenAt = 5))
+        rig.now = 105
+        module.onSimulate(SimulationTurn(dam, Lod.SLEEPING, 30, catchUp = true))
+        rig.now = 119
+        module.onSimulate(SimulationTurn(dam, Lod.FULL, 14))
+        assertTrue(rig.spawned.isEmpty())
+        rig.now = 120
+        module.onSimulate(SimulationTurn(dam, Lod.FULL, 1))
+        assertEquals(1, rig.spawned.size)
+        assertEquals(125L, (rig.data[DAM] as BreedingState).cooldownUntil)
     }
 
     @Test
