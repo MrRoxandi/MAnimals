@@ -25,6 +25,7 @@ class MAnimalsPluginTest {
             assertNotNull(core.taming())
             val ids = setOf("rp-memory", "rp-interactions", "rp-documents")
             assertTrue(ids.none { core.modules.get(NamespacedId.of(it)) != null })
+            assertNotNull(core.modules.get(NamespacedId.of("rp-cleanup")))
             assertTrue(!roleplayEnabled("rp: { enabled: false }"))
             assertTrue(!roleplayEnabled("rp: { enabled: 'true' }"))
             val enabled = roleplayEnabled("rp: { enabled: true }")

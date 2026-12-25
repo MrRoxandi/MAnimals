@@ -1,13 +1,10 @@
 package dev.roxandi.manimals.core.scheduler
 
-import com.github.shynixn.mccoroutine.bukkit.asyncDispatcher
-import com.github.shynixn.mccoroutine.bukkit.launch
 import kotlinx.coroutines.Job
 import org.bukkit.Bukkit
 import org.bukkit.Location
 import org.bukkit.entity.Entity
 import org.bukkit.plugin.Plugin
-import kotlin.coroutines.EmptyCoroutineContext
 
 /**
  * The scheduler of a Paper server. Entity and region work goes to the main thread; [runAsync] leaves it. The Folia
@@ -54,9 +51,7 @@ public class PaperScheduler(
     }
 
     public override fun runAsync(task: () -> Unit) {
-        if (active) {
-            plugin.launch(plugin.asyncDispatcher + (jobs ?: EmptyCoroutineContext)) { task() }
-        }
+        if (active) plugin.server.scheduler.runTaskAsynchronously(plugin, guarded(task))
     }
 
     public override fun runGlobal(task: () -> Unit) {

@@ -100,6 +100,7 @@ import kotlinx.coroutines.SupervisorJob
 import org.bukkit.Location
 import org.bukkit.entity.Entity
 import org.bukkit.entity.Player
+import org.bukkit.inventory.ItemStack
 import org.bukkit.plugin.Plugin
 import java.nio.file.Files
 import java.nio.file.Path
@@ -327,6 +328,13 @@ public class MAnimalsCore(
             ): String = localizationValue.line(key, player, values)
         }
 
+    public var onTreat: (dev.roxandi.manimals.api.Animal, UUID) -> Unit = { _, _ -> }
+
+    public fun isFood(
+        species: CompiledSpecies,
+        stack: ItemStack,
+    ): Boolean = feeding.food(species, stack) != null
+
     /** R-PRD-01 and R-PRD-02: what the animals eat, from the tags and the item providers of the content. */
     private val feeding: Feeding =
         Feeding(
@@ -344,11 +352,7 @@ public class MAnimalsCore(
                 val memory = modules.get(NamespacedId.of("rp-memory")) as? AnimalMemory
                 memory?.fed(animal, player)
             },
-            treated = { animal, player ->
-                @Suppress("UNCHECKED_CAST")
-                val receiver = taming() as? java.util.function.BiConsumer<dev.roxandi.manimals.api.Animal, UUID>
-                receiver?.accept(animal, player)
-            },
+            treated = { animal, player -> onTreat(animal, player) },
         )
 
     private val deaths =

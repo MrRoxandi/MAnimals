@@ -38,7 +38,6 @@ import org.bukkit.plugin.Plugin
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.UUID
-import java.util.function.BiConsumer
 
 /** Taming methods, the trust scale and running away (R-TAME-01 … R-TAME-05, R-TAME-07). */
 @Suppress("TooManyFunctions", "ReturnCount")
@@ -49,7 +48,6 @@ public class TamingModule(
     private val log: (String) -> Unit = {},
 ) : AnimalModule,
     Taming,
-    BiConsumer<Animal, UUID>,
     Listener {
     override val id: NamespacedId = NamespacedId.of("taming")
 
@@ -139,7 +137,7 @@ public class TamingModule(
     }
 
     /** A favourite accepted from a hand. The animal snapshot still has the satisfaction from before the meal. */
-    override fun accept(
+    public fun accept(
         animal: Animal,
         player: UUID,
     ) {

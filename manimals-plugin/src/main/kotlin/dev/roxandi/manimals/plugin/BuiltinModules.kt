@@ -21,6 +21,7 @@ import dev.roxandi.manimals.modules.riding.RidingModule
 import dev.roxandi.manimals.modules.rp.DocumentsModule
 import dev.roxandi.manimals.modules.rp.InteractionModule
 import dev.roxandi.manimals.modules.rp.MemoryModule
+import dev.roxandi.manimals.modules.rp.RpCleanupModule
 import dev.roxandi.manimals.modules.skins.SkinsModule
 import dev.roxandi.manimals.modules.storage.StorageModule
 import dev.roxandi.manimals.modules.taming.TamingModule
@@ -42,7 +43,10 @@ internal fun reproductionModule(
 internal fun tamingModule(
     plugin: Plugin,
     core: MAnimalsCore,
-): AnimalModule = TamingModule(core, plugin, plugin.dataFolder.toPath(), plugin.logger::warning)
+): AnimalModule =
+    TamingModule(core, plugin, plugin.dataFolder.toPath(), plugin.logger::warning).also { module ->
+        core.onTreat = { animal, player -> if (core.taming() === module) module.accept(animal, player) }
+    }
 
 internal fun appearanceModules(core: MAnimalsCore): List<AnimalModule> =
     listOf(CosmeticsModule(core), SkinsModule(core))
@@ -52,7 +56,7 @@ internal fun rpModules(
     core: MAnimalsCore,
     enabled: Boolean,
 ): List<AnimalModule> {
-    if (!enabled) return emptyList()
+    if (!enabled) return listOf(RpCleanupModule(core, plugin))
     return listOf(
         DocumentsModule(core, plugin, core::onAnimal, core.scheduler::runOnEntity),
         MemoryModule(core, plugin),
@@ -68,12 +72,13 @@ internal fun ridingModule(
 internal fun petModule(
     plugin: Plugin,
     core: MAnimalsCore,
-): AnimalModule = PetModule(core, plugin, plugin.dataFolder.toPath(), plugin.logger::warning)
+): AnimalModule =
+    PetModule(core, plugin, plugin.dataFolder.toPath(), plugin.logger::warning, core.scheduler::runAsync, core::onAnimal)
 
 internal fun storageModule(
     plugin: Plugin,
     core: MAnimalsCore,
-): AnimalModule = StorageModule(core, plugin)
+): AnimalModule = StorageModule(core, plugin, runAsync = core.scheduler::runAsync, schedule = core.scheduler::runAtRegion)
 
 internal fun ownershipModule(
     plugin: Plugin,
@@ -87,6 +92,8 @@ internal fun ownershipModule(
         plugin.logger::warning,
         core.scheduler::runAtRegion,
         core.scheduler::runOnEntity,
+        core.scheduler::runAsync,
+        core::isFood,
     ).also { ownership ->
         if (family) {
             plugin.server.pluginManager.getPlugin("MarriageMaster")?.let {
