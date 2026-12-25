@@ -13,10 +13,13 @@ import dev.roxandi.manimals.api.OwnedAnimal
 import dev.roxandi.manimals.api.OwnerIndex
 import dev.roxandi.manimals.api.Ownership
 import dev.roxandi.manimals.api.Taming
+import net.kyori.adventure.text.Component
 import org.bukkit.Location
 import org.bukkit.entity.Entity
 import org.bukkit.entity.Mob
 import org.bukkit.entity.Player
+import org.bukkit.event.player.PlayerJoinEvent
+import org.bukkit.event.player.PlayerQuitEvent
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -51,7 +54,7 @@ private class Rig :
     val orders = mutableListOf<Map<String, Any>>()
     var trust = 60.0
     var manage = true
-    val owner: UUID = UUID(5, 5)
+    var owner: UUID = UUID(5, 5)
     val pony = Pony(UUID(1, 1))
 
     init {
@@ -215,9 +218,11 @@ class PetModuleTest {
         rig: Rig,
         config: String? = null,
         warnings: MutableList<String> = mutableListOf(),
+        runAsync: (() -> Unit) -> Unit = { it() },
+        onAnimal: (UUID, () -> Unit) -> Unit = { _, task -> task() },
     ): PetModule {
         config?.let { Files.writeString(folder.resolve("config.yml"), it) }
-        val module = PetModule(rig, MockBukkit.createMockPlugin(), folder, warnings::add)
+        val module = PetModule(rig, MockBukkit.createMockPlugin(), folder, warnings::add, runAsync, onAnimal)
         module.onEnable(
             object : ContentSnapshot {
                 override val revision = 1L
@@ -264,19 +269,35 @@ class PetModuleTest {
     }
 
     @Test
+    fun `a delayed owner lookup cannot notify a transferred animal or run after shutdown`() {
+        val rig = Rig()
+        val reads = ArrayDeque<() -> Unit>()
+        val tasks = ArrayDeque<() -> Unit>()
+        val module = module(rig, runAsync = reads::addLast, onAnimal = { _, task -> tasks.addLast(task) })
+        val first = rig.server.addPlayer()
+        rig.owner = first.uniqueId
+        assertTrue(rig.emitted.isEmpty())
+        reads.removeFirst()()
+        assertTrue(rig.emitted.isEmpty())
+        rig.owner = rig.server.addPlayer().uniqueId
+        tasks.removeFirst()()
+        reads.removeFirst()()
+        module.onDisable()
+        tasks.removeFirst()()
+        assertTrue(rig.emitted.isEmpty())
+    }
+
+    @Test
     fun `the animals of a player hear that they came and went`() {
         val rig = Rig()
-        val module = module(rig)
         val player = rig.server.addPlayer()
-        assertEquals(listOf(rig.pony.id to "owner_join"), rig.emitted)
-        module.left(
-            org.bukkit.event.player.PlayerQuitEvent(
-                player,
-                net.kyori.adventure.text.Component
-                    .empty(),
-                org.bukkit.event.player.PlayerQuitEvent.QuitReason.DISCONNECTED,
-            ),
-        )
+        rig.owner = player.uniqueId
+        val reads = ArrayDeque<() -> Unit>()
+        val module = module(rig, runAsync = reads::addLast)
+        module.joined(PlayerJoinEvent(player, Component.empty()))
+        module.left(PlayerQuitEvent(player, Component.empty(), PlayerQuitEvent.QuitReason.DISCONNECTED))
+        assertTrue(rig.emitted.isEmpty())
+        reads.single()()
         assertEquals(listOf(rig.pony.id to "owner_join", rig.pony.id to "owner_leave"), rig.emitted)
         module.onDisable()
     }
