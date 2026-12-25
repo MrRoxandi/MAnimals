@@ -50,6 +50,7 @@ open class MAnimalsPlugin : JavaPlugin() {
             }
         }
         core.onEnable()
+        BuiltinModules.protectDisabled(core, this)
         core.moduleFiles.install()
         MaRuntime.enable?.invoke()
         logger.info("MAnimals ${pluginMeta.version} enabled")

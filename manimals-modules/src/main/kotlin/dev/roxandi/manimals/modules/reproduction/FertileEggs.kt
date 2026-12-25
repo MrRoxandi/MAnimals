@@ -27,6 +27,29 @@ import org.bukkit.plugin.Plugin
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
+internal open class EggProtection : Listener {
+    @EventHandler(priority = EventPriority.HIGHEST)
+    fun interacted(event: PlayerInteractEvent) {
+        if (event.action in setOf(Action.RIGHT_CLICK_AIR, Action.RIGHT_CLICK_BLOCK) &&
+            event.item?.let(::data) != null
+        ) {
+            event.isCancelled = true
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST)
+    fun dispensed(event: BlockDispenseEvent) {
+        if (data(event.item) != null) event.isCancelled = true
+    }
+
+    protected fun data(stack: ItemStack): FertileEgg? =
+        try {
+            stack.itemMeta?.persistentDataContainer?.egg()
+        } catch (_: IllegalArgumentException) {
+            null
+        }
+}
+
 @Suppress("TooManyFunctions", "ReturnCount")
 internal class FertileEggs(
     private val plugin: Plugin,
@@ -35,7 +58,7 @@ internal class FertileEggs(
     private val nextTick: (Entity, Long, () -> Unit) -> Unit,
     private val nearbyEntities: (Location, Double) -> Collection<Entity>,
     private val birth: (NamespacedId, Parents, Location, Offspring, Imprint?) -> Boolean,
-) : Listener {
+) : EggProtection() {
     private val eggs = ConcurrentHashMap<UUID, Any>()
 
     fun start(forEachLoaded: ((Entity) -> Unit) -> Unit) {
@@ -67,20 +90,6 @@ internal class FertileEggs(
     @EventHandler
     fun removed(event: EntityRemoveFromWorldEvent) {
         if (event.entity is Item) eggs.remove(event.entity.uniqueId)
-    }
-
-    @EventHandler(priority = EventPriority.HIGHEST)
-    fun interacted(event: PlayerInteractEvent) {
-        if (event.action in setOf(Action.RIGHT_CLICK_AIR, Action.RIGHT_CLICK_BLOCK) &&
-            event.item?.let(::data) != null
-        ) {
-            event.isCancelled = true
-        }
-    }
-
-    @EventHandler(priority = EventPriority.HIGHEST)
-    fun dispensed(event: BlockDispenseEvent) {
-        if (data(event.item) != null) event.isCancelled = true
     }
 
     private fun track(item: Item) {
@@ -219,13 +228,6 @@ internal class FertileEggs(
         stack.editMeta { meta ->
             meta.persistentDataContainer.writeEgg(egg)
             meta.setMaxStackSize(1)
-        }
-
-    private fun data(stack: ItemStack): FertileEgg? =
-        try {
-            stack.itemMeta?.persistentDataContainer?.egg()
-        } catch (_: IllegalArgumentException) {
-            null
         }
 }
 

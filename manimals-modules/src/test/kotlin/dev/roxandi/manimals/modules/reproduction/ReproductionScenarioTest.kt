@@ -843,6 +843,24 @@ class FertileEggBranchesTest {
     }
 
     @Test
+    fun `previously laid eggs remain protected when incubation is disabled`() {
+        val rig = Rig()
+        rig.incubation = rig.incubation.copy(clutch = 1)
+        val module = rig.module()
+        lay(rig, module)
+        val egg = eggs(rig).single().itemStack
+        module.onDisable()
+        dev.roxandi.manimals.modules.BuiltinModules
+            .protectDisabled(rig, MockBukkit.createMockPlugin())
+        val block = rig.world.getBlockAt(0, 99, 0)
+        val event =
+            org.bukkit.event.block
+                .BlockDispenseEvent(block, egg, org.bukkit.util.Vector())
+        rig.server.pluginManager.callEvent(event)
+        assertTrue(event.isCancelled)
+    }
+
+    @Test
     fun `fertile eggs cannot be used by players or dispensers`() {
         val rig = Rig()
         rig.incubation = rig.incubation.copy(clutch = 1)

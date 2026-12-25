@@ -398,6 +398,24 @@ class OwnershipModuleTest {
     }
 
     @Test
+    fun `disabled ownership still clears grants and index and refuses transfers`() {
+        val rig = Rig()
+        val module = module(rig)
+        val a = rig.server.addPlayer().uniqueId
+        val b = rig.server.addPlayer().uniqueId
+        val pony = rig.add(1)
+        rig.taming.tame(pony, a, "feeding", 10.0)
+        assertTrue(module.grant(pony, b, setOf(AccessRights.FEED)))
+        module.onDisable()
+        dev.roxandi.manimals.modules.BuiltinModules
+            .protectDisabled(rig, MockBukkit.createMockPlugin())
+        assertFalse(AnimalTameEvent(pony, b, "transfer").callEvent())
+        AnimalBondChangeEvent(pony, 10.0, 0.0, BondReasons.RELEASED).callEvent()
+        assertTrue(module.access(pony).isEmpty())
+        assertNull(rig.index.get(pony.id))
+    }
+
+    @Test
     fun `a transfer removes grants and replaces the owner index`() {
         val rig = Rig()
         val module = module(rig)
