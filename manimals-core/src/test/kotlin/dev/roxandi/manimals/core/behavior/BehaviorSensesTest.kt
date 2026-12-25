@@ -433,6 +433,14 @@ class BehaviorSensesTest {
                   idle: {}
             triggers:
               - { on: petted, do: [ "need{type=hunger, add=1}", "sound{s=a} @rider" ] }
+              - { on: owner_join, do: [ "sound{s=a}" ] }
+              - { on: owner_leave, do: [ "sound{s=a}" ] }
+              - { on: command, do: [ "sound{s=a}" ] }
+              - { on: mount, do: [ "sound{s=a}" ] }
+              - { on: dismount, do: [ "sound{s=a}" ] }
+              - { on: danger, do: [ "sound{s=a}" ] }
+              - { on: herd_leader_changed, do: [ "sound{s=a}" ] }
+              - { on: stage_change, do: [ "sound{s=a}" ] }
             """
         val rig = BehaviorRig(mutableMapOf("species/horse.yml" to horse(behavior))).also { this.rig = it }
 

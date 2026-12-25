@@ -187,6 +187,14 @@ private val WORKING_EVENTS =
         word("thunder"),
         word("goal_done"),
         word("goal_failed"),
+        word("stage_change"),
+        word("mount"),
+        word("dismount"),
+        word("command") { optional("name", TEXT) },
+        word("owner_join"),
+        word("owner_leave"),
+        word("herd_leader_changed"),
+        word("danger") { optional("defend", ValueType.BOOL) },
         word("marker") { required("name", TEXT) },
         word("signal") {
             required("name", TEXT)
@@ -222,23 +230,15 @@ private val WORKING_EVENTS =
 private val FUTURE_EVENTS =
     listOf(
         word("birth"),
-        word("stage_change"),
         word("death"),
         word("fall"),
         word("in_lava"),
         word("block_changed") { optional("r", NUMBER) },
-        word("mount"),
-        word("dismount"),
-        word("command") { optional("name", TEXT) },
-        word("owner_join"),
-        word("owner_leave"),
         word("owner_return"),
         word("emotion_above") {
             optional("type", TEXT)
             optional("value", NUMBER)
         },
-        word("herd_leader_changed"),
-        word("danger") { optional("defend", ValueType.BOOL) },
         word("mate_found"),
     )
 
