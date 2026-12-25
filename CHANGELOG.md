@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Animals with animation profiles now play equipment sounds once when entering a state.
+
 - Cosmetics now show and hide sized parts such as `part#saddle/leather@large` correctly.
 
 - Skin checks now include shared models and compare their bones with the applicable breeds and natural variants.

@@ -41,9 +41,15 @@ internal class Animator(
         clip: ModelClip?,
     ) = models.channel(tracker, layer, clip)
 
-    fun state(default: String): String {
-        val name = riding ?: default
-        return equipment.asReversed().firstNotNullOfOrNull { it.animations[name] } ?: name
+    fun stateOverride(default: String): String? {
+        val state = riding ?: default
+        if (state != lastState) {
+            lastState = state
+            equipment.forEach { effect ->
+                effect.sounds[state]?.let { body.world.playSound(body.location, it, 1f, 1f) }
+            }
+        }
+        return equipment.asReversed().firstNotNullOfOrNull { it.animations[state] } ?: riding
     }
 
     /** What the behavior says about the animation; empty without one, then the movement alone picks it. */
@@ -76,13 +82,8 @@ internal class Animator(
         seen = here
         seenAt = now
         val motion = settings().motion(moved, body.isInWater, flies && !body.isOnGround)
-        val state = riding ?: pose.animation ?: motion.animation
-        if (state != lastState) {
-            lastState = state
-            equipment.mapNotNull { it.sounds[state] }.forEach { body.world.playSound(here, it, 1f, 1f) }
-        }
-        val override = equipment.asReversed().firstNotNullOfOrNull { it.animations[state] }
-        val effective = pose.copy(animation = override ?: riding ?: pose.animation)
+        val override = stateOverride(pose.animation ?: motion.animation)
+        val effective = pose.copy(animation = override ?: pose.animation)
         play(player.tick(now, effective, motion) ?: return)
     }
 
