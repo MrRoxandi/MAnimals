@@ -132,6 +132,21 @@ class CosmeticsModuleTest {
     private fun saddle() = ItemStack(Material.SADDLE)
 
     @Test
+    @Tag("R-COS-05")
+    fun `a sized part uses its full bone name for both visibility changes`() {
+        val rig = Rig()
+        val module = module(rig)
+        val player = rig.server.addPlayer()
+        rig.backend.bones[MODEL] = setOf("part#saddle/leather@large")
+        assertNull(module.equip(rig.pony, player, saddle()))
+        assertTrue(module.unequip(rig.pony, player, "saddle"))
+        assertEquals(
+            listOf("visible part#saddle/leather@large true", "visible part#saddle/leather@large false"),
+            rig.backend.journal.filter { it.startsWith("visible") },
+        )
+    }
+
+    @Test
     @Tag("R-COS-02")
     fun `version one equipment returns through the item provider with its dye`() {
         val rig = Rig()

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Cosmetics now show and hide sized parts such as `part#saddle/leather@large` correctly.
+
 - Skin checks now include shared models and compare their bones with the applicable breeds and natural variants.
 
 - The cosmetics module releases model trackers when animals unload and avoids redrawing freshly equipped items.

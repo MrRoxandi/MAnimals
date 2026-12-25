@@ -79,11 +79,11 @@ class CosmeticCompilerTest {
             )
         val backend =
             object : ModelBackend by FakeModelBackend() {
-                override fun listBones(model: NamespacedId) = setOf("cos#head@large", "part#hat")
+                override fun listBones(model: NamespacedId) = setOf("cos#head@large", "part#hat/blue@large", "part#bad")
             }
         val catalog =
             compile(
-                "hat" to "slot: head\nrender: {templates: {herd: {mode: part, part: hat}}}",
+                "hat" to "slot: head\nrender: {templates: {herd: {mode: part, part: hat/blue}}}",
                 "bow" to "slot: head\nrender: {default: {mode: attach, model: bow, bone: 'cos#head'}}",
                 "bad" to "slot: head\nrender: {default: {mode: part, part: missing}}",
                 "off" to "slot: head\nrender: {species: {horse: ~}, default: {mode: part, part: hat}}",

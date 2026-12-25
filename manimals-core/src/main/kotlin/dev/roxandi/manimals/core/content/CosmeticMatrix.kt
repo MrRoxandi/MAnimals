@@ -128,7 +128,7 @@ private fun CosmeticRender.matches(
 ): Boolean =
     when (this) {
         is CosmeticRender.Part -> {
-            "part#$part" in bones
+            bones.any { it.substringBefore('@') == "part#${part.substringBefore('@')}" }
         }
 
         is CosmeticRender.Attach -> {

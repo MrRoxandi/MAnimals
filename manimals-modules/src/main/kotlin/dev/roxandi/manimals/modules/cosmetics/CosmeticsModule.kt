@@ -255,7 +255,7 @@ public class CosmeticsModule(
     ) {
         when (render) {
             is CosmeticRender.Part -> {
-                val bone = bones.firstOrNull { it == "part#${render.part}" } ?: return
+                val bone = render.boneIn(bones) ?: return
                 backend.setPartVisible(tracker, bone, true)
                 color?.let { paint ->
                     cosmetic.tint.values
@@ -323,7 +323,7 @@ public class CosmeticsModule(
     ) {
         when (render) {
             is CosmeticRender.Part -> {
-                bones.firstOrNull { it == "part#${render.part}" }?.let { backend.setPartVisible(tracker, it, false) }
+                render.boneIn(bones)?.let { backend.setPartVisible(tracker, it, false) }
                 cosmetic.tint.values
                     .flatten()
                     .forEach { backend.setTint(tracker, it, null) }
@@ -341,6 +341,9 @@ public class CosmeticsModule(
             }
         }
     }
+
+    private fun CosmeticRender.Part.boneIn(bones: Set<String>): String? =
+        bones.firstOrNull { hasBone("part#$part", listOf(it)) }
 
     private fun resolved(
         animal: Animal,

@@ -23,7 +23,8 @@ requires: { stage: adult }
 The render is looked for in the skin of the animal, then its species, then the templates of the species (nearest
 first) and then `default`; the first level that names the species wins and a `~` stops the search. Modes:
 
-- `part` shows the hidden bone `part#<slot>/<variant>` of the model;
+- `part` shows the hidden bone `part#<slot>/<variant>` of the model, including size suffixes
+  such as `part#saddle/leather@large` for `part: saddle/leather`;
 - `attach` hangs a separate model on a bone (`cos#…`); with `size_from_bone: true` the model `<model>_small`,
   `_medium` or `_large` that the size of the bone asks for is used, else the nearest smaller one, then a larger one;
 - `composite` is a list of `pieces`.
