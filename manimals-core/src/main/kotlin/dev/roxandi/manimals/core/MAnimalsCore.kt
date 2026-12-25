@@ -344,6 +344,11 @@ public class MAnimalsCore(
                 val memory = modules.get(NamespacedId.of("rp-memory")) as? AnimalMemory
                 memory?.fed(animal, player)
             },
+            treated = { animal, player ->
+                @Suppress("UNCHECKED_CAST")
+                val receiver = taming() as? java.util.function.BiConsumer<dev.roxandi.manimals.api.Animal, UUID>
+                receiver?.accept(animal, player)
+            },
         )
 
     private val deaths =

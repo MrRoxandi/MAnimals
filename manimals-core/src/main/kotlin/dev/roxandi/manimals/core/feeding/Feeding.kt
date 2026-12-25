@@ -47,6 +47,7 @@ public class Feeding(
     /** R-LIFE-03: what a mouthful does to the growth of the animal; null when feeding does not shorten it. */
     private val grown: (Animal, Food) -> Unit = { _, _ -> },
     private val remembered: (Animal, UUID) -> Unit = { _, _ -> },
+    private val treated: (Animal, UUID) -> Unit = { _, _ -> },
 ) {
     /** The food [stack] is for [species], or null when it is not in its diet. */
     @Suppress("ReturnCount")
@@ -83,7 +84,10 @@ public class Feeding(
         val spec = species.get(animal.species) ?: return false
         val food = food(spec, stack) ?: return false
         feed(animal, food)
-        if (player != null) remembered(animal, player)
+        if (player != null) {
+            if (food.favorite) treated(animal, player)
+            remembered(animal, player)
+        }
         return true
     }
 

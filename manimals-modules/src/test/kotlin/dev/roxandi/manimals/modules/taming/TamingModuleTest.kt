@@ -60,6 +60,7 @@ private class Pet : Animal {
     override val id: UUID = ID
     override val species = HORSE
     override val personality = mapOf("docility" to 0.5)
+    override val needs = mapOf(HUNGER to 50.0)
 }
 
 private class Rig(
@@ -286,6 +287,8 @@ class TamingModuleTest {
         assertFalse(module.onInteract(rig.animal, player, ItemStack(Material.APPLE)))
         assertNull(module.owner(rig.animal))
         assertFalse(module.onInteract(rig.animal, player, ItemStack(Material.WHEAT)))
+        assertNull(module.owner(rig.animal), "offering a tool cannot award a free feeding roll")
+        module.accept(rig.animal, player.uniqueId)
         assertEquals(player.uniqueId, module.owner(rig.animal))
         assertEquals(10.0, module.trust(rig.animal))
         assertEquals(listOf(10.0 to BondReasons.TAMED), bond.changes)
@@ -346,14 +349,17 @@ class TamingModuleTest {
         assertEquals(0.0, module.addTrust(rig.animal, 5.0))
         module.tame(rig.animal, player.uniqueId, TamingMethods.FEEDING, 20.0)
         rig.now = 100
-        module.onInteract(rig.animal, player, ItemStack(Material.WHEAT))
+        module.accept(rig.animal, player.uniqueId)
         assertEquals(22.0, module.trust(rig.animal))
-        module.onInteract(rig.animal, player, ItemStack(Material.WHEAT))
+        module.accept(rig.animal, player.uniqueId)
         assertEquals(22.0, module.trust(rig.animal))
         // A stranger's treat does nothing.
-        module.onInteract(rig.animal, rig.server.addPlayer(), ItemStack(Material.WHEAT))
+        rig.now += 6_000
+        module.accept(rig.animal, rig.server.addPlayer().uniqueId)
         assertEquals(22.0, module.trust(rig.animal))
-        assertEquals(30.0, module.addTrust(rig.animal, 8.0))
+        module.accept(rig.animal, player.uniqueId)
+        assertEquals(24.0, module.trust(rig.animal))
+        assertEquals(30.0, module.addTrust(rig.animal, 6.0))
         module.struck(blow(player, rig.body))
         assertEquals(20.0, module.trust(rig.animal))
         module.struck(
