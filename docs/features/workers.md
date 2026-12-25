@@ -1,6 +1,7 @@
 # Professions, pack animals and working dogs
 
-Enable [roleplay](roleplay.md) with `rp.enabled: true` in `config.yml` and restart first.
+Enable [roleplay](roleplay.md) first. Use `modules/workers.yaml`, `modules/bags.yaml`
+and `modules/professions.yaml` to switch these features individually, then restart.
 
 The `rp-interactions` module handles these features. Install the [optional species](../configuration/species.md#optional-species)
 used in your scenario (`horse.yml`, `sheep.yml` or `dog.yml`). To [tame](taming.md) one, right-click repeatedly with an empty hand.

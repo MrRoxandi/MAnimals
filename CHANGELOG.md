@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+- Switch individual mechanics and integrations in [modules/*.yaml](docs/configuration/modules.md).
+  Restart for `enabled` changes. Use `/ma reload` to apply settings. Existing `config.yml` values
+  seed missing roleplay and integration switches and supply defaults for module settings.
+- Invalid initial content now stops startup before opening a fallback database. Failed reloads
+  keep the previous settings. Uncertain saddle releases retain their snapshots and block repeats.
+- Feeding the last item can tame an animal without opening its card. Favorite foods accept ration
+  names. Damage from an owner's projectile now counts toward trust loss.
+- Sleeping animals retain elapsed time across unloads. Catch-up respects stage changes, needs,
+  pregnancy limits and death. Grazing rechecks the block before consuming it.
+- Corrected product cooldowns after reload, cauldron updates, treatment rolls, inherited gene limits,
+  panic, movement without a target and behavior history after reload.
+- Managers can use a loaded animal's UUID for storage and pet commands. Ownership limits apply
+  before imprinting. Disabling roleplay preserves cargo recovery and invalidates obsolete seals.
+- Fixed negative block coordinates, namespaced cosmetic fits, and PlaceholderAPI behavior text.
+
 - Mount placeholders ignore unrelated vehicles and support remaining stamina as a whole percentage.
 
 - Animals with animation profiles now play equipment sounds once when entering a state.
@@ -18,7 +33,7 @@
 - Unloading a mount releases its cart. Removing `riding` from a species now ends active rides
   on the next simulation turn after reload.
 
-- Roleplay is now opt-in. Set `rp.enabled: true` in `config.yml` and restart to enable
+- Roleplay is now opt-in. Enable `rp-memory`, `rp-interactions` and `rp-documents` and restart to enable
   memory, scars, care gestures, professions, passports, journals and theft checks.
   The starter cat and pigeon do not lose hunger over time.
 

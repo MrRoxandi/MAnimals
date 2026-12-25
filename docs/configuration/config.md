@@ -1,8 +1,9 @@
 # config.yml
 
 `plugins/MAnimals/config.yml` is optional. `/ma reload` applies most settings.
-Changing `rp.enabled` requires a server restart. Only the boolean `true` enables
-[roleplay](../features/roleplay.md); omitting it keeps roleplay off, including on upgrade.
+[Module files](modules.md) override individual sections and control which mechanics
+start. Only the boolean `true` enables [roleplay](../features/roleplay.md) when
+the module files are first created. Switch changes require a restart.
 
 Set `dev-mode: true` and run `/ma reload` to watch YAML files during development. The watcher checks the
 configuration and content folders, including nested pack folders, every 20 server ticks. Two matching scans
@@ -19,7 +20,7 @@ The plugin leaves bundled files and pack originals alone. Use `/ma validate` for
 config-version: 1
 dev-mode: false
 rp:
-  enabled: false
+  enabled: false  # initial value for missing modules/rp-*.yaml files
 db:
   type: sqlite          # sqlite, mariadb or postgresql; restart after changing database settings
   file: manimals.db     # SQLite file, relative to the plugin folder or absolute; :memory: for a temporary one

@@ -5,7 +5,10 @@ entity, with its genes, needs and owner, is saved in the database table `stored_
 carries. Right-click a block with the item to let the animal out next to it; the item is used up.
 
 The database keeps the snapshot until the animal has spawned and been recognized. If a release is interrupted,
-use the item again after the database and original world are available. The plugin checks the saved entity ID
-and release chunk before retrying. Once confirmed, copies of the item no longer work.
+keep the item and restore access to the database and original world. The plugin checks the saved entity ID
+and release chunk. If it cannot determine whether a spawn succeeded, it retains the snapshot and blocks
+another spawn. An administrator should check the world and backups before intervening.
+Once confirmed, copies of the item no longer work.
 
-Needs the right `manage` on the animal (the owner has it) and the database. The item is a saddle.
+Needs the right `manage` on the animal (the owner has it) and the database.
+Managers can use the loaded animal's UUID as `<animal>`.

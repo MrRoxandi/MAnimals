@@ -79,12 +79,7 @@ The bridge `manimals-bridge-craftengine` gives the content the items, blocks and
   so tools and food of a content pack work in `holding(...)` and in tags;
 - a placed block or furniture is recognised by its CraftEngine id, which stations will use.
 
-To switch the bridge off, add to `config.yml`:
-
-```yaml
-bridges:
-  craftengine: false
-```
+To switch the bridge off, set `enabled: false` in `modules/bridge-craftengine.yaml` and restart.
 
 Without CraftEngine, or with the bridge off, an id of the form `craftengine:...` is reported as an entry of a plugin
 that is not installed and is skipped; the rest of the content loads as usual.

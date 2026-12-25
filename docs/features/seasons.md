@@ -38,12 +38,7 @@ with either still loads, without the seasonal part.
 MAnimals has no calendar, so a server without RealisticSeasons keeps a constant season: every multiplier of
 `seasons:` is 1 and no `season_change` is ever raised.
 
-To switch the bridge off on a server that has the plugin, add to `config.yml`:
-
-```yaml
-bridges:
-  realisticseasons: false
-```
+To switch the bridge off, set `enabled: false` in `modules/bridge-realisticseasons.yaml` and restart.
 
 ## Shedding the coat
 

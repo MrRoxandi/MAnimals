@@ -9,7 +9,7 @@ With MarriageMaster installed, the owner's current spouses may feed, milk and ri
 Breeding, slaughter and management still need explicit permission. Divorce removes group access on the next
 check. If MarriageMaster is unavailable, only personal grants and ownership apply.
 
-To disable this integration, set `bridges: { marriagemaster: false }` in `config.yml` and restart the server.
+To disable this integration, set `enabled: false` in `modules/bridge-marriagemaster.yaml` and restart the server.
 Addons can supply other groups through `Ownership.addGroups`.
 
 ## Commands

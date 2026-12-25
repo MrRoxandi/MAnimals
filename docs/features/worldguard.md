@@ -1,6 +1,6 @@
 # WorldGuard
 
-The bridge is added when WorldGuard is installed and `bridges.worldguard` of `config.yml` is not `false`. Without
+The bridge is added when WorldGuard is installed and `modules/bridge-worldguard.yaml` is enabled. Without
 WorldGuard every place allows everything, no flag exists, and `region()` and `region_flag()` are off (a rule that uses
 them is switched off with `MA-CFG-030`).
 

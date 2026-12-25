@@ -1,8 +1,8 @@
 # Crops: the CustomCrops bridge
 
 An animal can eat the plantings of CustomCrops, feed them its manure and till the ground for them. The bridge is
-optional: it is added only when CustomCrops is installed, and `bridges.customcrops: false` of `config.yml` turns it
-off.
+optional: it is added only when CustomCrops is installed. To turn it off,
+set `enabled: false` in `modules/bridge-customcrops.yaml` and restart.
 
 The cow examples below require the [optional `cow.yml`](../configuration/species.md#optional-species).
 
