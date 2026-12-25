@@ -249,7 +249,7 @@ public class ContentLoader(
                     merged,
                     diagnostics.toList(),
                     curves,
-                    species,
+                    activeSpecies(species),
                     flushPeriod,
                     animation,
                     compiled.species,
@@ -276,6 +276,9 @@ public class ContentLoader(
         val report = finish(diagnostics, snapshot)
         return LoadReport(report.diagnostics, snapshot, report.keysChecked, matrix, species)
     }
+
+    private fun activeSpecies(species: Map<NamespacedId, CompiledSpecies>): Map<NamespacedId, CompiledSpecies> =
+        if (modules == null) species else species.mapValues { modules.active(it.value) }
 
     // The templates each species extends, the nearest first (R-COS-04); the last of `extends` wins.
     private fun withTemplates(

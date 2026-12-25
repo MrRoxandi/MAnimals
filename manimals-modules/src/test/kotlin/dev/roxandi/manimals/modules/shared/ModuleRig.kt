@@ -3,6 +3,7 @@ package dev.roxandi.manimals.modules.shared
 import dev.roxandi.manimals.api.AccessGroupProvider
 import dev.roxandi.manimals.api.Animal
 import dev.roxandi.manimals.api.AnimalControl
+import dev.roxandi.manimals.api.AnimalModule
 import dev.roxandi.manimals.api.Animals
 import dev.roxandi.manimals.api.BodySpec
 import dev.roxandi.manimals.api.CardSettings
@@ -14,6 +15,7 @@ import dev.roxandi.manimals.api.CosmeticSlotSpec
 import dev.roxandi.manimals.api.Lod
 import dev.roxandi.manimals.api.MAnimals
 import dev.roxandi.manimals.api.ModuleDataCodec
+import dev.roxandi.manimals.api.Modules
 import dev.roxandi.manimals.api.MovementClass
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.OwnedAnimal
@@ -183,7 +185,12 @@ internal open class ModuleRig :
 
     override fun spawner() = error("not used")
 
-    override fun modules() = error("not used")
+    override fun modules(): Modules =
+        object : Modules {
+            override fun all() = emptyList<AnimalModule>()
+
+            override fun get(id: NamespacedId): AnimalModule? = null
+        }
 
     override fun texts() =
         object : dev.roxandi.manimals.api.Texts {

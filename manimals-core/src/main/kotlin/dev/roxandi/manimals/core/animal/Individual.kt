@@ -9,6 +9,35 @@ import dev.roxandi.manimals.engine.behavior.BehaviorSnapshot
 import org.bukkit.persistence.PersistentDataContainer
 import java.util.UUID
 
+// Hide dormant mechanics from calculations without discarding the original values in the PDC.
+internal fun Individual.activeData(enabled: (String) -> Boolean): Individual {
+    val genetics = enabled("genetics")
+    val character = enabled("personality")
+    val mood = enabled("emotions")
+    val needsOn = enabled("needs")
+    val temperament = character && mood
+    if (genetics && temperament && needsOn) return this
+    return copy(
+        genes = if (genetics) genes else emptyMap(),
+        traits = if (genetics) traits else emptySet(),
+        personality = if (character) personality else emptyMap(),
+        emotions = if (mood) emotions else emptyMap(),
+        needs = if (needsOn) needs else emptyMap(),
+    )
+}
+
+internal fun Individual.fromBrain(
+    changed: Individual,
+    enabled: (String) -> Boolean,
+): Individual =
+    copy(
+        personality = if (enabled("personality")) changed.personality else personality,
+        emotions = if (enabled("emotions")) changed.emotions else emotions,
+        emotionsAt = if (enabled("emotions")) changed.emotionsAt else emotionsAt,
+        needs = if (enabled("needs")) changed.needs else needs,
+        weight = changed.weight,
+    )
+
 /** Everything saved about one animal. */
 public data class Individual(
     public override val id: UUID,

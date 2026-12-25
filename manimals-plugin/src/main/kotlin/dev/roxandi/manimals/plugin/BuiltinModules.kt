@@ -58,6 +58,7 @@ internal fun rpModules(
 ): List<AnimalModule> {
     if (!enabled) return listOf(RpCleanupModule(core, plugin))
     return listOf(
+        RpCleanupModule(core, plugin),
         DocumentsModule(core, plugin, core::onAnimal, core.scheduler::runOnEntity),
         MemoryModule(core, plugin),
         InteractionModule(core, plugin, ::nearbyEntities),
@@ -73,12 +74,20 @@ internal fun petModule(
     plugin: Plugin,
     core: MAnimalsCore,
 ): AnimalModule =
-    PetModule(core, plugin, plugin.dataFolder.toPath(), plugin.logger::warning, core.scheduler::runAsync, core::onAnimal)
+    PetModule(
+        core,
+        plugin,
+        plugin.dataFolder.toPath(),
+        plugin.logger::warning,
+        runAsync = core.scheduler::runAsync,
+        onAnimal = core::onAnimal,
+    )
 
 internal fun storageModule(
     plugin: Plugin,
     core: MAnimalsCore,
-): AnimalModule = StorageModule(core, plugin, runAsync = core.scheduler::runAsync, schedule = core.scheduler::runAtRegion)
+): AnimalModule =
+    StorageModule(core, plugin, runAsync = core.scheduler::runAsync, schedule = core.scheduler::runAtRegion)
 
 internal fun ownershipModule(
     plugin: Plugin,

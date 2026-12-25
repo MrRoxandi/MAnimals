@@ -1,6 +1,8 @@
 package dev.roxandi.manimals.core.content
 
 import dev.roxandi.manimals.api.AnimalModule
+import dev.roxandi.manimals.api.CompiledSpecies
+import dev.roxandi.manimals.api.DropTable
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.engine.config.Diagnostic
 import dev.roxandi.manimals.engine.config.DiagnosticCode
@@ -82,6 +84,19 @@ public class ModuleFiles internal constructor(
         ).first
 
     public fun enabled(name: String): Boolean = switches[name] != false
+
+    internal fun active(spec: CompiledSpecies): CompiledSpecies =
+        spec.copy(
+            removedGoals = if (enabled("behavior")) spec.removedGoals else emptySet(),
+            needs = if (enabled("needs")) spec.needs else emptyMap(),
+            genes = if (enabled("genetics")) spec.genes else emptyMap(),
+            traits = if (enabled("genetics")) spec.traits else emptyMap(),
+            personality = if (enabled("personality")) spec.personality else emptyMap(),
+            drops = if (enabled("drops")) spec.drops else DropTable(),
+            deathLoot = spec.deathLoot.takeIf { enabled("drops") },
+            profile = spec.profile.takeIf { enabled("animation") },
+            skins = if (enabled("skins") && enabled("cosmetics")) spec.skins else emptyMap(),
+        )
 
     public fun install() {
         Files.createDirectories(directory)

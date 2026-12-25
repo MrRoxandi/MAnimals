@@ -27,7 +27,9 @@ public class RpCleanupModule(
     override fun onDisable() = HandlerList.unregisterAll(this as Listener)
 
     @EventHandler
-    public fun died(event: AnimalDeathEvent) = Bags.drop(services.control(), event)
+    public fun died(event: AnimalDeathEvent) {
+        if (services.modules().get(NamespacedId.of("rp-interactions")) == null) Bags.drop(services.control(), event)
+    }
 
     @EventHandler
     public fun transferred(event: AnimalOwnershipTransfer) = revoke(event.animal)
@@ -40,13 +42,14 @@ public class RpCleanupModule(
     }
 
     private fun revoke(animal: Animal) {
+        if (services.modules().get(PassportData.id) != null) return
         val control = services.control()
         val passport =
             try {
-                control.readData(animal, PassportData) ?: return
+                control.readData(animal, PassportData)
             } catch (_: IllegalArgumentException) {
-                return
-            }
+                null
+            } ?: return
         control.writeData(animal, PassportData, passport.copy(brand = services.taming()?.owner(animal), serial = null))
     }
 }

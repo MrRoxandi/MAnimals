@@ -261,8 +261,8 @@ public class MAnimalsCore(
                         localizationValue.find(text, player) ?: text
                     }.also { it.paths = paths },
             placeholders = ::behaviorPlaceholders,
-            feeding = { feeding },
-            stations = { stations },
+            feeding = { feeding.takeIf { moduleFiles.enabled("feeding") } },
+            stations = { stations.takeIf { moduleFiles.enabled("stations") } },
             seasons = seasons,
             protection = protectionProvider,
             crops = { registries.cropProviders.all().firstOrNull() },
@@ -272,10 +272,14 @@ public class MAnimalsCore(
         )
 
     private val axes: () -> Collection<String> = {
-        registries.personalityAxes
-            .all()
-            .map { it.id.path }
-            .ifEmpty { Personality.AXES }
+        if (!moduleFiles.enabled("personality")) {
+            emptyList()
+        } else {
+            registries.personalityAxes
+                .all()
+                .map { it.id.path }
+                .ifEmpty { Personality.AXES }
+        }
     }
 
     private val binder =
@@ -289,11 +293,12 @@ public class MAnimalsCore(
             log = log,
             mood = { snapshot()?.behavior?.mood ?: MoodSettings() },
             appearance = Appearance({ models }, { snapshot()?.animation ?: AnimationSettings() }, log),
-            behaviors = behaviors,
+            behaviors = behaviors.takeIf { moduleFiles.enabled("behavior") },
+            enabled = moduleFiles::enabled,
             simulation = { snapshot()?.simulation ?: SimulationSettings() },
             modules = { modules.all() },
             axes = axes,
-            onTurn = { body, elapsed -> stations.simulate(body, elapsed) },
+            onTurn = { body, elapsed -> if (moduleFiles.enabled("stations")) stations.simulate(body, elapsed) },
             onDeath = { body -> stations.forget(body.uniqueId) },
             seasonOf = { body -> seasons()?.season(body.world)?.lowercase() },
         )
@@ -339,7 +344,7 @@ public class MAnimalsCore(
     public fun isFood(
         species: CompiledSpecies,
         stack: ItemStack,
-    ): Boolean = feeding.food(species, stack) != null
+    ): Boolean = moduleFiles.enabled("feeding") && feeding.food(species, stack) != null
 
     /** R-PRD-01 and R-PRD-02: what the animals eat, from the tags and the item providers of the content. */
     private val feeding: Feeding =
@@ -375,11 +380,15 @@ public class MAnimalsCore(
 
     // The leading emotion of an animal (R-EMO-02); an axis that was not rolled is the middle of the scale.
     private fun moodOf(data: Individual): String =
-        Emotions(snapshot()?.behavior?.mood ?: MoodSettings()).leading(
-            EmotionState(data.emotions, data.emotionsAt),
-            data.personality["bravery"] ?: MOOD_MIDDLE,
-            gameClock.tick,
-        )
+        if (!moduleFiles.enabled("emotions")) {
+            CALM
+        } else {
+            Emotions(snapshot()?.behavior?.mood ?: MoodSettings()).leading(
+                EmotionState(data.emotions, data.emotionsAt),
+                data.personality["bravery"] ?: MOOD_MIDDLE,
+                gameClock.tick,
+            )
+        }
 
     private val debugTags =
         DebugTags(plugin.server, scheduler, lines = { entity -> inspectView(entity)?.let(InspectFormat::tag) })
@@ -432,14 +441,18 @@ public class MAnimalsCore(
         animate: () -> Unit = { binder.animate() },
         debug: () -> Unit = {
             debugTags.tick()
-            nameplates.tick()
+            if (moduleFiles.enabled("card")) nameplates.tick()
         },
         save: () -> Unit = { clockFile.save(gameClock.tick) },
     ) {
         serverTicks++
         gameClock.advance()
         binder.think(serverTicks)
-        if (!scheduler.independentRegions && serverTicks % ANIMATION_PERIOD == 0L) animate()
+        if (moduleFiles.enabled("animation") && !scheduler.independentRegions &&
+            serverTicks % ANIMATION_PERIOD == 0L
+        ) {
+            animate()
+        }
         if (serverTicks % DEBUG_PERIOD == 0L) debug()
         if (serverTicks % CLOCK_SAVE_PERIOD == 0L) save()
     }
@@ -476,7 +489,10 @@ public class MAnimalsCore(
         openDatabase(snapshot.db)
         modules.all().forEach { it.onEnable(snapshot) }
         plugin.server.pluginManager.registerEvents(BodyListener(binder, deaths), plugin)
-        plugin.server.pluginManager.registerEvents(BehaviorListener(behaviors, feeding), plugin)
+        if (moduleFiles.enabled("behavior") || moduleFiles.enabled("feeding")) {
+            val food = feeding.takeIf { moduleFiles.enabled("feeding") }
+            plugin.server.pluginManager.registerEvents(BehaviorListener(behaviors, food), plugin)
+        }
         plugin.server.pluginManager.registerEvents(
             ProtectionListener(protectionProvider, { binder.get(it) != null }, { species().all() }),
             plugin,
@@ -489,12 +505,10 @@ public class MAnimalsCore(
             },
             plugin,
         )
-        plugin.server.pluginManager.registerEvents(
-            StationListener(stations) {
-                snapshot()?.stations ?: StationSettings()
-            },
-            plugin,
-        )
+        if (moduleFiles.enabled("stations")) {
+            val listener = StationListener(stations) { snapshot()?.stations ?: StationSettings() }
+            plugin.server.pluginManager.registerEvents(listener, plugin)
+        }
         // The animals of chunks that were loaded before the plugin listened.
         val visitors = startupVisitors.toList()
         startupVisitors.clear()

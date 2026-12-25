@@ -45,8 +45,9 @@ class MAnimalsPluginTest {
             plugin.onLoad()
             plugin.core.onEnable()
             val core: MAnimalsCore = plugin.core
-            assertTrue(core.modules.all().isEmpty())
+            assertEquals(listOf("rp-cleanup"), core.modules.all().map { it.id.path })
             assertTrue(core.species().all().isNotEmpty())
+            assertTrue(core.species().all().all { it.needs.isEmpty() && it.removedGoals.isEmpty() })
             assertTrue(core.snapshot()!!.behaviors.isEmpty())
             assertTrue(core.taming() == null && core.pet() == null && core.storage() == null)
         } finally {
@@ -74,7 +75,7 @@ class MAnimalsPluginTest {
             assertTrue(!roleplayEnabled("rp: { enabled: false }"))
             assertTrue(!roleplayEnabled("rp: { enabled: 'true' }"))
             val enabled = roleplayEnabled("rp: { enabled: true }")
-            assertEquals(ids, rpModules(plugin, core, enabled).map { it.id.path }.toSet())
+            assertEquals(ids + "rp-cleanup", rpModules(plugin, core, enabled).map { it.id.path }.toSet())
         } finally {
             MockBukkit.unmock()
         }

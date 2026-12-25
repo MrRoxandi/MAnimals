@@ -21,7 +21,7 @@ import org.bukkit.inventory.ItemStack
 /** Tells the behaviors what happened to their animals, and feeds them from a hand. */
 public class BehaviorListener(
     private val behaviors: Behaviors,
-    private val feeding: Feeding,
+    private val feeding: Feeding?,
 ) : Listener {
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public fun damaged(event: EntityDamageEvent) {
@@ -50,7 +50,7 @@ public class BehaviorListener(
     public fun feeding(event: PlayerInteractEntityEvent) {
         if (event.hand != EquipmentSlot.HAND) return
         val stack = event.player.inventory.itemInMainHand
-        if (!feeding.feed(event.rightClicked, stack, event.player.uniqueId)) return
+        if (feeding?.feed(event.rightClicked, stack, event.player.uniqueId) != true) return
         event.isCancelled = true
         if (event.player.gameMode != GameMode.CREATIVE) take(event.player, stack)
     }
