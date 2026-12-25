@@ -242,7 +242,8 @@ class BehaviorSensesTest {
         }
         assertEquals(listOf("walk -3 2 1.0"), walk(0))
         assertEquals(listOf("walk 10 3 1.0"), walk(1))
-        assertEquals(emptyList<String>(), walk(2))
+        // An empty target skips the order, leaving the previous destination in place.
+        assertEquals(listOf("walk 10 3 1.0"), walk(2))
         assertEquals(listOf("walk 0 7 1.0"), walk(3))
         // The nearest predator is the threat while nobody has hurt the animal.
         assertEquals(listOf("walk 0 7 1.0"), walk(4))
@@ -254,7 +255,7 @@ class BehaviorSensesTest {
 
         // A block in a chunk that is not loaded is not looked at, so the search does not load the chunk.
         rig.world.unloadChunk(-1, 0)
-        assertEquals(emptyList<String>(), walk(0))
+        assertEquals(listOf("walk 0 -5 1.0"), walk(0))
         assertEquals(false, rig.world.isChunkLoaded(-1, 0))
     }
 

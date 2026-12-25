@@ -73,6 +73,19 @@ class MechanicsContractTest {
     }
 
     @Test
+    fun `a leap with no matching players does not fall back to a forward leap`() {
+        for (target in listOf(" @players", "")) {
+            BehaviorRig(mutableMapOf("species/horse.yml" to species("leap$target"))).use { rig ->
+                assertTrue(!rig.load().failed)
+                val body = rig.spawn("horse")
+                rig.behaviors.raise(body, BehaviorEvent("petted"))
+                rig.run()
+                assertEquals(target.isEmpty(), rig.effects.done.any { it.startsWith("push ") })
+            }
+        }
+    }
+
+    @Test
     fun `every mechanic has a contract`() {
         assertEquals(CONTRACTS.keys, CORE_MECHANICS.map { it.id }.toSet())
     }

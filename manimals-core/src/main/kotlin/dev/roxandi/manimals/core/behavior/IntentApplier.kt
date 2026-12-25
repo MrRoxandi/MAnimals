@@ -171,7 +171,9 @@ internal class IntentApplier(
         }
         val targets = targets(brain, mechanic, targeter)
         if (mechanic.moves) {
-            mechanic.apply(use(brain, call, targets.firstOrNull(), order))
+            if (targeter == null || targets.isNotEmpty()) {
+                mechanic.apply(use(brain, call, targets.firstOrNull(), order))
+            }
         } else {
             targets.forEach { target ->
                 val entity = target.entity
