@@ -40,6 +40,7 @@ public class ReproductionModule(
     private val nextTick: (Entity, Long, () -> Unit) -> Unit,
     private val forEachLoaded: ((Entity) -> Unit) -> Unit,
     private val nearbyEntities: (Location, Double) -> Collection<Entity>,
+    private val canImprint: (UUID) -> Boolean,
 ) : AnimalModule,
     Reproduction {
     override val id: NamespacedId = NamespacedId.of("reproduction")
@@ -322,6 +323,7 @@ public class ReproductionModule(
     ): Boolean {
         val pre = AnimalBirthEvent.Pre(species, parents, where.clone(), inherited)
         if (!pre.callEvent()) return false
+        if (imprint?.owner == true && !canImprint(imprint.player)) return false
         val child = services.spawner().spawnOffspring(species, where, pre.offspring) ?: return false
         if (imprint != null) control.writeData(child, ReproductionData, BreedingState(imprint = imprint))
         services.pedigree()?.birth(child.id, parents.sire, parents.dam, species, child.breed, services.gameTick())

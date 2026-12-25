@@ -38,6 +38,7 @@ internal fun reproductionModule(
         core.scheduler::runOnEntityLater,
         core::onPreloaded,
         ::nearbyEntities,
+        canImprint = { owner -> (core.ownership() as? OwnershipModule)?.canImprint(owner) == true },
     )
 
 internal fun tamingModule(

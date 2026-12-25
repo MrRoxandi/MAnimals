@@ -78,6 +78,7 @@ public class OwnershipModule(
     private var rules = OwnershipRules()
     private val groups = CopyOnWriteArrayList<AccessGroupProvider>()
     private val online = ConcurrentHashMap<UUID, OnlineAnimals>()
+    private val hatchlings = ConcurrentHashMap<UUID, UUID>()
     private val flushed = ConcurrentHashMap<UUID, Long>()
     private val control get() = services.control()
 
@@ -99,10 +100,12 @@ public class OwnershipModule(
     override fun onDisable() {
         HandlerList.unregisterAll(this as Listener)
         online.clear()
+        hatchlings.clear()
         flushed.clear()
     }
 
     override fun onForget(animal: Animal) {
+        hatchlings.remove(animal.id)
         flushed.remove(animal.id)
         services.ownerIndex()?.remove(animal.id)
         owner(animal)?.let { online[it]?.remove(animal.id) }
@@ -252,8 +255,24 @@ public class OwnershipModule(
         }
     }
 
+    /** The nearest player must still be local and have a known free slot at hatch time. */
+    public fun canImprint(owner: UUID): Boolean {
+        val player = plugin.server.getPlayer(owner) ?: return false
+        if (!plugin.server.isOwnedByCurrentRegion(player)) return false
+        val count = countOf(owner) ?: return false
+        return !overLimit(count, limit(player))
+    }
+
+    // Several eggs can hatch before taming runs on the first simulation turn.
+    @EventHandler(priority = EventPriority.MONITOR)
+    public fun born(event: AnimalBirthEvent) {
+        val imprint = services.reproduction()?.imprint(event.newborn) ?: return
+        if (imprint.owner) hatchlings[event.newborn.id] = imprint.player
+    }
+
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public fun taming(event: AnimalTameEvent) {
+        hatchlings.remove(event.animal.id, event.player)
         val player = plugin.server.getPlayer(event.player)
         if (player != null && !plugin.server.isOwnedByCurrentRegion(player)) {
             event.isCancelled = true
@@ -381,6 +400,7 @@ public class OwnershipModule(
 
     private fun savePosition(entity: Entity) {
         val animal = services.animals().get(entity) ?: return
+        hatchlings.remove(animal.id)
         flushed.remove(animal.id)
         val owner = owner(animal) ?: return
         store(animal, owner, state(animal)?.name)
@@ -388,6 +408,7 @@ public class OwnershipModule(
 
     override fun onSimulate(turn: SimulationTurn) {
         val animal = turn.animal
+        if (hatchlings.isNotEmpty()) hatchlings.remove(animal.id)
         val owner = services.taming()?.owner(animal) ?: return
         val now = services.gameTick()
         if (!flushDue(flushed[animal.id], now, rules.flushTicks)) return
@@ -425,12 +446,13 @@ public class OwnershipModule(
 
     private fun countOf(owner: UUID): Int? {
         val index = services.ownerIndex() ?: return null
-        online[owner]?.let { return it.count() }
+        val pending = hatchlings.values.count { it == owner }
+        online[owner]?.let { return it.count()?.plus(pending) }
         if (plugin.server.getPlayer(owner) != null) {
             load(owner)
             return null
         }
-        return runCatching { index.of(owner).size }
+        return runCatching { index.of(owner).size + pending }
             .onFailure { log("MAnimals: cannot check ownership limit: ${it.message}") }
             .getOrNull()
     }

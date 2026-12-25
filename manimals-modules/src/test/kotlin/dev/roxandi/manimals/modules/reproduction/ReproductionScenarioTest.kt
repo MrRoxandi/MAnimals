@@ -119,6 +119,8 @@ private class Rig :
     override val id = NamespacedId.of("rig")
 
     var incubation = IncubationSpec(100, 50, false, emptySet(), EGG, 2, 5.0, 0.7)
+    var canImprint: (UUID) -> Boolean = { true }
+    var imprinting = true
     var seasons = emptySet<String>()
     var penalty = 0.0
     var station: NamespacedId? = null
@@ -138,7 +140,7 @@ private class Rig :
             ).copy(hybrids = mapOf(HEN to MULE))
     val hen
         get() =
-            spec(HEN, ReproductionSpec(10.0, 10, 1.0, 5, 5, emptySet(), incubation, null, null, 8.0, 0.0), true)
+            spec(HEN, ReproductionSpec(10.0, 10, 1.0, 5, 5, emptySet(), incubation, null, null, 8.0, 0.0), imprinting)
 
     fun spec(
         id: NamespacedId,
@@ -304,6 +306,7 @@ private class Rig :
                 { _, _, task -> queued += task },
                 { visit -> world.entities.forEach(visit) },
                 ::nearbyEntities,
+                canImprint,
             )
         module.onLoad(registries)
         module.onEnable(
@@ -891,6 +894,41 @@ class FertileEggBranchesTest {
             )
         rig.server.pluginManager.callEvent(harmless)
         assertFalse(harmless.isCancelled)
+    }
+
+    @Test
+    @Tag("R-OWN-02")
+    fun `an egg waits for the intended owner to have room before spawning`() {
+        val rig = Rig()
+        rig.incubation = rig.incubation.copy(clutch = 1)
+        val player = rig.server.addPlayer()
+        player.teleport(Location(rig.world, 1.0, 100.0, 0.0))
+        var room = false
+        rig.canImprint = { owner ->
+            assertEquals(player.uniqueId, owner)
+            assertTrue(rig.spawned.isEmpty())
+            room
+        }
+        lay(rig, rig.module())
+        run(rig)
+        assertTrue(rig.spawned.isEmpty())
+        assertEquals(1, eggs(rig).size)
+        room = true
+        run(rig)
+        assertEquals(1, rig.spawned.size)
+        assertTrue(eggs(rig).isEmpty())
+    }
+
+    @Test
+    fun `an imprint without ownership needs no free owner slot`() {
+        val rig = Rig()
+        rig.imprinting = false
+        rig.incubation = rig.incubation.copy(clutch = 1)
+        rig.server.addPlayer().teleport(Location(rig.world, 1.0, 100.0, 0.0))
+        rig.canImprint = { error("a wild hatchling has no owner") }
+        lay(rig, rig.module())
+        run(rig)
+        assertEquals(1, rig.spawned.size)
     }
 
     @Test

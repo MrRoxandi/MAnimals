@@ -13,6 +13,7 @@ import dev.roxandi.manimals.api.BondReasons
 import dev.roxandi.manimals.api.CardSettings
 import dev.roxandi.manimals.api.ContentSnapshot
 import dev.roxandi.manimals.api.CosmeticSlotSpec
+import dev.roxandi.manimals.api.Imprint
 import dev.roxandi.manimals.api.Lod
 import dev.roxandi.manimals.api.MAnimals
 import dev.roxandi.manimals.api.ModuleDataCodec
@@ -22,6 +23,7 @@ import dev.roxandi.manimals.api.Offspring
 import dev.roxandi.manimals.api.OwnedAnimal
 import dev.roxandi.manimals.api.OwnerIndex
 import dev.roxandi.manimals.api.Parents
+import dev.roxandi.manimals.api.Reproduction
 import dev.roxandi.manimals.api.SimulationTurn
 import dev.roxandi.manimals.api.Species
 import dev.roxandi.manimals.api.Taming
@@ -188,6 +190,22 @@ private class Rig :
     override fun taming(): Taming = taming
 
     var indexAvailable = true
+    val imprints = mutableMapOf<UUID, Imprint>()
+
+    override fun reproduction(): Reproduction =
+        object : Reproduction {
+            override fun imprint(animal: Animal) = imprints[animal.id]
+
+            override fun breed(
+                first: Animal,
+                second: Animal,
+                result: (Boolean) -> Unit,
+            ) = error("not used")
+
+            override fun castrate(animal: Animal) = false
+
+            override fun hungerMultiplier(animal: Animal) = 1.0
+        }
 
     override fun ownerIndex(): OwnerIndex? = index.takeIf { indexAvailable }
 
@@ -312,6 +330,49 @@ class OwnershipModuleTest {
         rig.indexAvailable = false
         assertFalse(AnimalTameEvent(pony, buyer.uniqueId, "transfer").callEvent())
         assertFalse(rig.taming.tame(pony, buyer.uniqueId, "purchase", 0.0))
+    }
+
+    @Test
+    @Tag("R-OWN-02")
+    fun `the last slot is held for a hatchling until its first taming attempt`() {
+        val rig = Rig()
+        val module = module(rig, "limits: { default: 1 }")
+        val player = rig.server.addPlayer()
+        val owner = player.uniqueId
+        val first = rig.add(1)
+        assertTrue(module.canImprint(owner))
+        rig.imprints[first.id] = Imprint(owner, 80.0, true)
+        AnimalBirthEvent(first, Parents(null, null)).callEvent()
+        assertFalse(module.canImprint(owner))
+        assertFalse(rig.taming.tame(rig.add(2), owner, "purchase", 0.0))
+        assertTrue(rig.taming.tame(first, owner, "imprinting", 80.0))
+        assertFalse(module.canImprint(owner))
+        player.addAttachment(MockBukkit.createMockPlugin(), "manimals.limit.2", true)
+        assertTrue(module.canImprint(owner))
+        assertTrue(module.release(first))
+        assertTrue(rig.taming.tame(rig.add(3), owner, "purchase", 0.0))
+        rig.indexAvailable = false
+        assertFalse(module.canImprint(owner))
+    }
+
+    @Test
+    @Tag("R-OWN-02")
+    fun `a hatchling that dies or stays wild releases its slot`() {
+        val rig = Rig()
+        val module = module(rig, "limits: { default: 1 }")
+        val owner = rig.server.addPlayer().uniqueId
+        val first = rig.add(1)
+        val second = rig.add(2)
+        rig.imprints[first.id] = Imprint(owner, 80.0, true)
+        rig.imprints[second.id] = Imprint(owner, 80.0, true)
+        AnimalBirthEvent(first, Parents(null, null)).callEvent()
+        module.onForget(first)
+        assertTrue(module.canImprint(owner))
+        AnimalBirthEvent(second, Parents(null, null)).callEvent()
+        module.onSimulate(SimulationTurn(second, Lod.FULL, 1))
+        assertTrue(module.canImprint(owner))
+        rig.regions.local = false
+        assertFalse(module.canImprint(owner))
     }
 
     @Test
@@ -571,10 +632,12 @@ class OwnershipModuleTest {
         rig.index.beforeRead = { error("unexpected synchronous read") }
         val player = rig.server.addPlayer()
         val pony = rig.add(1)
+        assertFalse(module.canImprint(player.uniqueId))
         assertFalse(rig.taming.tame(pony, player.uniqueId, "purchase", 80.0))
         rig.index.beforeRead = {}
         reads.removeFirst()()
         rig.index.beforeRead = { error("unexpected synchronous read") }
+        assertTrue(module.canImprint(player.uniqueId))
         assertTrue(rig.taming.tame(pony, player.uniqueId, "purchase", 80.0))
         assertEquals(pony.id, module.owned(player.uniqueId).single().id)
         var result: Boolean? = null
