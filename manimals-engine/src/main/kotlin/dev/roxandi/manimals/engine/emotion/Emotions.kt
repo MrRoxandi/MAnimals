@@ -142,13 +142,12 @@ public class Emotions(
         now: Long,
     ): String {
         val strengths = decayed(state, now).strengths
-        if (settings.panicBraveryMax > bravery &&
-            (strengths["fear"] ?: 0.0) > settings.panicThreshold
-        ) {
+        val canPanic = bravery < settings.panicBraveryMax
+        if (canPanic && (strengths["fear"] ?: 0.0) > settings.panicThreshold) {
             return "panic"
         }
         return strengths.entries
-            .filter { it.value > settings.emotionThreshold }
+            .filter { it.value > settings.emotionThreshold && (canPanic || it.key != "panic") }
             .sortedWith(compareByDescending<Map.Entry<String, Double>> { it.value }.thenBy { it.key })
             .firstOrNull()
             ?.key
