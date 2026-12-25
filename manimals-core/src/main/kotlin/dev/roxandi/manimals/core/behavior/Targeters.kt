@@ -73,7 +73,11 @@ internal class Targeters(
             }
 
             "herd" -> {
-                around(brain, radius(args)) { speciesOf(it)?.id == brain.species.id }.map(::Target)
+                if (settings().herdEnabled) {
+                    around(brain, radius(args)) { speciesOf(it)?.id == brain.species.id }.map(::Target)
+                } else {
+                    emptyList()
+                }
             }
 
             "nearest" -> {

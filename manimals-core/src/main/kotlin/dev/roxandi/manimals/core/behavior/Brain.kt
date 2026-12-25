@@ -247,6 +247,7 @@ internal class Brain(
         amount: Double,
         now: Long,
     ) {
+        if (!settings().emotionsEnabled) return
         synchronized(lock) {
             val next =
                 Emotions(settings().mood)

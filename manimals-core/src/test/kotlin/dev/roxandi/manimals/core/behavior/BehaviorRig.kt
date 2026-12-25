@@ -22,6 +22,7 @@ import dev.roxandi.manimals.core.content.ContentLoader
 import dev.roxandi.manimals.core.content.ContentSource
 import dev.roxandi.manimals.core.content.FileOrigin
 import dev.roxandi.manimals.core.content.LoadReport
+import dev.roxandi.manimals.core.content.ModuleFiles
 import dev.roxandi.manimals.core.content.Tags
 import dev.roxandi.manimals.core.feeding.Feeding
 import dev.roxandi.manimals.core.feeding.FeedingSettings
@@ -188,6 +189,7 @@ internal class RecordedEffects(
 internal class BehaviorRig(
     private val files: MutableMap<String, String>,
     private val config: String? = null,
+    moduleFiles: ModuleFiles? = null,
     private val plugins: (String) -> Boolean = { false },
     private val placeholders: () -> PlaceholderProvider = { UnknownPlaceholders },
     /** The season and the temperature of the world; a test gives one as the bridge of RealisticSeasons does. */
@@ -222,6 +224,7 @@ internal class BehaviorRig(
             schemas = SchemaRegistry(GAME_VALUES, hasFeature = { false }).apply { registerSpecies() },
             compiler = SpeciesCompiler(plugins),
             config = { config },
+            modules = moduleFiles,
             behaviors =
                 BehaviorContent(
                     { inert, hasPlugin -> coreBehaviorRegistries(registries.behaviorStates, inert, hasPlugin) },

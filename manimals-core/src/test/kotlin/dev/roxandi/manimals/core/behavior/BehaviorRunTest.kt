@@ -1,12 +1,16 @@
 package dev.roxandi.manimals.core.behavior
 
+import dev.roxandi.manimals.core.content.ModuleFiles
 import org.bukkit.entity.Mob
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
 import org.mockbukkit.mockbukkit.entity.LivingEntityMock
+import java.nio.file.Files
+import java.nio.file.Path
 
 private val HERD =
     horse(
@@ -53,6 +57,27 @@ class BehaviorRunTest {
         val player = mock.addPlayer()
         player.teleport(body.location.add(1.0, 0.0, 0.0))
         (body as LivingEntityMock).simulateDamage(2.0, player)
+    }
+
+    @Test
+    fun `disabled emotions and herd cannot be activated by behaviors`(
+        @TempDir root: Path,
+    ) {
+        val directory = Files.createDirectory(root.resolve("modules"))
+        for (name in listOf("emotions", "herd")) Files.writeString(directory.resolve("$name.yaml"), "enabled: false")
+        val test = BehaviorRig(mutableMapOf("species/horse.yml" to HERD), moduleFiles = ModuleFiles(root) {})
+        rig = test
+        assertTrue(!test.load().failed)
+        val hurt = test.spawn("horse")
+        val near = test.spawn("horse", x = 6.0)
+        test.run()
+        val brain = checkNotNull(test.behaviors.brain(hurt))
+        brain.addEmotion("fear", 0.9, test.clock.tick)
+        test.hit(hurt)
+        test.run(12)
+        assertEquals("activity/flee", test.state(hurt))
+        assertEquals("activity/idle", test.state(near))
+        assertTrue(brain.animal.emotions.isEmpty())
     }
 
     @Test

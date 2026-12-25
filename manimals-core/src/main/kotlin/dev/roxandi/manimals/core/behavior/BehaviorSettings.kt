@@ -70,6 +70,8 @@ public data class BehaviorSettings(
     val mood: MoodSettings = MoodSettings(),
     /** `behavior.vanilla_tags`: the tags of vanilla entity types, by type without `minecraft:`. */
     val vanillaTags: Map<String, Set<String>> = DEFAULT_VANILLA_TAGS,
+    val herdEnabled: Boolean = true,
+    val emotionsEnabled: Boolean = true,
 )
 
 /** A key that is absent or wrong keeps its default; a wrong one is an error. */

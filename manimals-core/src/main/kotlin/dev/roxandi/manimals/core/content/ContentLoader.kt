@@ -204,7 +204,11 @@ public class ContentLoader(
         val constants = (settings?.get("constants") as? MapNode)?.entries?.mapValues { it.value.value }.orEmpty()
         val flushPeriod = flushPeriod(settings, diagnostics)
         val animation = animationSettings(settings, diagnostics)
-        val behaviorSettings = behaviorSettings(settings, diagnostics)
+        val behaviorSettings =
+            behaviorSettings(settings, diagnostics).copy(
+                herdEnabled = modules?.enabled("herd") != false,
+                emotionsEnabled = modules?.enabled("emotions") != false,
+            )
         val simulation = simulationSettings(settings, diagnostics)
         val feeding = feedingSettings(settings, diagnostics)
         val card = cardSettings(settings, diagnostics)
