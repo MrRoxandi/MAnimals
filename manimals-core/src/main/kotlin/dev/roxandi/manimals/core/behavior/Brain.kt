@@ -273,6 +273,8 @@ internal class Brain(
     /** The food [stack] is for this animal, or null when it is not in its diet (R-PRD-01). */
     fun food(stack: ItemStack): Food? = feeding()?.food(species, stack)
 
+    val feedingEnabled get() = feeding() != null
+
     /** The mouthful of [block], or null when the species eats nothing (R-PRD-01). */
     fun grass(block: String): Food? = feeding()?.grass(species, block)
 

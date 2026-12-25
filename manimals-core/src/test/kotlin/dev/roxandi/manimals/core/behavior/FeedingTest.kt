@@ -305,6 +305,18 @@ class FeedingTest {
     }
 
     @Test
+    fun `disabled feeding leaves grass intact`() {
+        val rig = open(GRAZE)
+        rig.feedingEnabled = false
+        val block = rig.world.getBlockAt(0, 4, 0)
+        block.type = Material.GRASS_BLOCK
+        rig.spawn("cow")
+        rig.run()
+        rig.effects.tickGoals()
+        assertEquals(Material.GRASS_BLOCK, block.type)
+    }
+
+    @Test
     @Tag("R-PRD-01")
     fun `grazing turns the grass into dirt and feeds by the grass quality`() {
         val rig = open(GRAZE)

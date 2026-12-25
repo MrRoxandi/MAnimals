@@ -262,7 +262,7 @@ internal class BehaviorRig(
             items = { registries.itemProviders },
             tags = { loader.snapshot()?.tags ?: Tags() },
             placeholders = placeholders,
-            feeding = { feeding },
+            feeding = { feeding.takeIf { feedingEnabled } },
             stations = { stations },
             seasons = seasons,
             protection = protection,
@@ -297,6 +297,7 @@ internal class BehaviorRig(
     private val spawner = CoreSpawner(service, codec, SeededRandom(1)) { logs += it }
 
     /** The feeding of the animals, kept by the core for the listener and the goals. */
+    var feedingEnabled = true
     val feeding: Feeding =
         Feeding(
             animals = binder,

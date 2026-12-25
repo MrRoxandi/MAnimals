@@ -147,7 +147,7 @@ internal class GoalRun(
         place: Location,
         types: List<String>,
     ): Boolean {
-        if (!place.isChunkLoaded) return false
+        if (!brain.feedingEnabled || !place.isChunkLoaded) return false
         val block = place.block.getRelative(BlockFace.DOWN)
         val type = block.type.key.toString()
         if (type !in types && block.type.key.key !in types) return false
