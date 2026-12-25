@@ -9,21 +9,24 @@ import org.bukkit.entity.Entity
 import org.bukkit.entity.Player
 import java.util.Locale
 import kotlin.math.hypot
+import kotlin.math.roundToInt
 
 /** The id of the core service and of its placeholder provider: `manimals:core`. */
 internal val CORE_ID: NamespacedId = NamespacedId.of("core")
 
 // The server ticks one second of movement.
 private const val TICKS_PER_SECOND = 20.0
+private const val PERCENT = 100
 
 /**
  * The values that both placeholder bridges show (R-BRG-07): the animals loaded now and, while a player rides one,
- * its speed in blocks a second and its mood. [mood] answers with the leading emotion of an animal.
+ * its speed in blocks a second, remaining stamina as a percentage and leading emotion.
  */
 internal class CorePlaceholders(
     private val tracked: () -> Int,
     private val animal: (Entity) -> Individual?,
     private val mood: (Individual) -> String,
+    private val stamina: (Individual) -> Double? = { null },
     private val vehicle: (Player) -> Entity? = { it.vehicle },
 ) : PlaceholderService {
     override val id: NamespacedId get() = CORE_ID
@@ -37,14 +40,14 @@ internal class CorePlaceholders(
                 tracked().toString()
             }
 
-            // Riding does not keep stamina yet (R-RIDE-04 comes with P4-07).
-            // TODO(Q-181)
             "mount_stamina" -> {
-                null
+                mount(player)?.let(animal)?.let(stamina)?.let {
+                    (it.coerceIn(0.0, 1.0) * PERCENT).roundToInt().toString()
+                }
             }
 
             "mount_speed" -> {
-                mount(player)?.let { speed(it) }
+                mount(player)?.takeIf { animal(it) != null }?.let(::speed)
             }
 
             // A scoreboard may expand placeholders anywhere. Reading an animal can bind its model and goals.

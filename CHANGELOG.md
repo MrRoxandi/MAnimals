@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Mount placeholders ignore unrelated vehicles and support remaining stamina as a whole percentage.
+
 - Animals with animation profiles now play equipment sounds once when entering a state.
 
 - Cosmetics now show and hide sized parts such as `part#saddle/leather@large` correctly.
