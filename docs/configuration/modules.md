@@ -70,6 +70,9 @@ Bridges require the matching plugin. Each file takes just `enabled`:
 `bridge-roseloot`, `bridge-worldguard`. MarriageMaster supplies family
 groups to `ownership`.
 
+With `needs` off, `feeding` still uses each species' diet for treats and
+taming. The animal's saved hunger, thirst and weight stay unchanged.
+
 `simulation` controls module simulation turns and catch-up. Behavior and
 growth have separate switches. `storage` controls saddle storage. Saving
 animals, binding their bodies and recovering existing cargo on death remain

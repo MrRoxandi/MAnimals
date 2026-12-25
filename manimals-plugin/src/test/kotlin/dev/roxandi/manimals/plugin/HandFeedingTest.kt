@@ -34,6 +34,59 @@ import org.mockbukkit.mockbukkit.MockBukkit
 import org.mockbukkit.mockbukkit.ServerMock
 import java.util.UUID
 
+class FeedingWithoutNeedsTest {
+    @Test
+    fun `a favorite still tames without changing dormant hunger or weight`() {
+        val server =
+            MockBukkit.mock(
+                object : ServerMock() {
+                    override fun isOwnedByCurrentRegion(entity: Entity) = true
+                },
+            )
+        try {
+            val plugin = MockBukkit.createMockPlugin("MAnimals")
+            val root = plugin.dataFolder
+            root.resolve("modules").mkdirs()
+            root.resolve("modules/needs.yaml").writeText("enabled: false")
+            root.resolve("config.yml").writeText("taming: {feeding: {base: 1, max: 1}}")
+            val core = MAnimalsCore(plugin, goals = GoalController { _, _ -> }, effects = NoEffects)
+            core.onLoad(BuiltinModules.modules(core, root.toPath()) + tamingModule(plugin, core))
+            core.onEnable()
+            try {
+                val world = server.addSimpleWorld("farm")
+                val body = world.spawnEntity(world.spawnLocation, EntityType.CAT)
+                val player = server.addPlayer()
+                val needs = mapOf(NamespacedId.of("hunger") to 30.0)
+                val cat =
+                    Individual(
+                        UUID(0, player.uniqueId.mostSignificantBits xor core.gameTick()),
+                        NamespacedId.of("cat"),
+                        null,
+                        1,
+                        emptyMap(),
+                        needs = needs,
+                        weight = 0.6,
+                    )
+                val codec = IndividualCodec()
+                codec.write(body.persistentDataContainer, cat)
+                val binder = core.animals() as AnimalBinder
+                binder.bind(body)
+                player.inventory.setItemInMainHand(ItemStack(Material.SALMON))
+                assertFalse(PlayerInteractEntityEvent(player, body).callEvent())
+                assertEquals(player.uniqueId, core.taming()?.owner(cat))
+                binder.release(body)
+                val saved = checkNotNull(codec.read(body.persistentDataContainer))
+                assertEquals(needs, saved.needs)
+                assertEquals(cat.weight, saved.weight)
+            } finally {
+                core.onDisable()
+            }
+        } finally {
+            MockBukkit.unmock()
+        }
+    }
+}
+
 @Tag("R-TAME-02")
 class HandFeedingTest {
     private val server =

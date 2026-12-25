@@ -98,7 +98,8 @@ public class ModuleFiles internal constructor(
     internal fun active(spec: CompiledSpecies): CompiledSpecies =
         spec.copy(
             removedGoals = if (enabled("behavior")) spec.removedGoals else emptySet(),
-            needs = if (enabled("needs")) spec.needs else emptyMap(),
+            // Feeding still needs the species diet when hunger simulation is disabled.
+            needs = if (enabled("needs") || enabled("feeding")) spec.needs else emptyMap(),
             genes = if (enabled("genetics")) spec.genes else emptyMap(),
             traits = if (enabled("genetics")) spec.traits else emptyMap(),
             personality = if (enabled("personality")) spec.personality else emptyMap(),

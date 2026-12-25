@@ -327,6 +327,7 @@ public class MAnimalsCore(
                     null
                 }
             },
+            needsEnabled = moduleFiles.enabled("needs"),
         )
 
     /** The text of `lang/` for the card and for anything else a module shows (R-CFG-14). */

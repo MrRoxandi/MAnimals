@@ -26,6 +26,7 @@ internal class CoreControl(
     private val moodOf: (Animal) -> String = { CALM },
     private val delivery: ProductDelivery? = null,
     private val station: (Location) -> NamespacedId? = { null },
+    private val needsEnabled: Boolean = true,
 ) : AnimalControl {
     override fun body(animal: Animal) = animals.bodyOf(animal)
 
@@ -89,6 +90,7 @@ internal class CoreControl(
         animal: Animal,
         values: Map<NamespacedId, Double>,
     ) {
+        if (!needsEnabled) return
         val kept = values.mapValues { it.value.coerceIn(0.0, FULL_SATISFACTION) }
         animals.update(animal) { it.copy(needs = it.needs + kept) }
     }
@@ -99,6 +101,7 @@ internal class CoreControl(
         animal: Animal,
         value: Double,
     ) {
+        if (!needsEnabled) return
         val kept = value.coerceIn(0.0, 1.0)
         animals.update(animal) { it.copy(weight = kept) }
     }
