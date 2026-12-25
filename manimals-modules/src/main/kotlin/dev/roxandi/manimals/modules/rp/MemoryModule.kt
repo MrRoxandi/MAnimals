@@ -34,6 +34,7 @@ internal interface InspectionCooldown {
 public class MemoryModule(
     private val services: MAnimals,
     private val plugin: Plugin,
+    private val scarsEnabled: Boolean = true,
 ) : AnimalModule,
     AnimalMemory,
     InspectionCooldown,
@@ -74,7 +75,8 @@ public class MemoryModule(
         player: UUID,
     ): Double = read(animal)?.scores?.get(player) ?: 0.0
 
-    override fun scars(animal: Animal): Set<String> = read(animal)?.scars.orEmpty().toSet()
+    override fun scars(animal: Animal): Set<String> =
+        if (scarsEnabled) read(animal)?.scars.orEmpty().toSet() else emptySet()
 
     override fun fed(
         animal: Animal,
@@ -127,7 +129,7 @@ public class MemoryModule(
         val data = read(animal) ?: return
         if (player != null) data.change(player, -settings.penalty, settings.limit)
         val random = SeededRandom(animal.id.leastSignificantBits xor services.gameTick())
-        if (scar(damage, settings.minimum, settings.chance, random.nextDouble())) {
+        if (scarsEnabled && scar(damage, settings.minimum, settings.chance, random.nextDouble())) {
             val available = marks(animal) - data.scars
             if (available.isNotEmpty()) {
                 data.scars.add(available[random.nextInt(available.size)])

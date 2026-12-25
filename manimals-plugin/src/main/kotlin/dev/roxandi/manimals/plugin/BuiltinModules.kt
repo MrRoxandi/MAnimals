@@ -60,8 +60,8 @@ internal fun rpModules(
     return listOf(
         RpCleanupModule(core, plugin),
         DocumentsModule(core, plugin, core::onAnimal, core.scheduler::runOnEntity),
-        MemoryModule(core, plugin),
-        InteractionModule(core, plugin, ::nearbyEntities),
+        MemoryModule(core, plugin, scarsEnabled = core.moduleFiles.enabled("scars")),
+        InteractionModule(core, plugin, ::nearbyEntities, enabled = core.moduleFiles::enabled),
     )
 }
 

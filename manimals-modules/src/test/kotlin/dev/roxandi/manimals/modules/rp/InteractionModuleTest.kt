@@ -88,6 +88,10 @@ class MemoryModuleTest {
         }
         assertEquals(-0.5, memory.attitude(animal, player.uniqueId))
         assertEquals(setOf("scar#head"), memory.scars(animal))
+        val hidden = MemoryModule(rig, plugin, scarsEnabled = false)
+        assertTrue(hidden.scars(animal).isEmpty())
+        hidden.hurt(animal, player.uniqueId, 10.0)
+        assertEquals(setOf("scar#head"), memory.scars(animal))
     }
 
     @Test

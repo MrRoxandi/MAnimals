@@ -46,6 +46,7 @@ public class InteractionModule(
     private val services: MAnimals,
     private val plugin: Plugin,
     private val nearbyEntities: (Location, Double) -> Collection<Entity>,
+    private val enabled: (String) -> Boolean = { true },
     private val memory: () -> AnimalMemory? = { services.modules().get(MemoryData.id) as? AnimalMemory },
 ) : AnimalModule,
     Listener {
@@ -59,7 +60,9 @@ public class InteractionModule(
         registries.moduleData.register(Bags)
     }
 
-    override fun onSimulate(turn: SimulationTurn) = workers.work(turn, settings)
+    override fun onSimulate(turn: SimulationTurn) {
+        if (enabled("workers")) workers.work(turn, settings)
+    }
 
     @EventHandler
     public fun unloadBags(event: AnimalDeathEvent) = Bags.drop(services.control(), event)
@@ -115,7 +118,7 @@ public class InteractionModule(
         player: Player,
         item: ItemStack,
     ): Boolean {
-        if (item.type != Material.CHEST || !workers.pack(animal)) {
+        if (item.type != Material.CHEST || !enabled("bags") || !workers.pack(animal)) {
             return player.isSneaking && act(animal, player, item, "body")
         }
         openBags(animal, player)
@@ -163,7 +166,8 @@ public class InteractionModule(
             tell(player, "rp.info", info)
         } else {
             if (!records.care(animal, player.uniqueId) { perform(action, player, body, item) }) return true
-            val gain = settings.trust * bonus(action, settings.rates, player::hasPermission)
+            val rates = if (enabled("professions")) settings.rates else emptyMap()
+            val gain = settings.trust * bonus(action, rates, player::hasPermission)
             services.taming()?.addTrust(animal, gain, "rp:$action")
         }
         services.control().emit(animal, "rp", values + ("action" to action))
@@ -187,7 +191,7 @@ public class InteractionModule(
 
             "leash" -> {
                 val holder =
-                    if (player.inventory.itemInOffHand.type == Material.STRING) {
+                    if (enabled("workers") && player.inventory.itemInOffHand.type == Material.STRING) {
                         workers.hitch(body, player, settings.radiusOfWork)
                     } else {
                         player

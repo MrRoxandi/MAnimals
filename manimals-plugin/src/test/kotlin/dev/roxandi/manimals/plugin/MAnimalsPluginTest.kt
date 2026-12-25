@@ -18,6 +18,31 @@ import java.util.UUID
 
 class MAnimalsPluginTest {
     @Test
+    fun `individual switches keep bundled content loadable`() {
+        MockBukkit.mock()
+        try {
+            val plugin = MockBukkit.load(MAnimalsPlugin::class.java)
+            val files =
+                plugin.dataFolder
+                    .resolve("modules")
+                    .listFiles()!!
+                    .sortedBy { it.name }
+            for (file in files) {
+                val original = file.readText()
+                plugin.core.onDisable()
+                file.writeText("enabled: false")
+                plugin.onLoad()
+                val report = plugin.core.validate()
+                assertTrue(!report.failed) { "${file.name}: ${report.diagnostics}" }
+                assertTrue(!plugin.core.moduleFiles.enabled(file.nameWithoutExtension))
+                file.writeText(original)
+            }
+        } finally {
+            MockBukkit.unmock()
+        }
+    }
+
+    @Test
     fun `pet uses the published module settings on reload and keeps startup registration`() {
         MockBukkit.mock()
         try {
@@ -62,7 +87,8 @@ class MAnimalsPluginTest {
             val plugin = MockBukkit.load(MAnimalsPlugin::class.java)
             assertTrue(plugin.isEnabled)
             val files = plugin.dataFolder.resolve("modules")
-            for (name in listOf("pet", "behavior", "feeding", "card", "taming", "needs", "bridge-worldguard")) {
+            val names = listOf("pet", "behavior", "feeding", "card", "taming", "needs", "bridge-worldguard")
+            for (name in names + listOf("scars", "professions", "workers", "bags")) {
                 assertTrue(files.resolve("$name.yaml").readText().contains("enabled: true"))
             }
             assertTrue(files.resolve("rp-memory.yaml").readText().contains("enabled: false"))

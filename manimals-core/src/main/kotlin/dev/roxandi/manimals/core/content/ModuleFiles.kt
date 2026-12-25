@@ -27,17 +27,21 @@ private val sections =
             "needs",
             "personality",
             "pet",
+            "professions",
+            "scars",
             "simulation",
             "stations",
             "taming",
+            "workers",
         )) {
             put(name, setOf(name))
         }
         put("genetics", setOf("traits"))
         put("ownership", setOf("limits", "owners_index", "whistle"))
-        put("rp-memory", setOf("memory", "scars"))
-        put("rp-interactions", setOf("rp", "professions", "workers"))
+        put("rp-memory", setOf("memory"))
+        put("rp-interactions", setOf("rp"))
         for (name in listOf(
+            "bags",
             "cosmetics",
             "drops",
             "growth",
