@@ -61,6 +61,6 @@ class PetBehaviorTest {
         val (world, horse) = horse()
         world.send("horse", BehaviorEvent("owner_join"))
         world.tick()
-        assertEquals("mood/excitement", horse.runtime.activePath("mood"))
+        assertEquals(0.5, horse.values["emotion(excitement)"])
     }
 }

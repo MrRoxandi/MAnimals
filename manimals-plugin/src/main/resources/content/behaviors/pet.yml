@@ -36,6 +36,7 @@ regions:
         priority: 80
       - on: command{name=guard} -> ^guard
         priority: 80
-  mood:
-    transitions:
-      - on: owner_join -> excitement
+triggers:
+  - on: owner_join
+    do:
+      - emotion{type=excitement, add=0.5}
