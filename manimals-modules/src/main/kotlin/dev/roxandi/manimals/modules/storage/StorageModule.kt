@@ -28,6 +28,7 @@ import org.bukkit.persistence.PersistentDataType
 import org.bukkit.plugin.Plugin
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executor
 
 /** Keeps an animal in an item that lets it out once (R-OWN-03). */
@@ -50,9 +51,9 @@ public class StorageModule(
     override val requires: Set<NamespacedId> = setOf(NamespacedId.of("ownership"))
 
     private val key = NamespacedKey(plugin, "stored")
-    private val storing =
-        java.util.concurrent.ConcurrentHashMap
-            .newKeySet<UUID>()
+    private val storing = ConcurrentHashMap.newKeySet<UUID>()
+    private val releasing = ConcurrentHashMap.newKeySet<UUID>()
+    private val claims = ReleaseClaims()
 
     override fun onEnable(snapshot: ContentSnapshot) {
         plugin.server.pluginManager.registerEvents(this, plugin)
@@ -62,6 +63,7 @@ public class StorageModule(
         HandlerList.unregisterAll(this as Listener)
         releasing.clear()
         storing.clear()
+        claims.close { plugin.logger.warning(it) }
     }
 
     public val isStoring: (UUID) -> Boolean = storing::contains
@@ -148,10 +150,7 @@ public class StorageModule(
                 it.displayName(Component.text(entry.name ?: entry.species.path))
             }
             body.remove()
-            player.inventory
-                .addItem(item)
-                .values
-                .forEach { player.world.dropItem(player.location, it) }
+            player.giveOrDrop(item)
             return item
         }
     }
@@ -164,10 +163,6 @@ public class StorageModule(
             ?.get(key, PersistentDataType.STRING)
             ?.let { runCatching { UUID.fromString(it) }.getOrNull() }
 
-    private val releasing =
-        java.util.concurrent.ConcurrentHashMap
-            .newKeySet<UUID>()
-
     override fun release(
         item: ItemStack,
         at: Location,
@@ -177,7 +172,7 @@ public class StorageModule(
         if (!releasing.add(token)) return null
         return try {
             // The synchronous Storage API executes each stage inline.
-            runCatching { restore(token, at, DIRECT, DIRECT) { true }.getNow(null) }
+            runCatching { restore(token, at, DIRECT, DIRECT, null).getNow(null) }
                 .onFailure { plugin.logger.warning("Cannot release $token: ${it.message}") }
                 .getOrNull()
         } finally {
@@ -190,18 +185,28 @@ public class StorageModule(
         at: Location,
         database: Executor,
         region: Executor,
-        valid: () -> Boolean,
+        use: SaddleUse?,
     ): CompletableFuture<Animal?> {
         val table = services.storedAnimals() ?: return CompletableFuture.completedFuture(null)
         return CompletableFuture
             .supplyAsync({ table.get(token) }, database)
-            .thenApplyAsync({ entry -> if (entry != null && valid()) prepare(entry, at) else null }, region)
+            .thenApplyAsync({ entry ->
+                if (entry != null &&
+                    (use == null || use.held() != null)
+                ) {
+                    prepare(entry, at)
+                } else {
+                    null
+                }
+            }, region)
             .thenApplyAsync({ attempt ->
-                attempt?.takeIf { it.existing || table.claim(token, it.previous, it.key) }
+                attempt?.takeIf { it.existing || claims.reserve(table, token, it.key) }
             }, database)
             .thenComposeAsync({ attempt ->
-                if (attempt == null) return@thenComposeAsync CompletableFuture.completedFuture(null)
-                val finish = materialize(table, token, attempt, at, valid())
+                if (attempt == null || (!attempt.existing && !claims.start(token))) {
+                    return@thenComposeAsync CompletableFuture.completedFuture(null)
+                }
+                val finish = materialize(table, token, attempt, at, use?.reserve() ?: true)
                 CompletableFuture.supplyAsync(finish, database)
             }, region)
     }
@@ -269,32 +274,80 @@ public class StorageModule(
         val at = block.location.add(face.modX + HALF, face.modY.toDouble(), face.modZ + HALF)
         if (!local(at)) return
         if (!releasing.add(id)) return
-        val player = event.player
+        val use = SaddleUse(event.player, at, id)
         val region = Executor { schedule(at, it::run) }
 
-        restore(id, at, Executor { runAsync(it::run) }, region) { held(player, at, id) != null }
+        restore(id, at, Executor { runAsync(it::run) }, region, use)
             .whenCompleteAsync({ animal, failure ->
                 try {
                     if (failure != null) plugin.logger.warning("Cannot release $id: ${failure.message}")
-                    if (animal != null) {
-                        held(player, at, id)?.let { stack ->
-                            player.inventory.setItemInMainHand(if (stack.amount == 1) null else stack.subtract())
-                        }
-                    }
+                    if (animal == null) use.refund()
                 } finally {
                     releasing.remove(id)
                 }
             }, region)
     }
 
-    private fun held(
-        player: Player,
-        at: Location,
-        id: UUID,
-    ): ItemStack? {
-        if (id !in releasing || !plugin.server.isOwnedByCurrentRegion(player)) return null
-        if (!player.isOnline || player.world != at.world) return null
-        return player.inventory.itemInMainHand.takeIf { token(it) == id }
+    private inner class SaddleUse(
+        val player: Player,
+        val at: Location,
+        val id: UUID,
+    ) {
+        private var reserved: ItemStack? = null
+
+        fun held(): ItemStack? {
+            if (id !in releasing || !plugin.server.isOwnedByCurrentRegion(player)) return null
+            if (!player.isOnline || player.world != at.world) return null
+            return player.inventory.itemInMainHand.takeIf { token(it) == id }
+        }
+
+        fun reserve(): Boolean {
+            val stack = held() ?: return false
+            reserved = stack.clone().apply { amount = 1 }
+            player.inventory.setItemInMainHand(if (stack.amount == 1) null else stack.subtract())
+            return true
+        }
+
+        fun refund() {
+            val item = reserved ?: return
+            if (plugin.server.isOwnedByCurrentRegion(player) && player.isOnline) {
+                player.giveOrDrop(item)
+            } else {
+                at.world.dropItem(at, item)
+            }
+        }
+    }
+}
+
+private fun Player.giveOrDrop(item: ItemStack) {
+    inventory.addItem(item).values.forEach { world.dropItem(location, it) }
+}
+
+// Only claims whose region task has not begun can safely be undone on shutdown.
+private class ReleaseClaims {
+    private val waiting = ConcurrentHashMap<UUID, () -> Boolean>()
+    private var closed = false
+
+    @Synchronized
+    fun reserve(
+        table: StoredAnimals,
+        token: UUID,
+        key: String,
+    ): Boolean {
+        if (closed || !table.claim(token, null, key)) return false
+        waiting[token] = { table.claim(token, key, null) }
+        return true
+    }
+
+    fun start(token: UUID): Boolean = waiting.remove(token) != null
+
+    @Synchronized
+    fun close(warn: (String) -> Unit) {
+        closed = true
+        waiting.keys.forEach { token ->
+            val undo = waiting.remove(token) ?: return@forEach
+            if (!runCatching(undo).getOrDefault(false)) warn("Could not clear unstarted release of $token")
+        }
     }
 }
 

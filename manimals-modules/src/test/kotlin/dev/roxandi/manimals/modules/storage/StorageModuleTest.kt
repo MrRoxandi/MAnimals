@@ -558,10 +558,59 @@ class StorageModuleTest {
         assertEquals(Material.STONE, player.inventory.itemInMainHand.type)
         assertNull(rig.table.pending[module.token(item)])
         use()
-        repeat(3) { step() }
+        repeat(2) { step() }
+        assertFalse(player.inventory.contains(Material.SADDLE))
+        player.inventory.heldItemSlot = 1
+        step()
         assertEquals(1, spawned)
         assertTrue(rig.table.rows.isEmpty())
+        assertFalse(player.inventory.contains(Material.SADDLE))
         assertTrue(player.inventory.itemInMainHand.type.isAir)
+    }
+
+    @Test
+    fun `failed confirmation returns the reserved saddle without replacing the new held item`() {
+        val rig = Rig()
+        val database = ArrayDeque<() -> Unit>()
+        val region = ArrayDeque<() -> Unit>()
+        val module = module(rig, runAsync = database::addLast, schedule = { _, task -> region.addLast(task) })
+        val player = rig.server.addPlayer()
+        val item = checkNotNull(module.store(rig.add(1), player))
+        val block = rig.world.getBlockAt(5, 99, 5)
+        val event = PlayerInteractEvent(player, Action.RIGHT_CLICK_BLOCK, item, block, BlockFace.UP, EquipmentSlot.HAND)
+        module.used(event)
+        repeat(2) {
+            database.removeFirst()()
+            region.removeFirst()()
+        }
+        player.inventory.setItemInMainHand(ItemStack(Material.STONE))
+        rig.table.outage = true
+        database.removeFirst()()
+        region.removeFirst()()
+        assertEquals(Material.STONE, player.inventory.itemInMainHand.type)
+        assertEquals(module.token(item), player.inventory.getItem(1)?.let(module::token))
+        assertEquals(1, spawned)
+    }
+
+    @Test
+    fun `shutdown returns a claimed saddle when the spawn task has not started`() {
+        val rig = Rig()
+        val database = ArrayDeque<() -> Unit>()
+        val region = ArrayDeque<() -> Unit>()
+        val module = module(rig, runAsync = database::addLast, schedule = { _, task -> region.addLast(task) })
+        val player = rig.server.addPlayer()
+        val item = checkNotNull(module.store(rig.add(1), player))
+        val block = rig.world.getBlockAt(5, 99, 5)
+        val event = PlayerInteractEvent(player, Action.RIGHT_CLICK_BLOCK, item, block, BlockFace.UP, EquipmentSlot.HAND)
+        module.used(event)
+        database.removeFirst()()
+        region.removeFirst()()
+        database.removeFirst()()
+        assertNotNull(rig.table.pending[module.token(item)])
+        module.onDisable()
+        assertNull(rig.table.pending[module.token(item)])
+        assertNotNull(module(rig).release(item, block.location))
+        assertEquals(1, spawned)
     }
 
     @Test

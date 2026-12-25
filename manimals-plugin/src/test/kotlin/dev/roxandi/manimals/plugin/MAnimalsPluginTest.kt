@@ -28,7 +28,11 @@ class MAnimalsPluginTest {
                 plugin.core.onDisable()
                 files.resolve("$name.yaml").writeText("enabled: false")
                 plugin.onLoad()
-                assertTrue(plugin.core.modules.all().none { it.id == NamespacedId.of(dependent) }) { dependent }
+                assertTrue(
+                    plugin.core.modules
+                        .all()
+                        .none { it.id == NamespacedId.of(dependent) },
+                ) { dependent }
                 files.resolve("$name.yaml").writeText("enabled: true")
             }
         } finally {
