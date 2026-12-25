@@ -141,7 +141,7 @@ is `small`, `medium` or `large`.
 | --- | --- | --- |
 | `cos` | `cos#head@large` | A place where a cosmetic is attached |
 | `part` | `part#saddle/leather` | A built-in detail, written `part#<slot>/<variant>` |
-| `seat` | `seat#rider` | A seat |
+| `seat` | `seat#rider` | One passenger place. Paper positions passengers on the body. |
 | `fx` | `fx#mouth` | A place for effects |
 | `lead` | `lead#neck` | Where the lead is tied |
 | `harness` | `harness#back` | Where a cart or a plough is hitched |

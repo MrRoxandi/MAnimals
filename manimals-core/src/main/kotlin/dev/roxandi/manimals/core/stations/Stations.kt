@@ -49,6 +49,7 @@ internal data class StationKey(
 internal class Station(
     val type: StationType,
     val at: Location,
+    val index: Stations,
 ) {
     val key: StationKey = StationKey(StationChunk.of(at), at.blockX, at.blockY, at.blockZ)
 
@@ -89,12 +90,22 @@ public class Stations(
         add(type, block.location)
     }
 
+    internal fun cauldronChanged(
+        block: Block,
+        material: Material,
+    ) {
+        val type = typeOf(material)
+        if (stationAt(block)?.type == type) return
+        broken(block)
+        if (type != null) add(type, block.location)
+    }
+
     /** A station placed in a test or by an addon; the same place replaces the old station. */
     internal fun add(
         type: StationType,
         at: Location,
     ) {
-        val station = Station(type, at.clone())
+        val station = Station(type, at.clone(), this)
         chunks.compute(station.key.chunk) { _, list -> list.orEmpty().filterNot { it.key == station.key } + station }
     }
 

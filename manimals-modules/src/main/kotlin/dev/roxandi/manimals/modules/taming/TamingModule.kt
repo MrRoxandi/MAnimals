@@ -6,7 +6,6 @@ import dev.roxandi.manimals.api.AnimalModule
 import dev.roxandi.manimals.api.AnimalOwnershipTransfer
 import dev.roxandi.manimals.api.AnimalTameEvent
 import dev.roxandi.manimals.api.BondReasons
-import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.ContentSnapshot
 import dev.roxandi.manimals.api.MAnimals
 import dev.roxandi.manimals.api.NamespacedId
@@ -15,6 +14,7 @@ import dev.roxandi.manimals.api.SimulationTurn
 import dev.roxandi.manimals.api.Taming
 import dev.roxandi.manimals.api.TamingMethods
 import dev.roxandi.manimals.engine.random.SeededRandom
+import dev.roxandi.manimals.modules.settings
 import dev.roxandi.manimals.modules.taming.config.tamingRules
 import dev.roxandi.manimals.modules.taming.domain.MAX_TRUST
 import dev.roxandi.manimals.modules.taming.domain.TamingRules
@@ -25,17 +25,15 @@ import dev.roxandi.manimals.modules.taming.domain.feedingChance
 import dev.roxandi.manimals.modules.taming.domain.hold
 import dev.roxandi.manimals.modules.taming.domain.treat
 import dev.roxandi.manimals.modules.taming.domain.upkeep
-import dev.roxandi.quill.core.MapNode
-import dev.roxandi.quill.core.YamlLoader
 import net.kyori.adventure.text.minimessage.MiniMessage
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
+import org.bukkit.event.EventPriority
 import org.bukkit.event.HandlerList
 import org.bukkit.event.Listener
-import org.bukkit.event.entity.EntityDamageByEntityEvent
+import org.bukkit.event.entity.EntityDamageEvent
 import org.bukkit.inventory.ItemStack
 import org.bukkit.plugin.Plugin
-import java.nio.file.Files
 import java.nio.file.Path
 import java.util.UUID
 
@@ -51,23 +49,21 @@ public class TamingModule(
     Listener {
     override val id: NamespacedId = NamespacedId.of("taming")
 
-    private lateinit var registries: Registries
     private val control get() = services.control()
 
     @Volatile
     private var rules = TamingRules()
 
     override fun onLoad(registries: Registries) {
-        this.registries = registries
         registries.moduleData.register(TamingData)
     }
 
     override fun onEnable(snapshot: ContentSnapshot) {
-        readRules()
+        readRules(snapshot)
         plugin.server.pluginManager.registerEvents(this, plugin)
     }
 
-    override fun onReload(snapshot: ContentSnapshot) = readRules()
+    override fun onReload(snapshot: ContentSnapshot) = readRules(snapshot)
 
     override fun onDisable() = HandlerList.unregisterAll(this as Listener)
 
@@ -138,46 +134,43 @@ public class TamingModule(
         return true
     }
 
-    @Suppress("CyclomaticComplexMethod")
+    /** A favourite accepted from a hand. The animal snapshot still has the satisfaction from before the meal. */
+    public fun accept(
+        animal: Animal,
+        player: UUID,
+    ) {
+        val current = state(animal) ?: return
+        if (current.owner == player) {
+            treat(current, services.gameTick(), rules)?.let { change(animal, current, it, BondReasons.CARE) }
+        } else if (current.owner == null && allows(animal, TamingMethods.FEEDING)) {
+            val docility = animal.personality["docility"] ?: MIDDLE
+            val hunger = 1.0 - (animal.needs[HUNGER] ?: FULL) / FULL
+            val chance = feedingChance(rules, docility, hunger.coerceIn(0.0, 1.0))
+            if (roll(animal, player) < chance) tame(animal, player, TamingMethods.FEEDING, rules.startTrust)
+        }
+    }
+
     override fun onInteract(
         animal: Animal,
         player: Player,
         item: ItemStack,
     ): Boolean {
-        val species = services.species().get(animal.species)?.takeIf { it.taming.isNotEmpty() } ?: return false
-        val current = state(animal) ?: return false
+        if (!item.type.isAir || !allows(animal, TamingMethods.BREAKING)) return false
+        val current = state(animal)?.takeIf { it.owner == null } ?: return false
         val docility = animal.personality["docility"] ?: MIDDLE
-        val now = services.gameTick()
-        if (current.owner == null) {
-            if (TamingMethods.FEEDING in species.taming && favourite(species, item)) {
-                val hunger = 1.0 - (control.needs(animal)[HUNGER] ?: FULL) / FULL
-                val chance = feedingChance(rules, docility, hunger.coerceIn(0.0, 1.0))
-                if (roll(animal, player.uniqueId) <
-                    chance
-                ) {
-                    tame(animal, player.uniqueId, TamingMethods.FEEDING, rules.startTrust)
-                }
-                return false
-            }
-            if (TamingMethods.BREAKING in species.taming && item.type.isAir) {
-                val (next, done) = hold(current, now, rules, docility)
-                control.writeData(animal, TamingData, next)
-                val tamed = done && tame(animal, player.uniqueId, TamingMethods.BREAKING, rules.startTrust)
-                say(player, if (tamed) "taming.broken" else "taming.holding")
-                return true
-            }
-            return false
-        }
-        if (current.owner == player.uniqueId && favourite(species, item)) {
-            treat(current, now, rules)?.let { change(animal, current, it, BondReasons.CARE) }
-        }
-        return false
+        val (next, done) = hold(current, services.gameTick(), rules, docility)
+        control.writeData(animal, TamingData, next)
+        val tamed = done && tame(animal, player.uniqueId, TamingMethods.BREAKING, rules.startTrust)
+        say(player, if (tamed) "taming.broken" else "taming.holding")
+        return true
     }
 
-    @EventHandler(ignoreCancelled = true)
-    public fun struck(event: EntityDamageByEntityEvent) {
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public fun struck(event: EntityDamageEvent) {
+        if (event.finalDamage <= 0) return
+        val attacker = event.damageSource.causingEntity as? Player ?: return
         val animal = services.animals().get(event.entity) ?: return
-        val current = state(animal)?.takeIf { it.owner != null && it.owner == event.damager.uniqueId } ?: return
+        val current = state(animal)?.takeIf { it.owner == attacker.uniqueId } ?: return
         change(animal, current, beaten(current, services.gameTick(), rules), BondReasons.HIT)
     }
 
@@ -229,14 +222,6 @@ public class TamingModule(
             ?.taming
             ?.contains(method) == true
 
-    private fun favourite(
-        species: CompiledSpecies,
-        item: ItemStack,
-    ): Boolean {
-        val favourite = species.needs[HUNGER]?.favorite ?: return false
-        return registries.itemProviders.refOf(item)?.toString() == favourite
-    }
-
     private fun roll(
         animal: Animal,
         player: UUID,
@@ -255,9 +240,8 @@ public class TamingModule(
             null
         }
 
-    private fun readRules() {
-        val text = dataFolder?.resolve("config.yml")?.takeIf(Files::isRegularFile)?.let(Files::readString)
-        rules = tamingRules(text?.let { YamlLoader.load("config.yml", it).root as? MapNode }, log)
+    private fun readRules(snapshot: ContentSnapshot) {
+        rules = tamingRules(snapshot.settings(dataFolder), log)
     }
 }
 

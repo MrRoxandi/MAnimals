@@ -80,7 +80,7 @@ private class FarmGoat(
 }
 
 /** The effects of the test world: the decisions of the behavior are measured, the movement and the sounds are not. */
-private object NoEffects : BehaviorEffects {
+internal object NoEffects : BehaviorEffects {
     override fun sound(
         at: Location,
         sound: String,

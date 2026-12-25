@@ -74,6 +74,14 @@ class ContentLoaderTest {
     }
 
     @Test
+    fun `explicit seats warn without blocking the species`() {
+        file("species/horse.yml", "body: { type: HORSE }\nriding: { seats: [seat#rider] }")
+        val report = loader().reload()
+        assertFalse(report.failed)
+        assertTrue(report.diagnostics.any { "riding.seats" in it.message })
+    }
+
+    @Test
     fun `a species is merged with its template`() {
         file("templates/base.yml", "name: base\nbody: { type: HORSE }")
         file("species/horse.yml", "extends: base\nname: horse")

@@ -40,6 +40,7 @@ public class ReproductionModule(
     private val nextTick: (Entity, Long, () -> Unit) -> Unit,
     private val forEachLoaded: ((Entity) -> Unit) -> Unit,
     private val nearbyEntities: (Location, Double) -> Collection<Entity>,
+    private val canImprint: (UUID) -> Boolean,
 ) : AnimalModule,
     Reproduction {
     override val id: NamespacedId = NamespacedId.of("reproduction")
@@ -108,7 +109,7 @@ public class ReproductionModule(
         right: String,
     ): Boolean =
         player.hasPermission("manimals.ownership.bypass") ||
-            services.ownership()?.can(animal, player.uniqueId, right) != false
+            (services.ownership()?.can(animal, player.uniqueId, right) ?: (right == AccessRights.BREED))
 
     private fun selectPartner(
         animal: Animal,
@@ -260,7 +261,11 @@ public class ReproductionModule(
         val reproduction = services.species().get(dam.species)?.reproduction ?: return
         val stored = state(dam) ?: return
         val pregnancy = stored.pregnancy ?: return
-        if (services.gameTick() < pregnancy.due || turn.catchUp) return
+        if (turn.catchUp) {
+            pauseUnsimulatedTime(turn, stored, pregnancy)
+            return
+        }
+        if (services.gameTick() < pregnancy.due) return
         val body = control.body(dam) ?: return
         val inherited =
             services.genetics()?.offspring(
@@ -292,6 +297,23 @@ public class ReproductionModule(
         control.writeData(dam, ReproductionData, stored.copy(pregnancy = next))
     }
 
+    private fun pauseUnsimulatedTime(
+        turn: SimulationTurn,
+        stored: BreedingState,
+        pregnancy: Pregnancy,
+    ) {
+        val body = control.body(turn.animal) ?: return
+        val seen = lastSavedTick(body.persistentDataContainer) ?: return
+        val skipped = services.gameTick() - seen - turn.elapsed
+        if (skipped <= 0) return
+        val shifted =
+            stored.copy(
+                pregnancy = pregnancy.copy(due = deadline(pregnancy.due, skipped)),
+                cooldownUntil = deadline(stored.cooldownUntil, skipped),
+            )
+        control.writeData(turn.animal, ReproductionData, shifted)
+    }
+
     private fun birth(
         species: NamespacedId,
         parents: Parents,
@@ -301,6 +323,7 @@ public class ReproductionModule(
     ): Boolean {
         val pre = AnimalBirthEvent.Pre(species, parents, where.clone(), inherited)
         if (!pre.callEvent()) return false
+        if (imprint?.owner == true && !canImprint(imprint.player)) return false
         val child = services.spawner().spawnOffspring(species, where, pre.offspring) ?: return false
         if (imprint != null) control.writeData(child, ReproductionData, BreedingState(imprint = imprint))
         services.pedigree()?.birth(child.id, parents.sire, parents.dam, species, child.breed, services.gameTick())

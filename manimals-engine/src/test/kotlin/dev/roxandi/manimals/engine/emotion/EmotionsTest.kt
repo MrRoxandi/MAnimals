@@ -135,6 +135,9 @@ class EmotionsTest {
     @Test
     @Tag("R-EMO-05")
     fun `fear turns into panic only for a coward`() {
+        val direct = EmotionState(mapOf("panic" to 1.0, "joy" to 0.6))
+        assertEquals("joy", emotions.leading(direct, bravery = 0.3, now = 0))
+        assertEquals("panic", emotions.leading(direct, bravery = 0.1, now = 0))
         val afraid = EmotionState(mapOf("fear" to 0.9), at = 0)
         assertEquals("panic", emotions.leading(afraid, bravery = 0.1, now = 0))
         assertEquals("fear", emotions.leading(afraid, bravery = 0.3, now = 0))

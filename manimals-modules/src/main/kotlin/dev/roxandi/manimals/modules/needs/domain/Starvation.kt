@@ -45,15 +45,29 @@ public object Starvation {
         elapsed: Long,
         rules: WeightRules = WeightRules(),
     ): BodyState {
-        val starving = hunger <= 0.0
-        val lost = if (starving) rules.lossPerDay * elapsed / TICKS_PER_DAY else 0.0
-        val next = (weight - lost).coerceIn(rules.minimum, 1.0)
-        val damage =
+        val hungry = if (hunger <= 0.0) elapsed.toDouble() else 0.0
+        val thirsty = if (thirst <= 0.0) elapsed.toDouble() else 0.0
+        return losses(weight, hungry, thirsty, rules)
+    }
+
+    internal fun losses(
+        weight: Double,
+        hungryTicks: Double,
+        thirstyTicks: Double,
+        rules: WeightRules,
+    ): BodyState {
+        val untilMinimum =
             when {
-                thirst <= 0.0 -> rules.thirstDamagePerHour * elapsed / TICKS_PER_HOUR
-                starving && next <= rules.minimum -> rules.starveDamagePerHour * elapsed / TICKS_PER_HOUR
-                else -> 0.0
+                weight <= rules.minimum -> 0.0
+                rules.lossPerDay == 0.0 -> Double.POSITIVE_INFINITY
+                else -> (weight - rules.minimum) * TICKS_PER_DAY / rules.lossPerDay
             }
-        return BodyState(next, damage * rules.mortality)
+        // Both intervals end at the end of the turn. Dehydration takes precedence where they overlap.
+        val starvingTicks = (hungryTicks - untilMinimum - thirstyTicks).coerceAtLeast(0.0)
+        val damage = rules.starveDamagePerHour * starvingTicks + rules.thirstDamagePerHour * thirstyTicks
+        return BodyState(
+            weight = (weight - rules.lossPerDay * hungryTicks / TICKS_PER_DAY).coerceIn(rules.minimum, 1.0),
+            damage = damage / TICKS_PER_HOUR * rules.mortality,
+        )
     }
 }

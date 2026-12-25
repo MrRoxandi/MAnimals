@@ -294,6 +294,7 @@ internal object CommandMechanic : Mechanic("command", { required("cmd", TEXT) })
  */
 internal object EatCropMechanic : Mechanic("eat_crop", plugin = CUSTOM_CROPS) {
     override fun apply(use: MechanicUse) {
+        if (!use.self.feedingEnabled) return
         val provider = use.crops() ?: return
         val crop =
             use.target

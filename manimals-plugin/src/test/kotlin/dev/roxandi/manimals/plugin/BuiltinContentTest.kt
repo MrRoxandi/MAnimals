@@ -49,6 +49,21 @@ class BuiltinContentTest {
     private val examples = listOf("chicken", "cow", "dog", "drake", "duck", "goat", "horse", "sheep")
 
     @Test
+    @Tag("R-RIDE-03")
+    fun `a newly broken adult can ride with the example settings`() {
+        withContent { snapshot ->
+            for (name in listOf("drake", "horse")) {
+                val mount = snapshot.species.getValue(NamespacedId.of(name))
+                assertTrue("breaking" in mount.taming, name)
+                val riding = checkNotNull(mount.riding)
+                assertTrue(riding.minTrust in 0.1..10.0, name)
+                assertTrue(riding.requires.isEmpty(), name)
+                assertTrue(mount.stages.single { it.name == "adult" }.rideable != false, name)
+            }
+        }
+    }
+
+    @Test
     fun `working dogs switch from gathering to guarding and can stand down`() {
         withContent { snapshot ->
             val world = SimWorld(seed = 7)

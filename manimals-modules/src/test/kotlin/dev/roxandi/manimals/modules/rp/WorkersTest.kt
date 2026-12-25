@@ -49,6 +49,21 @@ class WorkersTest {
     fun stop() = MockBukkit.unmock()
 
     @Test
+    fun `disabled worker tasks bags and profession bonuses leave base gestures available`() {
+        rig.bodyOf = body
+        rig.skinOwner = player.uniqueId
+        rig.slots = mapOf("bags" to CosmeticSlotSpec(0, emptyList(), 1))
+        val basic = InteractionModule(rig, plugin, ::nearbyEntities, enabled = { false }) { memory }
+        player.addAttachment(plugin, "manimals.profession.trainer", true)
+        assertTrue(basic.onInteract(rig.pony, player, ItemStack(Material.STICK)))
+        assertEquals(1.0, rig.trust)
+        assertFalse(basic.onInteract(rig.pony, player, ItemStack(Material.CHEST)))
+        rig.pony.livedTicks = basic.settings.interval
+        basic.onSimulate(SimulationTurn(rig.pony, Lod.FULL, 1))
+        assertTrue(checked.isEmpty())
+    }
+
+    @Test
     fun `an untrained player can train and a trainer gains configured trust once`() {
         rig.bodyOf = body
         val yaml = "professions: {trainer: 3, groom: 0.5}"
@@ -106,6 +121,16 @@ class WorkersTest {
         activity = "activity/gather"
         actions.onSimulate(turn)
         assertEquals(listOf("activity/watch", activity), checked)
+    }
+
+    @Test
+    fun `a non canine watch state never searches for monsters`() {
+        rig.skinOwner = player.uniqueId
+        rig.bodyOf = body
+        body.location = Location(rig.world, 40.0, 100.0, 40.0)
+        activity = "activity/watch"
+        val module = InteractionModule(rig, plugin, { _, _ -> error("unexpected guard patrol") })
+        module.onSimulate(SimulationTurn(rig.pony, Lod.FULL, 1))
     }
 
     @Test

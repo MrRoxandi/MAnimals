@@ -10,6 +10,33 @@ import org.junit.jupiter.api.Test
 
 class HerdTest {
     @Test
+    @Tag("R-HERD-01")
+    fun `the leader election compares all ages at the same tick`() {
+        val behavior = "regions: { activity: { initial: idle, states: { idle: {} } } }"
+        val sheep = horse(behavior, "tags: ['#herd']")
+        BehaviorRig(mutableMapOf("species/sheep.yml" to sheep)).use { rig ->
+            assertFalse(rig.load().failed)
+            rig.spawn("sheep")
+            rig.spawn("sheep", x = 1.0)
+            var ages = emptyList<Long>()
+            rig.herd =
+                object : Herd {
+                    override fun leader(adults: Collection<Animal>): Animal? {
+                        ages = adults.map { it.livedTicks }
+                        return adults.maxByOrNull { it.livedTicks }
+                    }
+
+                    override fun defends(
+                        animal: Animal,
+                        threshold: Double,
+                    ) = false
+                }
+            rig.run(6)
+            assertEquals(listOf(6L, 6L), ages)
+        }
+    }
+
+    @Test
     @Tag("R-HERD-03")
     fun `S-04 one sheep sees a wolf and the alarm reaches the far ram through the flock`() {
         val behavior = """

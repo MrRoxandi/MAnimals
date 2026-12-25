@@ -75,12 +75,12 @@ public class AnimalCard(
         }
     }
 
-    @EventHandler(priority = EventPriority.MONITOR)
+    // Read the original hand before feeding can empty it and before the core cancels vanilla carrier clicks.
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
     public fun clicked(event: PlayerInteractEntityEvent) {
         val player = event.player
         val item = player.inventory.itemInMainHand.type
         val settings = services.card()
-        // Carrier clicks are cancelled by the core; an empty hand or a spyglass does not trigger feeding.
         val enabled = settings.gui || settings.chat
         val cardItem = item.isAir || item == Material.SPYGLASS
         val deliberate = event.hand == EquipmentSlot.HAND && player.isSneaking

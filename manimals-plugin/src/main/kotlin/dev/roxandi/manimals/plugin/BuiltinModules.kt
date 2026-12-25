@@ -21,6 +21,7 @@ import dev.roxandi.manimals.modules.riding.RidingModule
 import dev.roxandi.manimals.modules.rp.DocumentsModule
 import dev.roxandi.manimals.modules.rp.InteractionModule
 import dev.roxandi.manimals.modules.rp.MemoryModule
+import dev.roxandi.manimals.modules.rp.RpCleanupModule
 import dev.roxandi.manimals.modules.skins.SkinsModule
 import dev.roxandi.manimals.modules.storage.StorageModule
 import dev.roxandi.manimals.modules.taming.TamingModule
@@ -37,12 +38,16 @@ internal fun reproductionModule(
         core.scheduler::runOnEntityLater,
         core::onPreloaded,
         ::nearbyEntities,
+        canImprint = { owner -> (core.ownership() as? OwnershipModule)?.canImprint(owner) == true },
     )
 
 internal fun tamingModule(
     plugin: Plugin,
     core: MAnimalsCore,
-): AnimalModule = TamingModule(core, plugin, plugin.dataFolder.toPath(), plugin.logger::warning)
+): AnimalModule =
+    TamingModule(core, plugin, plugin.dataFolder.toPath(), plugin.logger::warning).also { module ->
+        core.onTreat = { animal, player -> if (core.taming() === module) module.accept(animal, player) }
+    }
 
 internal fun appearanceModules(core: MAnimalsCore): List<AnimalModule> =
     listOf(CosmeticsModule(core), SkinsModule(core))
@@ -50,15 +55,13 @@ internal fun appearanceModules(core: MAnimalsCore): List<AnimalModule> =
 internal fun rpModules(
     plugin: Plugin,
     core: MAnimalsCore,
-    enabled: Boolean,
-): List<AnimalModule> {
-    if (!enabled) return emptyList()
-    return listOf(
+): List<AnimalModule> =
+    listOf(
+        RpCleanupModule(core, plugin),
         DocumentsModule(core, plugin, core::onAnimal, core.scheduler::runOnEntity),
-        MemoryModule(core, plugin),
-        InteractionModule(core, plugin, ::nearbyEntities),
+        MemoryModule(core, plugin, scarsEnabled = core.moduleFiles.enabled("scars")),
+        InteractionModule(core, plugin, ::nearbyEntities, enabled = core.moduleFiles::enabled),
     )
-}
 
 internal fun ridingModule(
     plugin: Plugin,
@@ -68,12 +71,21 @@ internal fun ridingModule(
 internal fun petModule(
     plugin: Plugin,
     core: MAnimalsCore,
-): AnimalModule = PetModule(core, plugin, plugin.dataFolder.toPath(), plugin.logger::warning)
+): AnimalModule =
+    PetModule(
+        core,
+        plugin,
+        plugin.dataFolder.toPath(),
+        plugin.logger::warning,
+        runAsync = core.scheduler::runAsync,
+        onAnimal = core::onAnimal,
+    )
 
 internal fun storageModule(
     plugin: Plugin,
     core: MAnimalsCore,
-): AnimalModule = StorageModule(core, plugin)
+): AnimalModule =
+    StorageModule(core, plugin, runAsync = core.scheduler::runAsync, schedule = core.scheduler::runAtRegion)
 
 internal fun ownershipModule(
     plugin: Plugin,
@@ -87,6 +99,8 @@ internal fun ownershipModule(
         plugin.logger::warning,
         core.scheduler::runAtRegion,
         core.scheduler::runOnEntity,
+        core.scheduler::runAsync,
+        core::isFood,
     ).also { ownership ->
         if (family) {
             plugin.server.pluginManager.getPlugin("MarriageMaster")?.let {
@@ -98,7 +112,7 @@ internal fun ownershipModule(
 internal fun healthModule(
     plugin: Plugin,
     core: MAnimalsCore,
-    roleplay: Boolean,
+    professions: Boolean,
 ): AnimalModule =
     HealthModule(
         core,
@@ -107,26 +121,24 @@ internal fun healthModule(
         core.scheduler::runOnEntity,
         core::stallDirt,
         ::nearbyEntities,
-        roleplay,
+        professions,
     )
 
-/**
- * The modules the plugin carries. A bridge is added only when its plugin is installed and `bridges.<name>` of
- * `config.yml` is not false (R-BRG-01).
- */
+/** A bridge requires both an installed plugin and an enabled module. */
 internal fun builtinModules(
     hasPlugin: (String) -> Boolean,
     enabled: (String) -> Boolean,
     version: String = "",
 ): List<AnimalModule> =
     buildList {
-        if (hasPlugin(CRAFT_ENGINE) && enabled(CRAFT_ENGINE_CONFIG)) add(CraftEngineBridge())
-        if (hasPlugin(CUSTOM_CROPS) && enabled(CUSTOM_CROPS_CONFIG)) add(CustomCropsBridge())
-        if (hasPlugin(ROSE_LOOT) && enabled(ROSE_LOOT_CONFIG)) add(RoseLootBridge())
-        if (hasPlugin(WORLD_GUARD) && enabled(WORLD_GUARD_CONFIG)) add(WorldGuardBridge())
-        if (hasPlugin(REALISTIC_SEASONS) && enabled(REALISTIC_SEASONS_CONFIG)) add(RealisticSeasonsBridge())
-        if (hasPlugin(PLACEHOLDER_API)) add(PlaceholderApiBridge(version))
-        if (hasPlugin(MINI_PLACEHOLDERS)) add(MiniPlaceholdersBridge(version))
+        fun active(name: String) = hasPlugin(name) && enabled(name.lowercase())
+        if (active(CRAFT_ENGINE)) add(CraftEngineBridge())
+        if (active(CUSTOM_CROPS)) add(CustomCropsBridge())
+        if (active(ROSE_LOOT)) add(RoseLootBridge())
+        if (active(WORLD_GUARD)) add(WorldGuardBridge())
+        if (active(REALISTIC_SEASONS)) add(RealisticSeasonsBridge())
+        if (active(PLACEHOLDER_API)) add(PlaceholderApiBridge(version))
+        if (active(MINI_PLACEHOLDERS)) add(MiniPlaceholdersBridge(version))
     }
 
 internal fun cardModule(
@@ -137,16 +149,10 @@ internal fun cardModule(
         core.scheduler.runOnEntityLater(player, 1, task)
     }, plugin.logger::warning)
 
-// The name of the plugin in `paper-plugin.yml` and the key of `bridges` in `config.yml`.
 private const val CRAFT_ENGINE = "CraftEngine"
-private const val CRAFT_ENGINE_CONFIG = "craftengine"
 private const val CUSTOM_CROPS = "CustomCrops"
-private const val CUSTOM_CROPS_CONFIG = "customcrops"
 private const val ROSE_LOOT = "RoseLoot"
-private const val ROSE_LOOT_CONFIG = "roseloot"
 private const val WORLD_GUARD = "WorldGuard"
-private const val WORLD_GUARD_CONFIG = "worldguard"
 private const val REALISTIC_SEASONS = "RealisticSeasons"
-private const val REALISTIC_SEASONS_CONFIG = "realisticseasons"
 private const val PLACEHOLDER_API = "PlaceholderAPI"
 private const val MINI_PLACEHOLDERS = "MiniPlaceholders"

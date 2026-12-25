@@ -2,6 +2,7 @@ package dev.roxandi.manimals.core.animal
 
 import com.destroystokyo.paper.event.entity.EntityAddToWorldEvent
 import com.destroystokyo.paper.event.entity.EntityRemoveFromWorldEvent
+import dev.roxandi.manimals.api.AnimalModule
 import dev.roxandi.manimals.api.BodySpec
 import dev.roxandi.manimals.api.CompiledSkin
 import dev.roxandi.manimals.api.CompiledSpecies
@@ -10,6 +11,7 @@ import dev.roxandi.manimals.api.GeneSpec
 import dev.roxandi.manimals.api.GrowthSpec
 import dev.roxandi.manimals.api.MovementClass
 import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.api.SimulationTurn
 import dev.roxandi.manimals.api.Species
 import dev.roxandi.manimals.api.StageAppearance
 import dev.roxandi.manimals.api.StageSpec
@@ -102,21 +104,97 @@ private fun species(
     removedGoals = setOf(PANIC),
 )
 
+private class TurnRecorder : AnimalModule {
+    override val id = NamespacedId.of("test", "recorder")
+    val turns = mutableListOf<SimulationTurn>()
+
+    override fun onSimulate(turn: SimulationTurn) {
+        turns += turn
+    }
+}
+
+private fun stage(
+    name: String,
+    model: String?,
+    duration: Long? = null,
+    scale: Double = 1.0,
+) = StageSpec(name, model, null, scale, duration, null)
+
+private fun catalog(content: Map<NamespacedId, CompiledSpecies>) =
+    object : Species {
+        override fun get(id: NamespacedId): CompiledSpecies? = content[id]
+
+        override fun all(): Collection<CompiledSpecies> = content.values
+    }
+
+class DisabledMechanicsTest {
+    @AfterEach
+    fun stop() = MockBukkit.unmock()
+
+    @Test
+    fun `disabled mechanics leave saved animal data intact and stop turns and growth`() {
+        val mock = MockBukkit.mock()
+        val world = BodyWorld(mock).also(mock::addWorld)
+        val horse =
+            species(
+                HORSE,
+                BodySpec.Vanilla(EntityType.HORSE),
+                mapOf("speed" to GeneSpec.Range(0.2, 0.3, 0.0, false)),
+            )
+        val service =
+            catalog(
+                mapOf(HORSE to horse.copy(stages = listOf(stage("baby", "foal", 5), stage("adult", "horse")))),
+            )
+        val clock = VirtualClock(1_000)
+        val codec = IndividualCodec()
+        val recorder = TurnRecorder()
+        val models = FakeModelBackend()
+        val binder =
+            AnimalBinder(
+                service,
+                codec,
+                { _, _ -> },
+                clock,
+                Now,
+                { 600 },
+                {},
+                Appearance({ models }) {},
+                simulation = { SimulationSettings(lod = LodSettings(fullRadius = Double.POSITIVE_INFINITY)) },
+                modules = { listOf(recorder) },
+                enabled = { false },
+            )
+        val spawner = CoreSpawner(service, codec, SeededRandom(1)) {}
+        val body = checkNotNull(spawner.spawnBody(HORSE, Location(world, 0.0, 5.0, 0.0), null, emptyMap())).body
+        val original = checkNotNull(codec.read(body.persistentDataContainer)).copy(stage = "baby")
+        codec.write(body.persistentDataContainer, original)
+        binder.bind(body)
+        binder.think(clock.tick)
+        clock.advanceTicks(10)
+        binder.think(clock.tick)
+        binder.animate()
+        val live = checkNotNull(binder.get(body))
+        assertEquals("baby", live.stage)
+        assertTrue(live.genes.isEmpty() && live.personality.isEmpty())
+        assertTrue(recorder.turns.isEmpty() && models.journal.none { it.startsWith("play") })
+        binder.release(body)
+        val saved = checkNotNull(codec.read(body.persistentDataContainer))
+        assertTrue(original.genes.isNotEmpty())
+        assertEquals(original.genes, saved.genes)
+        assertEquals(original.personality, saved.personality)
+    }
+}
+
 class AnimalBinderTest {
     private val speed = GeneSpec.Range(0.2, 0.3, 0.0, false)
     private val horse = species(HORSE, BodySpec.Vanilla(EntityType.HORSE), mapOf("speed" to speed))
     private val content = mutableMapOf(HORSE to horse, DRAKE to species(DRAKE, BodySpec.Carrier(3.0, 1.8)))
-    private val service =
-        object : Species {
-            override fun get(id: NamespacedId): CompiledSpecies? = content[id]
-
-            override fun all(): Collection<CompiledSpecies> = content.values
-        }
+    private val service = catalog(content)
     private val clock = VirtualClock(1_000)
     private val codec = IndividualCodec()
     private val removed = mutableListOf<Pair<Mob, Set<NamespacedId>>>()
     private val logs = mutableListOf<String>()
     private val models = FakeModelBackend()
+    private val recorder = TurnRecorder()
 
     private lateinit var mock: ServerMock
     private lateinit var location: Location
@@ -150,14 +228,8 @@ class AnimalBinderTest {
             Appearance({ models }) { logs += it },
             // The tests run the animals at full detail; the levels of detail have their own tests (LodTest).
             simulation = { SimulationSettings(lod = LodSettings(fullRadius = Double.POSITIVE_INFINITY)) },
+            modules = { listOf(recorder) },
         )
-
-    private fun stage(
-        name: String,
-        model: String?,
-        duration: Long? = null,
-        scale: Double = 1.0,
-    ) = StageSpec(name, model, null, scale, duration, null)
 
     /** Puts the animal of [body] into the stage [name] with [ticks] lived in it, as an older save would. */
     private fun putStage(
@@ -690,7 +762,12 @@ class AnimalBinderTest {
         binder.refresh()
 
         assertEquals(Gene.Number(0.5), live(body).genes["speed"])
+        tick(1)
         unload(body)
+        clock.advanceTicks(10)
+        binder.bind(body)
+        assertEquals(listOf(false, true), recorder.turns.map { it.catchUp })
+        assertEquals(listOf(Gene.Number(0.5), Gene.Number(0.5)), recorder.turns.map { it.animal.genes["speed"] })
         assertEquals(own, saved(body).genes["speed"])
     }
 

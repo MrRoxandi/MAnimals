@@ -3,10 +3,18 @@ package dev.roxandi.manimals.core.animal
 import dev.roxandi.manimals.api.AnimationLayer
 import dev.roxandi.manimals.api.AnimationProfile
 import dev.roxandi.manimals.api.ClipMarker
+import dev.roxandi.manimals.api.CosmeticEffects
 import dev.roxandi.manimals.api.MovementClass
+import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.engine.model.AnimationPlayer
+import dev.roxandi.manimals.engine.model.AnimationResolver
 import dev.roxandi.manimals.engine.model.AnimationSettings
 import dev.roxandi.manimals.engine.model.Pose
+import dev.roxandi.manimals.engine.random.SeededRandom
+import dev.roxandi.manimals.testkit.FakeModelBackend
 import org.bukkit.Location
+import org.bukkit.World
+import org.bukkit.entity.Entity
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
@@ -18,6 +26,43 @@ class ProfilePlayerTest {
 
     @AfterEach
     fun close() = MockBukkit.unmock()
+
+    @Test
+    fun `equipment sounds play once per state entry with and without a profile`() {
+        val sounds = mutableListOf<String>()
+        val world =
+            object : World by body.world {
+                override fun playSound(
+                    location: Location,
+                    sound: String,
+                    volume: Float,
+                    pitch: Float,
+                ) {
+                    sounds += sound
+                }
+            }
+        val entity =
+            object : Entity by body {
+                override fun getWorld(): World = world
+            }
+        val backend = FakeModelBackend()
+        val model = NamespacedId.of("test_bird")
+        val tracker = checkNotNull(backend.spawnTracker(body, model))
+        val settings = { AnimationSettings() }
+        val player = AnimationPlayer(AnimationResolver(setOf("idle")), { 1L }, settings, SeededRandom(1))
+        val animator = Animator(backend, tracker, model, entity, MovementClass.GROUND, player, settings, 0, 1.0)
+        animator.equipment = listOf(CosmeticEffects(sounds = mapOf("idle" to "bell")))
+        animator.tick(1)
+        animator.tick(2)
+        val roles = AnimationProfile(mapOf("ground.idle" to "idle"))
+        val profile = ProfilePlayer(entity, MovementClass.GROUND, roles, animator, settings, 1, 2) {}
+        profile.pose = Pose(animation = "walk")
+        profile.tick(3)
+        profile.pose = Pose()
+        profile.tick(4)
+        profile.tick(5)
+        assertEquals(listOf("bell", "bell"), sounds)
+    }
 
     @Test
     fun `a ground action uses the profile contact point without a model`() {

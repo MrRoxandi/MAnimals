@@ -1,7 +1,8 @@
 # Animal memory, gestures and scars
 
-**Off by default.** Set `rp.enabled` to `true` in `plugins/MAnimals/config.yml` as shown
-below and restart the server. This enables player memory, scars, gestures, emotes,
+**Off by default.** Set `enabled: true` in the [module files](../configuration/modules.md)
+`rp-memory.yaml`, `rp-interactions.yaml` and `rp-documents.yaml`, then restart
+the server. This enables player memory, scars, gestures, emotes,
 professions, pack animal interactions, passports, journals and theft checks.
 Taming and pet commands work without it. Existing RP settings alone do not enable RP.
 
@@ -40,7 +41,6 @@ memory:
   feed_gain: 0.05
   care_gain: 0.1
 rp:
-  enabled: true
   cooldown_ticks: 1200
   trust_gain: 1
   emote_radius: 0

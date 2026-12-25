@@ -88,6 +88,10 @@ class MemoryModuleTest {
         }
         assertEquals(-0.5, memory.attitude(animal, player.uniqueId))
         assertEquals(setOf("scar#head"), memory.scars(animal))
+        val hidden = MemoryModule(rig, plugin, scarsEnabled = false)
+        assertTrue(hidden.scars(animal).isEmpty())
+        hidden.hurt(animal, player.uniqueId, 10.0)
+        assertEquals(setOf("scar#head"), memory.scars(animal))
     }
 
     @Test
@@ -185,6 +189,9 @@ class InteractionModuleTest {
         val viewer = rig.server.addPlayer().apply { isSneaking = true }
         assertTrue(actions.onInteract(animal, viewer, ItemStack(Material.BOOK)))
         assertEquals("rp.info", viewer.nextMessage())
+        assertEquals(0.0, memory.attitude(animal, viewer.uniqueId))
+        assertTrue(actions.onInteract(animal, viewer, sugar))
+        assertEquals(1, sugar.amount)
     }
 
     @Test

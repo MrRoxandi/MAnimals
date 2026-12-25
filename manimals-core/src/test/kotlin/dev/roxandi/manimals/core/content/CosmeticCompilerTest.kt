@@ -1,5 +1,6 @@
 package dev.roxandi.manimals.core.content
 
+import dev.roxandi.manimals.api.CompiledBreed
 import dev.roxandi.manimals.api.CompiledSkin
 import dev.roxandi.manimals.api.CosmeticRender
 import dev.roxandi.manimals.api.CosmeticSlotSpec
@@ -48,6 +49,19 @@ class CosmeticCompilerTest {
         assertEquals(DiagnosticCode.SKIN_BONES, diagnostics.single().code)
         assertEquals("ERROR", diagnostics.single().severity.name)
         diagnostics.clear()
+        val common = skin.copy(stages = mapOf("*" to StageAppearance("ghost"), "adult" to StageAppearance(scale = 1.1)))
+        cosmeticMatrix(listOf(horse.copy(skins = mapOf("ghost" to common))), emptyList(), backend, diagnostics)
+        assertEquals(DiagnosticCode.SKIN_BONES, diagnostics.single().code)
+        diagnostics.clear()
+        val pony = CompiledBreed("pony", null, emptyMap(), mapOf("adult" to StageAppearance("ghost")))
+        val restricted =
+            horse.copy(
+                breeds = mapOf("pony" to pony),
+                skins = mapOf("ghost" to skin.copy(breeds = setOf("pony"))),
+            )
+        cosmeticMatrix(listOf(restricted), emptyList(), backend, diagnostics)
+        assertTrue(diagnostics.isEmpty(), diagnostics.toString())
+        diagnostics.clear()
         val paint = skin.copy(stages = mapOf("adult" to StageAppearance(textures = "paint")))
         val painted = horse.copy(skins = mapOf("ghost" to paint))
         cosmeticMatrix(listOf(painted), emptyList(), backend, diagnostics)
@@ -65,11 +79,11 @@ class CosmeticCompilerTest {
             )
         val backend =
             object : ModelBackend by FakeModelBackend() {
-                override fun listBones(model: NamespacedId) = setOf("cos#head@large", "part#hat")
+                override fun listBones(model: NamespacedId) = setOf("cos#head@large", "part#hat/blue@large", "part#bad")
             }
         val catalog =
             compile(
-                "hat" to "slot: head\nrender: {templates: {herd: {mode: part, part: hat}}}",
+                "hat" to "slot: head\nrender: {templates: {herd: {mode: part, part: hat/blue}}}",
                 "bow" to "slot: head\nrender: {default: {mode: attach, model: bow, bone: 'cos#head'}}",
                 "bad" to "slot: head\nrender: {default: {mode: part, part: missing}}",
                 "off" to "slot: head\nrender: {species: {horse: ~}, default: {mode: part, part: hat}}",
@@ -102,10 +116,14 @@ class CosmeticCompilerTest {
         @org.junit.jupiter.api.io.TempDir root: java.nio.file.Path,
     ) {
         val tuning = CosmeticTuning(root)
+        assertTrue(tuning.save("pack:bow", "horse", listOf("0", "1", "2", "2")))
+        val fits = tuning.read()
+        assertEquals(2.0, fits["pack:bow"]?.get("horse")?.scale)
+        assertFalse("pack" in fits)
         assertTrue(tuning.save("bow", "horse", listOf("0", "1", "2", "1.5")))
         assertTrue(tuning.save("bow", "pony", listOf("1", "0", "0", "1")))
         assertFalse(tuning.save("bow", "horse", listOf("0", "NaN", "2", "1")))
-        assertEquals(1.5, CosmeticTuning(root).read("bow")["horse"]?.scale)
+        assertEquals(1.5, CosmeticTuning(root).read()["bow"]?.get("horse")?.scale)
         assertFalse(tuning.save("bow", "horse", listOf("0", "1", "2", "0")))
         assertFalse(tuning.save("bow", "horse", listOf("1")))
         val file = root.resolve("data/cosmetic-fits.properties")

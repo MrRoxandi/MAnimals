@@ -10,6 +10,7 @@ Start with the [installation steps](../README.md#quick-start), then check the
 ## Configuration
 
 - [config.yml](configuration/config.md)
+- [Switch mechanics on or off](configuration/modules.md)
 - [Content packs](configuration/packs.md)
 - [Curves](configuration/curves.md)
 - [Species and breeds](configuration/species.md)

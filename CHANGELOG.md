@@ -2,7 +2,49 @@
 
 ## [Unreleased]
 
-- Roleplay is now opt-in. Set `rp.enabled: true` in `config.yml` and restart to enable
+## [0.2.0] - 2026-12-25
+
+- Switch individual mechanics and integrations in [modules/*.yaml](docs/configuration/modules.md).
+  Restart for `enabled` changes. Use `/ma reload` to apply settings. Existing `config.yml` values
+  seed missing roleplay and integration switches and supply defaults for module settings.
+- Disabling genetics pauses reproduction, including incubation. Riding requires simulation and pet
+  commands require behavior. Recording injuries preserves passports when taming is disabled.
+- Invalid initial content now stops startup before opening a fallback database. Failed reloads
+  keep the previous settings. Uncertain saddle releases retain their snapshots and block repeats.
+- `/animals store` saves in the background and rechecks access and cargo before issuing a saddle.
+  Switching slots during release consumes the correct saddle. An orderly shutdown clears release
+  attempts that have not yet started spawning.
+  Denied item use no longer releases an animal. Cancelled deaths preserve the animal and its cargo.
+- Disabling ownership locks equipment, skin changes and transfers. Castration then requires the
+  ownership bypass. Existing fertile eggs remain protected with reproduction off. Disabling feeding
+  leaves grass and crops untouched.
+- Feeding the last item can tame an animal without opening its card. Favorite foods accept ration
+  names. Damage from an owner's projectile now counts toward trust loss.
+- Sleeping animals retain elapsed time across unloads. Catch-up respects stage changes, needs,
+  pregnancy limits and death. Grazing rechecks the block before consuming it.
+- Corrected product cooldowns after reload, cauldron updates, treatment rolls, inherited gene limits,
+  panic, movement without a target and behavior history after reload.
+- Managers can use a loaded animal's UUID for storage and pet commands. Ownership limits apply
+  before imprinting. Disabling roleplay preserves cargo recovery and invalidates obsolete seals.
+- Fixed negative block coordinates, namespaced cosmetic fits, and PlaceholderAPI behavior text.
+
+- Mount placeholders ignore unrelated vehicles and support remaining stamina as a whole percentage.
+
+- Animals with animation profiles now play equipment sounds once when entering a state.
+
+- Cosmetics now show and hide sized parts such as `part#saddle/leather@large` correctly.
+
+- Skin checks now include shared models and compare their bones with the applicable breeds and natural variants.
+
+- The cosmetics module releases model trackers when animals unload and avoids redrawing freshly equipped items.
+
+- The optional horse and drake can be ridden after breaking them in with the default starting trust.
+  Existing `riding.seats` lists now produce a warning: `seat#` bones set capacity and Paper positions riders.
+
+- Unloading a mount releases its cart. Removing `riding` from a species now ends active rides
+  on the next simulation turn after reload.
+
+- Roleplay is now opt-in. Enable `rp-memory`, `rp-interactions` and `rp-documents` and restart to enable
   memory, scars, care gestures, professions, passports, journals and theft checks.
   The starter cat and pigeon do not lose hunger over time.
 

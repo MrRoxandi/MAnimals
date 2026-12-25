@@ -11,6 +11,7 @@ import dev.roxandi.manimals.api.providers.ModelTracker
 import dev.roxandi.manimals.engine.random.SeededRandom
 import dev.roxandi.manimals.modules.rp.domain.Memories
 import dev.roxandi.manimals.modules.rp.domain.scar
+import dev.roxandi.manimals.modules.settings
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
@@ -21,13 +22,22 @@ import org.bukkit.plugin.Plugin
 import java.util.UUID
 import java.util.WeakHashMap
 
+internal interface InspectionCooldown {
+    fun inspect(
+        animal: Animal,
+        player: UUID,
+    ): Boolean
+}
+
 /** Per-animal memory and permanent marks, independent of ownership. */
 @Suppress("TooManyFunctions", "ReturnCount")
 public class MemoryModule(
     private val services: MAnimals,
     private val plugin: Plugin,
+    private val scarsEnabled: Boolean = true,
 ) : AnimalModule,
     AnimalMemory,
+    InspectionCooldown,
     Listener {
     private val drawn =
         java.util.Collections.newSetFromMap(
@@ -48,7 +58,7 @@ public class MemoryModule(
     }
 
     override fun onReload(snapshot: ContentSnapshot) {
-        settings = rules(plugin.dataFolder.toPath(), plugin.logger::warning)
+        settings = RpRules(snapshot.settings(plugin.dataFolder.toPath()), plugin.logger::warning)
     }
 
     override fun onDisable() = HandlerList.unregisterAll(this as Listener)
@@ -65,7 +75,8 @@ public class MemoryModule(
         player: UUID,
     ): Double = read(animal)?.scores?.get(player) ?: 0.0
 
-    override fun scars(animal: Animal): Set<String> = read(animal)?.scars.orEmpty().toSet()
+    override fun scars(animal: Animal): Set<String> =
+        if (scarsEnabled) read(animal)?.scars.orEmpty().toSet() else emptySet()
 
     override fun fed(
         animal: Animal,
@@ -76,19 +87,30 @@ public class MemoryModule(
         control.writeData(animal, MemoryData, data)
     }
 
+    override fun inspect(
+        animal: Animal,
+        player: UUID,
+    ): Boolean = gesture(animal, player, null)
+
     override fun care(
         animal: Animal,
         player: UUID,
         action: () -> Boolean,
+    ): Boolean = gesture(animal, player, action)
+
+    private fun gesture(
+        animal: Animal,
+        player: UUID,
+        action: (() -> Boolean)?,
     ): Boolean {
         val data = read(animal) ?: return false
         // The animal's clock survives a server restart, unlike the server tick counter.
         if (!data.reserve(player, animal.livedTicks, settings.cooldown)) return false
-        if (!action()) {
+        if (action != null && !action()) {
             data.until.remove(player)
             return false
         }
-        data.change(player, settings.affection, settings.limit)
+        if (action != null) data.change(player, settings.affection, settings.limit)
         return control.writeData(animal, MemoryData, data)
     }
 
@@ -107,7 +129,7 @@ public class MemoryModule(
         val data = read(animal) ?: return
         if (player != null) data.change(player, -settings.penalty, settings.limit)
         val random = SeededRandom(animal.id.leastSignificantBits xor services.gameTick())
-        if (scar(damage, settings.minimum, settings.chance, random.nextDouble())) {
+        if (scarsEnabled && scar(damage, settings.minimum, settings.chance, random.nextDouble())) {
             val available = marks(animal) - data.scars
             if (available.isNotEmpty()) {
                 data.scars.add(available[random.nextInt(available.size)])

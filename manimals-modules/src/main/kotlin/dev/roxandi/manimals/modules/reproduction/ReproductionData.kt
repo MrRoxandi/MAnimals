@@ -208,4 +208,8 @@ private fun PersistentDataContainer.section(
     fill: PersistentDataContainer.() -> Unit,
 ) = set(key(name), PersistentDataType.TAG_CONTAINER, adapterContext.newPersistentDataContainer().apply(fill))
 
+// SimulationTurn exposes the capped interval only. Read the existing save timestamp during catch-up.
+internal fun lastSavedTick(holder: PersistentDataContainer): Long? =
+    holder.section("individual")?.get(key("seen_at"), PersistentDataType.LONG)
+
 private fun key(name: String): NamespacedKey = NamespacedKey("manimals", name)

@@ -55,6 +55,49 @@ class DocumentsModuleTest {
     fun stop() = MockBukkit.unmock()
 
     @Test
+    fun `recording an injury while taming is disabled preserves the issued passport`() {
+        rig.skinOwner = owner.uniqueId
+        val paper = ItemStack(Material.PAPER)
+        assertTrue(docs.present(animal, owner, paper))
+        val disabled =
+            DocumentsModule(
+                object : dev.roxandi.manimals.api.MAnimals by rig {
+                    override fun taming(): Taming? = null
+                },
+                MockBukkit.createMockPlugin(),
+                { _, task -> task() },
+                { _, task -> task() },
+            )
+        val body = HorseMock(rig.server, animal.id)
+        val source = DamageSource.builder(DamageType.FALL).build()
+        disabled.hurt(EntityDamageEvent(body, EntityDamageEvent.DamageCause.FALL, source, 1.0))
+        assertTrue((rig.data[animal.id] as Passport).entries.single().endsWith("injury FALL"))
+        assertTrue(docs.present(animal, buyer, paper))
+    }
+
+    @Test
+    fun `release with roleplay disabled revokes the seal but keeps the journal`() {
+        val cleanup = RpCleanupModule(rig, MockBukkit.createMockPlugin())
+        cleanup.onEnable(
+            object : dev.roxandi.manimals.api.ContentSnapshot {
+                override val revision = 1L
+            },
+        )
+        rig.skinOwner = owner.uniqueId
+        val paper = ItemStack(Material.PAPER)
+        docs.record(animal, "birth")
+        assertTrue(docs.present(animal, owner, paper))
+        rig.skinOwner = null
+        dev.roxandi.manimals.api
+            .AnimalBondChangeEvent(animal, 1.0, 0.0, dev.roxandi.manimals.api.BondReasons.RELEASED)
+            .callEvent()
+        rig.skinOwner = owner.uniqueId
+        cleanup.onDisable()
+        assertFalse(docs.present(animal, buyer, paper))
+        assertTrue((rig.data[animal.id] as Passport).entries.single().endsWith("birth"))
+    }
+
+    @Test
     @Tag("R-RP-04")
     fun `a victory requires a distinct killer and the journal keeps the latest fifty entries`() {
         val body = HorseMock(rig.server, animal.id)
@@ -192,6 +235,9 @@ class DocumentsModuleTest {
         docs.record(animal, "injury")
         assertTrue(docs.present(animal, owner, paper))
         val copy = paper.clone()
+        rig.ownershipEnabled = false
+        assertFalse(docs.present(animal, buyer, paper))
+        rig.ownershipEnabled = true
         assertTrue(docs.present(animal, buyer, paper))
         assertEquals(buyer.uniqueId, rig.skinOwner)
         assertFalse(docs.present(animal, owner, copy))

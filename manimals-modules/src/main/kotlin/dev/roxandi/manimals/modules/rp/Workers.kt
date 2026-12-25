@@ -11,6 +11,7 @@ import org.bukkit.entity.Entity
 import org.bukkit.entity.Mob
 import org.bukkit.entity.Monster
 import org.bukkit.entity.Player
+import org.bukkit.entity.Wolf
 import java.util.UUID
 
 internal class Workers(
@@ -65,6 +66,8 @@ internal class Workers(
         if (!watch && !control.inState(dog, "activity/gather")) return
         val owner = services.taming()?.owner(dog) ?: return
         val body = control.body(dog) ?: return
+        // Other behaviors (including the house cat) use watch for ordinary idle activity.
+        if (watch && body !is Wolf) return
         val local = nearby(body, rules.radiusOfWork)
         if (watch) {
             if (local.any { it is Monster }) {

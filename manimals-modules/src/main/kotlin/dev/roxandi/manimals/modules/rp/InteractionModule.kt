@@ -11,6 +11,7 @@ import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.Registries
 import dev.roxandi.manimals.api.SimulationTurn
 import dev.roxandi.manimals.modules.rp.domain.bonus
+import dev.roxandi.manimals.modules.settings
 import net.kyori.adventure.text.minimessage.MiniMessage
 import org.bukkit.Location
 import org.bukkit.Material
@@ -45,6 +46,7 @@ public class InteractionModule(
     private val services: MAnimals,
     private val plugin: Plugin,
     private val nearbyEntities: (Location, Double) -> Collection<Entity>,
+    private val enabled: (String) -> Boolean = { true },
     private val memory: () -> AnimalMemory? = { services.modules().get(MemoryData.id) as? AnimalMemory },
 ) : AnimalModule,
     Listener {
@@ -58,15 +60,12 @@ public class InteractionModule(
         registries.moduleData.register(Bags)
     }
 
-    override fun onSimulate(turn: SimulationTurn) = workers.work(turn, settings)
+    override fun onSimulate(turn: SimulationTurn) {
+        if (enabled("workers")) workers.work(turn, settings)
+    }
 
     @EventHandler
-    public fun unloadBags(event: AnimalDeathEvent) {
-        val cargo = Bags.read(services.control(), event.animal) ?: return
-        if (cargo.isNotEmpty() && services.control().writeData(event.animal, Bags, emptyMap())) {
-            cargo.values.forEach { event.location.world.dropItemNaturally(event.location, it) }
-        }
-    }
+    public fun unloadBags(event: AnimalDeathEvent) = Bags.drop(services.control(), event)
 
     override fun onEnable(snapshot: ContentSnapshot) {
         onReload(snapshot)
@@ -74,7 +73,7 @@ public class InteractionModule(
     }
 
     override fun onReload(snapshot: ContentSnapshot) {
-        settings = rules(plugin.dataFolder.toPath(), plugin.logger::warning)
+        settings = RpRules(snapshot.settings(plugin.dataFolder.toPath()), plugin.logger::warning)
     }
 
     override fun onDisable() = HandlerList.unregisterAll(this as Listener)
@@ -119,7 +118,7 @@ public class InteractionModule(
         player: Player,
         item: ItemStack,
     ): Boolean {
-        if (item.type != Material.CHEST || !workers.pack(animal)) {
+        if (item.type != Material.CHEST || !enabled("bags") || !workers.pack(animal)) {
             return player.isSneaking && act(animal, player, item, "body")
         }
         openBags(animal, player)
@@ -156,9 +155,9 @@ public class InteractionModule(
         val body = services.control().body(animal) ?: return false
         if (services.ownership()?.can(animal, player.uniqueId, AccessRights.MANAGE) != true) return true
         val records = memory() ?: return false
-        if (!records.care(animal, player.uniqueId) { perform(action, player, body, item) }) return true
         val values = mapOf("player" to player.name, "zone" to zone)
         if (action == "inspect") {
+            if ((records as? InspectionCooldown)?.inspect(animal, player.uniqueId) != true) return true
             val info =
                 mapOf(
                     "attitude" to records.attitude(animal, player.uniqueId).toString(),
@@ -166,7 +165,9 @@ public class InteractionModule(
                 )
             tell(player, "rp.info", info)
         } else {
-            val gain = settings.trust * bonus(action, settings.rates, player::hasPermission)
+            if (!records.care(animal, player.uniqueId) { perform(action, player, body, item) }) return true
+            val rates = if (enabled("professions")) settings.rates else emptyMap()
+            val gain = settings.trust * bonus(action, rates, player::hasPermission)
             services.taming()?.addTrust(animal, gain, "rp:$action")
         }
         services.control().emit(animal, "rp", values + ("action" to action))
@@ -189,13 +190,7 @@ public class InteractionModule(
             }
 
             "leash" -> {
-                val holder =
-                    if (player.inventory.itemInOffHand.type == Material.STRING) {
-                        workers.hitch(body, player, settings.radiusOfWork)
-                    } else {
-                        player
-                    }
-                !body.isLeashed && holder != null && body.setLeashHolder(holder).also { if (it) item.subtract() }
+                leash(body, player, item)
             }
 
             "treat" -> {
@@ -207,6 +202,21 @@ public class InteractionModule(
                 true
             }
         }
+
+    private fun leash(
+        body: Mob,
+        player: Player,
+        item: ItemStack,
+    ): Boolean {
+        if (body.isLeashed) return false
+        val holder =
+            if (enabled("workers") && player.inventory.itemInOffHand.type == Material.STRING) {
+                workers.hitch(body, player, settings.radiusOfWork)
+            } else {
+                player
+            }
+        return holder != null && body.setLeashHolder(holder).also { if (it) item.subtract() }
+    }
 
     private fun announce(
         body: Mob,

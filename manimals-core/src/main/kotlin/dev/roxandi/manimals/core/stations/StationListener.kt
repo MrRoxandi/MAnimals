@@ -8,12 +8,12 @@ import org.bukkit.event.Listener
 import org.bukkit.event.block.Action
 import org.bukkit.event.block.BlockBreakEvent
 import org.bukkit.event.block.BlockPlaceEvent
+import org.bukkit.event.block.CauldronLevelChangeEvent
 import org.bukkit.event.player.PlayerInteractEvent
 import org.bukkit.inventory.EquipmentSlot
 
 /**
- * Keeps the index in step with the world (R-STN-01) and lets a tool clean a stall (R-STN-03). A station is a block of
- * `stations.blocks`, so a break or a place of one is all it takes; no tick scans the world.
+ * Keeps the index in step with block events (R-STN-01) and lets a tool clean a stall (R-STN-03).
  */
 internal class StationListener(
     private val stations: Stations,
@@ -27,6 +27,11 @@ internal class StationListener(
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public fun broken(event: BlockBreakEvent) {
         stations.broken(event.block)
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public fun cauldronChanged(event: CauldronLevelChangeEvent) {
+        stations.cauldronChanged(event.block, event.newState.type)
     }
 
     @EventHandler

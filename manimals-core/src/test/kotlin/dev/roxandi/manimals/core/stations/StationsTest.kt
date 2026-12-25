@@ -10,6 +10,7 @@ import org.bukkit.Material
 import org.bukkit.event.block.Action
 import org.bukkit.event.block.BlockBreakEvent
 import org.bukkit.event.block.BlockPlaceEvent
+import org.bukkit.event.block.CauldronLevelChangeEvent
 import org.bukkit.event.player.PlayerInteractEvent
 import org.bukkit.inventory.EquipmentSlot
 import org.bukkit.inventory.ItemStack
@@ -58,6 +59,35 @@ class StationsTest {
         val report = rig.load()
         assertTrue(!report.failed, report.diagnostics.toString())
         return rig
+    }
+
+    @Test
+    @Tag("R-STN-02")
+    fun `filling and emptying a placed cauldron updates the drinker index only when allowed`() {
+        val rig = open()
+        rig.registries.stations.register(type("water", StationUse.DRINK))
+        val block = rig.world.getBlockAt(1, 5, 0).apply { type = Material.CAULDRON }
+        rig.stations.placed(block)
+
+        fun fill(cancelled: Boolean = false) {
+            val full = block.state.apply { type = Material.WATER_CAULDRON }
+            val event = CauldronLevelChangeEvent(block, null, CauldronLevelChangeEvent.ChangeReason.BUCKET_EMPTY, full)
+            event.isCancelled = cancelled
+            rig.mock.pluginManager.callEvent(event)
+        }
+        fill(cancelled = true)
+        assertNull(rig.stations.stationAt(block))
+        fill()
+        assertEquals(StationUse.DRINK, rig.stations.stationAt(block)?.use)
+        block.type = Material.WATER_CAULDRON
+        val empty = block.state.apply { type = Material.CAULDRON }
+        rig.mock.pluginManager.callEvent(
+            CauldronLevelChangeEvent(block, null, CauldronLevelChangeEvent.ChangeReason.BUCKET_FILL, empty),
+        )
+        assertNull(rig.stations.stationAt(block))
+        block.type = Material.CAULDRON
+        fill()
+        assertEquals(StationUse.DRINK, rig.stations.stationAt(block)?.use)
     }
 
     @Test

@@ -30,6 +30,8 @@ import dev.roxandi.manimals.api.providers.ItemRef
 import dev.roxandi.manimals.api.providers.ProtectionFlags
 import dev.roxandi.manimals.api.providers.ProtectionProvider
 import dev.roxandi.manimals.api.providers.SeasonProvider
+import dev.roxandi.manimals.core.animal.Individual
+import dev.roxandi.manimals.core.animal.IndividualCodec
 import dev.roxandi.manimals.core.registry.CoreRegistries
 import dev.roxandi.manimals.core.scheduler.nearbyEntities
 import dev.roxandi.manimals.engine.random.SeededRandom
@@ -117,6 +119,8 @@ private class Rig :
     override val id = NamespacedId.of("rig")
 
     var incubation = IncubationSpec(100, 50, false, emptySet(), EGG, 2, 5.0, 0.7)
+    var canImprint: (UUID) -> Boolean = { true }
+    var imprinting = true
     var seasons = emptySet<String>()
     var penalty = 0.0
     var station: NamespacedId? = null
@@ -136,7 +140,7 @@ private class Rig :
             ).copy(hybrids = mapOf(HEN to MULE))
     val hen
         get() =
-            spec(HEN, ReproductionSpec(10.0, 10, 1.0, 5, 5, emptySet(), incubation, null, null, 8.0, 0.0), true)
+            spec(HEN, ReproductionSpec(10.0, 10, 1.0, 5, 5, emptySet(), incubation, null, null, 8.0, 0.0), imprinting)
 
     fun spec(
         id: NamespacedId,
@@ -302,6 +306,7 @@ private class Rig :
                 { _, _, task -> queued += task },
                 { visit -> world.entities.forEach(visit) },
                 ::nearbyEntities,
+                canImprint,
             )
         module.onLoad(registries)
         module.onEnable(
@@ -317,6 +322,27 @@ class ReproductionScenarioTest {
     @AfterEach
     fun stop() {
         MockBukkit.unmock()
+    }
+
+    @Test
+    @Tag("R-SIM-05")
+    fun `only simulated ticks advance pregnancy and the maternal cooldown after unloading`() {
+        val rig = Rig()
+        val dam = rig.add(DAM, HORSE, 0.0)
+        val sire = rig.add(SIRE, HORSE, 2.0)
+        val module = rig.module()
+        module.breed(dam, sire) { assertTrue(it) }
+        val holder = checkNotNull(rig.body(dam)).persistentDataContainer
+        IndividualCodec().write(holder, Individual(DAM, HORSE, null, 1, emptyMap(), seenAt = 5))
+        rig.now = 105
+        module.onSimulate(SimulationTurn(dam, Lod.SLEEPING, 30, catchUp = true))
+        rig.now = 119
+        module.onSimulate(SimulationTurn(dam, Lod.FULL, 14))
+        assertTrue(rig.spawned.isEmpty())
+        rig.now = 120
+        module.onSimulate(SimulationTurn(dam, Lod.FULL, 1))
+        assertEquals(1, rig.spawned.size)
+        assertEquals(125L, (rig.data[DAM] as BreedingState).cooldownUntil)
     }
 
     @Test
@@ -721,6 +747,8 @@ class ReproductionBranchesTest {
         assertFalse(module.onInteract(dam, player, org.bukkit.inventory.ItemStack(Material.DIAMOND)))
         assertTrue(module.onInteract(dam, player, wheat))
         assertFalse(module.onInteract(rig.add(UUID(8, 8), NamespacedId.of("cat"), 1.0), player, wheat))
+        assertFalse(module.onInteract(sire, player, stick))
+        player.addAttachment(plugin, "manimals.ownership.bypass", true)
         assertTrue(module.onInteract(sire, player, stick))
         assertFalse(module.onInteract(sire, player, stick))
     }
@@ -817,6 +845,24 @@ class FertileEggBranchesTest {
     }
 
     @Test
+    fun `previously laid eggs remain protected when incubation is disabled`() {
+        val rig = Rig()
+        rig.incubation = rig.incubation.copy(clutch = 1)
+        val module = rig.module()
+        lay(rig, module)
+        val egg = eggs(rig).single().itemStack
+        module.onDisable()
+        dev.roxandi.manimals.modules.BuiltinModules
+            .protectDisabled(rig, MockBukkit.createMockPlugin())
+        val block = rig.world.getBlockAt(0, 99, 0)
+        val event =
+            org.bukkit.event.block
+                .BlockDispenseEvent(block, egg, org.bukkit.util.Vector())
+        rig.server.pluginManager.callEvent(event)
+        assertTrue(event.isCancelled)
+    }
+
+    @Test
     fun `fertile eggs cannot be used by players or dispensers`() {
         val rig = Rig()
         rig.incubation = rig.incubation.copy(clutch = 1)
@@ -868,6 +914,41 @@ class FertileEggBranchesTest {
             )
         rig.server.pluginManager.callEvent(harmless)
         assertFalse(harmless.isCancelled)
+    }
+
+    @Test
+    @Tag("R-OWN-02")
+    fun `an egg waits for the intended owner to have room before spawning`() {
+        val rig = Rig()
+        rig.incubation = rig.incubation.copy(clutch = 1)
+        val player = rig.server.addPlayer()
+        player.teleport(Location(rig.world, 1.0, 100.0, 0.0))
+        var room = false
+        rig.canImprint = { owner ->
+            assertEquals(player.uniqueId, owner)
+            assertTrue(rig.spawned.isEmpty())
+            room
+        }
+        lay(rig, rig.module())
+        run(rig)
+        assertTrue(rig.spawned.isEmpty())
+        assertEquals(1, eggs(rig).size)
+        room = true
+        run(rig)
+        assertEquals(1, rig.spawned.size)
+        assertTrue(eggs(rig).isEmpty())
+    }
+
+    @Test
+    fun `an imprint without ownership needs no free owner slot`() {
+        val rig = Rig()
+        rig.imprinting = false
+        rig.incubation = rig.incubation.copy(clutch = 1)
+        rig.server.addPlayer().teleport(Location(rig.world, 1.0, 100.0, 0.0))
+        rig.canImprint = { error("a wild hatchling has no owner") }
+        lay(rig, rig.module())
+        run(rig)
+        assertEquals(1, rig.spawned.size)
     }
 
     @Test

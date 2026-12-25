@@ -49,9 +49,15 @@ internal class IntentApplier(
         intents.forEach { intent ->
             when (intent) {
                 // The loop of a state comes from the pose.
-                is Intent.Animation -> if (intent.once) brain.playOnce(clock.tick, intent.name)
+                is Intent.Animation -> {
+                    if (intent.once) brain.playOnce(clock.tick, intent.name)
+                }
 
-                is Intent.Action -> act(brain, intent.call, intent.targeter, activity)
+                is Intent.Action -> {
+                    if (brain.fullDetail || (intent.call.name != "sound" && intent.call.name != "particles")) {
+                        act(brain, intent.call, intent.targeter, activity)
+                    }
+                }
             }
         }
     }
@@ -171,7 +177,9 @@ internal class IntentApplier(
         }
         val targets = targets(brain, mechanic, targeter)
         if (mechanic.moves) {
-            mechanic.apply(use(brain, call, targets.firstOrNull(), order))
+            if (targeter == null || targets.isNotEmpty()) {
+                mechanic.apply(use(brain, call, targets.firstOrNull(), order))
+            }
         } else {
             targets.forEach { target ->
                 val entity = target.entity

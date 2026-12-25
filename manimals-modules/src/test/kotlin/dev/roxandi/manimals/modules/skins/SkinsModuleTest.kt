@@ -1,5 +1,6 @@
 package dev.roxandi.manimals.modules.skins
 
+import dev.roxandi.manimals.api.CompiledBreed
 import dev.roxandi.manimals.api.CompiledSkin
 import dev.roxandi.manimals.api.Lod
 import dev.roxandi.manimals.api.NamespacedId
@@ -41,6 +42,48 @@ class SkinsModuleTest {
 
     private val black = CompiledSkin("black", "Black")
     private val pinto = CompiledSkin("pinto", null)
+
+    @Test
+    fun `missing ownership cannot authorize changing a skin`() {
+        val rig = rig(black)
+        val module = module(rig)
+        val player = rig.server.addPlayer()
+        module.grant(player, HORSE, "black")
+        rig.ownershipEnabled = false
+        assertEquals(SkinReasons.NOT_ALLOWED, module.set(rig.pony, player, "black"))
+    }
+
+    @Test
+    @Tag("R-SKIN-03")
+    fun `a scale override still inherits the common skin model and its missing tags`() {
+        val stages = mapOf("*" to StageAppearance("ghost"), "adult" to StageAppearance(scale = 1.1))
+        val rig = rig(CompiledSkin("ghost", stages = stages))
+        val module = module(rig)
+        val player = rig.server.addPlayer()
+        module.grant(player, HORSE, "ghost")
+        assertEquals(SkinReasons.TAGS, module.set(rig.pony, player, "ghost"))
+        assertTrue(rig.skinned.isEmpty())
+    }
+
+    @Test
+    @Tag("R-SKIN-03")
+    fun `the breed model supplies required tags even when another skin is visible`() {
+        val skin = CompiledSkin("winter", stages = mapOf("*" to StageAppearance("winter")))
+        val rig = rig(skin)
+        val player = rig.server.addPlayer()
+        val module = module(rig)
+        rig.pony.breed = "pony"
+        rig.pony.skin = "previous"
+        val pony = CompiledBreed("pony", null, emptyMap(), mapOf("adult" to StageAppearance("pony")))
+        rig.breeds = mapOf("pony" to pony)
+        rig.backend.bones[NamespacedId.of("pony")] = setOf("seat#driver")
+        val winter = NamespacedId.of("winter")
+        rig.backend.bones[winter] = rig.backend.bones.getValue(MODEL)
+        module.grant(player, HORSE, "winter")
+        assertEquals(SkinReasons.TAGS, module.set(rig.pony, player, "winter"))
+        rig.backend.bones[winter] = setOf("seat#driver")
+        assertNull(module.set(rig.pony, player, "winter"))
+    }
 
     @Test
     @Tag("R-SKIN-02")

@@ -329,7 +329,12 @@ private class SpeciesBuilder(
             if (section["decay"] != null && decay == null) return@forEach
             val favorite =
                 section["favorite"]?.let { node ->
-                    values.providedId(node)?.let { "${it.provider}:${it.id}" } ?: return@forEach
+                    val ration = (node as? ScalarNode)?.value
+                    if (ration != null && files["tags/diet"]?.get(ration) != null) {
+                        ration
+                    } else {
+                        values.providedId(node)?.let { "${it.provider}:${it.id}" } ?: return@forEach
+                    }
                 }
             val low = threshold(section, "low", NeedSpec.DEFAULT_LOW)
             val critical = threshold(section, "critical", NeedSpec.DEFAULT_CRITICAL)

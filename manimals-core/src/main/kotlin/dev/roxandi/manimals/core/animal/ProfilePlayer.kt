@@ -63,7 +63,8 @@ internal class ProfilePlayer(
         rise: Double,
     ): String {
         val context = context(motion)
-        val state = animator?.state(pose.animation ?: motion.animation) ?: pose.animation ?: motion.animation
+        val default = pose.animation ?: motion.animation
+        val state = animator?.stateOverride(default) ?: default
         val vertical =
             when {
                 rise > 0 -> "ascend"

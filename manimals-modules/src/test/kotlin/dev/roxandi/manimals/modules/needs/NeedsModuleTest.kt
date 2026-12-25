@@ -295,6 +295,37 @@ class NeedsModuleTest {
     }
 
     @Test
+    @Tag("R-NEED-04")
+    fun `a species with thirst alone takes dehydration damage`() {
+        val thirsty = species(mapOf(need("thirst", 6.0)))
+        val onlyWater = NeedsModule(FakeServices(mapOf(thirsty.id to thirsty), control))
+        control.values = mapOf(needId("thirst") to 0.0)
+        onlyWater.onSimulate(turn(elapsed = 72_000, catchUp = true))
+        assertEquals(2.0 to "dehydration", control.hits.singleOrNull())
+        assertEquals(1.0, control.weight)
+    }
+
+    @Test
+    @Tag("R-SIM-06")
+    fun `catch-up starts losing weight and accumulating damage only after each need reaches zero`() {
+        control.values = mapOf(needId("hunger") to 2.0, needId("thirst") to 4.5)
+        module.onSimulate(turn(elapsed = 72_000, catchUp = true))
+        assertTrue(control.hits.isEmpty())
+        assertEquals(1.0 - 0.2 / 48, control.weight, 1e-9)
+        module.onSimulate(turn(elapsed = 18_000))
+        assertEquals(1.0 to "dehydration", control.hits.single())
+    }
+
+    @Test
+    @Tag("R-SIM-06")
+    fun `dehydration replaces starvation only during the overlap`() {
+        control.weight = 0.5
+        control.values = mapOf(needId("hunger") to 0.0, needId("thirst") to 6.0)
+        module.onSimulate(turn(elapsed = 144_000, catchUp = true))
+        assertEquals(3.0 to "dehydration", control.hits.singleOrNull())
+    }
+
+    @Test
     @Tag("R-SIM-06")
     fun `a catch-up over n ticks equals n ticks through the module`() {
         module.onEnable(SNAPSHOT)

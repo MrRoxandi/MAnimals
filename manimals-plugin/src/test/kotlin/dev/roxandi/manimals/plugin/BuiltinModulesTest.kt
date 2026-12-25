@@ -22,6 +22,14 @@ class BuiltinModulesTest {
     }
 
     @Test
+    fun `all installed bridges can be switched off independently`() {
+        assertTrue(builtinModules({ true }, { false }).isEmpty())
+        for (id in listOf("placeholderapi", "miniplaceholders")) {
+            assertEquals(NamespacedId.of("bridge/$id"), builtinModules({ true }, { it == id }).single().id)
+        }
+    }
+
+    @Test
     fun `a placeholder bridge is added for each installed placeholder plugin`() {
         val ids =
             builtinModules({ it == "PlaceholderAPI" || it == "MiniPlaceholders" }, { true })

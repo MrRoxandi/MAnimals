@@ -42,7 +42,7 @@ Both placeholder plugins show the same four values, because both ask the same se
 | `%manimals_count%` | `<manimals_count>` | How many animals MAnimals has loaded now. |
 | `%manimals_mount_speed%` | `<manimals_mount_speed>` | The speed of the animal the player rides, in blocks per second, one decimal. |
 | `%manimals_mount_mood%` | `<manimals_mount_mood>` | The leading emotion of the animal the player rides, such as `calm` or `fear`. |
-| `%manimals_mount_stamina%` | `<manimals_mount_stamina>` | Empty for now: riding keeps no stamina before the riding update. |
+| `%manimals_mount_stamina%` | `<manimals_mount_stamina>` | Remaining stamina as a whole percentage (0–100), empty without a managed mount or riding service. |
 
 The `mount_` values are empty while the player rides nothing. Each plugin is optional: without it, its placeholders do
 not exist and MAnimals works as usual.

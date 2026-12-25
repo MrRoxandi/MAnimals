@@ -116,10 +116,19 @@ class SqlStoredAnimalsTest {
     @Test
     fun `an unreadable row is skipped`() {
         val table = table()
+        val token = UUID(1, 7)
         checkNotNull(database).write {
             val columns = "token, owner, species, data, tick"
             exec("INSERT INTO stored_animals ($columns) VALUES ('x', '$owner', 'horse', X'00', 1)")
+            exec("INSERT INTO stored_animals ($columns) VALUES ('$token', 'x', 'horse', X'0102', 1)")
         }
         assertEquals(emptyList<StoredAnimal>(), table.of(owner))
+        assertNull(table.take(token))
+        checkNotNull(database).read {
+            exec("SELECT data FROM stored_animals WHERE token = '$token'") {
+                assertTrue(it.next())
+                assertArrayEquals(byteArrayOf(1, 2), it.getBytes(1))
+            }
+        }
     }
 }

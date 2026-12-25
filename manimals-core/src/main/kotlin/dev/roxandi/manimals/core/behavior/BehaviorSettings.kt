@@ -37,7 +37,7 @@ private const val MOST_BLOCK_RADIUS = 16
 
 /** The `behavior`, `personality` and `emotions` sections of `config.yml`. Radii are in blocks. */
 public data class BehaviorSettings(
-    /** How often an animal decides, in ticks. */
+    /** Ticks between routine world scans at full detail. */
     val period: Long = PERIOD,
     /** An interrupt of this priority leaves a state before its `min_time`. */
     val forcePriority: Int = FORCE_PRIORITY,
@@ -70,6 +70,8 @@ public data class BehaviorSettings(
     val mood: MoodSettings = MoodSettings(),
     /** `behavior.vanilla_tags`: the tags of vanilla entity types, by type without `minecraft:`. */
     val vanillaTags: Map<String, Set<String>> = DEFAULT_VANILLA_TAGS,
+    val herdEnabled: Boolean = true,
+    val emotionsEnabled: Boolean = true,
 )
 
 /** A key that is absent or wrong keeps its default; a wrong one is an error. */

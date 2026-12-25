@@ -1,8 +1,9 @@
 # config.yml
 
 `plugins/MAnimals/config.yml` is optional. `/ma reload` applies most settings.
-Changing `rp.enabled` requires a server restart. Only the boolean `true` enables
-[roleplay](../features/roleplay.md); omitting it keeps roleplay off, including on upgrade.
+[Module files](modules.md) override individual sections and control which mechanics
+start. Only the boolean `true` enables [roleplay](../features/roleplay.md) when
+the module files are first created. Switch changes require a restart.
 
 Set `dev-mode: true` and run `/ma reload` to watch YAML files during development. The watcher checks the
 configuration and content folders, including nested pack folders, every 20 server ticks. Two matching scans
@@ -19,7 +20,7 @@ The plugin leaves bundled files and pack originals alone. Use `/ma validate` for
 config-version: 1
 dev-mode: false
 rp:
-  enabled: false
+  enabled: false  # initial value for missing modules/rp-*.yaml files
 db:
   type: sqlite          # sqlite, mariadb or postgresql; restart after changing database settings
   file: manimals.db     # SQLite file, relative to the plugin folder or absolute; :memory: for a temporary one
@@ -37,7 +38,7 @@ animation:
   idle_variants: { every: 8s..20s }
   anim_timeout: 3s
 behavior:
-  period: 5t            # how often an animal decides
+  period: 5t            # interval between routine world scans at full detail
   force_priority: 100
   max_radius: 64        # blocks
   herd_radius: 16
@@ -111,7 +112,7 @@ stations:
 | `animation.run_speed` | A body faster than this runs. Default `3.0`. |
 | `animation.idle_variants.every` | A range such as `8s..20s`: the pause between the [idle variants](../features/models.md#animations) of a standing animal. Default `8s..20s`. |
 | `animation.anim_timeout` | The longest a change of state waits for an animation of the model. Default `3s`. |
-| `behavior.period` | How often an animal with a [behavior](../features/behavior.md) decides, at least `1t`. Default `5t`. |
+| `behavior.period` | Interval between routine world scans at full detail, at least `1t`. Default `5t`. [Events and timers](../features/behavior.md) run every tick. |
 | `behavior.force_priority` | An interrupt of this priority or more leaves a state before its `min_time`. Default `100`. |
 | `behavior.max_radius` | No search of a condition, event, targeter or goal reaches further. Default `64`. |
 | `herd.radius` | Distance in blocks linking same-species herd members and the default for `@herd`. Falls back to `behavior.herd_radius`, then `16`. |

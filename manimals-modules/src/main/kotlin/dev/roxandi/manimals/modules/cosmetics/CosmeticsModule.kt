@@ -34,8 +34,8 @@ import org.bukkit.attribute.AttributeModifier
 import org.bukkit.entity.Player
 import org.bukkit.inventory.ItemStack
 import org.bukkit.inventory.meta.LeatherArmorMeta
-import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
+import java.util.Collections
+import java.util.WeakHashMap
 
 /** Puts items on animals and draws them on the model (R-COS-01 … R-COS-09). */
 @Suppress("TooManyFunctions", "ReturnCount")
@@ -48,16 +48,12 @@ public class CosmeticsModule(
     private lateinit var items: ItemProviders
     private val control get() = services.control()
 
-    // The tracker each animal was drawn with last; a new one means that the model was drawn again.
-    private val drawn = ConcurrentHashMap<UUID, ModelTracker>()
+    // The live animator owns the tracker. Keeping it alive here would also retain the unloaded body.
+    private val drawn = Collections.synchronizedMap(WeakHashMap<ModelTracker, Unit>())
 
     override fun onLoad(registries: Registries) {
         items = registries.itemProviders
         registries.moduleData.register(CosmeticsData)
-    }
-
-    override fun onForget(animal: Animal) {
-        drawn.remove(animal.id)
     }
 
     override fun catalog(): Map<String, Cosmetic> = services.cosmeticCatalog()
@@ -84,7 +80,7 @@ public class CosmeticsModule(
         item: ItemStack,
     ): String? {
         val cosmetic = of(item) ?: return CosmeticReasons.NOT_A_COSMETIC
-        if (services.ownership()?.can(animal, player.uniqueId, AccessRights.MANAGE) == false) {
+        if (services.ownership()?.can(animal, player.uniqueId, AccessRights.MANAGE) != true) {
             return CosmeticReasons.NOT_ALLOWED
         }
         refusal(fitting(animal, cosmetic))?.let { return it }
@@ -106,7 +102,7 @@ public class CosmeticsModule(
     ): Boolean {
         val current = state(animal)
         val entry = current.slots[slot]?.lastOrNull() ?: return false
-        if (services.ownership()?.can(animal, player.uniqueId, AccessRights.MANAGE) == false) return false
+        if (services.ownership()?.can(animal, player.uniqueId, AccessRights.MANAGE) != true) return false
         val cosmetic = of(ref(entry))
         val returned = restore(entry) ?: legacy(entry) ?: return false
         val free = player.inventory.storageContents.indexOfFirst { it == null || it.type.isAir }
@@ -131,11 +127,12 @@ public class CosmeticsModule(
     override fun onSimulate(turn: SimulationTurn) {
         val animal = turn.animal
         val tracker = control.tracker(animal) ?: return
-        if (drawn.put(animal.id, tracker) === tracker) return
+        if (tracker in drawn) return
         redraw(animal)
     }
 
     private fun redraw(animal: Animal) {
+        control.tracker(animal)?.let { drawn[it] = Unit }
         val order =
             services
                 .species()
@@ -258,7 +255,7 @@ public class CosmeticsModule(
     ) {
         when (render) {
             is CosmeticRender.Part -> {
-                val bone = bones.firstOrNull { it == "part#${render.part}" } ?: return
+                val bone = render.boneIn(bones) ?: return
                 backend.setPartVisible(tracker, bone, true)
                 color?.let { paint ->
                     cosmetic.tint.values
@@ -326,7 +323,7 @@ public class CosmeticsModule(
     ) {
         when (render) {
             is CosmeticRender.Part -> {
-                bones.firstOrNull { it == "part#${render.part}" }?.let { backend.setPartVisible(tracker, it, false) }
+                render.boneIn(bones)?.let { backend.setPartVisible(tracker, it, false) }
                 cosmetic.tint.values
                     .flatten()
                     .forEach { backend.setTint(tracker, it, null) }
@@ -344,6 +341,9 @@ public class CosmeticsModule(
             }
         }
     }
+
+    private fun CosmeticRender.Part.boneIn(bones: Set<String>): String? =
+        bones.firstOrNull { hasBone("part#$part", listOf(it)) }
 
     private fun resolved(
         animal: Animal,

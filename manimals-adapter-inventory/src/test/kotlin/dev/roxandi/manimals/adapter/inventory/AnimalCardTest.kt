@@ -30,6 +30,9 @@ import dev.roxandi.manimals.core.registry.CoreRegistries
 import org.bukkit.Material
 import org.bukkit.entity.Entity
 import org.bukkit.entity.Player
+import org.bukkit.event.EventHandler
+import org.bukkit.event.EventPriority
+import org.bukkit.event.Listener
 import org.bukkit.event.inventory.ClickType
 import org.bukkit.event.inventory.InventoryAction
 import org.bukkit.event.inventory.InventoryClickEvent
@@ -190,6 +193,19 @@ class AnimalCardTest {
         card.clicked(event)
         assertNull(player.nextMessage())
         assertFalse(event.isCancelled)
+        server.pluginManager.registerEvents(
+            object : Listener {
+                @EventHandler(priority = EventPriority.HIGH)
+                fun feed(click: PlayerInteractEntityEvent) {
+                    click.player.inventory.setItemInMainHand(ItemStack(Material.AIR))
+                    click.isCancelled = true
+                }
+            },
+            plugin,
+        )
+        assertFalse(PlayerInteractEntityEvent(player, standIn).callEvent())
+        assertTrue(player.inventory.itemInMainHand.type.isAir)
+        assertNull(player.nextMessage())
         services.settings = CardSettings(gui = false)
         player.inventory.setItemInMainHand(ItemStack(Material.AIR))
         card.clicked(event)

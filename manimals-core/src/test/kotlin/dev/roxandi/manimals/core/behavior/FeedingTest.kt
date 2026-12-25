@@ -225,12 +225,22 @@ class FeedingTest {
 
     @Test
     @Tag("R-PRD-02")
-    fun `a favourite food is recognised by an item or a ration`() {
+    fun `a favourite food is recognised by item`() {
         val rig = open()
         val cow = rig.compiled("cow")
         assertTrue(checkNotNull(rig.feeding.food(cow, ItemStack(Material.MELON_SEEDS))).favorite)
         assertFalse(checkNotNull(rig.feeding.food(cow, ItemStack(Material.WHEAT))).favorite)
         assertEquals("minecraft:melon_seeds", rig.feeding.food(cow, ItemStack(Material.MELON_SEEDS))?.item)
+    }
+
+    @Test
+    @Tag("R-PRD-02")
+    fun `a favourite ration accepts all of its items`() {
+        val rig = open(needs = "hunger: { diet: ['#grain', '#seeds'], favorite: grain }")
+        val cow = rig.compiled("cow")
+        assertTrue(checkNotNull(rig.feeding.food(cow, ItemStack(Material.WHEAT))).favorite)
+        assertTrue(checkNotNull(rig.feeding.food(cow, ItemStack(Material.HAY_BLOCK))).favorite)
+        assertFalse(checkNotNull(rig.feeding.food(cow, ItemStack(Material.MELON_SEEDS))).favorite)
     }
 
     @Test
@@ -270,6 +280,40 @@ class FeedingTest {
             "the item is gone",
         )
         assertEquals(30.0, hunger(rig, body), 1e-9)
+    }
+
+    @Test
+    @Tag("R-PRD-01")
+    fun `a cow leaves a block placed on its grazing target alone`() {
+        val rig = open(GRAZE)
+        for (x in -4..4) {
+            for (y in 0..8) {
+                for (z in -4..4) rig.world.getBlockAt(x, y, z).type = Material.AIR
+            }
+        }
+        val block = rig.world.getBlockAt(2, 4, 0)
+        block.type = Material.GRASS_BLOCK
+        val body = rig.spawn("cow")
+        rig.control().setNeeds(checkNotNull(rig.binder.get(body)), mapOf(HUNGER to 10.0))
+        rig.run()
+        rig.effects.tickGoals()
+        block.type = Material.CHEST
+        body.teleport(Location(rig.world, 2.5, 5.0, 0.5))
+        rig.effects.tickGoals()
+        assertEquals(Material.CHEST, block.type)
+        assertEquals(10.0, hunger(rig, body))
+    }
+
+    @Test
+    fun `disabled feeding leaves grass intact`() {
+        val rig = open(GRAZE)
+        rig.feedingEnabled = false
+        val block = rig.world.getBlockAt(0, 4, 0)
+        block.type = Material.GRASS_BLOCK
+        rig.spawn("cow")
+        rig.run()
+        rig.effects.tickGoals()
+        assertEquals(Material.GRASS_BLOCK, block.type)
     }
 
     @Test

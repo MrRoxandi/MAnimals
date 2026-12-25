@@ -292,6 +292,16 @@ class CropTest {
     }
 
     @Test
+    fun `disabled feeding leaves ripe crops intact`() {
+        val planned = FakeCrops()
+        val rig = open("eat_crop @crop{r=4}", planned)
+        planned.cropList += crop(rig, 0, 5, 2)
+        rig.feedingEnabled = false
+        petted(rig)
+        assertTrue(planned.eaten.isEmpty())
+    }
+
+    @Test
     fun `an animal without a diet eats its crop without a mouthful`() {
         val planned = FakeCrops()
         val rig = open("eat_crop @crop{r=4}", planned, needs = null)

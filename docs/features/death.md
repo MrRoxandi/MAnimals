@@ -54,12 +54,8 @@ The table replaces the vanilla drops of the body. A species without `drops:` and
 
 ## RoseLoot
 
-Install RoseLoot and MAnimals uses its loot tables. Turn the bridge off with `config.yml`:
-
-```yaml
-bridges:
-  roseloot: false
-```
+Install RoseLoot and MAnimals uses its loot tables. To turn the bridge off,
+set `enabled: false` in `modules/bridge-roseloot.yaml` and restart.
 
 A species names a table with `death_loot:` instead of `drops:`; the table wins over the own drops when RoseLoot has
 it:

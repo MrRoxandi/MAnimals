@@ -40,37 +40,43 @@ internal class DeathHandler(
     private val loot: () -> Collection<LootProvider>,
     private val fire: (AnimalDeathEvent) -> Unit,
 ) {
-    /** Rolls the loot of [event]; false when the dead entity is not an animal. */
-    fun handle(event: EntityDeathEvent): Boolean {
+    /** Prepare mutable event drops now, but defer world changes until cancellation has been decided. */
+    fun prepare(event: EntityDeathEvent): (() -> Unit)? {
         val animal = animals.get(event.entity)
         val spec = animal?.let { species.get(it.species) }
-        if (animal == null || spec == null) return false
+        if (animal == null || spec == null) return null
         val cause = animal.deathCause ?: deathCause(event)
         val killer = killerOf(event)
         val where = event.entity.location
-        fire(AnimalDeathEvent(animal, cause, killer, where))
+        prepareDrops(event, spec, animal.weight, cause, animal.seed)
+        val table = spec.deathLoot
+        val provider = table?.let { ref -> loot().firstOrNull { it.namespace == ref.provider } }
+        val fallback = if (provider == null) emptyList() else event.drops.toList().also { event.drops.clear() }
+        return {
+            fire(AnimalDeathEvent(animal, cause, killer, where))
+            if (provider != null) {
+                val context = LootContext(animal, spec, animal.breed, animal.weight, cause, killer, event.entity, where)
+                if (!provider.drop(table.id, context)) fallback.forEach { where.world.dropItemNaturally(where, it) }
+            }
+        }
+    }
+
+    private fun prepareDrops(
+        event: EntityDeathEvent,
+        spec: CompiledSpecies,
+        weight: Double,
+        cause: String,
+        seed: Long,
+    ) {
         val carrier = spec.body is BodySpec.Carrier
-        val context = LootContext(animal, spec, animal.breed, animal.weight, cause, killer, event.entity, where)
-        // An external table wins over the own drops of the species (R-HLTH-05).
-        val external = tableOf(spec, context)
-        if (external || carrier || spec.drops.entries.isNotEmpty()) {
+        if (carrier || spec.drops.entries.isNotEmpty()) {
             event.drops.clear()
             if (carrier) event.droppedExp = 0
         }
-        if (!external && !carrier) {
-            val random = SeededRandom(animal.seed).stream(DEATH_STREAM)
-            event.drops += dropOf(spec.drops, animal.weight, cause, random, items)
+        if (!carrier) {
+            val random = SeededRandom(seed).stream(DEATH_STREAM)
+            event.drops += dropOf(spec.drops, weight, cause, random, items)
         }
-        return true
-    }
-
-    /** Whether a loot plugin has and rolled the `death_loot:` table of [spec]. */
-    private fun tableOf(
-        spec: CompiledSpecies,
-        context: LootContext,
-    ): Boolean {
-        val table = spec.deathLoot ?: return false
-        return loot().firstOrNull { it.namespace == table.provider }?.drop(table.id, context) ?: false
     }
 }
 

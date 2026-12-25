@@ -137,15 +137,20 @@ internal class GoalRun(
         } else {
             effects.halt(brain.body)
             effects.look(brain.body, place.clone().subtract(0.0, 1.0, 0.0))
-            if (!eaten) eatGrass(place)
+            if (!eaten && !eatGrass(place, types)) return BehaviorStatus.FAILED
         }
         return BehaviorStatus.RUNNING
     }
 
     // R-PRD-01: the grass turns into the ground under it and feeds the animal once per visit.
-    private fun eatGrass(place: Location) {
+    private fun eatGrass(
+        place: Location,
+        types: List<String>,
+    ): Boolean {
+        if (!brain.feedingEnabled || !place.isChunkLoaded) return false
         val block = place.block.getRelative(BlockFace.DOWN)
         val type = block.type.key.toString()
+        if (type !in types && block.type.key.key !in types) return false
         val asked = call.args["to"] as? String
         val to =
             if (asked == null) {
@@ -156,6 +161,7 @@ internal class GoalRun(
         if (to != null && block.type != to) block.type = to
         brain.grass(type)?.let { brain.feed(it) }
         eaten = true
+        return true
     }
 
     // Walks to dropped food of the diet and eats one item (R-PRD-01); without one, to a feeder (R-STN-02).
@@ -237,6 +243,7 @@ internal class GoalRun(
         if (!brain.drink(targeters.waterQuality)) return BehaviorStatus.FAILED
         if (level == 1) {
             block.type = Material.CAULDRON
+            station.index.cauldronChanged(block, block.type)
         } else {
             data.level = level - 1
             block.blockData = data

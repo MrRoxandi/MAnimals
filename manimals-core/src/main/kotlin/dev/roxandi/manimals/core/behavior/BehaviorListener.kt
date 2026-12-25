@@ -21,7 +21,7 @@ import org.bukkit.inventory.ItemStack
 /** Tells the behaviors what happened to their animals, and feeds them from a hand. */
 public class BehaviorListener(
     private val behaviors: Behaviors,
-    private val feeding: Feeding,
+    private val feeding: Feeding?,
 ) : Listener {
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public fun damaged(event: EntityDamageEvent) {
@@ -38,25 +38,25 @@ public class BehaviorListener(
         behaviors.hurt(event.entity, attacker, by)
     }
 
-    /**
-     * R-PRD-01: a click with food feeds the animal. The handler runs before vanilla, so a cow is not bred by wheat;
-     * a carrier body is cancelled by [dev.roxandi.manimals.core.animal.BodyListener] and still gets fed.
-     */
-    @EventHandler(priority = EventPriority.HIGH)
-    @Suppress("ReturnCount")
+    // After access checks, before BodyListener suppresses vanilla carrier interactions at LOW.
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public fun carrier(event: PlayerInteractEntityEvent) {
+        if (event.hand != EquipmentSlot.HAND || !event.rightClicked.isCarrier) return
+        feeding(event)
+        if (!event.isCancelled) interacted(event)
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public fun feeding(event: PlayerInteractEntityEvent) {
         if (event.hand != EquipmentSlot.HAND) return
-        if (event.isCancelled && !event.rightClicked.isCarrier) return
         val stack = event.player.inventory.itemInMainHand
-        if (!feeding.feed(event.rightClicked, stack, event.player.uniqueId)) return
+        if (feeding?.feed(event.rightClicked, stack, event.player.uniqueId) != true) return
         event.isCancelled = true
         if (event.player.gameMode != GameMode.CREATIVE) take(event.player, stack)
     }
 
-    @EventHandler(priority = EventPriority.MONITOR)
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public fun interacted(event: PlayerInteractEntityEvent) {
-        // A click on a carrier is cancelled so that it is not a pig to the player; it still reaches the animal.
-        if (event.isCancelled && !event.rightClicked.isCarrier) return
         if (event.hand != EquipmentSlot.HAND) return
         val item =
             event.player.inventory.itemInMainHand.type.key

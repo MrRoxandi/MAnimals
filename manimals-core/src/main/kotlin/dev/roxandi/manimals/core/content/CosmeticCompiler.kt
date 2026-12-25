@@ -45,6 +45,7 @@ internal fun compileCosmetics(
     tuning: CosmeticTuning? = null,
 ): Map<String, Cosmetic> {
     val result = LinkedHashMap<String, Cosmetic>()
+    val fits = tuning?.read().orEmpty()
     trees.filterKeys { it.startsWith(CATEGORY) }.forEach { (key, tree) ->
         val id = key.removePrefix(CATEGORY)
         val render = tree["render"] as? MapNode
@@ -77,7 +78,7 @@ internal fun compileCosmetics(
                 enables = texts(tree["enables"]),
                 conflicts = texts(tree["conflicts"]),
                 requiresStage = text((tree["requires"] as? MapNode)?.get("stage")),
-                effects = effects(tree, tuning?.read(id).orEmpty()),
+                effects = effects(tree, fits[id].orEmpty()),
             )
     }
     return result

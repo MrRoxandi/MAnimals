@@ -19,11 +19,15 @@ internal class ProductListener(
     private val animals: AnimalBinder,
     private val offer: (Animal, Player, ItemStack) -> Boolean,
 ) : Listener {
-    @EventHandler(priority = EventPriority.HIGH)
-    @Suppress("ReturnCount")
+    // Registered after feeding and before the LOW cancellation of vanilla carrier clicks.
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    fun carrier(event: PlayerInteractEntityEvent) {
+        if (event.rightClicked.isCarrier) acted(event)
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     fun acted(event: PlayerInteractEntityEvent) {
         if (event.hand != EquipmentSlot.HAND) return
-        if (event.isCancelled && !event.rightClicked.isCarrier) return
         val animal = animals.get(event.rightClicked) ?: return
         val item = event.player.inventory.itemInMainHand
         if (offer(animal, event.player, item)) event.isCancelled = true

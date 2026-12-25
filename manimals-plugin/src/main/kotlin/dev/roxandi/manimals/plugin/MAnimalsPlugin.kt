@@ -3,10 +3,11 @@ package dev.roxandi.manimals.plugin
 import dev.roxandi.manimals.adapter.bettermodel.BetterModelBackend
 import dev.roxandi.manimals.adapter.bettermodel.onBetterModelReload
 import dev.roxandi.manimals.core.MAnimalsCore
+import dev.roxandi.manimals.core.animal.Individual
 import dev.roxandi.manimals.core.command.MaCommands
-import dev.roxandi.manimals.core.content.bridgeEnabled
-import dev.roxandi.manimals.core.content.roleplayEnabled
 import dev.roxandi.manimals.modules.BuiltinModules
+import dev.roxandi.manimals.modules.storage.StorageModule
+import org.bukkit.Server
 import org.bukkit.plugin.java.JavaPlugin
 
 // Open because MockBukkit loads a generated subclass.
@@ -16,30 +17,29 @@ open class MAnimalsPlugin : JavaPlugin() {
 
     override fun onLoad() {
         core = MAnimalsCore(this)
-        val config = dataFolder.resolve("config.yml").takeIf { it.isFile }?.readText()
-        val roleplay = roleplayEnabled(config)
+        val files = core.moduleFiles
         val bridges =
             builtinModules(
                 // In onLoad no plugin is enabled yet: a plugin that loads before this one is only loaded.
                 hasPlugin = { server.pluginManager.getPlugin(it) != null },
-                enabled = { bridgeEnabled(config, it) },
+                enabled = { files.enabled("bridge-$it") },
                 version = pluginMeta.version,
             )
         core.onLoad(
             BuiltinModules.modules(core, dataFolder.toPath(), logger::warning) +
                 bridges +
                 reproductionModule(this, core) +
-                healthModule(this, core, roleplay) +
+                healthModule(this, core, files.enabled("professions")) +
                 tamingModule(this, core) +
-                rpModules(this, core, roleplay) +
-                ownershipModule(this, core, bridgeEnabled(config, "marriagemaster")) +
+                rpModules(this, core) +
+                ownershipModule(this, core, files.enabled("bridge-marriagemaster")) +
                 storageModule(this, core) +
                 petModule(this, core) +
                 appearanceModules(core) +
                 ridingModule(this, core) +
                 cardModule(this, core),
         )
-        MaRuntime.commands = MaCommands(core, server)
+        MaRuntime.commands = commands(core, server)
     }
 
     override fun onEnable() {
@@ -53,12 +53,32 @@ open class MAnimalsPlugin : JavaPlugin() {
             }
         }
         core.onEnable()
+        BuiltinModules.protectDisabled(core, this)
+        core.moduleFiles.install()
         MaRuntime.enable?.invoke()
         logger.info("MAnimals ${pluginMeta.version} enabled")
     }
 
     override fun onDisable() {
-        core.onDisable()
+        if (::core.isInitialized) core.onDisable()
+    }
+}
+
+internal fun commands(
+    core: MAnimalsCore,
+    server: Server,
+): MaCommands {
+    val builtin = core.storage() as? StorageModule
+    if (builtin != null) core.isStoring = builtin.isStoring
+    return MaCommands(core, server) { animal, player, done ->
+        val storage = core.storage()
+        if (storage is StorageModule && animal is Individual) {
+            storage.storeAsync(animal, player, {
+                (core.animals().loaded(animal.id) as? Individual)?.copy(loadedTicks = 0)
+            }) { ok -> core.scheduler.runOnEntity(player) { done(ok) } }
+        } else {
+            done(storage?.store(animal, player) != null)
+        }
     }
 }
 

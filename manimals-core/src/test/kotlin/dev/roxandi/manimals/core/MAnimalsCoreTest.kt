@@ -88,6 +88,48 @@ class MAnimalsCoreTest {
     }
 
     @Test
+    fun `disabled modules and their dependants never register`() {
+        file("modules/taming.yaml", "enabled: false")
+        val taming = RecordingModule("taming")
+        val ownership = RecordingModule("ownership", setOf(taming.id))
+        val pet = RecordingModule("pet", setOf(ownership.id))
+        val herd = RecordingModule("herd")
+        val core = core()
+        core.onLoad(listOf(pet, ownership, taming, herd))
+        assertEquals(listOf(herd), core.modules.all())
+        assertNull(taming.loaded)
+        assertNull(pet.loaded)
+        assertTrue(logs.any { "ownership" in it && "taming" in it })
+    }
+
+    @Test
+    fun `module settings merge by key and invalid updates preserve the snapshot`() {
+        file("config.yml", "feeding: {satiety: 10, weight: 0.1}")
+        file("modules/feeding.yaml", "enabled: true\nfeeding: {satiety: 30}")
+        val core = core()
+        core.onLoad(emptyList())
+        core.onEnable()
+        val before = requireNotNull(core.snapshot())
+        assertEquals(30.0, before.feeding.satiety)
+        assertEquals(0.1, before.feeding.weight)
+        for (invalid in listOf("enabled: 'false'", "enabled: true\ndb: {}", "enabld: true", "enabled: [")) {
+            file("modules/feeding.yaml", invalid)
+            assertTrue(core.reload().failed, invalid)
+            assertTrue(before === core.snapshot())
+        }
+        file("modules/feeding.yaml", "enabled: false\nfeeding: {satiety: 15}")
+        assertEquals(
+            15.0,
+            core
+                .reload()
+                .snapshot
+                ?.feeding
+                ?.satiety,
+        )
+        assertTrue(logs.any { "feeding" in it && "restart" in it })
+    }
+
+    @Test
     @org.junit.jupiter.api.Tag("R-COS-07")
     fun `only valid fits are published and a broken override keeps the previous catalog`() {
         file("species/horse.yml", HORSE + "cosmetic_slots: { head: { bone: 'cos#head' } }")
@@ -124,6 +166,23 @@ class MAnimalsCoreTest {
         file("data/cosmetic-fits.properties", "bow\\:horse=broken")
         assertTrue(core.reload().failed)
         assertTrue(bow === core.cosmeticCatalog().getValue("bow"))
+    }
+
+    @Test
+    fun `behavior resolves the registered placeholder provider before the fallback`() {
+        val core = core()
+        val provider =
+            object : dev.roxandi.manimals.api.providers.PlaceholderProvider {
+                override val id = NamespacedId.of("placeholderapi")
+
+                override fun replace(
+                    text: String,
+                    player: org.bukkit.entity.Player?,
+                ) = "resolved"
+            }
+        core.registries.placeholderProviders.register(provider)
+        core.onLoad(emptyList())
+        assertEquals("resolved", core.behaviorPlaceholders().replace("%test%", null))
     }
 
     @Test

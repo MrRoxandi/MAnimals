@@ -26,6 +26,24 @@ class StarvationTest {
     }
 
     @Test
+    @Tag("R-SIM-06")
+    fun `only the time after reaching minimum weight costs health`() {
+        val result = Starvation.step(0.625, 0.0, 80.0, 1_728_000, rules.copy(lossPerDay = 0.25))
+        assertEquals(0.5, result.weight)
+        assertEquals(12.0, result.damage)
+    }
+
+    @Test
+    @Tag("R-NEED-03")
+    fun `disabled decay and weight loss preserve positive reserves`() {
+        assertEquals(0.0, NeedDecay.emptyTicks(5.0, 0.0, 72_000))
+        assertEquals(72_000.0, NeedDecay.emptyTicks(0.0, 0.0, 72_000))
+        val fixed = rules.copy(lossPerDay = 0.0)
+        assertEquals(BodyState(0.6, 0.0), Starvation.step(0.6, 0.0, 80.0, 72_000, fixed))
+        assertEquals(BodyState(0.5, 1.0), Starvation.step(0.5, 0.0, 80.0, 72_000, fixed))
+    }
+
+    @Test
     @Tag("R-NEED-03")
     fun `the weight never falls below the minimum`() {
         val state = Starvation.step(0.6, 0.0, 80.0, 100 * Starvation.TICKS_PER_DAY.toLong(), rules)

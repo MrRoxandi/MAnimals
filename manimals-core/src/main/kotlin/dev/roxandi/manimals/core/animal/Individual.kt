@@ -9,6 +9,35 @@ import dev.roxandi.manimals.engine.behavior.BehaviorSnapshot
 import org.bukkit.persistence.PersistentDataContainer
 import java.util.UUID
 
+// Hide dormant mechanics from calculations without discarding the original values in the PDC.
+internal fun Individual.activeData(enabled: (String) -> Boolean): Individual {
+    val genetics = enabled("genetics")
+    val character = enabled("personality")
+    val mood = enabled("emotions")
+    val needsOn = enabled("needs")
+    val temperament = character && mood
+    if (genetics && temperament && needsOn) return this
+    return copy(
+        genes = if (genetics) genes else emptyMap(),
+        traits = if (genetics) traits else emptySet(),
+        personality = if (character) personality else emptyMap(),
+        emotions = if (mood) emotions else emptyMap(),
+        needs = if (needsOn) needs else emptyMap(),
+    )
+}
+
+internal fun Individual.fromBrain(
+    changed: Individual,
+    enabled: (String) -> Boolean,
+): Individual =
+    copy(
+        personality = if (enabled("personality")) changed.personality else personality,
+        emotions = if (enabled("emotions")) changed.emotions else emotions,
+        emotionsAt = if (enabled("emotions")) changed.emotionsAt else emotionsAt,
+        needs = if (enabled("needs")) changed.needs else needs,
+        weight = changed.weight,
+    )
+
 /** Everything saved about one animal. */
 public data class Individual(
     public override val id: UUID,
@@ -31,7 +60,7 @@ public data class Individual(
     public val sections: Map<NamespacedId, PersistentDataContainer> = emptyMap(),
     /** The game ticks this animal has spent loaded. */
     public val loadedTicks: Long = 0,
-    /** The tick of the game clock when the animal was last saved while loaded, null before the first time. */
+    /** The last simulated game tick covered by the save, null before the first save. */
     public val seenAt: Long? = null,
     /** Where the behavior of the animal was when it was saved, null before it ran one. */
     public val behavior: BehaviorSnapshot? = null,
@@ -74,7 +103,14 @@ public data class Individual(
             }
         }
         // Most animals are inside the bounds: then nothing is copied.
-        val fixed = genes.mapValues { (name, gene) -> clamped(name, gene) }
-        return if (genes.all { (name, gene) -> fixed.getValue(name) === gene }) this else copy(genes = fixed)
+        var fixed: MutableMap<String, Gene>? = null
+        for ((name, gene) in genes) {
+            val value = clamped(name, gene)
+            if (value !== gene) {
+                if (fixed == null) fixed = genes.toMutableMap()
+                fixed[name] = value
+            }
+        }
+        return if (fixed == null) this else copy(genes = fixed)
     }
 }

@@ -61,13 +61,17 @@ class CorePlaceholdersTest {
         val world = server.addSimpleWorld("world")
         val horse = world.spawn(Location(world, 0.0, 5.0, 0.0), HorseMock::class.java)
         horse.velocity = Vector(0.3, 0.0, 0.4)
-        val riding = CorePlaceholders({ 5 }, { entity -> (entity as? HorseMock)?.let { animal } }, { "fear" }) { horse }
+        val riding = CorePlaceholders({ 5 }, { animal }, { "fear" }, stamina = { 0.5 }) { horse }
 
         assertEquals("fear", riding.value("mount_mood", player))
         // 0.5 blocks a tick is 10 blocks a second.
         assertEquals("10.0", riding.value("mount_speed", player))
-        // Stamina arrives with riding (P4-07).
-        assertNull(riding.value("mount_stamina", player))
+        assertEquals("50", riding.value("mount_stamina", player))
+        val unmanaged = CorePlaceholders({ 5 }, { null }, { "fear" }, stamina = { 1.0 }) { horse }
+        assertNull(unmanaged.value("mount_speed", player))
+        assertNull(unmanaged.value("mount_stamina", player))
+        val disabled = CorePlaceholders({ 5 }, { animal }, { "fear" }) { horse }
+        assertNull(disabled.value("mount_stamina", player))
     }
 
     @Test

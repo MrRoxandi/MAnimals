@@ -12,6 +12,7 @@ import org.bukkit.block.data.Levelled
 import org.bukkit.inventory.ItemStack
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
@@ -206,6 +207,7 @@ class StationBehaviorTest {
             rig.run()
             rig.effects.tickGoals()
             assertEquals(Material.CAULDRON, block.type)
+            assertNull(rig.stations.stationAt(block))
             assertEquals(
                 expected,
                 rig.binder

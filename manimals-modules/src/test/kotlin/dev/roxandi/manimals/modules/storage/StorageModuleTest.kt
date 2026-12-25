@@ -222,6 +222,8 @@ class StorageModuleTest {
     private fun module(
         rig: Rig,
         spawns: Boolean = true,
+        runAsync: (() -> Unit) -> Unit = { it() },
+        schedule: (Location, () -> Unit) -> Unit = { _, task -> task() },
     ): StorageModule {
         val module =
             StorageModule(
@@ -241,6 +243,8 @@ class StorageModuleTest {
                     }
                     spawns
                 },
+                runAsync,
+                schedule,
             )
         module.onEnable(
             object : ContentSnapshot {
@@ -258,9 +262,105 @@ class StorageModuleTest {
     ): Boolean {
         val player = rig.server.addPlayer()
         val block = rig.world.getBlockAt(5, 99, 5)
+        player.inventory.setItemInMainHand(item)
         val event = PlayerInteractEvent(player, Action.RIGHT_CLICK_BLOCK, item, block, BlockFace.UP, hand)
         module.used(event)
+        if (hand == EquipmentSlot.HAND && event.isCancelled) assertTrue(player.inventory.itemInMainHand.type.isAir)
         return event.isCancelled
+    }
+
+    @Test
+    fun `refusal shutdown and missing animals never issue a saddle`() {
+        val rig = Rig()
+        val database = ArrayDeque<() -> Unit>()
+        val module = module(rig, runAsync = database::addLast)
+        val player = rig.server.addPlayer()
+        val pony = rig.add(1)
+        val results = mutableListOf<Boolean>()
+
+        fun start(target: Pony = pony) = module.storeAsync(target, player, { true }) { results += it }
+
+        start(Pony(UUID(7, 7)))
+        rig.withTable = false
+        start()
+        rig.withTable = true
+        rig.mayManage = false
+        start()
+        assertTrue(database.isEmpty())
+        rig.mayManage = true
+        rig.table.refuse = true
+        start()
+        database.removeFirst()()
+        rig.table.refuse = false
+        start()
+        assertNull(module.store(pony, player))
+        module.onDisable()
+        database.removeFirst()()
+        database.removeFirst()()
+        assertEquals(List(5) { false }, results)
+        assertTrue(rig.table.rows.isEmpty())
+        assertFalse(rig.bodies.getValue(pony.id).isDead)
+        assertFalse(player.inventory.contains(Material.SADDLE))
+    }
+
+    @Test
+    fun `changing horse inventory while storage is pending cancels the command`() {
+        val rig = Rig()
+        val database = ArrayDeque<() -> Unit>()
+        val module = module(rig, runAsync = database::addLast)
+        val pony = rig.add(1)
+        val body = rig.bodies.getValue(pony.id)
+        body.inventory.saddle = ItemStack(Material.SADDLE)
+        var stored: Boolean? = null
+        module.storeAsync(pony, rig.server.addPlayer(), { true }) { stored = it }
+        body.inventory.saddle = null
+        database.removeFirst()()
+        assertEquals(false, stored)
+        assertFalse(body.isDead)
+        database.removeFirst()()
+        assertTrue(rig.table.rows.isEmpty())
+    }
+
+    @Test
+    fun `command waits for durable storage and rechecks access and cargo before removal`() {
+        val rig = Rig()
+        val database = ArrayDeque<() -> Unit>()
+        val region = ArrayDeque<() -> Unit>()
+        val module = module(rig, runAsync = database::addLast, schedule = { _, task -> region.addLast(task) })
+        val player = rig.server.addPlayer()
+        val pony = rig.add(1)
+        val body = rig.bodies.getValue(pony.id)
+        val results = mutableListOf<Boolean>()
+        var same = true
+
+        fun start() = module.storeAsync(pony, player, { same }) { results += it }
+
+        start()
+        assertTrue(rig.table.rows.isEmpty())
+        assertFalse(body.isDead)
+        start()
+        assertEquals(1, database.size)
+        database.removeFirst()()
+        rig.mayManage = false
+        region.removeFirst()()
+        database.removeFirst()()
+        assertTrue(rig.table.rows.isEmpty())
+        rig.mayManage = true
+        start()
+        database.removeFirst()()
+        same = false
+        region.removeFirst()()
+        database.removeFirst()()
+        assertFalse(body.isDead)
+        assertTrue(rig.table.rows.isEmpty())
+        same = true
+        start()
+        database.removeFirst()()
+        assertFalse(body.isDead)
+        region.removeFirst()()
+        assertTrue(body.isDead)
+        assertTrue(player.inventory.contains(Material.SADDLE))
+        assertEquals(listOf(false, false, false, true), results)
     }
 
     @Test
@@ -318,7 +418,22 @@ class StorageModuleTest {
     }
 
     @Test
-    fun `restart after reservation but before spawning retries the saved snapshot`() {
+    fun `missing body after a failed confirmation cannot replay its inventory`() {
+        val rig = Rig()
+        val module = module(rig)
+        val item = checkNotNull(module.store(rig.add(1), rig.server.addPlayer()))
+        val at = Location(rig.world, 1.0, 100.0, 1.0)
+        rig.table.outage = true
+        assertNull(module.release(item, at))
+        rig.bodies.getValue(UUID(2, 100)).remove()
+        rig.table.outage = false
+        assertNull(module(rig).release(item, at))
+        assertEquals(1, spawned)
+        assertEquals(1, rig.table.rows.size)
+    }
+
+    @Test
+    fun `a legacy reservation cannot prove that the body never spawned`() {
         val rig = Rig()
         val module = module(rig)
         val item = checkNotNull(module.store(rig.add(1), rig.server.addPlayer()))
@@ -330,9 +445,24 @@ class StorageModuleTest {
         assertNull(module(rig).release(item, Location(rig.world, 17.0, 100.0, 1.0)))
         assertEquals(0, spawned)
         rig.regions.foreignChunkX = null
-        assertNotNull(module(rig).release(item, Location(rig.world, 1.0, 100.0, 1.0)))
-        assertEquals(1, spawned)
-        assertTrue(rig.table.rows.isEmpty())
+        assertNull(module(rig).release(item, Location(rig.world, 1.0, 100.0, 1.0)))
+        assertEquals(0, spawned)
+        assertEquals(1, rig.table.rows.size)
+    }
+
+    @Test
+    fun `denied item use leaves the saddle and snapshot untouched`() {
+        val rig = Rig()
+        val player = rig.server.addPlayer()
+        val item = checkNotNull(module(rig).store(rig.add(1), player))
+        player.inventory.setItemInMainHand(item)
+        val block = rig.world.getBlockAt(5, 99, 5)
+        val event = PlayerInteractEvent(player, Action.RIGHT_CLICK_BLOCK, item, block, BlockFace.UP, EquipmentSlot.HAND)
+        event.setUseItemInHand(org.bukkit.event.Event.Result.DENY)
+        rig.server.pluginManager.callEvent(event)
+        assertEquals(0, spawned)
+        assertEquals(1, rig.table.rows.size)
+        assertEquals(item, player.inventory.itemInMainHand)
     }
 
     @Test
@@ -394,6 +524,96 @@ class StorageModuleTest {
     }
 
     @Test
+    fun `a delayed saddle release rechecks the hand and claims the token once`() {
+        val rig = Rig()
+        val database = ArrayDeque<() -> Unit>()
+        val region = ArrayDeque<() -> Unit>()
+        val module = module(rig, runAsync = database::addLast, schedule = { _, task -> region.addLast(task) })
+        val player = rig.server.addPlayer()
+        val item = checkNotNull(module.store(rig.add(1), player))
+        val block = rig.world.getBlockAt(5, 99, 5)
+
+        fun use() {
+            player.inventory.setItemInMainHand(item.clone())
+            val hand = player.inventory.itemInMainHand
+            val event =
+                PlayerInteractEvent(player, Action.RIGHT_CLICK_BLOCK, hand, block, BlockFace.UP, EquipmentSlot.HAND)
+            module.used(event)
+        }
+
+        fun step() {
+            database.removeFirst()()
+            region.removeFirst()()
+        }
+
+        use()
+        use()
+        assertEquals(1, database.size)
+        assertEquals(0, spawned)
+        step()
+        player.inventory.setItemInMainHand(ItemStack(Material.STONE))
+        step()
+        step()
+        assertEquals(0, spawned)
+        assertEquals(Material.STONE, player.inventory.itemInMainHand.type)
+        assertNull(rig.table.pending[module.token(item)])
+        use()
+        repeat(2) { step() }
+        assertFalse(player.inventory.contains(Material.SADDLE))
+        player.inventory.heldItemSlot = 1
+        step()
+        assertEquals(1, spawned)
+        assertTrue(rig.table.rows.isEmpty())
+        assertFalse(player.inventory.contains(Material.SADDLE))
+        assertTrue(player.inventory.itemInMainHand.type.isAir)
+    }
+
+    @Test
+    fun `failed confirmation returns the reserved saddle without replacing the new held item`() {
+        val rig = Rig()
+        val database = ArrayDeque<() -> Unit>()
+        val region = ArrayDeque<() -> Unit>()
+        val module = module(rig, runAsync = database::addLast, schedule = { _, task -> region.addLast(task) })
+        val player = rig.server.addPlayer()
+        val item = checkNotNull(module.store(rig.add(1), player))
+        val block = rig.world.getBlockAt(5, 99, 5)
+        val event = PlayerInteractEvent(player, Action.RIGHT_CLICK_BLOCK, item, block, BlockFace.UP, EquipmentSlot.HAND)
+        module.used(event)
+        repeat(2) {
+            database.removeFirst()()
+            region.removeFirst()()
+        }
+        player.inventory.setItemInMainHand(ItemStack(Material.STONE))
+        rig.table.outage = true
+        database.removeFirst()()
+        region.removeFirst()()
+        assertEquals(Material.STONE, player.inventory.itemInMainHand.type)
+        assertEquals(module.token(item), player.inventory.getItem(1)?.let(module::token))
+        assertEquals(1, spawned)
+    }
+
+    @Test
+    fun `shutdown returns a claimed saddle when the spawn task has not started`() {
+        val rig = Rig()
+        val database = ArrayDeque<() -> Unit>()
+        val region = ArrayDeque<() -> Unit>()
+        val module = module(rig, runAsync = database::addLast, schedule = { _, task -> region.addLast(task) })
+        val player = rig.server.addPlayer()
+        val item = checkNotNull(module.store(rig.add(1), player))
+        val block = rig.world.getBlockAt(5, 99, 5)
+        val event = PlayerInteractEvent(player, Action.RIGHT_CLICK_BLOCK, item, block, BlockFace.UP, EquipmentSlot.HAND)
+        module.used(event)
+        database.removeFirst()()
+        region.removeFirst()()
+        database.removeFirst()()
+        assertNotNull(rig.table.pending[module.token(item)])
+        module.onDisable()
+        assertNull(rig.table.pending[module.token(item)])
+        assertNotNull(module(rig).release(item, block.location))
+        assertEquals(1, spawned)
+    }
+
+    @Test
     fun `right-clicking a block with the item lets the animal out and uses the item up`() {
         val rig = Rig()
         val module = module(rig)
@@ -402,7 +622,6 @@ class StorageModuleTest {
         assertFalse(click(module, rig, ItemStack(Material.STONE)))
         assertFalse(click(module, rig, item, EquipmentSlot.OFF_HAND))
         assertTrue(click(module, rig, item))
-        assertEquals(0, item.amount)
         assertEquals(1, spawned)
         module.onDisable()
     }

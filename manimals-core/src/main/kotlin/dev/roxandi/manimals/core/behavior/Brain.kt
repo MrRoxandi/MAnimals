@@ -123,6 +123,7 @@ internal class Brain(
         ) { settings().forcePriority }
 
     private var subscribed = behavior.events()
+    private var graphStage = animal.stage
 
     // How far the next snapshot looks; grows with the searches the expressions ask for.
     @Volatile
@@ -137,9 +138,11 @@ internal class Brain(
     var revision = 0L
 
     var awake = true
+    var fullDetail = true
     private var replacements = emptyMap<String, String>()
 
-    var decideAt = 0L
+    var decidedAt = Long.MIN_VALUE
+    var perceiveAt = 0L
 
     // The next tick at which the `when` conditions of a full-detail animal may be looked at (R-SIM-01).
     private var conditionsAt = 0L
@@ -179,17 +182,29 @@ internal class Brain(
     fun rebind(behavior: CompiledBehavior) {
         synchronized(lock) {
             revision++
+            val stageChanged = graphStage != animal.stage
+            graphStage = animal.stage
             if (runtime.behavior === behavior) return
+            val previous = runtime.behavior
             runtime.rebind(behavior)
+            if (stageChanged) {
+                for (region in behavior.regions) {
+                    val old = previous.regions.find { it.name == region.name }?.initial
+                    if (old != null && old.path != region.initial.path && runtime.activePath(region.name) == old.path) {
+                        runtime.goto(region.name, region.initial.name)
+                    }
+                }
+            }
             subscribed = behavior.events()
         }
         mood = null
+        perceiveAt = clock.tick
         near.clear()
         radius = eventRadius()
     }
 
     /** The radius, the events and the snapshot of one decision; call it on the thread of [body]. */
-    fun perceive(collector: WorldSnapshotCollector): List<BehaviorEvent> {
+    fun perceive(collector: WorldSnapshotCollector): MutableList<BehaviorEvent> {
         val previous = world
         val current = collector.collect(body, radius)
         val keys = behavior.placeholders
@@ -232,6 +247,7 @@ internal class Brain(
         amount: Double,
         now: Long,
     ) {
+        if (!settings().emotionsEnabled) return
         synchronized(lock) {
             val next =
                 Emotions(settings().mood)
@@ -256,6 +272,8 @@ internal class Brain(
 
     /** The food [stack] is for this animal, or null when it is not in its diet (R-PRD-01). */
     fun food(stack: ItemStack): Food? = feeding()?.food(species, stack)
+
+    val feedingEnabled get() = feeding() != null
 
     /** The mouthful of [block], or null when the species eats nothing (R-PRD-01). */
     fun grass(block: String): Food? = feeding()?.grass(species, block)
@@ -497,9 +515,6 @@ internal class Brain(
         return asked.coerceAtMost(settings().maxRadius)
     }
 
-    /** Whether the next decision is due at [now]; call [decided] when one starts. */
-    fun due(now: Long): Boolean = !deciding && now >= decideAt
-
     /**
      * Whether a decision at [now] looks at the `when` conditions. At full detail they are looked at once in
      * [CONDITION_TICKS] ticks (R-SIM-01); a simplified animal looks at them at every decision.
@@ -511,11 +526,6 @@ internal class Brain(
         val due = !full || now >= conditionsAt
         if (full && due) conditionsAt = now + CONDITION_TICKS
         return due
-    }
-
-    fun decided(now: Long) {
-        deciding = true
-        decideAt = now + settings().period
     }
 }
 

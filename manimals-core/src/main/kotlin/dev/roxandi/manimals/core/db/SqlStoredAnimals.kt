@@ -73,7 +73,7 @@ public class SqlStoredAnimals(
                         Stored.columns,
                     ).where { Stored.token eq token.toString() }
                     .mapNotNull(::entry)
-                    .firstOrNull()
+                    .firstOrNull() ?: return@read null
             val removed = Stored.deleteWhere { (Stored.token eq token.toString()) and Stored.pending.isNull() }
             found.takeIf { removed == 1 }
         }

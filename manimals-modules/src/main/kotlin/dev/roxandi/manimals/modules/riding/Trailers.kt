@@ -13,6 +13,7 @@ internal class Trailers(
     private val server: Server,
 ) {
     private data class Link(
+        val body: UUID,
         val cart: UUID,
         val weight: Double,
     )
@@ -25,6 +26,10 @@ internal class Trailers(
         links.remove(id)
     }
 
+    fun unload(body: UUID) {
+        if (links.isNotEmpty()) links.values.removeIf { it.body == body }
+    }
+
     @Synchronized
     fun attach(
         id: UUID,
@@ -33,7 +38,7 @@ internal class Trailers(
         weight: Double,
     ): Boolean {
         if (!near(body, cart) || links.any { it.key != id && it.value.cart == cart.uniqueId }) return false
-        links[id] = Link(cart.uniqueId, weight)
+        links[id] = Link(body.uniqueId, cart.uniqueId, weight)
         return true
     }
 

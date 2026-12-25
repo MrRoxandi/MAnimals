@@ -259,7 +259,7 @@ class BehaviorRuntime(
             if (chain != null) entering[region.name]?.let { resume(state, it) }
         }
         closed.keys.retainAll(behavior.states::containsKey)
-        history.keys.retainAll { path -> behavior.states[path]?.history != null }
+        history.entries.retainAll { (path, child) -> validHistory(path, child) }
         lastExit.keys.retainAll(behavior.states::containsKey)
         vars.rebind(behavior.vars)
     }
@@ -866,16 +866,19 @@ class BehaviorRuntime(
             snapshot.entering[name]?.let { resume(state, it) }
         }
         snapshot.history.forEach { (path, child) ->
-            if (behavior.states[path]?.history != null &&
-                behavior.states[child] != null &&
-                (child == path || child.startsWith("$path/"))
-            ) {
-                history[path] = child
-            }
+            if (validHistory(path, child)) history[path] = child
         }
         val known = keys.values.toSet()
         snapshot.conditions.forEach { if (it in known) conditions[it] = true }
     }
+
+    private fun validHistory(
+        path: String,
+        child: String,
+    ): Boolean =
+        behavior.states[path]?.history != null &&
+            child in behavior.states &&
+            (child == path || child.startsWith("$path/"))
 
     // The second half of a transition that was waiting for an animation: it runs at the next tick.
     private fun resume(

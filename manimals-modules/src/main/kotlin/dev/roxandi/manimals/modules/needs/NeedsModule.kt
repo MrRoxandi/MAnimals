@@ -20,8 +20,7 @@ import dev.roxandi.manimals.modules.needs.domain.NeedStatus
 import dev.roxandi.manimals.modules.needs.domain.NeedThresholds
 import dev.roxandi.manimals.modules.needs.domain.Starvation
 import dev.roxandi.manimals.modules.needs.domain.Thresholds
-import dev.roxandi.quill.core.MapNode
-import dev.roxandi.quill.core.YamlLoader
+import dev.roxandi.manimals.modules.settings
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.UUID
@@ -30,6 +29,8 @@ import kotlin.math.floor
 
 private const val STARVATION = "starvation"
 private const val DEHYDRATION = "dehydration"
+private val HUNGER = NamespacedId.of(NeedIds.HUNGER)
+private val THIRST = NamespacedId.of(NeedIds.THIRST)
 
 /**
  * Food, water, energy, company and comfort (R-NEED-01…09). The module only computes: the values live in the data of
@@ -67,11 +68,11 @@ public class NeedsModule(
     }
 
     override fun onEnable(snapshot: ContentSnapshot) {
-        readSettings()
+        readSettings(snapshot)
     }
 
     override fun onReload(snapshot: ContentSnapshot) {
-        readSettings()
+        readSettings(snapshot)
     }
 
     override fun onSimulate(turn: SimulationTurn) {
@@ -82,21 +83,20 @@ public class NeedsModule(
         val rules = settings
         val next = LinkedHashMap<NamespacedId, Double>(species.needs.size)
         val status = statuses.getOrPut(turn.animal.id) { ConcurrentHashMap() }
+        var hungryTicks = 0.0
+        var thirstyTicks = 0.0
         species.needs.forEach { (need, spec) ->
             val old = stored[need] ?: FULL_SATISFACTION
             val baseDecay = spec.decay ?: DefaultDecay.perTick(need.path) ?: 0.0
-            val multiplier =
-                if (need.path ==
-                    NeedIds.HUNGER
-                ) {
-                    services.reproduction()?.hungerMultiplier(turn.animal) ?: 1.0
-                } else {
-                    1.0
-                }
-            val decay = baseDecay * multiplier
+            val decay = baseDecay * pregnancyFactor(need, turn.animal)
             // R-BRG-02: the multiplier of the season of the world now; 1 when there is no provider or no entry.
             val season = turn.season?.let { spec.seasons[it] } ?: 1.0
-            val value = NeedDecay.step(old, decay, turn.elapsed, rules.factors(turn.speed, season))
+            val factors = rules.factors(turn.speed, season)
+            val value = NeedDecay.step(old, decay, turn.elapsed, factors)
+            when (need) {
+                HUNGER -> hungryTicks = NeedDecay.emptyTicks(old, decay * factors.total, turn.elapsed)
+                THIRST -> thirstyTicks = NeedDecay.emptyTicks(old, decay * factors.total, turn.elapsed)
+            }
             next[need] = value
             // The events go down only, and repeat after the need rose above the threshold plus the hysteresis.
             val thresholds = NeedThresholds(spec.low, spec.critical)
@@ -107,32 +107,32 @@ public class NeedsModule(
             if (crossing.sentCritical) control.emit(turn.animal, "need_critical", mapOf("need" to need.path))
         }
         control.setNeeds(turn.animal, next)
-        starve(turn, control, next)
+        val losses = Starvation.losses(control.weight(turn.animal), hungryTicks, thirstyTicks, rules.weight)
+        control.setWeight(turn.animal, losses.weight)
+        hurt(turn.animal, control, losses.damage, dehydrated = thirstyTicks > 0)
     }
 
-    /** R-NEED-03 and R-NEED-04: no food loses weight and then health, no water hurts at once. */
-    private fun starve(
-        turn: SimulationTurn,
+    private fun pregnancyFactor(
+        need: NamespacedId,
+        animal: Animal,
+    ): Double = if (need.path == NeedIds.HUNGER) services.reproduction()?.hungerMultiplier(animal) ?: 1.0 else 1.0
+
+    // Apply one hit per turn: a second hit in the same tick could be ignored during damage immunity.
+    private fun hurt(
+        animal: Animal,
         control: AnimalControl,
-        values: Map<NamespacedId, Double>,
+        damage: Double,
+        dehydrated: Boolean,
     ) {
-        val hunger = values[NamespacedId.of(NeedIds.HUNGER)] ?: return
-        val thirst = values[NamespacedId.of(NeedIds.THIRST)] ?: FULL_SATISFACTION
-        val state = Starvation.step(control.weight(turn.animal), hunger, thirst, turn.elapsed, settings.weight)
-        control.setWeight(turn.animal, state.weight)
-        if (state.damage > 0) {
-            val pending = (pendingDamage[turn.animal.id] ?: 0.0) + state.damage
-            val whole = floor(pending)
-            pendingDamage[turn.animal.id] = pending - whole
-            if (whole > 0) {
-                control.damage(turn.animal, whole, if (thirst <= 0) DEHYDRATION else STARVATION)
-            }
-        }
+        if (damage <= 0.0) return
+        val pending = (pendingDamage[animal.id] ?: 0.0) + damage
+        val whole = floor(pending)
+        pendingDamage[animal.id] = pending - whole
+        if (whole > 0) control.damage(animal, whole, if (dehydrated) DEHYDRATION else STARVATION)
     }
 
-    private fun readSettings() {
-        val text = text("config.yml")
-        val root = text?.let { YamlLoader.load("config.yml", it).root as? MapNode }
+    private fun readSettings(snapshot: ContentSnapshot) {
+        val root = snapshot.settings(dataFolder)
         settings = needsSettings(root, ::preset, log)
     }
 

@@ -91,6 +91,26 @@ class HealthModuleTest {
 
     @Test
     @Tag("R-HLTH-03")
+    fun `the first treatment does not repeat the day zero infection roll`() {
+        val services = rig()
+        val player = checkNotNull(MockBukkit.getMock()).addPlayer()
+        val module = module(services)
+        module.onLoad(CoreRegistries())
+        val cure = CureSpec(ItemRef("minecraft", "honey_bottle"), 0.5, 1.0)
+        services.spec = services.spec.copy(diseases = mapOf("test" to DiseaseSpec(0.5, cure = cure)))
+        val outcomes = mutableSetOf<Boolean>()
+        repeat(64) {
+            val animal = Subject(age = 0, id = UUID(0, it.toLong()))
+            module.onSimulate(SimulationTurn(animal, Lod.FULL, 1))
+            if (module.onInteract(animal, player, ItemStack(Material.HONEY_BOTTLE))) {
+                outcomes += checkNotNull(services.readData(animal, HealthData)).illnesses.isEmpty()
+            }
+        }
+        assertEquals(setOf(true, false), outcomes)
+    }
+
+    @Test
+    @Tag("R-HLTH-03")
     fun `only the veterinarian succeeds with the same low chance medicine`() {
         val services = rig()
         val server = checkNotNull(MockBukkit.getMock())

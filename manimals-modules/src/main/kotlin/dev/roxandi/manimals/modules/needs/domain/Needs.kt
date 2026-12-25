@@ -36,6 +36,17 @@ public data class NeedFactors(
 
 /** How fast one need falls (R-NEED-01). */
 public object NeedDecay {
+    internal fun emptyTicks(
+        current: Double,
+        rate: Double,
+        elapsed: Long,
+    ): Double =
+        when {
+            current <= 0.0 -> elapsed.toDouble()
+            rate <= 0.0 -> 0.0
+            else -> (elapsed - current / rate).coerceAtLeast(0.0)
+        }
+
     /**
      * The satisfaction of a need after [elapsed] game ticks, starting from [current] and falling [decay] points per
      * game tick multiplied by [factors]. The result is kept in 0…100. A linear step is what makes a catch-up over

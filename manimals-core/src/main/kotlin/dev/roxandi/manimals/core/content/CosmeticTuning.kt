@@ -24,11 +24,13 @@ internal class CosmeticTuning(
             }
         }
 
-    fun read(id: String): Map<String, ModelTransform> {
+    fun read(): Map<String, Map<String, ModelTransform>> {
         val values = load()
-        return values.stringPropertyNames().filter { it.startsWith("$id:") }.associate {
-            it.substringAfter(':') to
-                requireNotNull(transform(values.getProperty(it).split(' '))) { "Invalid fit: $it" }
+        return values.stringPropertyNames().groupBy { it.substringBeforeLast(':') }.mapValues { (_, keys) ->
+            keys.associate {
+                it.substringAfterLast(':') to
+                    requireNotNull(transform(values.getProperty(it).split(' '))) { "Invalid fit: $it" }
+            }
         }
     }
 

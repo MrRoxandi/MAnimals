@@ -4,6 +4,10 @@ A skin changes the whole look of an animal: another model per stage, with the sa
 `seat#`). Genes and character stay. Everything worn stays on when the skin changes; a skin may draw an item its own
 way (`cosmetics:`), which comes first in the render lookup of cosmetics.
 
+A skin's top-level `model` applies to every stage unless that stage supplies another model.
+Overriding only `scale` preserves the common model. Keep the tag bones of each applicable breed
+and natural variant, including passenger places.
+
 ```yaml
 skins:
   default: by_breed
