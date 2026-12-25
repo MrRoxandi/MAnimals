@@ -51,11 +51,12 @@ off `taming` also disables `ownership`, `storage`, `pet` and `riding`.
 | `animation`, `behavior`, `card`, `emotions`, `feeding`, `herd`, `needs`, `personality`, `simulation`, `stations`, `taming` | The section with the same name | — |
 | `genetics` | `traits` | — |
 | `ownership` | `limits`, `owners_index`, `whistle` | `taming` |
-| `pet` | `pet` | `taming`, `ownership` |
-| `cosmetics`, `drops`, `growth`, `health`, `reproduction` | — | — |
+| `pet` | `pet` | `taming`, `ownership`, `behavior` |
+| `cosmetics`, `drops`, `growth`, `health` | — | — |
+| `reproduction` | — | `genetics` |
 | `products` | — | `needs` |
 | `skins` | — | `cosmetics` |
-| `riding` | — | `cosmetics`, `taming`, `ownership` |
+| `riding` | — | `cosmetics`, `taming`, `ownership`, `simulation` |
 | `storage` | — | `ownership` |
 | `rp-documents` | — | — |
 | `rp-memory` | `memory` | — |
@@ -63,6 +64,11 @@ off `taming` also disables `ownership`, `storage`, `pet` and `riding`.
 | `rp-interactions` | `rp` | `rp-memory` |
 | `bags` | — | `rp-interactions` |
 | `professions`, `workers` | The section with the same name | `rp-interactions` |
+
+With genetics off, pregnancies do not increase hunger and fertile eggs stay
+protected without attempting to hatch. Re-enable genetics and reproduction
+to resume. Castration requires management rights or the ownership bypass,
+even when ownership is off.
 
 Bridges require the matching plugin. Each file takes just `enabled`:
 `bridge-craftengine`, `bridge-customcrops`, `bridge-marriagemaster`,

@@ -18,6 +18,24 @@ import java.util.UUID
 
 class MAnimalsPluginTest {
     @Test
+    fun `mechanics requiring an absent controller are not exposed`() {
+        MockBukkit.mock()
+        try {
+            val plugin = MockBukkit.load(MAnimalsPlugin::class.java)
+            val files = plugin.dataFolder.resolve("modules")
+            for ((name, dependent) in mapOf("genetics" to "reproduction", "behavior" to "pet", "simulation" to "riding")) {
+                plugin.core.onDisable()
+                files.resolve("$name.yaml").writeText("enabled: false")
+                plugin.onLoad()
+                assertTrue(plugin.core.modules.all().none { it.id == NamespacedId.of(dependent) }) { dependent }
+                files.resolve("$name.yaml").writeText("enabled: true")
+            }
+        } finally {
+            MockBukkit.unmock()
+        }
+    }
+
+    @Test
     fun `veterinary profession requires active roleplay and its own switch`() {
         MockBukkit.mock()
         try {

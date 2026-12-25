@@ -90,6 +90,9 @@ public class ModuleFiles internal constructor(
     public fun enabled(name: String): Boolean =
         switches[name] != false &&
             when (name) {
+                "reproduction" -> enabled("genetics")
+                "riding" -> enabled("simulation")
+                "pet" -> enabled("behavior")
                 "scars" -> enabled("rp-memory")
                 "bags", "workers", "professions" -> enabled("rp-memory") && enabled("rp-interactions")
                 else -> true
