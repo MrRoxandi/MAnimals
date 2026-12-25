@@ -222,6 +222,8 @@ class StorageModuleTest {
     private fun module(
         rig: Rig,
         spawns: Boolean = true,
+        runAsync: (() -> Unit) -> Unit = { it() },
+        schedule: (Location, () -> Unit) -> Unit = { _, task -> task() },
     ): StorageModule {
         val module =
             StorageModule(
@@ -241,6 +243,8 @@ class StorageModuleTest {
                     }
                     spawns
                 },
+                runAsync,
+                schedule,
             )
         module.onEnable(
             object : ContentSnapshot {
@@ -258,8 +262,10 @@ class StorageModuleTest {
     ): Boolean {
         val player = rig.server.addPlayer()
         val block = rig.world.getBlockAt(5, 99, 5)
+        player.inventory.setItemInMainHand(item)
         val event = PlayerInteractEvent(player, Action.RIGHT_CLICK_BLOCK, item, block, BlockFace.UP, hand)
         module.used(event)
+        if (hand == EquipmentSlot.HAND && event.isCancelled) assertTrue(player.inventory.itemInMainHand.type.isAir)
         return event.isCancelled
     }
 
@@ -409,6 +415,47 @@ class StorageModuleTest {
     }
 
     @Test
+    fun `a delayed saddle release rechecks the hand and claims the token once`() {
+        val rig = Rig()
+        val database = ArrayDeque<() -> Unit>()
+        val region = ArrayDeque<() -> Unit>()
+        val module = module(rig, runAsync = database::addLast, schedule = { _, task -> region.addLast(task) })
+        val player = rig.server.addPlayer()
+        val item = checkNotNull(module.store(rig.add(1), player))
+        val block = rig.world.getBlockAt(5, 99, 5)
+
+        fun use() {
+            player.inventory.setItemInMainHand(item.clone())
+            val hand = player.inventory.itemInMainHand
+            val event =
+                PlayerInteractEvent(player, Action.RIGHT_CLICK_BLOCK, hand, block, BlockFace.UP, EquipmentSlot.HAND)
+            module.used(event)
+        }
+
+        fun step() {
+            database.removeFirst()()
+            region.removeFirst()()
+        }
+
+        use()
+        use()
+        assertEquals(1, database.size)
+        assertEquals(0, spawned)
+        step()
+        player.inventory.setItemInMainHand(ItemStack(Material.STONE))
+        step()
+        step()
+        assertEquals(0, spawned)
+        assertEquals(Material.STONE, player.inventory.itemInMainHand.type)
+        assertNull(rig.table.pending[module.token(item)])
+        use()
+        repeat(3) { step() }
+        assertEquals(1, spawned)
+        assertTrue(rig.table.rows.isEmpty())
+        assertTrue(player.inventory.itemInMainHand.type.isAir)
+    }
+
+    @Test
     fun `right-clicking a block with the item lets the animal out and uses the item up`() {
         val rig = Rig()
         val module = module(rig)
@@ -417,7 +464,6 @@ class StorageModuleTest {
         assertFalse(click(module, rig, ItemStack(Material.STONE)))
         assertFalse(click(module, rig, item, EquipmentSlot.OFF_HAND))
         assertTrue(click(module, rig, item))
-        assertEquals(0, item.amount)
         assertEquals(1, spawned)
         module.onDisable()
     }

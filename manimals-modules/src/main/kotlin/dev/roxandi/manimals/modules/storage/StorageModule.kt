@@ -8,6 +8,7 @@ import dev.roxandi.manimals.api.MAnimals
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.Storage
 import dev.roxandi.manimals.api.StoredAnimal
+import dev.roxandi.manimals.api.StoredAnimals
 import net.kyori.adventure.text.Component
 import org.bukkit.Bukkit
 import org.bukkit.Location
@@ -25,6 +26,8 @@ import org.bukkit.inventory.ItemStack
 import org.bukkit.persistence.PersistentDataType
 import org.bukkit.plugin.Plugin
 import java.util.UUID
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.Executor
 
 /** Keeps an animal in an item that lets it out once (R-OWN-03). */
 @Suppress("ReturnCount", "DEPRECATION")
@@ -37,6 +40,8 @@ public class StorageModule(
         Bukkit.getUnsafe().deserializeEntity(data, at.world, true)
     },
     private val spawn: (Entity, Location) -> Boolean = { entity, at -> entity.spawnAt(at) },
+    private val runAsync: (() -> Unit) -> Unit = { it() },
+    private val schedule: (Location, () -> Unit) -> Unit = { _, task -> task() },
 ) : AnimalModule,
     Storage,
     Listener {
@@ -49,7 +54,10 @@ public class StorageModule(
         plugin.server.pluginManager.registerEvents(this, plugin)
     }
 
-    override fun onDisable() = HandlerList.unregisterAll(this as Listener)
+    override fun onDisable() {
+        HandlerList.unregisterAll(this as Listener)
+        releasing.clear()
+    }
 
     override fun store(
         animal: Animal,
@@ -93,12 +101,11 @@ public class StorageModule(
         at: Location,
     ): Animal? {
         val token = token(item) ?: return null
-        if (!plugin.server.isOwnedByCurrentRegion(at.world, at.blockX shr CHUNK_SHIFT, at.blockZ shr CHUNK_SHIFT)) {
-            return null
-        }
+        if (!local(at)) return null
         if (!releasing.add(token)) return null
         return try {
-            runCatching { restore(token, at) }
+            // The synchronous Storage API executes each stage inline.
+            runCatching { restore(token, at, DIRECT, DIRECT) { true }.getNow(null) }
                 .onFailure { plugin.logger.warning("Cannot release $token: ${it.message}") }
                 .getOrNull()
         } finally {
@@ -109,9 +116,28 @@ public class StorageModule(
     private fun restore(
         token: UUID,
         at: Location,
-    ): Animal? {
-        val table = services.storedAnimals() ?: return null
-        val entry = table.get(token) ?: return null
+        database: Executor,
+        region: Executor,
+        valid: () -> Boolean,
+    ): CompletableFuture<Animal?> {
+        val table = services.storedAnimals() ?: return CompletableFuture.completedFuture(null)
+        return CompletableFuture
+            .supplyAsync({ table.get(token) }, database)
+            .thenApplyAsync({ entry -> if (entry != null && valid()) prepare(entry, at) else null }, region)
+            .thenApplyAsync({ attempt ->
+                attempt?.takeIf { it.existing || table.claim(token, it.previous, it.key) }
+            }, database)
+            .thenComposeAsync({ attempt ->
+                if (attempt == null) return@thenComposeAsync CompletableFuture.completedFuture(null)
+                val finish = materialize(table, token, attempt, at, valid())
+                CompletableFuture.supplyAsync(finish, database)
+            }, region)
+    }
+
+    private fun prepare(
+        entry: StoredAnimal,
+        at: Location,
+    ): Attempt? {
         val pending = entry.pending
         if (pending != null) {
             val (id, world, x, z) = pending.split(':')
@@ -127,34 +153,77 @@ public class StorageModule(
                     .firstOrNull { it.uniqueId == uuid }
             if (body != null) {
                 if (!plugin.server.isOwnedByCurrentRegion(body)) return null
-                return services.animals().get(body)?.takeIf { table.confirm(token, pending) }
+                return Attempt(body, pending, pending)
             }
             // Once spawning began, a missing body may have moved, unloaded or died with its cargo.
             if (pending.endsWith(SPAWNING)) {
-                plugin.logger.warning("Cannot verify release of $token ($pending); keeping the snapshot for recovery")
+                plugin.logger.warning("Cannot verify release of ${entry.token} ($pending); retaining snapshot")
                 return null
             }
         }
         val body = load(entry.data, at)
         val attempt = "${body.uniqueId}:${at.world.uid}:${at.chunk.x}:${at.chunk.z}$SPAWNING"
-        if (!table.claim(token, pending, attempt)) return null
-        if (!spawn(body, at)) {
-            table.claim(token, attempt, null)
-            return null
+        return Attempt(body, pending, attempt)
+    }
+
+    // Only the returned database operation runs off the region thread.
+    private fun materialize(
+        table: StoredAnimals,
+        token: UUID,
+        attempt: Attempt,
+        at: Location,
+        valid: Boolean,
+    ): () -> Animal? {
+        val body = attempt.body
+        if (attempt.existing) {
+            if (!valid || !plugin.server.isOwnedByCurrentRegion(body)) return { null }
+        } else if (!valid || !spawn(body, at)) {
+            return {
+                table.claim(token, attempt.key, null)
+                null
+            }
         }
-        return services.animals().get(body)?.takeIf { table.confirm(token, attempt) }
+        val animal = services.animals().get(body) ?: return { null }
+        return { animal.takeIf { table.confirm(token, attempt.key) } }
     }
 
     @EventHandler
     public fun used(event: PlayerInteractEvent) {
         if (event.action != Action.RIGHT_CLICK_BLOCK || event.hand != EquipmentSlot.HAND) return
         val item = event.item ?: return
-        if (token(item) == null) return
+        val id = token(item) ?: return
         event.isCancelled = true
         val block = event.clickedBlock ?: return
         val face = event.blockFace
         val at = block.location.add(face.modX + HALF, face.modY.toDouble(), face.modZ + HALF)
-        if (release(item, at) != null) item.amount -= 1
+        if (!local(at)) return
+        if (!releasing.add(id)) return
+        val player = event.player
+        val region = Executor { schedule(at, it::run) }
+
+        restore(id, at, Executor { runAsync(it::run) }, region) { held(player, at, id) != null }
+            .whenCompleteAsync({ animal, failure ->
+                try {
+                    if (failure != null) plugin.logger.warning("Cannot release $id: ${failure.message}")
+                    if (animal != null) {
+                        held(player, at, id)?.let { stack ->
+                            player.inventory.setItemInMainHand(if (stack.amount == 1) null else stack.subtract())
+                        }
+                    }
+                } finally {
+                    releasing.remove(id)
+                }
+            }, region)
+    }
+
+    private fun held(
+        player: Player,
+        at: Location,
+        id: UUID,
+    ): ItemStack? {
+        if (id !in releasing || !plugin.server.isOwnedByCurrentRegion(player)) return null
+        if (!player.isOnline || player.world != at.world) return null
+        return player.inventory.itemInMainHand.takeIf { token(it) == id }
     }
 
     private fun item(
@@ -170,6 +239,18 @@ public class StorageModule(
         }
 }
 
+private fun local(at: Location): Boolean =
+    Bukkit.isOwnedByCurrentRegion(at.world, at.blockX shr CHUNK_SHIFT, at.blockZ shr CHUNK_SHIFT)
+
+private class Attempt(
+    val body: Entity,
+    val previous: String?,
+    val key: String,
+) {
+    val existing get() = previous == key
+}
+
+private val DIRECT = Executor { it.run() }
 private const val HALF = 0.5
 private const val CHUNK_SHIFT = 4
 private const val SPAWNING = ":spawning"
