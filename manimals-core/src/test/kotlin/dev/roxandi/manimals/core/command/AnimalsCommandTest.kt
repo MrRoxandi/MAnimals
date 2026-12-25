@@ -13,8 +13,11 @@ import dev.roxandi.manimals.api.OwnedAnimal
 import dev.roxandi.manimals.api.Ownership
 import dev.roxandi.manimals.api.Spawner
 import dev.roxandi.manimals.api.Species
+import dev.roxandi.manimals.api.Taming
 import dev.roxandi.manimals.api.Texts
 import dev.roxandi.manimals.core.i18n.Localization
+import io.mockk.every
+import io.mockk.mockk
 import org.bukkit.entity.Entity
 import org.bukkit.entity.Player
 import org.junit.jupiter.api.AfterEach
@@ -40,12 +43,13 @@ private class FakeOwnership(
     val calls = mutableListOf<String>()
     var works = true
     var summoned = true
+    var manage = true
 
     override fun can(
         animal: Animal,
         player: UUID,
         right: String,
-    ) = true
+    ) = manage && right == AccessRights.MANAGE
 
     override fun access(animal: Animal): Map<UUID, Set<String>> = mapOf(UUID(5, 5) to setOf(AccessRights.FEED))
 
@@ -87,7 +91,10 @@ private class ServicesStub(
     val storageService: dev.roxandi.manimals.api.Storage? = null,
     val cosmeticsService: dev.roxandi.manimals.api.Cosmetics? = null,
     val skinsService: dev.roxandi.manimals.api.Skins? = null,
+    val taming: Taming? = null,
 ) : MAnimals {
+    override fun taming() = taming
+
     override fun skins() = skinsService
 
     override fun cosmetics() = cosmeticsService
@@ -143,6 +150,7 @@ class AnimalsCommandTest {
         cosmeticsService: dev.roxandi.manimals.api.Cosmetics? = null,
         skinsService: dev.roxandi.manimals.api.Skins? = null,
         load: Boolean = true,
+        taming: Taming? = null,
     ): Triple<AnimalsCommand, Player, FakeOwnership?> {
         val server = MockBukkit.getMock() ?: MockBukkit.mock()
         if (server.worlds.isEmpty()) server.addSimpleWorld("farm")
@@ -150,7 +158,7 @@ class AnimalsCommandTest {
         val player = server.addPlayer()
         return Triple(
             AnimalsCommand(
-                ServicesStub(ownership, OwnedPet(), petService, storageService, cosmeticsService, skinsService),
+                ServicesStub(ownership, OwnedPet(), petService, storageService, cosmeticsService, skinsService, taming),
                 server,
             ) {
                 lang
@@ -250,11 +258,14 @@ class AnimalsCommandTest {
     private class FakeStorage(
         val works: Boolean,
     ) : dev.roxandi.manimals.api.Storage {
+        val stored = mutableListOf<UUID>()
+
         override fun store(
             animal: Animal,
             player: Player,
         ) = org.bukkit.inventory
             .ItemStack(org.bukkit.Material.SADDLE)
+            .also { stored += animal.id }
             .takeIf { works }
 
         override fun token(item: org.bukkit.inventory.ItemStack): UUID? = null
@@ -263,6 +274,54 @@ class AnimalsCommandTest {
             item: org.bukkit.inventory.ItemStack,
             at: org.bukkit.Location,
         ): Animal? = null
+    }
+
+    @Test
+    fun `a manager can use only command and store by full loaded animal UUID`() {
+        val ownership = FakeOwnership(mutableListOf())
+        val pet = FakePet(true)
+        val storage = FakeStorage(true)
+        val taming = mockk<Taming>()
+        every { taming.owner(any()) } returns UUID(0, 9)
+        val (command, player) = setup(ownership, pet, storage, taming = taming)
+        val id = PET_ID.toString()
+        assertTrue("follow" in command.handle(player, listOf("command", id)).single())
+        command.handle(player, listOf("command", id, "SIT"))
+        command.handle(player, listOf("store", id))
+        assertEquals(listOf("sit"), pet.given)
+        assertEquals(listOf(PET_ID), storage.stored)
+        val denied = command.handle(player, listOf("store", "missing"))
+        for (sub in listOf("name", "access", "release", "whistle", "skin", "equip", "unequip")) {
+            assertEquals(denied, command.handle(player, listOf(sub, id)))
+        }
+        assertTrue(ownership.calls.isEmpty())
+    }
+
+    @Test
+    fun `UUID lookup rejects unloaded wild and unmanaged animals without exposing commands`() {
+        val ownership = FakeOwnership(mutableListOf())
+        val pet = FakePet(true)
+        val storage = FakeStorage(true)
+        val taming = mockk<Taming>()
+        every { taming.owner(any()) } returns UUID(0, 9)
+        val (command, player) = setup(ownership, pet, storage, taming = taming)
+        val denied = command.handle(player, listOf("store", "missing"))
+
+        fun rejected(key: String) {
+            assertEquals(denied, command.handle(player, listOf("command", key)))
+            assertEquals(denied, command.handle(player, listOf("command", key, "sit")))
+            assertEquals(denied, command.handle(player, listOf("store", key)))
+        }
+        rejected("0-0-1-0-1")
+        rejected(BODY_ID.toString())
+        rejected(UUID(1, 2).toString())
+        ownership.manage = false
+        rejected(PET_ID.toString())
+        ownership.manage = true
+        every { taming.owner(any()) } returns null
+        rejected(PET_ID.toString())
+        assertTrue(pet.given.isEmpty())
+        assertTrue(storage.stored.isEmpty())
     }
 
     @Test

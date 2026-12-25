@@ -9,11 +9,12 @@ import dev.roxandi.manimals.core.i18n.Localization
 import org.bukkit.Server
 import org.bukkit.command.CommandSender
 import org.bukkit.entity.Player
+import java.util.UUID
 import kotlin.math.floor
 
 /**
  * `/animals` for players: the list of their animals and `name`, `access`, `release` and `whistle` of one of them
- * (R-OWN-01, R-OWN-04). An animal is picked by its number in the list or by its name.
+ * (R-OWN-01, R-OWN-04). Managers can address a loaded animal by its full animal UUID for `command` and `store`.
  */
 internal class AnimalsCommand(
     private val core: MAnimals,
@@ -68,6 +69,7 @@ internal class AnimalsCommand(
     ): List<String> {
         val sub = args[0].lowercase()
         if (sub !in SUBS || args.size < 2) return text("animals.usage", sender)
+        if (sub == "command" || sub == "store") return manage(sender, ownership, args)
         val entry = pick(ownership.owned(sender.uniqueId), args[1]) ?: return text("animals.notOwned", sender)
         val name = label(entry)
         if (sub == "whistle") {
@@ -103,18 +105,6 @@ internal class AnimalsCommand(
                 skin(sender, animal, rest.firstOrNull(), name)
             }
 
-            "command" -> {
-                order(sender, animal, rest.firstOrNull().orEmpty(), name)
-            }
-
-            "store" -> {
-                text(
-                    if (core.storage()?.store(animal, sender) != null) "animals.stored" else "animals.failed",
-                    sender,
-                    "name" to name,
-                )
-            }
-
             "release" -> {
                 text(
                     if (ownership.release(animal)) "animals.released" else "animals.failed",
@@ -131,6 +121,30 @@ internal class AnimalsCommand(
                 access(sender, ownership, animal, rest, name)
             }
         }
+    }
+
+    @Suppress("ReturnCount")
+    private fun manage(
+        sender: Player,
+        ownership: Ownership,
+        args: List<String>,
+    ): List<String> {
+        val key = args[1]
+        val id = fullId(key)
+        val entry = if (id == null) pick(ownership.owned(sender.uniqueId), key) else null
+        val target = id ?: entry?.id ?: return text("animals.notOwned", sender)
+        val animal =
+            core.animals().loaded(target)
+                ?: return text(if (entry == null) "animals.notOwned" else "animals.notLoaded", sender)
+        // Wild animals allow ordinary interactions but have no manager.
+        if (id != null && core.taming()?.owner(animal) == null) return text("animals.notOwned", sender)
+        if (!ownership.can(animal, sender.uniqueId, AccessRights.MANAGE)) return text("animals.notOwned", sender)
+        val name = entry?.let(::label) ?: animal.species.path
+        if (args[0].equals("command", ignoreCase = true)) {
+            return order(sender, animal, args.getOrNull(2).orEmpty(), name)
+        }
+        val stored = core.storage()?.store(animal, sender) != null
+        return text(if (stored) "animals.stored" else "animals.failed", sender, "name" to name)
     }
 
     private fun equip(
@@ -258,9 +272,17 @@ internal class AnimalsCommand(
         key.toIntOrNull()?.let { owned.getOrNull(it - 1) }
             ?: owned.firstOrNull { it.name.equals(key, ignoreCase = true) }
 
-    private fun label(entry: OwnedAnimal): String = entry.name ?: entry.species.path
-
     private companion object {
         val SUBS = setOf("name", "access", "release", "whistle", "store", "command", "equip", "unequip", "skin")
     }
+}
+
+private fun label(entry: OwnedAnimal): String = entry.name ?: entry.species.path
+
+private const val UUID_LENGTH = 36
+
+private fun fullId(key: String): UUID? {
+    if (key.length != UUID_LENGTH) return null
+    val id = runCatching { UUID.fromString(key) }.getOrNull()
+    return id?.takeIf { it.toString().equals(key, ignoreCase = true) }
 }
