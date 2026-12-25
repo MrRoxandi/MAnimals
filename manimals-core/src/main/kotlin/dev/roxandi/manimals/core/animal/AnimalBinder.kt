@@ -63,6 +63,9 @@ private class LiveAnimal(
     @Volatile
     var brain: Brain? = null
 
+    // A catch-up can emit events before the graph of the resulting stage is attached.
+    var loading: MutableList<BehaviorEvent>? = null
+
     /** The stages of the species of this animal (R-LIFE-01); set when the body is drawn. */
     @Volatile
     var growth: Growth? = null
@@ -96,7 +99,8 @@ private class LiveAnimal(
 
     var lastZ: Double = 0.0
 
-    fun at(tick: Long): Individual = since?.let { data.copy(loadedTicks = data.loadedTicks + tick - it) } ?: data
+    fun at(tick: Long): Individual =
+        since?.takeUnless { it == tick }?.let { data.copy(loadedTicks = data.loadedTicks + tick - it) } ?: data
 
     /** Writes the animal on its body; a frozen one has nothing new and is left alone. */
     fun save(
@@ -190,6 +194,7 @@ public class AnimalBinder(
 
     init {
         behaviors?.speciesOf = { entity -> find(entity)?.let { species.get(it.data.species) } }
+        behaviors?.current = { brain -> find(brain.body)?.at(clock.tick) ?: brain.animal }
     }
 
     public override fun get(entity: Entity): Individual? {
@@ -398,6 +403,7 @@ public class AnimalBinder(
         val spec = reader.spec(animal.data) ?: return
         val stage = grow(animal, spec, elapsed)
         val data = animal.at(clock.tick)
+        animal.brain?.animal = data
         val turn = SimulationTurn(data, lod, elapsed, speed = speed, season = seasonOf(animal.body))
         if (simulate(animal, turn)) finishTurn(animal, lod, stage)
     }
@@ -415,16 +421,7 @@ public class AnimalBinder(
             }
         } else {
             apply(animal)
-            behaviors?.raise(
-                animal.body,
-                BehaviorEvent(
-                    STAGE_CHANGE,
-                    mapOf(
-                        "from" to stage,
-                        "stage" to data.stage.orEmpty(),
-                    ),
-                ),
-            )
+            emit(data, stageChange(stage, data.stage))
         }
         val brain = animal.brain
         if (lod != Lod.SLEEPING && brain != null) {
@@ -501,22 +498,41 @@ public class AnimalBinder(
         return !animal.finished
     }
 
+    private fun stageChange(
+        from: String,
+        stage: String?,
+    ) = BehaviorEvent(STAGE_CHANGE, mapOf("from" to from, "stage" to stage.orEmpty()))
+
+    internal fun emit(
+        animal: Animal,
+        event: BehaviorEvent,
+    ) {
+        val live = owned(animal.id) ?: return
+        live.loading?.add(event) ?: behaviors?.raise(live.body, event)
+    }
+
     // The catch-up after a load: one step for the game time the animal was not loaded (R-SIM-05).
-    private fun catchUp(animal: LiveAnimal) {
-        val seen = animal.data.seenAt ?: return
-        val elapsed = minOf(clock.tick - seen, simulation().catchUpMax)
-        if (elapsed > 0) {
-            reader.spec(animal.data)?.let { grow(animal, it, elapsed) }
-            val turn =
-                SimulationTurn(
-                    animal.at(clock.tick),
-                    Lod.SLEEPING,
-                    elapsed,
-                    catchUp = true,
-                    season = seasonOf(animal.body),
-                )
-            simulate(animal, turn)
+    private fun catchUp(animal: LiveAnimal): List<BehaviorEvent> {
+        val elapsed = animal.data.seenAt?.let { minOf(clock.tick - it, simulation().catchUpMax) } ?: 0L
+        val spec = reader.spec(animal.data)
+        if (elapsed <= 0 || spec == null) return emptyList()
+        val stage = grow(animal, spec, elapsed)
+        val turn =
+            SimulationTurn(
+                animal.at(clock.tick),
+                Lod.SLEEPING,
+                elapsed,
+                catchUp = true,
+                season = seasonOf(animal.body),
+            )
+        val events = mutableListOf<BehaviorEvent>()
+        animal.loading = events
+        try {
+            if (simulate(animal, turn) && stage != null) events += stageChange(stage, animal.data.stage)
+        } finally {
+            animal.loading = null
         }
+        return events
     }
 
     /** What the body of [animal] of [spec] looks like now (Q-250): its breed, its stage and how far it grew. */
@@ -567,8 +583,11 @@ public class AnimalBinder(
         live[entity.uniqueId] = animal
         byId[data.id] = animal
         changes.add(entity.uniqueId)
-        catchUp(animal)
-        return animal.takeUnless { it.finished }?.also(::apply)
+        val events = catchUp(animal)
+        return animal.takeUnless { it.finished }?.also {
+            apply(it)
+            it.brain?.inbox?.addAll(events)
+        }
     }
 
     /**
@@ -583,7 +602,7 @@ public class AnimalBinder(
         val changed = change(live.data)
         if (changed != live.data) {
             live.data = changed
-            live.brain?.animal = changed
+            live.brain?.animal = live.at(clock.tick)
         }
     }
 
@@ -671,10 +690,7 @@ public class AnimalBinder(
         live.since = clock.tick
         if (grown.changed) {
             apply(live)
-            behaviors?.raise(
-                live.body,
-                BehaviorEvent(STAGE_CHANGE, mapOf("from" to age.stage, "stage" to grown.age.stage)),
-            )
+            emit(live.data, stageChange(age.stage, grown.age.stage))
         }
     }
 
@@ -698,6 +714,9 @@ public class AnimalBinder(
             animal.simulatedAt = clock.tick
         }
         animal.growth = spec.growth()
+        if (animal.data.stage == null && animal.growth != null) {
+            animal.data = animal.data.copy(stage = animal.growth?.startStage?.name)
+        }
         val body = animal.body
         if (body is Mob) {
             goals.remove(body, spec.removedGoals)
@@ -707,7 +726,7 @@ public class AnimalBinder(
         val look = look(animal, spec)
         animal.animator = appearance.draw(body, spec, look, animal.data.seed, clock.tick)
         animal.brain =
-            behaviors?.attach(body, animal.data, spec, animal.born) { changed ->
+            behaviors?.attach(body, animal.at(clock.tick), spec, animal.born) { changed ->
                 // Not `at(tick)`: the loaded time since the last save is not added to the data here.
                 animal.data =
                     animal.data.copy(
@@ -732,7 +751,7 @@ public class AnimalBinder(
         val grown = animal.data.withNewGenes(spec).withPersonality(spec, mood().personalitySpread, axes())
         if (grown != animal.data) {
             animal.data = grown
-            animal.brain?.animal = grown
+            animal.brain?.animal = animal.at(clock.tick)
             // Saved at once: later bounds must not change what was rolled.
             animal.save(codec, clock.tick)
         }

@@ -64,6 +64,7 @@ public class Behaviors(
 
     /** The species of any loaded animal, with or without a behavior; set by whoever keeps the animals. */
     internal var speciesOf: (Entity) -> CompiledSpecies? = { null }
+    internal var current: (Brain) -> Individual = { it.animal }
 
     private val collector =
         WorldSnapshotCollector(
@@ -76,7 +77,7 @@ public class Behaviors(
         )
 
     private val targeters = Targeters({ speciesOf(it) }, settings, stations, crops) { tags().ofEntity(it) }
-    private val flocks = Flocks(::brain, targeters, scheduler, clock)
+    private val flocks = Flocks(::brain, targeters, scheduler, clock) { current(it) }
     private val applier =
         IntentApplier(
             targeters,

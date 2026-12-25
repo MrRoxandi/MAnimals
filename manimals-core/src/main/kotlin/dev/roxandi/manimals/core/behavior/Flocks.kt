@@ -1,5 +1,6 @@
 package dev.roxandi.manimals.core.behavior
 
+import dev.roxandi.manimals.api.Animal
 import dev.roxandi.manimals.api.Herd
 import dev.roxandi.manimals.core.scheduler.AnimalScheduler
 import dev.roxandi.manimals.core.scheduler.nearby
@@ -22,6 +23,7 @@ internal class Flocks(
     private val targeters: Targeters,
     private val scheduler: AnimalScheduler,
     private val clock: GameClock,
+    private val current: (Brain) -> Animal,
 ) {
     fun update(
         brain: Brain,
@@ -93,7 +95,7 @@ internal class Flocks(
                 }.filterTo(queue) { members.add(it) }
         }
         val flock = Flock(clock.tick, members)
-        val candidates = members.map { it.animal }.filter { it.stage != null || start.species.stages.isEmpty() }
+        val candidates = members.map(current).filter { it.stage != null || start.species.stages.isEmpty() }
         val leader =
             herd.leader(candidates)?.let { elected ->
                 members.firstOrNull { it.animal.id == elected.id }?.body

@@ -108,8 +108,7 @@ internal class CoreControl(
         event: String,
         args: Map<String, Any>,
     ) {
-        val body = animals.bodyOf(animal) ?: return
-        behaviors.raise(body, BehaviorEvent(event, args))
+        animals.emit(animal, BehaviorEvent(event, args))
     }
 
     override fun damage(

@@ -3,6 +3,7 @@
 package dev.roxandi.manimals.core.behavior
 
 import dev.roxandi.manimals.api.Animal
+import dev.roxandi.manimals.api.AnimalModule
 import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.Species
@@ -195,6 +196,7 @@ internal class BehaviorRig(
     private val protection: () -> ProtectionProvider? = { null },
 ) : AutoCloseable {
     var herd: dev.roxandi.manimals.api.Herd? = null
+    val modules = mutableListOf<AnimalModule>()
     val mock: ServerMock = MockBukkit.mock()
     val world = BodyWorld(mock).also(mock::addWorld)
     val clock = VirtualClock(1_000)
@@ -280,6 +282,7 @@ internal class BehaviorRig(
             log = { logs += it },
             appearance = Appearance({ models }) { logs += it },
             behaviors = behaviors,
+            modules = { modules },
             // The tests run the animals at full detail; the levels have their own tests (LodTest).
             simulation = { SimulationSettings(lod = LodSettings(fullRadius = Double.POSITIVE_INFINITY)) },
             // No real time: a slow machine must not pass an animal over the tick budget it does not measure.

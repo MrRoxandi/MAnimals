@@ -123,6 +123,7 @@ internal class Brain(
         ) { settings().forcePriority }
 
     private var subscribed = behavior.events()
+    private var graphStage = animal.stage
 
     // How far the next snapshot looks; grows with the searches the expressions ask for.
     @Volatile
@@ -179,8 +180,19 @@ internal class Brain(
     fun rebind(behavior: CompiledBehavior) {
         synchronized(lock) {
             revision++
+            val stageChanged = graphStage != animal.stage
+            graphStage = animal.stage
             if (runtime.behavior === behavior) return
+            val previous = runtime.behavior
             runtime.rebind(behavior)
+            if (stageChanged) {
+                for (region in behavior.regions) {
+                    val old = previous.regions.find { it.name == region.name }?.initial
+                    if (old != null && old.path != region.initial.path && runtime.activePath(region.name) == old.path) {
+                        runtime.goto(region.name, region.initial.name)
+                    }
+                }
+            }
             subscribed = behavior.events()
         }
         mood = null
