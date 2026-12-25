@@ -9,12 +9,14 @@ import dev.roxandi.manimals.api.AnimalModule
 import dev.roxandi.manimals.api.AnimalOwnershipTransfer
 import dev.roxandi.manimals.api.AnimalTameEvent
 import dev.roxandi.manimals.api.BondReasons
+import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.ContentSnapshot
 import dev.roxandi.manimals.api.MAnimals
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.OwnedAnimal
 import dev.roxandi.manimals.api.Ownership
 import dev.roxandi.manimals.api.Registries
+import dev.roxandi.manimals.api.ReproductionSpec
 import dev.roxandi.manimals.api.SimulationTurn
 import dev.roxandi.manimals.modules.ownership.config.ownershipRules
 import dev.roxandi.manimals.modules.ownership.domain.OwnershipRules
@@ -46,6 +48,8 @@ import org.bukkit.event.player.PlayerInteractEntityEvent
 import org.bukkit.event.player.PlayerJoinEvent
 import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.event.world.EntitiesUnloadEvent
+import org.bukkit.inventory.EquipmentSlot
+import org.bukkit.inventory.ItemStack
 import org.bukkit.plugin.Plugin
 import java.nio.file.Files
 import java.nio.file.Path
@@ -63,6 +67,9 @@ public class OwnershipModule(
     private val schedule: (Location, () -> Unit) -> Unit = { _, task -> task() },
     private val onEntity: (Entity, () -> Unit) -> Unit = { _, task -> task() },
     private val runAsync: (() -> Unit) -> Unit = { it() },
+    private val isFood: (CompiledSpecies, ItemStack) -> Boolean = { spec, _ ->
+        spec.needs.values.any { it.diet.isNotEmpty() }
+    },
 ) : AnimalModule,
     Ownership,
     Listener {
@@ -329,9 +336,9 @@ public class OwnershipModule(
         val animal = services.animals().get(event.rightClicked) ?: return
         val player = event.player
         if (services.taming()?.owner(animal) == null || player.hasPermission(BYPASS)) return
-        val held = player.inventory.getItem(event.hand).type
-        if (held.isAir) return
-        val right = interactionRight(animal, player, held)
+        val held = player.inventory.getItem(event.hand)
+        if (held.type.isAir) return
+        val right = interactionRight(animal, player, held, event.hand)
         if (!can(animal, player.uniqueId, right)) {
             event.isCancelled = true
             say(player, "ownership.denied", emptyMap())
@@ -341,18 +348,31 @@ public class OwnershipModule(
     private fun interactionRight(
         animal: Animal,
         player: Player,
-        held: Material,
+        stack: ItemStack,
+        hand: EquipmentSlot,
     ): String {
+        val held = stack.type
         if (held == Material.LEAD) return AccessRights.MANAGE
-        if (player.isSneaking) {
-            val spec = services.species().get(animal.species)?.reproduction
-            val item = registries.itemProviders.refOf(player.inventory.itemInMainHand)
-            if (spec != null && item != null) {
-                if (item == spec.castrationItem) return AccessRights.MANAGE
-                if (item == spec.pairingItem) return AccessRights.BREED
-            }
+        if (held == Material.BUCKET || held == Material.GLASS_BOTTLE) return AccessRights.MILK
+        if (hand != EquipmentSlot.HAND || (!player.isSneaking && held != Material.CHEST)) return AccessRights.FEED
+        val spec = services.species().get(animal.species) ?: return AccessRights.FEED
+        if (player.isSneaking) breedingRight(spec.reproduction, stack)?.let { return it }
+        val tool = if (held == Material.CHEST) "bags" in spec.cosmeticSlots else held in GESTURES
+        if (tool && services.modules().get(INTERACTIONS) != null && !isFood(spec, stack)) return AccessRights.MANAGE
+        return AccessRights.FEED
+    }
+
+    private fun breedingRight(
+        spec: ReproductionSpec?,
+        stack: ItemStack,
+    ): String? {
+        if (spec == null) return null
+        val item = registries.itemProviders.refOf(stack) ?: return null
+        return when (item) {
+            spec.castrationItem -> AccessRights.MANAGE
+            spec.pairingItem -> AccessRights.BREED
+            else -> null
         }
-        return if (held == Material.BUCKET || held == Material.GLASS_BOTTLE) AccessRights.MILK else AccessRights.FEED
     }
 
     // The binder still owns the live data here. Its NORMAL handler detaches it on unload.
@@ -442,3 +462,15 @@ public class OwnershipModule(
 }
 
 private const val BYPASS = "manimals.ownership.bypass"
+private val INTERACTIONS = NamespacedId.of("rp-interactions")
+private val GESTURES =
+    setOf(
+        Material.FEATHER,
+        Material.BRUSH,
+        Material.SUGAR,
+        Material.BOOK,
+        Material.IRON_NUGGET,
+        Material.BUNDLE,
+        Material.CHEST_MINECART,
+        Material.STICK,
+    )

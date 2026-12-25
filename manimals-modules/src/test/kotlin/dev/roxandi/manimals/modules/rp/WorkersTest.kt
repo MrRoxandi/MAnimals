@@ -1,21 +1,30 @@
 package dev.roxandi.manimals.modules.rp
 
+import dev.roxandi.manimals.api.AccessRights
 import dev.roxandi.manimals.api.Animal
 import dev.roxandi.manimals.api.AnimalDeathEvent
+import dev.roxandi.manimals.api.ContentSnapshot
 import dev.roxandi.manimals.api.CosmeticSlotSpec
 import dev.roxandi.manimals.api.DeathCauses
 import dev.roxandi.manimals.api.Lod
+import dev.roxandi.manimals.api.MAnimals
+import dev.roxandi.manimals.api.Modules
+import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.SimulationTurn
 import dev.roxandi.manimals.core.animal.Individual
 import dev.roxandi.manimals.core.animal.IndividualCodec
 import dev.roxandi.manimals.core.animal.read
 import dev.roxandi.manimals.core.animal.with
+import dev.roxandi.manimals.core.registry.CoreRegistries
 import dev.roxandi.manimals.core.scheduler.nearbyEntities
+import dev.roxandi.manimals.modules.ownership.OwnershipModule
 import dev.roxandi.manimals.modules.shared.ModuleRig
 import dev.roxandi.quill.core.MapNode
 import dev.roxandi.quill.core.YamlLoader
 import org.bukkit.Location
 import org.bukkit.Material
+import org.bukkit.event.player.PlayerInteractEntityEvent
+import org.bukkit.inventory.EquipmentSlot
 import org.bukkit.inventory.ItemStack
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -47,6 +56,44 @@ class WorkersTest {
 
     @AfterEach
     fun stop() = MockBukkit.unmock()
+
+    @Test
+    fun `manage without feed reaches bags and tools but never food`() {
+        val services =
+            object : MAnimals by rig, Modules {
+                override fun modules(): Modules = this
+
+                override fun all() = listOf(actions)
+
+                override fun get(id: NamespacedId) = actions.takeIf { it.id == id }
+            }
+        val ownership = OwnershipModule(services, plugin, isFood = { _, stack -> stack.type == Material.SUGAR })
+        ownership.onLoad(CoreRegistries())
+        ownership.onEnable(
+            object : ContentSnapshot {
+                override val revision = 1L
+            },
+        )
+        rig.skinOwner = UUID(1, 2)
+        rig.slots = mapOf("bags" to CosmeticSlotSpec(0, emptyList(), 1))
+
+        fun allowed(tool: Material): Boolean {
+            player.inventory.setItemInMainHand(ItemStack(tool))
+            return PlayerInteractEntityEvent(player, body, EquipmentSlot.HAND).callEvent()
+        }
+        assertTrue(ownership.grant(rig.pony, player.uniqueId, setOf(AccessRights.MANAGE)))
+        assertTrue(allowed(Material.CHEST))
+        assertTrue(allowed(Material.BRUSH))
+        assertTrue(allowed(Material.BOOK))
+        assertTrue(allowed(Material.STICK))
+        assertFalse(allowed(Material.SUGAR))
+        assertFalse(allowed(Material.WHEAT))
+        assertTrue(ownership.revoke(rig.pony, player.uniqueId))
+        assertTrue(ownership.grant(rig.pony, player.uniqueId, setOf(AccessRights.FEED)))
+        assertTrue(allowed(Material.SUGAR))
+        assertFalse(allowed(Material.CHEST))
+        assertFalse(allowed(Material.STICK))
+    }
 
     @Test
     fun `an untrained player can train and a trainer gains configured trust once`() {
@@ -142,7 +189,7 @@ class WorkersTest {
         val here = Location(rig.world, 40.0, 100.0, 40.0)
         val cleanup = RpCleanupModule(rig, plugin)
         cleanup.onEnable(
-            object : dev.roxandi.manimals.api.ContentSnapshot {
+            object : ContentSnapshot {
                 override val revision = 1L
             },
         )
