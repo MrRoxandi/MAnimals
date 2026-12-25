@@ -360,7 +360,8 @@ public class MAnimalsCore(
             { plugin.server.pluginManager.callEvent(it) },
         )
 
-    private val placeholders = CorePlaceholders(binder::tracked, binder::get, ::moodOf)
+    private val placeholders =
+        CorePlaceholders(binder::tracked, binder::get, ::moodOf, stamina = { riding()?.stamina(it) })
 
     // The leading emotion of an animal (R-EMO-02); an axis that was not rolled is the middle of the scale.
     private fun moodOf(data: Individual): String =
@@ -459,7 +460,8 @@ public class MAnimalsCore(
         clockLoaded = true
         val report = loader.reload()
         logSummary("load", report)
-        val snapshot = checkNotNull(report.snapshot) { "Invalid MAnimals content; correct the errors above and restart" }
+        val snapshot =
+            checkNotNull(report.snapshot) { "Invalid MAnimals content; correct the errors above and restart" }
         localizationValue = Localization.of(snapshot.files, log)
         openDatabase(snapshot.db)
         modules.all().forEach { it.onEnable(snapshot) }
