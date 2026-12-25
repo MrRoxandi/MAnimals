@@ -87,7 +87,13 @@ public class ModuleFiles internal constructor(
             mutableListOf(),
         ).first
 
-    public fun enabled(name: String): Boolean = switches[name] != false
+    public fun enabled(name: String): Boolean =
+        switches[name] != false &&
+            when (name) {
+                "scars" -> enabled("rp-memory")
+                "bags", "workers", "professions" -> enabled("rp-memory") && enabled("rp-interactions")
+                else -> true
+            }
 
     internal fun active(spec: CompiledSpecies): CompiledSpecies =
         spec.copy(
@@ -108,7 +114,7 @@ public class ModuleFiles internal constructor(
             val path = directory.resolve("$name.yaml")
             if (Files.notExists(path)) {
                 val hint = if (keys.isEmpty()) "" else "# Optional config.yml sections: ${keys.joinToString()}\n"
-                Files.writeString(path, "${hint}enabled: ${enabled(name)}\n", StandardOpenOption.CREATE_NEW)
+                Files.writeString(path, "${hint}enabled: ${switches.getValue(name)}\n", StandardOpenOption.CREATE_NEW)
             }
         }
     }
@@ -135,7 +141,7 @@ public class ModuleFiles internal constructor(
     ): MapNode? {
         val (requested, overrides) = read(defaults, diagnostics)
         requested.forEach { (name, value) ->
-            if (enabled(name) != value) log("MAnimals: restart to apply modules/$name.yaml enabled: $value")
+            if (switches[name] != value) log("MAnimals: restart to apply modules/$name.yaml enabled: $value")
         }
         return overrides.fold(defaults, ::overlay)
     }

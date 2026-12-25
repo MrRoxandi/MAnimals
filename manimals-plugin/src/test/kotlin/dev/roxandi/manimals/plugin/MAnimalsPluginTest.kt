@@ -18,6 +18,27 @@ import java.util.UUID
 
 class MAnimalsPluginTest {
     @Test
+    fun `veterinary profession requires active roleplay and its own switch`() {
+        MockBukkit.mock()
+        try {
+            val plugin = MockBukkit.load(MAnimalsPlugin::class.java)
+            val files = plugin.dataFolder.resolve("modules")
+            assertTrue(!plugin.core.moduleFiles.enabled("professions"))
+            plugin.core.onDisable()
+            files.resolve("rp-memory.yaml").writeText("enabled: true")
+            files.resolve("rp-interactions.yaml").writeText("enabled: true")
+            plugin.onLoad()
+            assertTrue(plugin.core.moduleFiles.enabled("professions"))
+            plugin.core.onDisable()
+            files.resolve("professions.yaml").writeText("enabled: false")
+            plugin.onLoad()
+            assertTrue(!plugin.core.moduleFiles.enabled("professions"))
+        } finally {
+            MockBukkit.unmock()
+        }
+    }
+
+    @Test
     fun `individual switches keep bundled content loadable`() {
         MockBukkit.mock()
         try {
@@ -100,8 +121,8 @@ class MAnimalsPluginTest {
             assertNotNull(core.modules.get(NamespacedId.of("rp-cleanup")))
             assertTrue(!roleplayEnabled("rp: { enabled: false }"))
             assertTrue(!roleplayEnabled("rp: { enabled: 'true' }"))
-            val enabled = roleplayEnabled("rp: { enabled: true }")
-            assertEquals(ids + "rp-cleanup", rpModules(plugin, core, enabled).map { it.id.path }.toSet())
+            assertTrue(roleplayEnabled("rp: { enabled: true }"))
+            assertEquals(ids + "rp-cleanup", rpModules(plugin, core).map { it.id.path }.toSet())
         } finally {
             MockBukkit.unmock()
         }

@@ -26,9 +26,9 @@ open class MAnimalsPlugin : JavaPlugin() {
             BuiltinModules.modules(core, dataFolder.toPath(), logger::warning) +
                 bridges +
                 reproductionModule(this, core) +
-                healthModule(this, core, files.enabled("rp-interactions") && files.enabled("rp-memory")) +
+                healthModule(this, core, files.enabled("professions")) +
                 tamingModule(this, core) +
-                rpModules(this, core, true) +
+                rpModules(this, core) +
                 ownershipModule(this, core, files.enabled("bridge-marriagemaster")) +
                 storageModule(this, core) +
                 petModule(this, core) +

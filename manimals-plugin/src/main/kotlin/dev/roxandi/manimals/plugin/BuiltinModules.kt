@@ -55,16 +55,13 @@ internal fun appearanceModules(core: MAnimalsCore): List<AnimalModule> =
 internal fun rpModules(
     plugin: Plugin,
     core: MAnimalsCore,
-    enabled: Boolean,
-): List<AnimalModule> {
-    if (!enabled) return listOf(RpCleanupModule(core, plugin))
-    return listOf(
+): List<AnimalModule> =
+    listOf(
         RpCleanupModule(core, plugin),
         DocumentsModule(core, plugin, core::onAnimal, core.scheduler::runOnEntity),
         MemoryModule(core, plugin, scarsEnabled = core.moduleFiles.enabled("scars")),
         InteractionModule(core, plugin, ::nearbyEntities, enabled = core.moduleFiles::enabled),
     )
-}
 
 internal fun ridingModule(
     plugin: Plugin,
@@ -115,7 +112,7 @@ internal fun ownershipModule(
 internal fun healthModule(
     plugin: Plugin,
     core: MAnimalsCore,
-    roleplay: Boolean,
+    professions: Boolean,
 ): AnimalModule =
     HealthModule(
         core,
@@ -124,13 +121,10 @@ internal fun healthModule(
         core.scheduler::runOnEntity,
         core::stallDirt,
         ::nearbyEntities,
-        roleplay,
+        professions,
     )
 
-/**
- * The modules the plugin carries. A bridge is added only when its plugin is installed and `bridges.<name>` of
- * `config.yml` is not false (R-BRG-01).
- */
+/** A bridge requires both an installed plugin and an enabled module. */
 internal fun builtinModules(
     hasPlugin: (String) -> Boolean,
     enabled: (String) -> Boolean,
