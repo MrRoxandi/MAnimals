@@ -31,7 +31,7 @@ public data class Individual(
     public val sections: Map<NamespacedId, PersistentDataContainer> = emptyMap(),
     /** The game ticks this animal has spent loaded. */
     public val loadedTicks: Long = 0,
-    /** The tick of the game clock when the animal was last saved while loaded, null before the first time. */
+    /** The last simulated game tick covered by the save, null before the first save. */
     public val seenAt: Long? = null,
     /** Where the behavior of the animal was when it was saved, null before it ran one. */
     public val behavior: BehaviorSnapshot? = null,

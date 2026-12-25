@@ -278,6 +278,23 @@ class LodTest {
 
     @Test
     @Tag("R-SIM-05")
+    fun `a sleeping checkpoint preserves unsimulated time exactly once`() {
+        val body = spawn()
+        clock.advance()
+        binder.think(1)
+        clock.advance(600)
+        binder.think(601)
+        binder.release(body)
+        clock.advance(100)
+        binder.bind(body)
+        clock.advance()
+        binder.think(702)
+        assertEquals(702L, steps.sum() + catchUps.sum())
+        assertEquals(602L, binder.get(body)?.loadedTicks)
+    }
+
+    @Test
+    @Tag("R-SIM-05")
     fun `a load calls the catch-up of the modules with the time it was not loaded, within the limit`() {
         val body = spawn()
         binder.release(body)

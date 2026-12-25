@@ -100,7 +100,8 @@ private class LiveAnimal(
         tick: Long,
     ) {
         if (since == null) return
-        data = at(tick).copy(seenAt = tick, behavior = brain?.snapshot() ?: data.behavior)
+        // Loaded time includes sleeping turns skipped since the last simulation. Catch-up still owes them.
+        data = at(tick).copy(seenAt = simulatedAt, behavior = brain?.snapshot() ?: data.behavior)
         since = tick
         codec.write(body.persistentDataContainer, data)
     }
