@@ -295,6 +295,17 @@ class NeedsModuleTest {
     }
 
     @Test
+    @Tag("R-NEED-04")
+    fun `a species with thirst alone takes dehydration damage`() {
+        val thirsty = species(mapOf(need("thirst", 6.0)))
+        val onlyWater = NeedsModule(FakeServices(mapOf(thirsty.id to thirsty), control))
+        control.values = mapOf(needId("thirst") to 0.0)
+        onlyWater.onSimulate(turn(elapsed = 72_000, catchUp = true))
+        assertEquals(2.0 to "dehydration", control.hits.singleOrNull())
+        assertEquals(1.0, control.weight)
+    }
+
+    @Test
     @Tag("R-SIM-06")
     fun `a catch-up over n ticks equals n ticks through the module`() {
         module.onEnable(SNAPSHOT)

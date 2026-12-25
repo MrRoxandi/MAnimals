@@ -116,7 +116,7 @@ public class NeedsModule(
         control: AnimalControl,
         values: Map<NamespacedId, Double>,
     ) {
-        val hunger = values[NamespacedId.of(NeedIds.HUNGER)] ?: return
+        val hunger = values[NamespacedId.of(NeedIds.HUNGER)] ?: FULL_SATISFACTION
         val thirst = values[NamespacedId.of(NeedIds.THIRST)] ?: FULL_SATISFACTION
         val state = Starvation.step(control.weight(turn.animal), hunger, thirst, turn.elapsed, settings.weight)
         control.setWeight(turn.animal, state.weight)
