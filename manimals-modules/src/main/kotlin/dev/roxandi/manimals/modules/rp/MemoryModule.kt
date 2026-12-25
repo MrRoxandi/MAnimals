@@ -21,6 +21,13 @@ import org.bukkit.plugin.Plugin
 import java.util.UUID
 import java.util.WeakHashMap
 
+internal interface InspectionCooldown {
+    fun inspect(
+        animal: Animal,
+        player: UUID,
+    ): Boolean
+}
+
 /** Per-animal memory and permanent marks, independent of ownership. */
 @Suppress("TooManyFunctions", "ReturnCount")
 public class MemoryModule(
@@ -28,6 +35,7 @@ public class MemoryModule(
     private val plugin: Plugin,
 ) : AnimalModule,
     AnimalMemory,
+    InspectionCooldown,
     Listener {
     private val drawn =
         java.util.Collections.newSetFromMap(
@@ -76,19 +84,30 @@ public class MemoryModule(
         control.writeData(animal, MemoryData, data)
     }
 
+    override fun inspect(
+        animal: Animal,
+        player: UUID,
+    ): Boolean = gesture(animal, player, null)
+
     override fun care(
         animal: Animal,
         player: UUID,
         action: () -> Boolean,
+    ): Boolean = gesture(animal, player, action)
+
+    private fun gesture(
+        animal: Animal,
+        player: UUID,
+        action: (() -> Boolean)?,
     ): Boolean {
         val data = read(animal) ?: return false
         // The animal's clock survives a server restart, unlike the server tick counter.
         if (!data.reserve(player, animal.livedTicks, settings.cooldown)) return false
-        if (!action()) {
+        if (action != null && !action()) {
             data.until.remove(player)
             return false
         }
-        data.change(player, settings.affection, settings.limit)
+        if (action != null) data.change(player, settings.affection, settings.limit)
         return control.writeData(animal, MemoryData, data)
     }
 

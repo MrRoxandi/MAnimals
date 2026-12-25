@@ -151,9 +151,9 @@ public class InteractionModule(
         val body = services.control().body(animal) ?: return false
         if (services.ownership()?.can(animal, player.uniqueId, AccessRights.MANAGE) != true) return true
         val records = memory() ?: return false
-        if (!records.care(animal, player.uniqueId) { perform(action, player, body, item) }) return true
         val values = mapOf("player" to player.name, "zone" to zone)
         if (action == "inspect") {
+            if ((records as? InspectionCooldown)?.inspect(animal, player.uniqueId) != true) return true
             val info =
                 mapOf(
                     "attitude" to records.attitude(animal, player.uniqueId).toString(),
@@ -161,6 +161,7 @@ public class InteractionModule(
                 )
             tell(player, "rp.info", info)
         } else {
+            if (!records.care(animal, player.uniqueId) { perform(action, player, body, item) }) return true
             val gain = settings.trust * bonus(action, settings.rates, player::hasPermission)
             services.taming()?.addTrust(animal, gain, "rp:$action")
         }
