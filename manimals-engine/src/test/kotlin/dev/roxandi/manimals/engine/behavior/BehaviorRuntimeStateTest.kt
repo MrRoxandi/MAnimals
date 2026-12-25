@@ -71,6 +71,19 @@ private val RELOAD =
 class BehaviorRuntimeStateTest {
     @Test
     @Tag("R-BHV-21")
+    fun `a removed history child falls back to the new initial state after reload`() {
+        val test = RuntimeHarness(RELOAD)
+        test.tick(BehaviorEvent("petted"))
+        test.tick()
+        test.tick(BehaviorEvent("mount"))
+        assertEquals("activity/flee", test.path())
+        test.runtime.rebind(runtimeBehavior(RELOAD.replace("doze", "sleep")))
+        test.ticks(2)
+        assertEquals("activity/rest/chew", test.path())
+    }
+
+    @Test
+    @Tag("R-BHV-21")
     fun `a snapshot restores the same behavior`() {
         val original = RuntimeHarness(SNAPSHOT, seed = 3)
         original.ticks(5)
