@@ -190,13 +190,7 @@ public class InteractionModule(
             }
 
             "leash" -> {
-                val holder =
-                    if (enabled("workers") && player.inventory.itemInOffHand.type == Material.STRING) {
-                        workers.hitch(body, player, settings.radiusOfWork)
-                    } else {
-                        player
-                    }
-                !body.isLeashed && holder != null && body.setLeashHolder(holder).also { if (it) item.subtract() }
+                leash(body, player, item)
             }
 
             "treat" -> {
@@ -208,6 +202,21 @@ public class InteractionModule(
                 true
             }
         }
+
+    private fun leash(
+        body: Mob,
+        player: Player,
+        item: ItemStack,
+    ): Boolean {
+        if (body.isLeashed) return false
+        val holder =
+            if (enabled("workers") && player.inventory.itemInOffHand.type == Material.STRING) {
+                workers.hitch(body, player, settings.radiusOfWork)
+            } else {
+                player
+            }
+        return holder != null && body.setLeashHolder(holder).also { if (it) item.subtract() }
+    }
 
     private fun announce(
         body: Mob,
