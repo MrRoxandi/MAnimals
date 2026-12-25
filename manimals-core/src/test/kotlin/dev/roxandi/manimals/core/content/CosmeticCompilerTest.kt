@@ -102,10 +102,14 @@ class CosmeticCompilerTest {
         @org.junit.jupiter.api.io.TempDir root: java.nio.file.Path,
     ) {
         val tuning = CosmeticTuning(root)
+        assertTrue(tuning.save("pack:bow", "horse", listOf("0", "1", "2", "2")))
+        val fits = tuning.read()
+        assertEquals(2.0, fits["pack:bow"]?.get("horse")?.scale)
+        assertFalse("pack" in fits)
         assertTrue(tuning.save("bow", "horse", listOf("0", "1", "2", "1.5")))
         assertTrue(tuning.save("bow", "pony", listOf("1", "0", "0", "1")))
         assertFalse(tuning.save("bow", "horse", listOf("0", "NaN", "2", "1")))
-        assertEquals(1.5, CosmeticTuning(root).read("bow")["horse"]?.scale)
+        assertEquals(1.5, CosmeticTuning(root).read()["bow"]?.get("horse")?.scale)
         assertFalse(tuning.save("bow", "horse", listOf("0", "1", "2", "0")))
         assertFalse(tuning.save("bow", "horse", listOf("1")))
         val file = root.resolve("data/cosmetic-fits.properties")
