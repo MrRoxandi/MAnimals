@@ -6,14 +6,17 @@ import dev.roxandi.manimals.api.Animal
 import dev.roxandi.manimals.api.AnimalBirthEvent
 import dev.roxandi.manimals.api.AnimalBondChangeEvent
 import dev.roxandi.manimals.api.AnimalControl
+import dev.roxandi.manimals.api.AnimalModule
 import dev.roxandi.manimals.api.AnimalTameEvent
 import dev.roxandi.manimals.api.Animals
 import dev.roxandi.manimals.api.BondReasons
 import dev.roxandi.manimals.api.CardSettings
 import dev.roxandi.manimals.api.ContentSnapshot
+import dev.roxandi.manimals.api.CosmeticSlotSpec
 import dev.roxandi.manimals.api.Lod
 import dev.roxandi.manimals.api.MAnimals
 import dev.roxandi.manimals.api.ModuleDataCodec
+import dev.roxandi.manimals.api.Modules
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.Offspring
 import dev.roxandi.manimals.api.OwnedAnimal
@@ -25,6 +28,7 @@ import dev.roxandi.manimals.api.Taming
 import dev.roxandi.manimals.api.Texts
 import dev.roxandi.manimals.core.registry.CoreRegistries
 import dev.roxandi.manimals.modules.ownership.domain.OwnershipState
+import dev.roxandi.manimals.modules.shared.ModuleRig
 import org.bukkit.Location
 import org.bukkit.Material
 import org.bukkit.entity.Entity
@@ -253,6 +257,52 @@ private class Rig :
 }
 
 class OwnershipModuleTest {
+    @Test
+    fun `manage without feed reaches bags and tools but never food`() {
+        val rig = ModuleRig()
+        val player = rig.server.addPlayer().apply { isSneaking = true }
+        val body = checkNotNull(rig.server.getEntity(rig.pony.id))
+        val actions =
+            object : AnimalModule {
+                override val id = NamespacedId.of("rp-interactions")
+            }
+        val services =
+            object : MAnimals by rig, Modules {
+                override fun modules(): Modules = this
+
+                override fun all() = listOf(actions)
+
+                override fun get(id: NamespacedId) = actions.takeIf { it.id == id }
+            }
+        val plugin = MockBukkit.createMockPlugin()
+        val ownership = OwnershipModule(services, plugin, isFood = { _, stack -> stack.type == Material.SUGAR })
+        ownership.onLoad(CoreRegistries())
+        ownership.onEnable(
+            object : ContentSnapshot {
+                override val revision = 1L
+            },
+        )
+        rig.skinOwner = UUID(1, 2)
+        rig.slots = mapOf("bags" to CosmeticSlotSpec(0, emptyList(), 1))
+
+        fun allowed(tool: Material): Boolean {
+            player.inventory.setItemInMainHand(ItemStack(tool))
+            return PlayerInteractEntityEvent(player, body, EquipmentSlot.HAND).callEvent()
+        }
+        assertTrue(ownership.grant(rig.pony, player.uniqueId, setOf(AccessRights.MANAGE)))
+        assertTrue(allowed(Material.CHEST))
+        assertTrue(allowed(Material.BRUSH))
+        assertTrue(allowed(Material.BOOK))
+        assertTrue(allowed(Material.STICK))
+        assertFalse(allowed(Material.SUGAR))
+        assertFalse(allowed(Material.WHEAT))
+        assertTrue(ownership.revoke(rig.pony, player.uniqueId))
+        assertTrue(ownership.grant(rig.pony, player.uniqueId, setOf(AccessRights.FEED)))
+        assertTrue(allowed(Material.SUGAR))
+        assertFalse(allowed(Material.CHEST))
+        assertFalse(allowed(Material.STICK))
+    }
+
     @Test
     fun `a missing index refuses both a purchase and a transfer`() {
         val rig = Rig()
