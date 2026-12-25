@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- The cosmetics module releases model trackers when animals unload and avoids redrawing freshly equipped items.
+
 - The optional horse and drake can be ridden after breaking them in with the default starting trust.
   Existing `riding.seats` lists now produce a warning: `seat#` bones set capacity and Paper positions riders.
 
