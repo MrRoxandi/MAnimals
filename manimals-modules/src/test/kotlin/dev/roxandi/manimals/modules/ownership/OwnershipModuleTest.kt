@@ -94,7 +94,10 @@ private class Index : OwnerIndex {
         entries.remove(animal)
     }
 
-    override fun of(owner: UUID) = entries.values.filter { it.owner == owner }
+    override fun of(owner: UUID): List<OwnedAnimal> {
+        beforeRead()
+        return entries.values.filter { it.owner == owner }
+    }
 
     override fun get(animal: UUID): OwnedAnimal? {
         beforeRead()
@@ -317,9 +320,10 @@ class OwnershipModuleTest {
         rig: Rig,
         config: String = "limits: { default: 2 }",
         schedule: (Location, () -> Unit) -> Unit = { _, task -> task() },
+        runAsync: (() -> Unit) -> Unit = { it() },
     ): OwnershipModule {
         Files.writeString(folder.resolve("config.yml"), config)
-        val module = OwnershipModule(rig, MockBukkit.createMockPlugin(), folder, {}, schedule)
+        val module = OwnershipModule(rig, MockBukkit.createMockPlugin(), folder, {}, schedule, runAsync = runAsync)
         module.onLoad(CoreRegistries())
         module.onEnable(
             object : ContentSnapshot {
@@ -493,6 +497,41 @@ class OwnershipModuleTest {
         stranger.addAttachment(MockBukkit.createMockPlugin(), "manimals.ownership.bypass", true)
         module.revoke(pony, stranger.uniqueId)
         assertFalse(click(stranger, rig.animals.getValue(pony.id).second).isCancelled)
+    }
+
+    @Test
+    fun `a late join snapshot cannot undo a transfer release or more recent position`() {
+        val animals = OnlineAnimals()
+        val owner = UUID(1, 0)
+        val first = OwnedAnimal(UUID(1, 1), owner, HORSE, null, null, 0.0, 0.0, 0.0, 1)
+        val second = first.copy(id = UUID(1, 2), since = 2)
+        val third = first.copy(id = UUID(1, 3), since = 3)
+        animals.remove(first.id)
+        animals.put(second.copy(x = 9.0, since = 50), false)
+        animals.put(third.copy(since = 60), true)
+        animals.loaded(listOf(first, second, third))
+        assertEquals(listOf(second.copy(x = 9.0), third.copy(since = 60)), animals.list())
+    }
+
+    @Test
+    fun `online limits lists and whistles stay off the database reader`() {
+        val rig = Rig()
+        val reads = ArrayDeque<() -> Unit>()
+        val module = module(rig, runAsync = reads::addLast)
+        rig.index.beforeRead = { error("unexpected synchronous read") }
+        val player = rig.server.addPlayer()
+        val pony = rig.add(1)
+        assertFalse(rig.taming.tame(pony, player.uniqueId, "purchase", 80.0))
+        rig.index.beforeRead = {}
+        reads.removeFirst()()
+        rig.index.beforeRead = { error("unexpected synchronous read") }
+        assertTrue(rig.taming.tame(pony, player.uniqueId, "purchase", 80.0))
+        assertEquals(pony.id, module.owned(player.uniqueId).single().id)
+        var result: Boolean? = null
+        module.summon(pony.id, player) { result = it }
+        assertEquals(true, result)
+        assertTrue(module.release(pony))
+        assertTrue(module.owned(player.uniqueId).isEmpty())
     }
 
     @Test
