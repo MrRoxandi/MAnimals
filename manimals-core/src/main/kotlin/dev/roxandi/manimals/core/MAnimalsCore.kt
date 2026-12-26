@@ -47,6 +47,7 @@ import dev.roxandi.manimals.core.behavior.CarrierPaths
 import dev.roxandi.manimals.core.behavior.GridNavigator
 import dev.roxandi.manimals.core.behavior.PaperEffects
 import dev.roxandi.manimals.core.behavior.coreBehaviorRegistries
+import dev.roxandi.manimals.core.behavior.fromHand
 import dev.roxandi.manimals.core.command.DebugTags
 import dev.roxandi.manimals.core.command.InspectFormat
 import dev.roxandi.manimals.core.command.InspectView
@@ -281,6 +282,7 @@ public class MAnimalsCore(
             protection = protectionProvider,
             crops = { registries.cropProviders.all().firstOrNull() },
             bond = ::bondOf,
+            homes = ::homes,
             herd = { modules.get(NamespacedId.of("herd")) as? dev.roxandi.manimals.api.Herd },
             log = log,
         )
@@ -383,6 +385,12 @@ public class MAnimalsCore(
         species: CompiledSpecies,
         stack: ItemStack,
     ): Boolean = moduleFiles.enabled("feeding") && feeding.food(species, stack) != null
+
+    /** A routed feed uses the regular diet, callbacks and hand consumption. */
+    public fun feedFromHand(
+        body: org.bukkit.entity.Mob,
+        player: org.bukkit.entity.Player,
+    ): Boolean = moduleFiles.enabled("feeding") && feeding.fromHand(body, player)
 
     /** R-PRD-01 and R-PRD-02: what the animals eat, from the tags and the item providers of the content. */
     private val feeding: Feeding =

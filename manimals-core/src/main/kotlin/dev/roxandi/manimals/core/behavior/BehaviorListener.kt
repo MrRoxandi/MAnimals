@@ -49,10 +49,7 @@ public class BehaviorListener(
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public fun feeding(event: PlayerInteractEntityEvent) {
         if (event.hand != EquipmentSlot.HAND) return
-        val stack = event.player.inventory.itemInMainHand
-        if (feeding?.feed(event.rightClicked, stack, event.player.uniqueId) != true) return
-        event.isCancelled = true
-        if (event.player.gameMode != GameMode.CREATIVE) take(event.player, stack)
+        if (feeding?.fromHand(event.rightClicked, event.player) == true) event.isCancelled = true
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -69,13 +66,17 @@ public class BehaviorListener(
         val at = event.lightning.location
         behaviors.thunder(at.world.uid, at.x, at.z)
     }
+}
 
-    // One item of the hand goes into the animal.
-    private fun take(
-        player: Player,
-        stack: ItemStack,
-    ) {
+internal fun Feeding.fromHand(
+    entity: Entity,
+    player: Player,
+): Boolean {
+    val stack = player.inventory.itemInMainHand
+    if (!feed(entity, stack, player.uniqueId)) return false
+    if (player.gameMode != GameMode.CREATIVE) {
         stack.amount -= 1
         if (stack.amount <= 0) player.inventory.setItemInMainHand(ItemStack(Material.AIR))
     }
+    return true
 }

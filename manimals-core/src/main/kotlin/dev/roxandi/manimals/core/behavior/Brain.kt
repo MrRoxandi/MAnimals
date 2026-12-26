@@ -153,6 +153,9 @@ internal class Brain(
     @Volatile
     private var command: PendingCommand? = null
 
+    // A saved go_home state carries no authority to resume a previous owner's order.
+    var homeOrder: (() -> Boolean)? = null
+
     fun handlesCommand(name: String): Boolean =
         synchronized(lock) { command == null && runtime.handles(commandEvent(name)) }
 
@@ -188,6 +191,9 @@ internal class Brain(
                 pending
             }
         val ticket = completed.ticket
+        if (ticket.execution == PetCommandExecution.EXECUTED) {
+            homeOrder = completed.valid.takeIf { completed.name == "home" }
+        }
         AnimalCommandCompleted(
             animal.id,
             ticket.commandId,
@@ -277,6 +283,7 @@ internal class Brain(
         }
 
     fun rebind(behavior: CompiledBehavior) {
+        homeOrder = null
         synchronized(lock) {
             revision++
             val stageChanged = graphStage != animal.stage

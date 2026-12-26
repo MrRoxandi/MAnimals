@@ -2,7 +2,7 @@
 
 Run `/animals starter`, then `/animals pets`. Copy the cat's UUID and use
 `/animals activate <id>` on open ground. Try `/animals command <id> follow`.
-The bundled cat starts with enough trust for follow, sit, stay and the whistle.
+The bundled cat starts with enough trust for follow, sit, stay, home and the whistle.
 You can claim one starter per player UUID, even if you later give the cat away.
 
 ## Commands
@@ -15,6 +15,9 @@ is also on by default. Disable it if you supply pets only through shops or staff
 | `pets` | List companion IDs, species and states. `/animals` also lists ordinary owned animals and their last known locations. |
 | `activate <id>` | Bring out a dismissed companion or one that has finished recovering. |
 | `recall <id>` | Move a loaded companion using the [whistle rules](ownership.md). |
+| `sethome <id>` | Assign or replace this pet's home at the block under your feet. Stand on safe ground. |
+| `unsethome <id>` | Clear the assignment, even after the destination disappears. |
+| `command <id> home` | Ask your pet to walk home. |
 | `dismiss <id>` | Save a loaded companion and free its active slot. Remove passengers and leads first. Player interactions and collection pause during the save. Scheduled products already due still drop. |
 | `adopt <id>` | Promote your loaded animal or adopt an eligible stray within six blocks. The animal keeps its ID, appearance and progress. |
 | `transfer <id> <player>` | Give a nearby active companion to an online player. Personal access grants are cleared. |
@@ -31,6 +34,7 @@ The [profile](../configuration/profiles.md) separately limits active companions.
 The default allows one active companion. Dismiss it before activating another.
 
 * **ACTIVE**: use recall, pet commands, transfer or dismissal.
+* **AT_HOME**: active and currently standing in its verified home block. It still occupies a slot.
 * **DISMISSED**: activate when ready. With the default profile, quitting or changing
   worlds attempts dismissal. On rejoin, check the list before activating.
 * **UNLOADED** or **UNKNOWN**: return to the last location to load the existing
@@ -49,6 +53,28 @@ saddles retain their tokens. Use one storage mechanism per animal.
 If the database cannot open, the server leaves bodies with a non-legacy profile
 and saved taming data untouched. Restore database access and restart so the
 server can verify their identity and ownership. Legacy animals remain available.
+
+## Home and travel
+
+Only the current owner can set, clear or use a personal home. The animal must be
+loaded in the same world. Assignment checks safe space for the whole animal.
+The destination must remain loaded, supported and permitted by region rules.
+If a floor disappears, repair it or set another home. Reissue the command after
+an unload or profile change. Normal dismissal keeps the assignment. Transferring
+the pet clears it, including when you later get the pet back.
+
+Recall is manual by default. To recall active companions after a same-world
+player teleport, set `whistle: {on_travel: true}` in `modules/ownership.yaml`.
+The check runs one tick later and requires the same player session, destination
+and loaded companion. It uses the ordinary range, cooldown, trust, region,
+safe landing and `AnimalRecallEvent` checks. It never loads chunks or creates a body.
+World changes still follow the profile's `departure` setting.
+
+Shelter and housing addons can use `services.homes()` on the local player and
+animal thread. `set(id, player, region)` can require a named protection region;
+pass `null` for ordinary safe ground. `clear(id, player)` removes it.
+`destination(id, actorUUID)` returns a current `HomeAnchor` or `null`. Resolve
+again before use. The assignment ID changes even on reassignment to the same block.
 
 ## Shops and population addons
 

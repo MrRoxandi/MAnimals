@@ -11,6 +11,8 @@ import dev.roxandi.manimals.api.CompanionOwnership
 import dev.roxandi.manimals.api.CompanionRead
 import dev.roxandi.manimals.api.CompanionSection
 import dev.roxandi.manimals.api.CompanionStatus
+import dev.roxandi.manimals.api.HomeAnchor
+import dev.roxandi.manimals.api.Homes
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.OwnedAnimal
 import dev.roxandi.manimals.api.OwnerRead
@@ -36,6 +38,7 @@ import org.bukkit.event.EventHandler
 import org.bukkit.event.Listener
 import org.bukkit.event.player.PlayerChangedWorldEvent
 import org.bukkit.event.player.PlayerInteractAtEntityEvent
+import org.bukkit.event.player.PlayerTeleportEvent
 import org.bukkit.permissions.Permission
 import org.bukkit.permissions.PermissionDefault
 import org.bukkit.persistence.PersistentDataContainer
@@ -103,7 +106,27 @@ private class Owners(
 ) : AnimalModule,
     CompanionOwnership,
     OwnershipLifecycle,
+    Homes,
     Ownership by mockk(relaxed = true) {
+    var home: HomeAnchor? = null
+    var recalls = 0
+
+    override fun destination(
+        animal: UUID,
+        actor: UUID,
+    ) = home?.takeIf { it.animal == animal && it.owner == actor }
+
+    override fun set(
+        animal: UUID,
+        player: Player,
+        region: String?,
+    ) = error("not used")
+
+    override fun clear(
+        animal: UUID,
+        player: Player,
+    ) = error("not used")
+
     override val id = NamespacedId.of("ownership")
     var safe = true
     var maximum = 3
@@ -136,7 +159,10 @@ private class Owners(
         animal: UUID,
         player: Player,
         done: (RecallResult) -> Unit,
-    ) = done(answer)
+    ) {
+        recalls++
+        done(answer)
+    }
 
     override fun bound(animal: Animal) {
         val owner = core.taming()?.owner(animal) ?: return
@@ -291,6 +317,61 @@ class CoreCompanionsTest {
     private fun status() = (pets.getOwned(player.uniqueId).await() as CompanionRead.Ready).entries.single().status
 
     private fun activate(id: UUID) = pets.activate(player, id).await().outcome
+
+    @Test
+    fun `only current matching block and active binding report home`() {
+        val id = grant("location").id
+        assertEquals(CompanionOutcome.OK, activate(id))
+        val body = checkNotNull(core.control().body(checkNotNull(binder.loaded(id))))
+        val at = body.location
+        val home = HomeAnchor(id, player.uniqueId, world.uid, at.blockX, at.blockY, at.blockZ)
+        owners.home = home
+        assertEquals(CompanionStatus.AT_HOME, status())
+        for (away in listOf(
+            home.copy(world = UUID(1, 2)),
+            home.copy(owner = other.uniqueId),
+            home.copy(x = home.x - 1),
+            home.copy(y = home.y + 1),
+            home.copy(z = home.z + 1),
+        )) {
+            owners.home = away
+            assertEquals(CompanionStatus.ACTIVE, status())
+        }
+        owners.home = home
+        binder.release(body)
+        assertEquals(CompanionStatus.UNLOADED, status())
+    }
+
+    @Test
+    fun `owner travel ignores changed sessions profiles worlds and unloaded bindings`() {
+        val id = grant("travel").id
+        val from = player.location.clone().add(4.0, 0.0, 0.0)
+
+        fun travel() = PlayerTeleportEvent(player, from, player.location).callEvent()
+        plugin.dataFolder.resolve("config.yml").writeText("whistle: {on_travel: true}")
+        assertFalse(core.reload().failed)
+        travel()
+        drain()
+        assertEquals(0, owners.recalls)
+        assertEquals(CompanionOutcome.OK, activate(id))
+        val elsewhere = mock.addSimpleWorld("elsewhere").spawnLocation
+        PlayerTeleportEvent(player, elsewhere, player.location).callEvent()
+        PlayerTeleportEvent(player, from, player.location).apply { isCancelled = true }.callEvent()
+        PlayerTeleportEvent(player, player.location, from).callEvent()
+        drain()
+        assertEquals(0, owners.recalls)
+        travel()
+        assertFalse(core.reload().failed)
+        drain()
+        assertEquals(0, owners.recalls)
+        travel()
+        drain()
+        assertEquals(1, owners.recalls)
+        travel()
+        binder.release(checkNotNull(core.control().body(checkNotNull(binder.loaded(id)))))
+        drain()
+        assertEquals(1, owners.recalls)
+    }
 
     private fun database(): Database =
         core.javaClass

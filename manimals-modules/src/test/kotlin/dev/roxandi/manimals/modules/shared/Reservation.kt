@@ -12,6 +12,8 @@ internal class Reservation(
 ) : Companions {
     override fun managed(animal: UUID) = pending
 
+    override fun changing(id: UUID) = pending
+
     override fun reserved(owner: UUID) = if (pending && owner == recipient) 1 else 0
 
     override fun reserved(

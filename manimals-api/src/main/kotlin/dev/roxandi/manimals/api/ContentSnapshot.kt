@@ -7,4 +7,7 @@ package dev.roxandi.manimals.api
 public interface ContentSnapshot {
     /** The number of the snapshot; the first published one is 1, and it only grows. */
     public val revision: Long
+
+    /** Explicit main-hand routes compiled with this snapshot. */
+    public val interactions: List<InteractionDefinition> get() = emptyList()
 }

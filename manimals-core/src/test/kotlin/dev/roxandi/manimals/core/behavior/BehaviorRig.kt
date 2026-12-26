@@ -208,6 +208,7 @@ internal class BehaviorRig(
     private val protection: () -> ProtectionProvider? = { null },
 ) : AutoCloseable {
     var herd: dev.roxandi.manimals.api.Herd? = null
+    var homes: dev.roxandi.manimals.api.Homes? = null
     val modules = mutableListOf<AnimalModule>()
     var lod = LodSettings(fullRadius = Double.POSITIVE_INFINITY)
     val mock: ServerMock = MockBukkit.mock()
@@ -279,6 +280,7 @@ internal class BehaviorRig(
             crops = { registries.cropProviders.all().firstOrNull() },
             bond = { bond(it) },
             herd = { herd },
+            homes = { homes },
         ) { logs += it }
 
     /** R-STN-01: the stations of the test world; a test registers its types and places the blocks. */

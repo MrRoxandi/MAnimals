@@ -1,6 +1,7 @@
 package dev.roxandi.manimals.core.behavior
 
 import dev.roxandi.manimals.api.CompiledSpecies
+import dev.roxandi.manimals.api.Homes
 import dev.roxandi.manimals.api.StationUse
 import dev.roxandi.manimals.api.providers.CropProvider
 import dev.roxandi.manimals.api.providers.ProtectionFlags
@@ -31,6 +32,7 @@ internal class Target(
     /** The station when a station targeter found it (R-STN-01). */
     val station: Station? = null,
     val owner: UUID? = null,
+    val home: UUID? = null,
 ) {
     constructor(entity: Entity) : this(entity, entity.location)
 }
@@ -68,6 +70,7 @@ internal class Targeters(
     private val protection: () -> ProtectionProvider? = { null },
     private val currentOwner: (Brain) -> UUID? = { it.world?.owner },
     private val herdMember: (Entity) -> Boolean = { true },
+    private val homes: () -> Homes? = { null },
     private val extraTags: (String) -> Set<String> = { emptySet() },
 ) {
     /** The quality of a drink at a water station. */
@@ -133,9 +136,8 @@ internal class Targeters(
                 listOfNotNull(station(brain, args["type"] as? String, null, args["r"] as? Number))
             }
 
-            // R-STN-03: the stall an animal calls home.
             "home" -> {
-                listOfNotNull(station(brain, null, StationUse.HOME, null))
+                listOfNotNull(home(brain))
             }
 
             // R-BRG-05: a planting of the crop bridge; a ripe one unless the behavior says otherwise.
@@ -156,6 +158,15 @@ internal class Targeters(
                 emptyList()
             }
         }
+
+    @Suppress("ReturnCount")
+    private fun home(brain: Brain): Target? {
+        if (brain.animal.profile.id == "legacy") return station(brain, null, StationUse.HOME, null)
+        val owner = currentOwner(brain) ?: return null
+        val point = homes()?.destination(brain.animal.id, owner) ?: return null
+        val at = Location(brain.body.world, point.x + 0.5, point.y.toDouble(), point.z + 0.5)
+        return Target(null, at, home = point.assignment)
+    }
 
     // The owner, when they are online and within [radius] if there is one.
     @Suppress("ReturnCount")

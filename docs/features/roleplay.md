@@ -10,6 +10,49 @@ Successful hand feeding and care improve an animal's attitude toward that player
 including hits from projectiles. Each animal remembers the strongest likes and dislikes, from
 −1 to 1. This is separate from its bond with its owner.
 
+## Profile gestures
+
+Enable `rp-memory` and `rp-interactions` on the server and in the profile.
+The bundled `companion` profile requests both when available. Put your routes
+in `modules/rp-interactions.yaml`, for example:
+
+```yaml
+enabled: true
+rp:
+  interactions:
+    - {profile: companion, gesture: sneak, item: minecraft:feather, action: pet, cooldown_ticks: 100}
+    - {profile: companion, gesture: click, item: minecraft:salmon, action: feed}
+    - {profile: companion, gesture: sneak, item: minecraft:brush, action: brush, emote: rp.brush}
+    - {profile: companion, gesture: sneak, item: minecraft:bundle, action: carry}
+    - {profile: companion, gesture: sneak, item: minecraft:lead, action: leash}
+    - {profile: companion, gesture: sneak, item: minecraft:book, action: inspect, permission: clinic.inspect}
+```
+
+`click` means right-click while standing; `sneak` requires sneaking. Only the
+main hand triggers an action. Use one route per profile, gesture and provider
+item reference. A custom item provider takes precedence over its vanilla base.
+An explicit route handles the click before ordinary feeding and tools, including
+on denial. Unknown profiles, invalid actions and conflicting routes reject reload.
+
+Without explicit routes, other RP profiles keep the neutral sneak tools
+(feather, brush, book, bundle and lead). Adding a route replaces those defaults
+for that profile. `legacy` keeps all unmatched [legacy tools](#legacy-tools).
+
+`feed` needs feeding access and a food in the species' diet. It uses normal
+food consumption, taming and trust rules. Other actions require management access.
+`permission` adds a check. `zone: head` requires a precise click near `hit#head`
+on a tracked model; omit it for vanilla bodies. `emote` names a translation key
+in `lang/` (default `rp.<action>`). The actor sees success or a refusal. Set
+`emote_radius` for bystanders. Successful actions share the same player–animal
+cooldown; `cooldown_ticks` overrides the duration set by that action.
+
+Clinic or shelter plugins can cancel `AnimalInteractionEvent` before a configured
+action. Check `actor`, `definition` and `zone` on the animal thread. The handler
+checks access again after listeners return. Use the existing `rp` behavior event
+for successful actions. For residence assignments see [homes](companions.md#home-and-travel).
+
+## Legacy tools
+
 Sneak and right-click with a tool. You need management access. Normal feeding takes precedence
 on ordinary body clicks. The tools below share one cooldown per player and animal,
 measured in ticks while the animal is loaded.

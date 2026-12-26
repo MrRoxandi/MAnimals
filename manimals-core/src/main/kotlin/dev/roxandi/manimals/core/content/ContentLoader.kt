@@ -113,6 +113,8 @@ public class CoreSnapshot(
     override val moduleSettings: MapNode? = null,
     public val profiles: Map<String, AnimalProfile> = emptyMap(),
     public val modelPackId: java.util.UUID? = null,
+    override val interactions: List<dev.roxandi.manimals.api.InteractionDefinition> = emptyList(),
+    public val recallOnTravel: Boolean = false,
 ) : ContentSnapshot,
     dev.roxandi.manimals.engine.config.ModuleSettings {
     public companion object {
@@ -206,7 +208,8 @@ public class ContentLoader(
         val templates = parsed.values.filter { it.file.category == "templates" }.associate { it.file.id to it.root }
         val settings = mergedSettings(diagnostics, edits)
         val packId = modelPackId(settings, diagnostics)
-        val devMode = devMode(settings, diagnostics)
+        val devMode = flag(settings?.get("dev-mode"), "dev-mode", diagnostics)
+        val travel = flag((settings?.get("whistle") as? MapNode)?.get("on_travel"), "whistle.on_travel", diagnostics)
         val constants = (settings?.get("constants") as? MapNode)?.entries?.mapValues { it.value.value }.orEmpty()
         val flushPeriod = flushPeriod(settings, diagnostics)
         val animation = animationSettings(settings, diagnostics)
@@ -234,6 +237,7 @@ public class ContentLoader(
         val tags = TagResolver(items, diagnostics).resolve(tagFiles(merged))
         val species = withTemplates(compiler.compile(compilable, diagnostics), templates, parsed)
         val profiles = ProfileCompiler(modules, implementations, diagnostics).compile(compilable, species)
+        val interactions = InteractionCompiler(items, profiles, diagnostics).compile(settings)
         val cosmetics = loadCosmetics(compilable, diagnostics, dataRoot?.let(::CosmeticTuning))
         val names = ModelNames(diagnostics)
         species.values.forEach(names::validate)
@@ -279,6 +283,8 @@ public class ContentLoader(
                     cosmetics,
                     devMode = devMode,
                     profiles = profiles,
+                    interactions = interactions,
+                    recallOnTravel = travel,
                     modelPackId = packId,
                     moduleSettings =
                         settings?.let {
@@ -570,15 +576,16 @@ public class ContentLoader(
     }
 }
 
-private fun devMode(
-    settings: MapNode?,
+private fun flag(
+    node: dev.roxandi.manimals.engine.config.RawNode?,
+    name: String,
     diagnostics: MutableList<Diagnostic>,
 ): Boolean {
-    val node = settings?.get("dev-mode") ?: return false
+    if (node == null) return false
     return if (node is ScalarNode && node.type == ScalarType.BOOL) {
         node.value.toBoolean()
     } else {
-        diagnostics.wrongValue(node, "dev-mode must be true or false")
+        diagnostics.wrongValue(node, "$name must be true or false")
         false
     }
 }

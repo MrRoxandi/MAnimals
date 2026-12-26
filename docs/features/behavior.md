@@ -120,7 +120,10 @@ That compiles a behavior of its own for the `baby` stage; the other stages run t
 `@self`, `@threat`, `@attacker`, `@herd{r}`, `@nearest{species, tag, r}`, `@players{r, owner_only}`,
 `@block{type, r}`, `@station{type, r}`, `@var{name}`, `@home`.
 
-`@home` is the nearest stall ([station](stations.md)) within the search radius of a station.
+For `legacy`, `@home` is the nearest stall ([station](stations.md)) within the station search radius.
+Other profiles use the owner's [individual assignment](companions.md#home-and-travel).
+The `pet` template's `move_to{target=home}` requires a fresh home order. A lost
+destination fails the goal. Stall cleanliness still uses the nearest stall.
 
 `@crop{r, ripe}` is the nearest planting of the [CustomCrops bridge](crops.md), ripe by default.
 

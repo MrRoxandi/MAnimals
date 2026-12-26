@@ -91,6 +91,7 @@ internal class AnimalsCommand(
         val sub = args[0].lowercase()
         if (sub !in SUBS || args.size < 2) return text("animals.usage", sender)
         if (sub == "command" || sub == "store") return manage(sender, ownership, args, owned)
+        if (sub in HOME) return home(sender, args, owned)
         val entry = pick(owned, args[1]) ?: return text("animals.notOwned", sender)
         val name = label(entry)
         if (sub == "whistle") {
@@ -149,6 +150,25 @@ internal class AnimalsCommand(
                 access(sender, ownership, animal, rest, name)
             }
         }
+    }
+
+    @Suppress("ReturnCount")
+    private fun home(
+        sender: Player,
+        args: List<String>,
+        owned: List<OwnedAnimal>,
+    ): List<String> {
+        if (args.size != 2) return text("animals.usage", sender)
+        val sub = args[0].lowercase()
+        val id = fullId(args[1])
+        val entry =
+            (if (id == null) pick(owned, args[1]) else owned.find { it.id == id })
+                ?: return text("animals.notOwned", sender)
+        val animal = core.animals().loaded(entry.id) ?: return text("animals.notLoaded", sender)
+        if (core.taming()?.owner(animal) != sender.uniqueId) return text("animals.notOwned", sender)
+        val homes = core.homes() ?: return text("animals.off", sender)
+        val ok = if (sub == "sethome") homes.set(animal.id, sender) else homes.clear(animal.id, sender)
+        return text(if (ok) "animals.$sub" else "animals.homeFailed", sender, "name" to label(entry))
     }
 
     @Suppress("ReturnCount")
@@ -311,17 +331,18 @@ internal class AnimalsCommand(
         return text("animals.usage", sender)
     }
 
-    private fun pick(
-        owned: List<OwnedAnimal>,
-        key: String,
-    ): OwnedAnimal? =
-        key.toIntOrNull()?.let { owned.getOrNull(it - 1) }
-            ?: owned.firstOrNull { it.name.equals(key, ignoreCase = true) }
-
     private companion object {
-        val SUBS = setOf("name", "access", "release", "whistle", "store", "command", "equip", "unequip", "skin")
+        val HOME = setOf("sethome", "unsethome")
+        val SUBS = HOME + setOf("name", "access", "release", "whistle", "store", "command", "equip", "unequip", "skin")
     }
 }
+
+private fun pick(
+    owned: List<OwnedAnimal>,
+    key: String,
+): OwnedAnimal? =
+    key.toIntOrNull()?.let { owned.getOrNull(it - 1) }
+        ?: owned.firstOrNull { it.name.equals(key, ignoreCase = true) }
 
 private fun label(entry: OwnedAnimal): String = entry.name ?: entry.species.path
 
