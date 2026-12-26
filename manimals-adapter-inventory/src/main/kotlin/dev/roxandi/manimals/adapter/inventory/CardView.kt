@@ -11,6 +11,7 @@ import org.bukkit.Bukkit
 import org.bukkit.Material
 import org.bukkit.entity.Player
 import org.bukkit.inventory.ItemStack
+import java.util.UUID
 
 internal data class CardPage(
     val data: CardData,
@@ -25,6 +26,7 @@ internal data class CardPage(
 internal class CardView(
     private val services: MAnimals,
     private val nextTick: (Player, () -> Unit) -> Unit,
+    private val collection: (Player, UUID?) -> Boolean,
 ) : View() {
     override fun onInit(config: ViewConfigBuilder) {
         config.cancelInteractions()
@@ -45,22 +47,9 @@ internal class CardView(
         }
         layout.buttons.forEach { (slot, button) ->
             if (!page.data.visible(button.action.substringAfterLast('/'))) return@forEach
+            if (button.action == "collection") return@forEach collectionButton(render, page.data, slot, button)
             if (button.action == "open:card/skins" && services.skins() == null) return@forEach
-            if (button.action == "cosmetics") {
-                val entity = page.data.entity ?: return@forEach
-                if (services.cosmetics() == null) return@forEach
-                val title = text(render.player, button.title, page.data.name)
-                render.slot(slot, item(button.item, title)).onClick { click ->
-                    val player = click.player
-                    val current = player.openInventory.topInventory
-                    nextTick(player) {
-                        if (player.openInventory.topInventory == current && page.data.current(services, player)) {
-                            EquipmentMenu(services, entity, title, page.data).open(player)
-                        }
-                    }
-                }
-                return@forEach
-            }
+            if (button.action == "cosmetics") return@forEach equipmentButton(render, page.data, slot, button)
             val destination = destination(page, button.action)
             if (button.action in setOf("next", "previous") && destination == null) return@forEach
             val stack =
@@ -70,6 +59,47 @@ internal class CardView(
                     button.lore.map { text(render.player, it, page.data.name) },
                 )
             render.slot(slot, stack).onClick { click -> apply(click, button.action, destination) }
+        }
+    }
+
+    private fun equipmentButton(
+        render: RenderContext,
+        data: CardData,
+        slot: Int,
+        button: MenuButton,
+    ) {
+        val entity = data.entity ?: return
+        if (services.cosmetics() == null) return
+        val title = text(render.player, button.title, data.name)
+        render.slot(slot, item(button.item, title)).onClick { click ->
+            val player = click.player
+            val current = player.openInventory.topInventory
+            nextTick(player) {
+                if (player.openInventory.topInventory == current && data.current(services, player)) {
+                    EquipmentMenu(services, entity, title, data).open(player)
+                }
+            }
+        }
+    }
+
+    private fun collectionButton(
+        render: RenderContext,
+        data: CardData,
+        slot: Int,
+        button: MenuButton,
+    ) {
+        val id = data.id ?: return
+        val player = render.player
+        if (data.owner != player.uniqueId || !player.hasPermission(MANAGE) ||
+            services.companions()?.managed(id) != true
+        ) {
+            return
+        }
+        render.slot(slot, item(button.item, text(player, button.title, data.name))).onClick { click ->
+            val view = click.player.openInventory.topInventory
+            nextTick(player) {
+                if (player.openInventory.topInventory == view && data.current(services, player)) collection(player, id)
+            }
         }
     }
 
@@ -84,7 +114,8 @@ internal class CardView(
             val body = data.entity?.let(Bukkit::getEntity) ?: return@nextTick
             if (!Bukkit.isOwnedByCurrentRegion(body) || body.world != player.world) return@nextTick
             val animal = services.animals().get(body) ?: return@nextTick
-            if (!data.current(services, player) || !animal.profile.allows("card")) return@nextTick
+            if (animal.id != data.id || !animal.profile.allows("card")) return@nextTick
+            if (!data.current(services, player, change = true)) return@nextTick
             val skins = services.skins() ?: return@nextTick
             val reason = skins.set(animal, player, line.values["id"])
             val key = if (reason == null) "animals.skinned" else "animals.skin.$reason"

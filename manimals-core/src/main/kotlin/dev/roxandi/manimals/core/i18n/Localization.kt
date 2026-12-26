@@ -1,6 +1,5 @@
 package dev.roxandi.manimals.core.i18n
 
-import dev.roxandi.manimals.core.content.BuiltinContentSource
 import dev.roxandi.quill.core.MapNode
 import dev.roxandi.quill.core.ScalarNode
 import dev.roxandi.quill.core.ScalarType
@@ -27,6 +26,11 @@ public class Localization(
 
     /** The keys of the language of [file], such as all of `en`; empty for a language without a file. */
     public fun keys(file: String): Set<String> = languages[file]?.keys.orEmpty()
+
+    internal fun withOverrides(files: Map<String, MapNode>): Localization {
+        val overrides = of(files, log).languages
+        return Localization(languages + overrides.mapValues { (id, lines) -> languages[id].orEmpty() + lines }, log)
+    }
 
     /** The line of [key] in [locale]; `{name}` in the text takes the matching value. A null locale is [FALLBACK]. */
     public fun line(
@@ -110,13 +114,14 @@ public class Localization(
         /** The languages that ship in the jar, for the time before the content is loaded and for the tests. */
         public fun builtin(log: (String) -> Unit = {}): Localization =
             Localization(
-                BuiltinContentSource()
-                    .files()
-                    .filter { it.category == "lang" }
-                    .mapNotNull { file ->
-                        val loaded = YamlLoader.load(file.path, file.text)
+                // In development the plugin and the core have separate content roots.
+                listOf("en", "ru")
+                    .mapNotNull { id ->
+                        val path = "/content/lang/$id.yml"
+                        val stream = Localization::class.java.getResourceAsStream(path) ?: return@mapNotNull null
+                        val loaded = YamlLoader.load(path, stream.bufferedReader().use { it.readText() })
                         loaded.diagnostics.forEach { log("MAnimals: ${it.message}") }
-                        (loaded.root as? MapNode)?.let { file.id.lowercase(Locale.ROOT) to flatten(it) }
+                        (loaded.root as? MapNode)?.let { id to flatten(it) }
                     }.toMap(),
                 log,
             )

@@ -186,6 +186,7 @@ class AnimalsCommandTest {
         if (server.worlds.isEmpty()) server.addSimpleWorld("farm")
         if (load && server.getEntity(BODY_ID) == null) server.registerEntity(HorseMock(server, BODY_ID))
         val player = server.addPlayer()
+        ownership?.entries?.replaceAll { it.copy(owner = player.uniqueId) }
         val bond = taming ?: mockk<Taming>().also { every { it.owner(any()) } returns player.uniqueId }
         return Triple(
             AnimalsCommand(
@@ -214,6 +215,17 @@ class AnimalsCommandTest {
         val unavailable = command.handle(player, emptyList())
         assertEquals(unavailable, command.handle(player, listOf("store", "1")))
         assertEquals(3, setOf(empty, loading, unavailable).size)
+    }
+
+    @Test
+    fun `foreign observations are excluded before numbering and UUID lookup`() {
+        val ownership = FakeOwnership(mutableListOf(entry("Bella")))
+        val (command, player) = setup(ownership)
+        val foreign = entry("Transferred", UUID(3, 5))
+        ownership.entries.add(0, foreign)
+        assertTrue("Bella" in command.handle(player, listOf("list")).single())
+        command.handle(player, listOf("name", foreign.id.toString(), "Stale"))
+        assertTrue(ownership.calls.isEmpty())
     }
 
     @Test

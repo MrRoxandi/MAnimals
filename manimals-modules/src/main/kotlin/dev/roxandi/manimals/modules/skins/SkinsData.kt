@@ -10,11 +10,12 @@ import org.bukkit.persistence.PersistentDataType
 internal data class SkinState(
     val owned: Set<String> = emptySet(),
     val rolled: Boolean = false,
+    val temporary: Map<String, Long> = emptyMap(),
 )
 
 internal object SkinsData : ModuleDataCodec<SkinState> {
     override val id = NamespacedId.of("skins")
-    override val version = 1
+    override val version = 2
 
     override fun encode(
         value: SkinState,
@@ -22,6 +23,7 @@ internal object SkinsData : ModuleDataCodec<SkinState> {
     ) {
         into.set(key("owned"), PersistentDataType.LIST.strings(), value.owned.sorted())
         into.set(key("rolled"), PersistentDataType.BOOLEAN, value.rolled)
+        into.set(key("temporary"), PersistentDataType.LIST.strings(), value.temporary.map { "${it.key}|${it.value}" })
     }
 
     override fun decode(
@@ -31,6 +33,14 @@ internal object SkinsData : ModuleDataCodec<SkinState> {
         SkinState(
             owned = from.get(key("owned"), PersistentDataType.LIST.strings()).orEmpty().toSet(),
             rolled = from.get(key("rolled"), PersistentDataType.BOOLEAN) ?: false,
+            temporary =
+                if (version < 2) {
+                    emptyMap()
+                } else {
+                    from.get(key("temporary"), PersistentDataType.LIST.strings()).orEmpty().associate {
+                        it.substringBeforeLast('|') to it.substringAfterLast('|').toLong()
+                    }
+                },
         )
 }
 

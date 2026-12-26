@@ -47,6 +47,16 @@ public interface Skins {
         skin: String,
     ): Boolean
 
+    /**
+     * Unlocks a skin on this individual until the exclusive [MAnimals.gameTick] deadline.
+     * Repeating an earlier deadline cannot shorten a grant. Older providers return false.
+     */
+    public fun grantUntil(
+        animal: Animal,
+        skin: String,
+        expiresAtTick: Long,
+    ): Boolean = false
+
     /** Adds a source of player skins. */
     public fun addProvider(provider: SkinProvider)
 }

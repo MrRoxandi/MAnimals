@@ -32,7 +32,7 @@ internal class EquipmentMenu(
         val body = Bukkit.getEntity(entity) ?: return null
         val accessible = services.card().gui && Bukkit.isOwnedByCurrentRegion(body) && body.world == player.world
         return body
-            .takeIf { accessible && data.current(services, player) }
+            .takeIf { accessible && data.current(services, player, change = true) }
             ?.let { services.animals().get(it) }
             ?.takeIf { it.id == data.id && it.profile.allows("card") && it.profile.allows("cosmetics") }
     }
@@ -45,8 +45,12 @@ internal class EquipmentMenu(
                 .sortedBy { it.value.order }
                 .take(view.size)
                 .map { it.key }
-        refresh(animal)
-        player.openInventory(view)
+        if (slots.isEmpty()) {
+            player.sendMessage(localize(player, CardLine("collection.visuals"), services))
+        } else {
+            refresh(animal)
+            player.openInventory(view)
+        }
     }
 
     private fun refresh(animal: Animal) {
@@ -72,8 +76,16 @@ internal class EquipmentMenu(
             val cosmetics = services.cosmetics() ?: return@nextTick
             if (before.type.isAir) {
                 cosmetics.unequip(animal, player, slot)
-            } else if (cosmetics.of(before)?.slot == slot && cosmetics.equip(animal, player, before) == null) {
-                player.setItemOnCursor(before)
+            } else if (cosmetics.of(before)?.slot == slot) {
+                val reason = cosmetics.equip(animal, player, before)
+                if (reason == null) {
+                    player.setItemOnCursor(before)
+                } else {
+                    val line = CardLine("animals.cosmetic.$reason", mapOf("name" to data.name))
+                    player.sendMessage(localize(player, line, services))
+                }
+            } else {
+                player.sendMessage(localize(player, CardLine("collection.equipment"), services))
             }
             refresh(animal)
         }

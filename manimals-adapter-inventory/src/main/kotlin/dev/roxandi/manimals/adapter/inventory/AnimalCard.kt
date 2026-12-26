@@ -4,12 +4,14 @@ import dev.roxandi.manimals.api.ActorSession
 import dev.roxandi.manimals.api.Animal
 import dev.roxandi.manimals.api.AnimalModule
 import dev.roxandi.manimals.api.AnimalProfile
+import dev.roxandi.manimals.api.CompanionEntry
 import dev.roxandi.manimals.api.ContentSnapshot
 import dev.roxandi.manimals.api.GuiTab
 import dev.roxandi.manimals.api.MAnimals
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.OwnerRead
 import dev.roxandi.manimals.api.OwnerStatus
+import dev.roxandi.manimals.api.ProfileAction
 import dev.roxandi.manimals.api.Registries
 import me.devnatan.inventoryframework.ViewFrame
 import net.kyori.adventure.text.Component
@@ -29,6 +31,7 @@ import java.util.UUID
 import java.util.concurrent.ExecutionException
 
 /** Animal card shared by the Inventory Framework and the chat formatter. */
+@Suppress("TooManyFunctions")
 public class AnimalCard(
     private val plugin: Plugin,
     private val services: MAnimals,
@@ -45,6 +48,42 @@ public class AnimalCard(
     private var frame: ViewFrame? = null
     private val pending = mutableMapOf<UUID, Any>()
     private val equipment = EquipmentListener(nextTick)
+    private val collection = CollectionListener()
+
+    /** Use the host's normal starter permission and purchase-key checks. */
+    public var claim: ((Player) -> Unit)? = null
+
+    /** Returns the admission message key and delivers the final result while the view remains current. */
+    public var order: ((Player, Animal, String, () -> Boolean) -> String)? = null
+
+    /** Opens the session-scoped collection, or returns false for a text fallback. */
+    public fun openCollection(player: Player): Boolean = collection(player, null)
+
+    @Suppress("ReturnCount")
+    private fun collection(
+        player: Player,
+        selected: UUID?,
+    ): Boolean {
+        if (!services.card().gui || !player.hasPermission(MANAGE)) return false
+        val pets = services.companions() ?: return false
+        val actor = services.identities()?.session(player.uniqueId) ?: return false
+        pending.remove(player.uniqueId)
+        CollectionMenu(services, player, actor, pets, this, nextTick).open(selected)
+        return true
+    }
+
+    @Suppress("ReturnCount")
+    internal fun inspect(
+        player: Player,
+        entry: CompanionEntry,
+        actor: ActorSession,
+    ) {
+        val animal = services.animals().loaded(entry.id) ?: return
+        val entity = services.control().body(animal)?.uniqueId ?: return
+        val data = card(animal, player, Material.AIR, entity) ?: return
+        val guarded = data.copy(actor = actor, entry = entry, permissions = data.permissions + MANAGE)
+        if (guarded.current(services, player)) presentCard(player, guarded)
+    }
 
     override fun onLoad(registries: Registries) {
         this.registries = registries
@@ -54,6 +93,7 @@ public class AnimalCard(
         reloadMenus()
         plugin.server.pluginManager.registerEvents(this, plugin)
         plugin.server.pluginManager.registerEvents(equipment, plugin)
+        plugin.server.pluginManager.registerEvents(collection, plugin)
     }
 
     override fun onReload(snapshot: ContentSnapshot) {
@@ -65,6 +105,7 @@ public class AnimalCard(
         pending.clear()
         HandlerList.unregisterAll(this as Listener)
         HandlerList.unregisterAll(equipment)
+        HandlerList.unregisterAll(collection)
         frame?.unregister()
         frame = null
     }
@@ -213,13 +254,20 @@ public class AnimalCard(
     ) {
         if (!pending.remove(viewer, token) || !player.isOnline) return
         if (!data.current(services, player)) return
+        presentCard(player, data)
+    }
+
+    private fun presentCard(
+        player: Player,
+        data: CardData,
+    ) {
         val settings = services.card()
         if (settings.gui && HOME in layouts) {
             val frame =
                 frame ?: ViewFrame
                     .create(plugin)
                     .disableMetrics()
-                    .with(CardView(services, nextTick))
+                    .with(CardView(services, nextTick, ::collection))
                     .register()
                     .also { frame = it }
             frame.open(CardView::class.java, player, CardPage(data, layouts, HOME))
@@ -258,15 +306,36 @@ internal data class CardData(
     val owner: UUID? = null,
     val revision: Long? = null,
     val actor: ActorSession? = null,
+    val entry: CompanionEntry? = null,
 ) {
+    private fun accessible(
+        services: MAnimals,
+        player: Player,
+        animal: Animal?,
+    ): Boolean {
+        val body = animal?.let { services.control().body(it) }
+        return body != null && body.uniqueId == entity && player.server.isOwnedByCurrentRegion(body) &&
+            body.isValid && !body.isDead && body.world == player.world &&
+            services.profiles()?.permits(profile, ProfileAction.CHANGE, body.location) == true &&
+            player.canManage() &&
+            (entry == null || actor?.allows(entry) == true)
+    }
+
+    private fun authorized(player: Player): Boolean =
+        (actor == null || (actor.account == player.uniqueId && id != null && actor.allows(id))) &&
+            permissions.all(player::hasPermission)
+
     fun current(
         services: MAnimals,
         player: Player,
+        change: Boolean = false,
     ): Boolean {
         if (id == null) return true
-        val valid = actor == null || (actor.account == player.uniqueId && actor.allows(id))
         val live = services.animals().loaded(id)
-        return valid && permissions.all(player::hasPermission) && services.companions()?.changing(id) != true &&
+        val guarded = entry != null || (change && services.companions()?.managed(id) == true)
+        val local = !guarded || accessible(services, player, live)
+        return local && authorized(player) &&
+            services.companions()?.changing(id) != true &&
             (services.profiles() == null || live?.profile === profile) &&
             live?.let { services.taming()?.owner(it) } == owner &&
             (owner == null || services.ownerRevision(owner, id) == revision)

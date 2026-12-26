@@ -148,7 +148,7 @@ internal class ProfileCompiler(
         val policy = section(root, "policies")
         val commands = policy?.let { section(it, "command-trust") }
         checkKeys(policy, POLICIES)
-        checkKeys(commands, PetCommands.ALL.toSet())
+        checkKeys(commands, PetCommands.ALL.toSet() + setOf("pet", "play"))
         val recall = option(policy?.get("summon"), "disabled", "same-world-safe")
         validate(root, requested, lifecycle, policy, recall)
         val base =

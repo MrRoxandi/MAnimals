@@ -43,7 +43,18 @@ the command, the ticket reports `FAILED_IGNORED`.
 
 Ordinary events sent through `AnimalControl.emit`, including raw `command` events,
 still broadcast to all regions. An unrelated `signal{name=stay}` does not enable `stay`.
-The five names above are the player commands.
+The five names above are the legacy commands. The bundled `companion` profile
+also enables `pet` and `play` at trust 10. The cat follows at distance 3 and
+speed 1.0. Petting requests a purr through the ordinary command queue.
+The menu sends a single order and does not invoke an RP gesture.
+
+Server files override the bundled YAML at the same path. If an order is
+missing, check trust, the current state, a safe home for `home`, and any
+pending order. Compare `profiles/companion.yml` (`policies.command-trust`)
+and `behaviors/house_cat.yml` with the bundled files. Merge the `pet` and
+`play` interrupts and target states you want. Keep `extends: [base/animal, pet]`
+and the `pet` template's `go_home` goal `move_to{target=home}`. Run
+`/ma validate` and `/ma reload`, then check `/animals command <id>` again.
 The `pet` template also reacts to `owner_join` with excitement; `owner_leave` is sent when
 the owner goes away. Behaviors can use `trust`, `owner_online`, `owner_near(r)` and `@owner`.
 

@@ -7,7 +7,10 @@ import dev.roxandi.manimals.api.OwnedAnimal
 import dev.roxandi.manimals.api.OwnerRead
 import dev.roxandi.manimals.api.Ownership
 import dev.roxandi.manimals.api.PetCommandResult
+import dev.roxandi.manimals.api.ProfileAction
 import dev.roxandi.manimals.api.RecallResult
+import dev.roxandi.manimals.core.MAnimalsCore
+import dev.roxandi.manimals.core.behavior.CommandTicket
 import dev.roxandi.manimals.core.i18n.Localization
 import net.kyori.adventure.text.minimessage.MiniMessage
 import org.bukkit.Server
@@ -53,7 +56,8 @@ internal class AnimalsCommand(
 
             is OwnerRead.Ready -> {
                 val actor = core.identities()?.session(sender.uniqueId)
-                val owned = state.list.map { it.entry }.filter { actor?.allows(it.id) != false }
+                val owned =
+                    state.list.map { it.entry }.filter { it.owner == sender.uniqueId && actor?.allows(it.id) != false }
                 if (args.isEmpty() || args[0].equals("list", ignoreCase = true)) {
                     list(sender, owned)
                 } else {
@@ -113,6 +117,8 @@ internal class AnimalsCommand(
         }
         val animal = core.animals().loaded(entry.id) ?: return text("animals.notLoaded", sender)
         if (core.taming()?.owner(animal) != sender.uniqueId) return text("animals.notOwned", sender)
+        if (core.companions()?.changing(animal.id) == true) return text("pets.busy", sender)
+        if (!core.permitted(animal, sender)) return text("ownership.denied", sender)
         val rest = args.drop(2)
         return when (sub) {
             "equip" -> {
@@ -254,10 +260,12 @@ internal class AnimalsCommand(
             val key = if (list.isEmpty()) "animals.noCommands" else "animals.commands"
             return text(key, sender, "name" to name, "list" to list.joinToString())
         }
+        val owner = core.taming()?.owner(animal)
         val key =
-            when (val result = pet.submit(animal, sender.uniqueId, order.lowercase())) {
-                is PetCommandResult.Accepted -> "animals.command.queued"
-                is PetCommandResult.Rejected -> "animals.command.${result.reason.name.lowercase()}"
+            core.submitOrder(sender, animal, order.lowercase()) {
+                val live = core.animals().loaded(animal.id)
+                live?.profile === animal.profile && core.taming()?.owner(live) == owner &&
+                    core.ownership()?.can(live, sender.uniqueId, AccessRights.MANAGE) == true
             }
         return text(
             key,
@@ -334,12 +342,55 @@ internal class AnimalsCommand(
     }
 }
 
+private fun MAnimals.permitted(
+    animal: Animal,
+    player: Player,
+): Boolean {
+    if (animal.profile.id == "legacy") return true
+    val session = identities()?.session(player.uniqueId)
+    val body = control().body(animal)
+    return body != null && player.server.isOwnedByCurrentRegion(body) && body.world == player.world &&
+        profiles()?.permits(animal.profile, ProfileAction.CHANGE, body.location) == true &&
+        taming()?.owner(animal) == player.uniqueId && session?.allows(animal.id) == true
+}
+
+/** Shared text and inventory admission; [current] guards the final reply on the player's thread. */
+public fun MAnimals.submitOrder(
+    player: Player,
+    animal: Animal,
+    order: String,
+    current: () -> Boolean,
+): String {
+    val actor = identities()?.session(player.uniqueId)
+    if (order == "pet" && !permitted(animal, player)) return "ownership.denied"
+    val result = pet()?.submit(animal, player.uniqueId, order)
+    if (result is CommandTicket && this is MAnimalsCore) {
+        result.finished.thenAccept { execution ->
+            scheduler.runOnEntityLater(player, 1) {
+                val online = player.isOnline && player.isValid && player.server.getPlayer(player.uniqueId) === player
+                val authorized = actor?.current() != false && player.hasPermission("manimals.animals")
+                if (online && authorized && current()) {
+                    val line = localization.line("collection.${execution.name.lowercase()}", player)
+                    player.sendMessage(MiniMessage.miniMessage().deserialize(line))
+                }
+            }
+        }
+    }
+    return when (result) {
+        is PetCommandResult.Accepted -> "animals.command.queued"
+        is PetCommandResult.Rejected -> "animals.command.${result.reason.name.lowercase()}"
+        null -> "animals.off"
+    }
+}
+
 private fun pick(
     owned: List<OwnedAnimal>,
     key: String,
 ): OwnedAnimal? =
-    key.toIntOrNull()?.let { owned.getOrNull(it - 1) }
-        ?: owned.firstOrNull { it.name.equals(key, ignoreCase = true) }
+    when (val id = fullId(key)) {
+        null -> key.toIntOrNull()?.let { owned.getOrNull(it - 1) } ?: owned.firstOrNull { it.name.equals(key, true) }
+        else -> owned.find { it.id == id }
+    }
 
 private fun label(entry: OwnedAnimal): String = entry.name ?: entry.species.path
 

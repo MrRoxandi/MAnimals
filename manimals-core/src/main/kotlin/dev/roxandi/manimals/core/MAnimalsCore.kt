@@ -224,6 +224,7 @@ public class MAnimalsCore(
     /** The text for players in the languages of the content; English until the first load. */
     @Volatile
     private var localizationValue: Localization = Localization.builtin(log)
+    private val bundledTexts = localizationValue
 
     /** The text for players, `/ma` and the behaviors use it. */
     public val localization: Localization get() = localizationValue
@@ -561,7 +562,7 @@ public class MAnimalsCore(
         logSummary("load", report)
         val snapshot =
             checkNotNull(report.snapshot) { "Invalid MAnimals content; correct the errors above and restart" }
-        localizationValue = Localization.of(snapshot.files, log)
+        localizationValue = bundledTexts.withOverrides(snapshot.files)
         access.configure(snapshot.modelPackId)
         plugin.server.pluginManager.registerEvents(access, plugin)
         openDatabase(snapshot.db)
@@ -622,7 +623,7 @@ public class MAnimalsCore(
     private fun publish(report: LoadReport): LoadReport {
         logSummary("reload", report)
         report.snapshot?.let { snapshot ->
-            localizationValue = Localization.of(snapshot.files, log)
+            localizationValue = bundledTexts.withOverrides(snapshot.files)
             access.configure(snapshot.modelPackId)
             population.configure(snapshot.populations)
             binder.refresh()
