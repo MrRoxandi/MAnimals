@@ -19,7 +19,8 @@ public class DbWriter(
         }
 
     @Volatile
-    private var closed = false
+    internal var closed = false
+        private set
 
     /** Queues [task]; it runs after every task queued before it. */
     @Synchronized

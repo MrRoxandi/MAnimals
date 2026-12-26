@@ -3,6 +3,8 @@ package dev.roxandi.manimals.plugin
 import dev.roxandi.manimals.api.JournalKind
 import dev.roxandi.manimals.api.ModuleDataCodec
 import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.api.OwnerRead
+import dev.roxandi.manimals.api.OwnerStatus
 import dev.roxandi.manimals.core.MAnimalsCore
 import dev.roxandi.manimals.core.animal.AnimalBinder
 import dev.roxandi.manimals.core.animal.GoalController
@@ -77,6 +79,9 @@ class FrozenDeathTest {
         val pedigree = checkNotNull(core.pedigree())
         assertTrue(checkNotNull(core.taming()).tame(pony, owner, "feeding"))
         assertTrue(ownership.rename(pony, "Hazel"))
+
+        fun collection() = (ownership.ownedState(owner) as OwnerRead.Ready).list
+        assertEquals(OwnerStatus.ACTIVE, collection().single().status)
         @Suppress("UNCHECKED_CAST")
         val bags = core.registries.moduleData.get(NamespacedId.of("bags")) as ModuleDataCodec<Map<Int, ItemStack>>
         val cargo = ItemStack(Material.WHEAT, 12)
@@ -85,16 +90,21 @@ class FrozenDeathTest {
         val commands = commands(core, server)
         commands.handle(server.consoleSender, "pack disable farm")
         assertNull(binder.get(body))
+        assertEquals(OwnerStatus.UNKNOWN, collection().single().status)
         binder.release(body)
         binder.bind(body)
         val source = DamageSource.builder(DamageType.GENERIC).build()
         EntityDeathEvent(body, source, mutableListOf()).apply { isCancelled = true }.callEvent()
         assertTrue(world.entities.none { it is Item })
         assertTrue(pedigree.journal(pony.id).none { it.kind == JournalKind.DEATH })
+        val stale = checkNotNull(index.get(pony.id)).copy(owner = UUID(7, 7), name = "Old")
+        index.put(stale)
         commands.handle(server.consoleSender, "pack enable farm")
         assertEquals(pony.id, binder.get(body)?.id)
         assertEquals(owner, core.taming()?.owner(pony))
         assertEquals("Hazel", index.get(pony.id)?.name)
+        assertTrue(index.of(stale.owner).isEmpty())
+        assertEquals(OwnerStatus.ACTIVE, collection().single().status)
         assertEquals(mapOf(3 to cargo), core.control().readData(pony, bags))
 
         commands.handle(server.consoleSender, "pack disable farm")
@@ -104,7 +114,7 @@ class FrozenDeathTest {
         assertEquals(cargo, dropped.single().itemStack)
         assertEquals(1, pedigree.journal(pony.id).count { it.kind == JournalKind.DEATH })
         assertNull(index.get(pony.id))
-        assertTrue(ownership.owned(owner).isEmpty())
+        assertTrue(collection().isEmpty())
         assertNull(core.control().body(pony))
         commands.handle(server.consoleSender, "pack enable farm")
         assertNull(binder.get(body))

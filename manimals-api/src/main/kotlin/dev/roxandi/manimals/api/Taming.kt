@@ -40,6 +40,9 @@ public interface Taming {
     /** The player the animal belongs to, or null for a wild animal. */
     public fun owner(animal: Animal): UUID?
 
+    /** True only for a readable saved bond with no owner. Missing or unreadable data cannot confirm release. */
+    public fun hasWildBond(animal: Animal): Boolean = false
+
     /** The trust of a tamed animal from 0 to 100; 0 for a wild one. */
     public fun trust(animal: Animal): Double
 

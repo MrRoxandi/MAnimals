@@ -85,6 +85,13 @@ public class TamingModule(
 
     override fun owner(animal: Animal): UUID? = state(animal)?.owner
 
+    override fun hasWildBond(animal: Animal): Boolean =
+        try {
+            control.readData(animal, TamingData)?.let { it.owner == null } == true
+        } catch (_: IllegalArgumentException) {
+            false
+        }
+
     override fun transfer(
         animal: Animal,
         previous: UUID,

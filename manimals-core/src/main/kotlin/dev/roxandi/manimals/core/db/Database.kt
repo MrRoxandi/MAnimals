@@ -7,25 +7,29 @@ import org.jetbrains.exposed.v1.jdbc.transactions.TransactionManager
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.UUID
 import org.jetbrains.exposed.v1.jdbc.Database as ExposedDatabase
 
 /**
  * The open database of the plugin: a HikariCP pool, the single [writer] thread and the applied migrations.
- * [read] runs on the calling thread when the pool allows it (SQLite has one connection, so it shares the writer's
- * thread); [write] is only ever queued to [writer], so every write comes from one thread in order (ARCHITECTURE 5).
+ * [read] waits for the writer; [write] is queued without waiting.
  */
 public class Database private constructor(
     private val source: HikariDataSource,
     public val writer: DbWriter,
+    internal val ownerRecovery: OwnerRecovery,
 ) : AutoCloseable {
     private val exposed = ExposedDatabase.connect(source)
 
+    /** For writer tasks that must observe transaction commit or failure. */
+    internal fun <T> onWriter(block: JdbcTransaction.() -> T): T = transaction(exposed, statement = block)
+
     /** Runs [block] after every write queued before the call. */
-    public fun <T> read(block: JdbcTransaction.() -> T): T = writer.call { transaction(exposed, statement = block) }
+    public fun <T> read(block: JdbcTransaction.() -> T): T = writer.call { onWriter(block) }
 
     /** Queues [block] to the writer; the caller is not blocked. */
     public fun write(block: JdbcTransaction.() -> Unit) {
-        writer.submit { transaction(exposed, statement = block) }
+        writer.submit { onWriter(block) }
     }
 
     override fun close() {
@@ -66,7 +70,8 @@ public class Database private constructor(
                     }
                 source = HikariDataSource(config)
                 Migrator.migrate(source, migrations, appliedAt, log)
-                Database(source, DbWriter())
+                val target = UUID.nameUUIDFromBytes(config.jdbcUrl.toByteArray())
+                Database(source, DbWriter(), OwnerRecovery(folder.resolve("owner-index-pending"), target))
             } catch (e: Exception) {
                 log("MAnimals: the database is off: ${e.message}")
                 source?.closeQuietly()

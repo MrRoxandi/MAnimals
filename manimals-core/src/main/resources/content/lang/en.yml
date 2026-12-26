@@ -177,6 +177,8 @@ ownership:
 animals:
   playerOnly: "Only players have animals."
   off: "<red>Ownership is off.</red>"
+  loading: "<gray>Your animal list is loading. Try again shortly.</gray>"
+  unavailable: "<red>The animal index is unavailable. Try again later.</red>"
   empty: "<gray>You have no animals.</gray>"
   line: "<gray>{number}.</gray> <white>{name}</white> <gray>at {x} {y} {z}</gray>"
   usage: "<gray>/animals [list]; /animals name|access|release|whistle|store|command|equip|unequip|skin <number or name> ...</gray>"

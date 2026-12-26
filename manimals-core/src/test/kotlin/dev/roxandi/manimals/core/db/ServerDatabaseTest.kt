@@ -2,6 +2,7 @@ package dev.roxandi.manimals.core.db
 
 import dev.roxandi.manimals.api.JournalKind
 import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.api.OwnedAnimal
 import dev.roxandi.manimals.api.StoredAnimal
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -62,6 +63,14 @@ class ServerDatabaseTest {
         val s = UUID.randomUUID()
         val d = UUID.randomUUID()
         val child = UUID.randomUUID()
+        val index = SqlOwnerIndex(database)
+        val entry = OwnedAnimal(child, s, NamespacedId.of("horse"), null, null, 0.0, 0.0, 0.0, 1)
+        index.put(entry)
+        index.position(entry.copy(owner = d, since = 5))
+        assertEquals(listOf(entry.copy(owner = d, since = 5)), index.of(d))
+        val plan = ownerPlan(settings, folder, d)
+        assertTrue(plan.isNotBlank())
+        println("${settings.type}: $plan")
         pedigree.birth(s, null, null, NamespacedId.of("horse"), null, tick = 1)
         pedigree.birth(d, null, null, NamespacedId.of("horse"), null, tick = 2)
         pedigree.birth(child, s, d, NamespacedId.of("horse"), null, tick = 3)

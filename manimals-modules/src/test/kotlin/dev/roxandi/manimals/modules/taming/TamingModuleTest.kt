@@ -538,12 +538,14 @@ class TamingModuleTest {
     fun `a fleeing animal becomes wild and keeps being the same animal`() {
         val rig = Rig(setOf(TamingMethods.FEEDING))
         val (module, bond) = module(rig, "taming: { trust: { flee_chance: 1 } }")
+        assertFalse(module.hasWildBond(rig.animal))
         module.tame(rig.animal, UUID(9, 9), TamingMethods.FEEDING, 0.0)
         rig.hunger = 0.0
         rig.now = DAY
         module.onSimulate(SimulationTurn(rig.animal, Lod.FULL, 1))
         assertNull(module.owner(rig.animal))
         assertEquals(BondReasons.FLED, bond.changes.last().second)
+        assertTrue(module.hasWildBond(rig.animal))
         assertFalse(module.abandon(rig.animal))
     }
 
@@ -581,6 +583,7 @@ class TamingModuleTest {
             },
         )
         rig.broken = true
+        assertFalse(module.hasWildBond(rig.animal))
         assertFalse(module.onInteract(rig.animal, player, ItemStack(Material.WHEAT)))
         module.onSimulate(SimulationTurn(rig.animal, Lod.FULL, 1))
         module.onDisable()

@@ -2,6 +2,8 @@ package dev.roxandi.manimals.api
 
 import org.bukkit.entity.Player
 import java.util.UUID
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CompletionStage
 
 /** What a player can be allowed to do with an animal that is not theirs (R-OWN-01). The owner can do all of it. */
 public object AccessRights {
@@ -29,8 +31,47 @@ public data class OwnedAnimal(
     public val since: Long,
 )
 
-/** The owners index kept in the database. Writes are queued and never block the caller; reads see earlier writes. */
+/** Last confirmed observation. A missing body alone is never evidence of death or storage. */
+public enum class OwnerStatus { ACTIVE, STORED, UNLOADED, UNKNOWN, DECEASED }
+
+/** [revision] is an opaque in-process token. Recheck it and the live bond before acting. */
+public data class OwnerRecord(
+    public val entry: OwnedAnimal,
+    public val status: OwnerStatus,
+    public val revision: Long,
+)
+
+/** Only a successful query can produce an empty collection. */
+public sealed interface OwnerRead {
+    /** A query is pending. Use [Ownership.getOwned] to await it without blocking. */
+    public data object Loading : OwnerRead
+
+    /** An immutable snapshot of the owner's animals, oldest first. */
+    public class Ready(
+        list: List<OwnerRecord>,
+    ) : OwnerRead {
+        public val list: List<OwnerRecord> = java.util.List.copyOf(list)
+    }
+
+    /** No reliable count is available. The caller must defer ownership changes. */
+    public data object Unavailable : OwnerRead
+}
+
+/** Notifications on the body thread for indexes backed by live animal data. */
+public interface OwnershipLifecycle {
+    public fun bound(animal: Animal)
+
+    public fun detached(
+        animal: UUID,
+        status: OwnerStatus,
+    )
+}
+
+/** The owners index kept in the database. Writes are queued; blocking reads are for worker threads only. */
 public interface OwnerIndex {
+    /** False after a failed write until reconciliation succeeds. Does not perform I/O. */
+    public fun available(): Boolean = true
+
     /** Adds or replaces the entry of [OwnedAnimal.id]. */
     public fun put(entry: OwnedAnimal)
 
@@ -54,6 +95,7 @@ public interface AccessGroupProvider : RegistryEntry {
 }
 
 /** Owners, access, limits and release of tamed animals (R-OWN-01, R-OWN-02, R-OWN-04, R-OWN-05). */
+@Suppress("TooManyFunctions")
 public interface Ownership {
     /** Whether [player] may do [right] with [animal]: the owner, a granted player or a member of a group. */
     public fun can(
@@ -87,8 +129,19 @@ public interface Ownership {
         name: String?,
     ): Boolean
 
-    /** The animals of [player] from the owners index. */
+    /** Legacy cache view. An empty list may also mean loading or unavailable. Prefer [ownedState]. */
     public fun owned(player: UUID): List<OwnedAnimal>
+
+    /** Starts a cold read without waiting. Legacy implementations supply unversioned snapshots. */
+    public fun ownedState(player: UUID): OwnerRead =
+        OwnerRead.Ready(owned(player).map { OwnerRecord(it, OwnerStatus.UNKNOWN, 0) })
+
+    /**
+     * Joins the queued read. Completion may run on a worker; schedule world access on the owning thread.
+     * Providers without asynchronous reads return Unavailable.
+     */
+    public fun getOwned(player: UUID): CompletionStage<OwnerRead> =
+        CompletableFuture.completedFuture(OwnerRead.Unavailable)
 
     /** How many animals [player] may own (R-OWN-02). */
     public fun limit(player: Player): Int
