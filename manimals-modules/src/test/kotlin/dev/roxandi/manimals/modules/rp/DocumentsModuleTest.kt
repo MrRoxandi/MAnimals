@@ -208,14 +208,9 @@ class DocumentsModuleTest {
         docs.clicked(event)
         assertTrue(event.isCancelled)
         val paper = owner.inventory.itemInMainHand
-        assertTrue(
-            paper.itemMeta
-                .lore()
-                .orEmpty()
-                .last()
-                .toString()
-                .contains("birth"),
-        )
+        val history = paper.itemMeta.lore().orEmpty()
+        assertTrue(history[history.lastIndex - 1].toString().contains("birth"))
+        assertTrue(history.last().toString().contains("passport reissued"))
         assertFalse(docs.present(animal, buyer, first))
         assertTrue(docs.present(animal, buyer, paper))
     }

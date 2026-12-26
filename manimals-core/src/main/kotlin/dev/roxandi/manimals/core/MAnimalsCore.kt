@@ -678,7 +678,10 @@ public class MAnimalsCore(
     private fun bondOf(entity: Entity): Bond? {
         val taming = taming() ?: return null
         val animal = binder.get(entity) ?: return null
-        return taming.owner(animal)?.let { Bond(it, taming.trust(animal)) }
+        val owner = taming.owner(animal) ?: return null
+        val pets = companionService
+        if (pets?.managed(animal.id) == true && !pets.identities.session(owner).allows(animal.id)) return null
+        return Bond(owner, taming.trust(animal))
     }
 
     public override fun animals(): Animals = binder
@@ -686,6 +689,8 @@ public class MAnimalsCore(
     internal val companionService: CoreCompanions? get() = binder.companionLifecycle
 
     override fun companions(): dev.roxandi.manimals.api.Companions? = companionService
+
+    override fun identities(): dev.roxandi.manimals.api.Identities? = companionService?.identities
 
     public override fun profiles(): dev.roxandi.manimals.api.AnimalProfiles = binder.policies
 

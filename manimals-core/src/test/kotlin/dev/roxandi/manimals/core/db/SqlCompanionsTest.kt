@@ -23,7 +23,7 @@ internal fun verifyCompanions(db: Database) {
         assertEquals(row, table.byKey(checkNotNull(row.key)))
         assertEquals(listOf(row), table.owned(owner))
         assertArrayEquals(data, table.data(id))
-        val pending = row.copy(revision = 2, state = PetState.PENDING)
+        val pending = row.copy(revision = 2, state = PetState.PENDING, character = UUID.randomUUID())
         assertTrue(table.replace(row, pending))
         assertFalse(table.replace(row, row.copy(revision = 3)))
         assertEquals(pending, table.get(id))
@@ -35,6 +35,25 @@ internal fun verifyCompanions(db: Database) {
 }
 
 class SqlCompanionsTest {
+    @Test
+    fun `existing V5 companions remain account owned`(
+        @TempDir folder: Path,
+    ) {
+        val settings = DatabaseSettings()
+        val row = PetRow(UUID.randomUUID(), UUID.randomUUID(), NamespacedId.of("cat"), "companion")
+        checkNotNull(Database.open(settings, folder, migrations = Migrator.ALL.take(5))).use {
+            it.read {
+                exec(
+                    "INSERT INTO companions (animal, owner, species, profile, revision, ready_at, status) " +
+                        "VALUES ('${row.id}', '${row.owner}', 'manimals:cat', 'companion', 1, 0, 'DISMISSED')",
+                )
+            }
+        }
+        checkNotNull(Database.open(settings, folder)).use { db ->
+            assertEquals(row, db.read { SqlCompanions(db).get(row.id) })
+        }
+    }
+
     @Test
     fun `V4 saddles survive upgrade and competing revisions cannot commit twice`(
         @TempDir folder: Path,

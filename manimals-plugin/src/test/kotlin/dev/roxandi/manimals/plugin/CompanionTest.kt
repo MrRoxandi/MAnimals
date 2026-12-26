@@ -3,6 +3,7 @@ package dev.roxandi.manimals.plugin
 import dev.roxandi.manimals.api.AnimalInteractionEvent
 import dev.roxandi.manimals.api.AnimalMaterialized
 import dev.roxandi.manimals.api.AnimalMemory
+import dev.roxandi.manimals.api.AnimalModule
 import dev.roxandi.manimals.api.AnimalProfileChanged
 import dev.roxandi.manimals.api.AnimalRecallEvent
 import dev.roxandi.manimals.api.AnimalSpawnFailed
@@ -259,13 +260,13 @@ internal abstract class CompanionFixture : CompanionBodies {
         enable()
     }
 
-    protected fun enable() {
+    protected fun enable(extra: (MAnimalsCore) -> List<AnimalModule> = { emptyList() }) {
         core = MAnimalsCore(plugin, goals = GoalController { _, _ -> }, effects = NoEffects)
         core.companionBodies = this
         core.onLoad(
             BuiltinModules.modules(core, plugin.dataFolder.toPath()) + tamingModule(plugin, core) +
-                OwnershipModule(core, plugin) + petModule(plugin, core) + storageModule(plugin, core) +
-                rpModules(plugin, core),
+                rpModules(plugin, core) + OwnershipModule(core, plugin) + storageModule(plugin, core) +
+                petModule(plugin, core) + extra(core),
         )
         core.onEnable()
         if (core.ownerIndex() != null) drain()

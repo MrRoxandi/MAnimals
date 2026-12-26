@@ -42,6 +42,50 @@ dependencies:
     MAnimals: {load: BEFORE, required: true, join-classpath: true}
 ```
 
+## Character integration
+
+After enable, `api.identities()` returns the identity service when companion
+storage is enabled. Register a single `IdentityProvider` and close its handle
+on disable. Keep the provider installed during temporary outages. Example:
+
+```kotlin
+val selections = java.util.concurrent.ConcurrentHashMap<UUID, CharacterIdentity>()
+val registration = checkNotNull(api.identities()).register { account -> selections[account] }
+
+// Each successful login or character selection, including switching back:
+selections[account] = CharacterIdentity(stableCharacterId, UUID.randomUUID())
+// Before logout, changing selection or revoking access:
+selections.remove(account)
+```
+
+Use globally unique, permanent character UUIDs. A session UUID must stay
+constant between selections. Lookups must be thread-safe, side-effect free
+and nonblocking. Null or a failed lookup denies new assignments and access to
+scoped animals. Unregistering restores account-only creation. Existing
+character bindings survive provider removal and restart. The server stores
+the character alongside the owner UUID and remembers the original buyer's
+character for purchase retries. Never retry a purchase under another role.
+
+For player menus, capture `val actor = checkNotNull(api.identities()).session(player.uniqueId)`
+before queuing work. `actor.companions()` returns a `CompletionStage<CompanionRead>`
+filtered for that selection. Return to the player thread, confirm the same
+online `Player`, `actor.account`, permissions and `actor.current()`. Discard
+stale results. Recheck `actor.allows(entry)` before display and each owner
+action. This checks the companion's owner and lifecycle revision too. On
+ordinary `Ownership.ownedState` rows use `actor.allows(id)` and compare
+the current owner UUID and `OwnerRecord.revision` on delayed callbacks.
+This is an additional character check: UUID-only animals still require the
+usual owner or access checks. Reacquire the animal, verify revisions, profile,
+region and `!companions.changing(id)` before mutation. Keep the original
+session throughout a menu; capturing a fresh one on click loses switch detection.
+
+For clinic or shelter custody use `Ownership.can` for the required right.
+The provider's optional `custody` can approve a delegate's character only
+in conjunction with an existing account or group grant. It defaults to denial.
+Use [gestures and homes](../features/roleplay.md) for facility interactions.
+`Companions.getOwned(UUID)` and the ownership index remain account-level
+reads for trusted services and quotas.
+
 ## Connecting a module
 
 1. Paper loads the host and dependent plugins. At the start of MAnimals enable, the host

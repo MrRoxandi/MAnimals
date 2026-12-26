@@ -54,8 +54,8 @@ internal class CardView(
                     val player = click.player
                     val current = player.openInventory.topInventory
                     nextTick(player) {
-                        if (player.openInventory.topInventory == current) {
-                            EquipmentMenu(services, entity, title).open(player)
+                        if (player.openInventory.topInventory == current && page.data.current(services, player)) {
+                            EquipmentMenu(services, entity, title, page.data).open(player)
                         }
                     }
                 }
@@ -84,7 +84,7 @@ internal class CardView(
             val body = data.entity?.let(Bukkit::getEntity) ?: return@nextTick
             if (!Bukkit.isOwnedByCurrentRegion(body) || body.world != player.world) return@nextTick
             val animal = services.animals().get(body) ?: return@nextTick
-            if (!data.current(services) || !animal.profile.allows("card")) return@nextTick
+            if (!data.current(services, player) || !animal.profile.allows("card")) return@nextTick
             val skins = services.skins() ?: return@nextTick
             val reason = skins.set(animal, player, line.values["id"])
             val key = if (reason == null) "animals.skinned" else "animals.skin.$reason"
@@ -103,7 +103,7 @@ internal class CardView(
         if (action == "close" || destination != null) {
             nextTick(player) {
                 if (player.openInventory.topInventory == inventory) {
-                    if (destination == null || !services.card().gui || !destination.data.current(services)) {
+                    if (destination == null || !services.card().gui || !destination.data.current(services, player)) {
                         click.closeForPlayer()
                     } else {
                         click.openForPlayer(CardView::class.java, destination)

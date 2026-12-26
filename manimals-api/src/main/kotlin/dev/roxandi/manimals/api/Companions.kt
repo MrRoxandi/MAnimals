@@ -72,6 +72,7 @@ public interface Companions {
     /** True during a lifecycle reservation or dismissal check. Defer player mutations while true. */
     public fun changing(id: UUID): Boolean = false
 
+    /** Account-level read for providers. Use [ActorSession.companions] for player-visible lists. */
     public fun getOwned(owner: UUID): CompletionStage<CompanionRead>
 
     /** Java shop entry point. Supply a qualified species ID such as `manimals:cat`. */

@@ -53,6 +53,9 @@ public interface MAnimals {
     /** Durable companion collections, if configured. */
     public fun companions(): Companions? = null
 
+    /** Session checks and optional character integration when the collection is enabled. */
+    public fun identities(): Identities? = null
+
     /** The stored index of owned animals; null when the database is off. */
     public fun ownerIndex(): OwnerIndex? = null
 

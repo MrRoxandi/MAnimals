@@ -9,6 +9,7 @@ import dev.roxandi.manimals.api.Ownership
 import dev.roxandi.manimals.api.PetCommandResult
 import dev.roxandi.manimals.api.RecallResult
 import dev.roxandi.manimals.core.i18n.Localization
+import net.kyori.adventure.text.minimessage.MiniMessage
 import org.bukkit.Server
 import org.bukkit.command.CommandSender
 import org.bukkit.entity.Player
@@ -51,7 +52,8 @@ internal class AnimalsCommand(
             }
 
             is OwnerRead.Ready -> {
-                val owned = state.list.map { it.entry }
+                val actor = core.identities()?.session(sender.uniqueId)
+                val owned = state.list.map { it.entry }.filter { actor?.allows(it.id) != false }
                 if (args.isEmpty() || args[0].equals("list", ignoreCase = true)) {
                     list(sender, owned)
                 } else {
@@ -95,18 +97,17 @@ internal class AnimalsCommand(
         val entry = pick(owned, args[1]) ?: return text("animals.notOwned", sender)
         val name = label(entry)
         if (sub == "whistle") {
+            val actor = core.identities()?.session(sender.uniqueId)
             ownership.recall(entry.id, sender) { result ->
+                if (actor?.allows(entry.id) == false) return@recall
                 val key =
                     when (result) {
                         RecallResult.RECALLED -> "animals.called"
                         RecallResult.FAILED -> "animals.callFailed"
                         else -> "animals.recall.${result.name.lowercase()}"
                     }
-                sender.sendMessage(
-                    net.kyori.adventure.text.minimessage.MiniMessage.miniMessage().deserialize(
-                        lang().line(key, sender, mapOf("name" to name)),
-                    ),
-                )
+                val line = lang().line(key, sender, mapOf("name" to name))
+                sender.sendMessage(MiniMessage.miniMessage().deserialize(line))
             }
             return emptyList()
         }
@@ -197,11 +198,7 @@ internal class AnimalsCommand(
         store(animal, sender) { stored ->
             val key = if (stored) "animals.stored" else "animals.failed"
             val line = lang().line(key, sender, mapOf("name" to name))
-            sender.sendMessage(
-                net.kyori.adventure.text.minimessage.MiniMessage
-                    .miniMessage()
-                    .deserialize(line),
-            )
+            sender.sendMessage(MiniMessage.miniMessage().deserialize(line))
         }
         return emptyList()
     }

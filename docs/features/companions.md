@@ -5,6 +5,11 @@ Run `/animals starter`, then `/animals pets`. Copy the cat's UUID and use
 The bundled cat starts with enough trust for follow, sit, stay, home and the whistle.
 You can claim one starter per player UUID, even if you later give the cat away.
 
+On an [RP server](roleplay.md#character-ownership), select your character before
+claiming a companion. Both `/animals` and `/animals pets` hide other characters'
+animals. Dismiss an active pet before switching if you need its slot. Switching
+characters leaves the pet in place and keeps its owner, home and history.
+
 ## Commands
 
 Players need `manimals.animals`. The additional `manimals.starter` permission
@@ -89,7 +94,9 @@ grant; `REPLAYED` identifies the same purchase. Fulfill payment only once. For
 `BUSY` or a lost response check again with the same key. Hold `UNCERTAIN` for
 reconciliation. Handle other failures in the shop, including refunding a
 rejected sale. An unavailable service or query cannot confirm ownership.
-`getOwned(owner)` stays pending while the collection loads. Only `Ready` can
+`getOwned(owner)` is an account-wide provider read, including other characters.
+For player displays use [an actor session](../api/README.md#character-integration).
+Both reads stay pending while the collection loads. Only `Ready` can
 confirm an empty collection. When checking a quota, `reserved(owner, id)` tells
 you whether that specific animal already counts toward `reserved(owner)`.
 
