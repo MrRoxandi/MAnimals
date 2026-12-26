@@ -725,9 +725,9 @@ class BehaviorCompiler(
                     ?.args
                     ?.fields
                     .orEmpty()
-            return map.entries
-                .mapNotNull { (name, entry) ->
-                    val value = textOf(entry.value) ?: return@mapNotNull null
+            return buildMap {
+                for ((name, entry) in map.entries) {
+                    val value = textOf(entry.value) ?: continue
                     val choices = fields[name]?.type as? WordsOf
                     if (fields.isNotEmpty() && name !in fields) {
                         wrong(entry.key.pos, "unknown parameter ${shorten(name)} for $classId")
@@ -735,8 +735,9 @@ class BehaviorCompiler(
                         val message = "$classId.$name expected one of ${choices.options}, got ${shorten(value)}"
                         wrong(entry.value.pos, message)
                     }
-                    name to value
-                }.toMap()
+                    put(name, value)
+                }
+            }
         }
 
         private fun initial(

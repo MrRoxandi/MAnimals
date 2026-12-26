@@ -10,7 +10,7 @@ public interface BehaviorStateType : RegistryEntry {
     /** Optional scalar parameters and their permitted values. An empty schema keeps legacy free-form params. */
     public val parameterChoices: Map<String, Set<String>> get() = emptyMap()
 
-    /** A new state for one stay of one animal in it; [params] are the `params:` of the state as written. */
+    /** A new state for one stay of one animal. Compiled [params] are immutable and shared across animals. */
     public fun create(params: Map<String, String>): BehaviorState
 }
 

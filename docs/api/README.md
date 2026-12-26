@@ -70,6 +70,8 @@ For a Java state without lifecycle hooks, the following method registers both a 
 and a state. `parameterChoices` maps optional parameter names to accepted scalar values;
 an empty map preserves free-form parameters. Unknown keys and values in a declared schema
 fail validation at the YAML source. `/ma docs export` lists the registered signatures.
+The host shares an immutable `params` map across animals. Keep mutable data in the
+individual `BehaviorState` returned by the factory.
 
 ```java
 @Override

@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.assertTimeoutPreemptively
 import java.time.Duration
 
@@ -48,6 +49,23 @@ private val BASE =
     """.trimIndent()
 
 class BehaviorCompilerTest {
+    @Test
+    fun `a factory cannot rewrite two compiled parameters shared by subsequent animals`() {
+        val source =
+            """
+            regions:
+              activity:
+                states:
+                  idle:
+                    class: manimals:breath_attack
+                    params: {type: fire, range: 3}
+            """
+        val behavior = checkNotNull(BehaviorTest().compileText("dragon", source))
+        val params = checkNotNull(behavior.state("activity/idle")).params
+        assertThrows<UnsupportedOperationException> { (params as MutableMap)["type"] = "ice" }
+        assertEquals(mapOf("type" to "fire", "range" to "3"), behavior.state("activity/idle")?.params)
+    }
+
     @Test
     fun `a registered state schema rejects unknown parameters and values at their source`() {
         val source = "regions: {activity: {states: {search: {class: 'forest:hunt', params: {%s}}}}}"
