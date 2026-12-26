@@ -71,9 +71,10 @@ class OwnerBondTest {
                   stay:
                     goal: stop
                   following:
-                    goal: follow{target=owner}
+                    goal: follow{target=owner, distance=3, speed=1.0}
                     transitions:
                       - on: owner_unreachable -> stay
+                      - on: owner_leave -> stay
                 interrupts:
                   - on: command{name=follow} -> ^following
             """
@@ -103,6 +104,50 @@ class OwnerBondTest {
         val movement = rig.effects.done.last()
         assertTrue(movement.startsWith("walk"))
         rig.effects.done.clear()
+    }
+
+    @Test
+    fun `a logout inside the final entry check cannot restart a cancelled walk`() {
+        val (rig, body, owner) = following()
+        val brain = brain(rig, body)
+        brain.permits = { _, _ ->
+            rig.behaviors.raise(body, BehaviorEvent("owner_leave"))
+            owner.disconnect()
+            true
+        }
+        repeat(3) { rig.effects.tickGoals() }
+        assertFalse(rig.effects.done.any { it.startsWith("walk") })
+        assertEquals(1, brain.inbox.count { it.name == "goal_failed" })
+    }
+
+    @Test
+    fun `a reload cannot revive an interrupted owner goal with no failure transition`() {
+        val behavior =
+            """
+            regions:
+              activity:
+                states:
+                  following:
+                    goal: move_to{target=owner}
+            """
+        val rig = BehaviorRig(mutableMapOf("species/cow.yml" to horse(behavior))).also { this.rig = it }
+        assertFalse(rig.load().failed)
+        val body = rig.spawn("cow", 0.5, 0.5)
+        val owner = rig.mock.addPlayer().also { it.teleport(body.location.add(8.0, 0.0, 0.0)) }
+        rig.bond = { Bond(owner.uniqueId, 80.0) }
+        rig.run()
+        rig.effects.tickGoals()
+        assertTrue(
+            rig.effects.done
+                .last()
+                .startsWith("walk"),
+        )
+        rig.behaviors.raise(body, BehaviorEvent("owner_leave"))
+        rig.effects.done.clear()
+        assertFalse(rig.reload(emptyMap()).failed)
+        rig.run()
+        rig.effects.tickGoals()
+        assertFalse(rig.effects.done.any { it.startsWith("walk") })
     }
 
     @Test

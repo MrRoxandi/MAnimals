@@ -8,6 +8,7 @@ import dev.roxandi.manimals.core.scheduler.nearby
 import dev.roxandi.manimals.core.time.dayTime
 import dev.roxandi.manimals.engine.behavior.BehaviorEvent
 import dev.roxandi.manimals.engine.behavior.Call
+import org.bukkit.GameMode
 import org.bukkit.attribute.Attribute
 import org.bukkit.block.BlockFace
 import org.bukkit.entity.Entity
@@ -172,8 +173,9 @@ internal class WorldSnapshotCollector(
             if (it !is LivingEntity || !it.local()) return@forEach
             val distance = it.location.distance(here)
             if (distance > radius) return@forEach
+            val passerby = it is Player && it.isOnline && !it.isDead && it.gameMode != GameMode.SPECTATOR
             neighbors +=
-                Neighbor(it.type.key.key, speciesOf(it), it is Player, distance, vanillaTags(it.type.key.key), observer)
+                Neighbor(it.type.key.key, speciesOf(it), passerby, distance, vanillaTags(it.type.key.key), observer)
             if (it is Player) {
                 held += listOfNotNull(itemRef(it.inventory.itemInMainHand), itemRef(it.inventory.itemInOffHand))
             }
@@ -201,6 +203,10 @@ internal fun worldEvents(
             when (call.name) {
                 "player_near" -> {
                     current.neighbors.any { it.player && it.distance <= radius }
+                }
+
+                "player_group" -> {
+                    current.neighbors.count { it.player && it.distance <= radius } >= 2
                 }
 
                 "sense" -> {

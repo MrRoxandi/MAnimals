@@ -64,6 +64,22 @@ class BehaviorSensesTest {
             }.also { effects.done.clear() }
 
     @Test
+    fun `a second passerby triggers a group once and spectators do not count`() {
+        val rig = rig("species/horse.yml" to listener("player_group{r=8}"))
+        val body = rig.spawn("horse")
+        val player = rig.mock.addPlayer()
+        player.teleport(body.location.add(4.0, 0.0, 0.0))
+        val other = rig.mock.addPlayer()
+        other.gameMode = org.bukkit.GameMode.SPECTATOR
+        other.teleport(body.location.add(5.0, 0.0, 0.0))
+        rig.run(8)
+        assertEquals(emptyList<String>(), rig.heard())
+        other.gameMode = org.bukkit.GameMode.SURVIVAL
+        rig.run(15)
+        assertEquals(listOf("player_group{r=8}"), rig.heard())
+    }
+
+    @Test
     fun `players and predators that come near are noticed once`() {
         val rig =
             rig(
@@ -293,6 +309,7 @@ class BehaviorSensesTest {
                         """,
                     ),
             )
+        rig.world.loadChunk(-1, 0)
         val body = rig.spawn("horse")
         val player = rig.mock.addPlayer()
         player.teleport(body.location.add(2.0, 0.0, 0.0))

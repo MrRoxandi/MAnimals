@@ -92,6 +92,10 @@ at the next position, so a mount cannot fly into a denied region.
 Use `extends: [swimmer]` for aquatic species. Jump rises; moving forward follows the rider's pitch.
 For unmounted carriers, an addon can replace path selection with `MAnimals.navigator(navigator)`.
 Choose a neighboring cell using the supplied clearance check, or return `null` to stop.
+Use the check only during `next` on the calling thread. Ground steps change one horizontal
+coordinate by one block and can change height by at most one block. Swimmers and fliers
+move one cell along one axis. The plugin checks the [route](behavior.md#carrier-bodies)
+again before moving.
 Calling `MAnimals.navigator(null)` restores the built-in search.
 
 ## Trailers

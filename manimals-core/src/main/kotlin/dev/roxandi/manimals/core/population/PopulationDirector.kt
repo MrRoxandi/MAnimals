@@ -223,6 +223,28 @@ internal class PopulationDirector(
 
     override fun flock(id: UUID) = slots.flock(id)
 
+    @Suppress("ReturnCount")
+    fun landing(
+        id: UUID,
+        body: Mob,
+        name: String?,
+    ): Location? {
+        val slot = slots.all[id] ?: return null
+        val area = areas[slot.area]?.habitat ?: return null
+        if (neighbor(id) !== body) return null
+        val resident = binder.loaded(id) ?: return null
+        if (resident.species != area.species.id || resident.profile !== area.profile) return null
+        val point = area.anchors.keys.find { it.name == (name ?: slot.anchor) && it.world == slot.world } ?: return null
+        val at = point.at(body.world)
+        val landing = Placement(services, area, at, point, null, body)
+        return at.takeIf { landing.surface() == PopulationReason.READY }
+    }
+
+    fun neighbor(id: UUID): Entity? {
+        val slot = slots.all[id] ?: return null
+        return binder.activeBody(id)?.takeIf { it.uniqueId == slot.body && it.world.name == slot.world }
+    }
+
     override fun preview(area: String): PopulationReason {
         val state = areas[area] ?: return PopulationReason.UNKNOWN_AREA
         return evaluate(state, null, true).reason

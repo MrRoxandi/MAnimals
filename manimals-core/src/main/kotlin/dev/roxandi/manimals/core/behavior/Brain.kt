@@ -272,7 +272,7 @@ internal class Brain(
         synchronized(lock) {
             val state = activeStates().goalState() ?: return null
             val goal = checkNotNull(state.goal)
-            if (goal.name != "follow" || !goal.targetsOwner()) return null
+            if (!goal.targetsOwner()) return null
             state to entryTicks().getValue(state.path)
         }
 

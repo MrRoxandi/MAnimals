@@ -117,7 +117,7 @@ That compiles a behavior of its own for the `baby` stage; the other stages run t
 
 ## Targeters
 
-`@self`, `@threat`, `@attacker`, `@herd{r}`, `@nearest{species, tag, r}`, `@players{r, owner_only}`,
+`@self`, `@threat`, `@attacker`, `@herd{r}`, `@flock{r}`, `@roost{name}`, `@nearest{species, tag, r}`, `@players{r, owner_only}`,
 `@block{type, r}`, `@station{type, r}`, `@var{name}`, `@home`.
 
 `@home` is the nearest stall ([station](stations.md)) within the search radius of a station.
@@ -150,9 +150,9 @@ To make outside mobs trigger alarms, add their entity types to `predator` in
 
 ## Events
 
-`spawn`, `load`, `damaged{by}`, `low_health`, `sense{tag, r}`, `sound{type=thunder}`, `player_near{r}`,
+`spawn`, `load`, `damaged{by}`, `low_health`, `sense{tag, r}`, `sound{type=thunder}`, `player_near{r}`, `player_group{r}`,
 `interact{item, bone}`, `fed{item, quality, favorite}`, `drank{quality}`, `product{product, quality, station}`, `day`, `night`, `weather_change`,
-`thunder`, `season_change{from, to}`, `goal_done`, `goal_failed`, `signal:<name>`, `timeout`. With
+`thunder`, `season_change{from, to}`, `goal_done`, `goal_failed`, `no_path`, `signal:<name>`, `timeout`. With
 RealisticSeasons installed, `season_change` is raised when the season of the world turns; `from` and `to` are
 `spring`, `summer`, `autumn` and `winter`. See [Seasons](seasons.md).
 
@@ -217,8 +217,88 @@ Addons register a `BehaviorStateType` in `AnimalModule.onLoad`; a behavior uses 
 
 ## Carrier bodies
 
-A [carrier](../configuration/species.md#carrier-bodies) has no AI of its own: the plugin pushes it towards its goal,
-without finding a way around obstacles.
+A [carrier](../configuration/species.md#carrier-bodies) steers around obstacles using the larger of its
+configured and live dimensions. Ground routes can climb or descend one block per step, including partial
+surfaces. Swimmers need water. Flying and hovering carriers check overhead space, the flight ceiling and
+`manimals-fly` along the route. An amphibious carrier uses its current medium. Routes stay in loaded chunks.
+An addon can [replace carrier navigation](riding.md#flight-and-swimming) with `MAnimals.navigator(navigator)`.
+
+Native mobs use Paper pathfinding. Both kinds share 64 steering steps and 8 searches per server tick.
+Carrier searches expand up to 48 nodes with up to 512 distinct blocks per terrain probe. Cached routes
+last at most 20 ticks; the next step is checked again before movement. Three consecutive obstructions or
+stalls end a run. A stall means 20 steering attempts without moving a quarter block. A missing or unsafe
+landing fails immediately.
+
+`AnimalPathEvent` reports changes to `Reached`, `Blocked` (retry), `Deferred` (waiting for budget)
+or `NoPath` (stopped). A failed route sends `no_path` and `goal_failed`. Use a rest state or wait for
+a new command before trying again. `MAnimals.navigation()` exposes cumulative searches, deferrals,
+pending steering and search turns, and flock work. See `NavigationLimits` for the caps.
+
+### Companion cat
+
+With the pet capability enabled, this activity starts stationary and waits for a follow command.
+After losing its owner or failing to reach them, the cat needs a fresh command.
+
+```yaml
+behavior:
+  regions:
+    activity:
+      initial: stay
+      states:
+        stay:
+          goal: stop
+        following:
+          goal: follow{target=owner, distance=3, speed=1.0}
+          transitions:
+            - on: owner_unreachable -> stay
+            - on: owner_leave -> stay
+      interrupts:
+        - on: command{name=follow} -> ^following
+```
+
+### City birds
+
+For a flying [population](../configuration/populations.md), `move_to{target=roost}` lands at the
+resident's own anchor. `move_to{target=roost, name=arch}` selects `arch` in the same habitat. Keep the
+landing surface clear. `@flock{r=12}` selects nearby active members of the admission group, excluding
+the sender. It works without the herd module. Groups contain at most 16 members. Flock lookups and
+uncached herd elections share 16 turns per server tick; excess broadcasts are skipped.
+
+`player_near` fires when the first passerby enters range and `player_group` when at least two are in
+range. Spectators do not count. An addon can alert a loaded bird on its entity thread with
+`core.control().emit(animal, "signal", mapOf("name" to "transport"))` or use `"noise"` as the name.
+This example sends one alarm to the flock. Recipients take off without rebroadcasting it.
+
+```yaml
+behavior:
+  regions:
+    activity:
+      initial: rest
+      states:
+        rest:
+          goal: stop
+          transitions:
+            - on: signal{name=transport} -> alarm
+            - on: signal{name=noise} -> return
+            - on: signal{name=depart} -> escape
+            - on: player_group{r=6} -> alarm
+            - on: player_near{r=3} -> alarm
+            - on: sense{tag=#predator, r=10} -> alarm
+            - on: night -> return
+            - on: weather_change -> return
+        alarm:
+          on_enter:
+            - signal{name=depart} @flock{r=12}
+          after: 1t -> escape
+        escape:
+          goal: flee{height=3, r=6}
+          after: 2s -> return
+        return:
+          goal: move_to{target=roost}
+          transitions:
+            - on: goal_done -> rest
+            - on: no_path -> rest
+```
 
 ## Death
 

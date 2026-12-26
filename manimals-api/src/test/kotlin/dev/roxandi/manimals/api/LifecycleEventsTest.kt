@@ -50,7 +50,12 @@ class LifecycleEventsTest {
         assertEquals(accepted.player, completed.player)
         assertEquals(accepted.name, completed.name)
         assertEquals(PetCommandExecution.EXECUTED, completed.execution)
-        val events = listOf<Event>(request, success, failed, bind, unbind, retire, accepted, completed)
+        val path = AnimalPathEvent(id, body, PathResult.NoPath, Cell(1, 2, 3))
+        assertEquals(id, path.id)
+        assertEquals(body, path.bodyId)
+        assertEquals(PathResult.NoPath, path.result)
+        assertEquals(Cell(1, 2, 3), path.destination)
+        val events = listOf<Event>(request, success, failed, bind, unbind, retire, accepted, completed, path)
         assertEquals(listOf(request), events.filterIsInstance<Cancellable>())
         assertEquals(events.size, events.map { it.handlers }.distinct().size)
         events.forEach { assertSame(it.handlers, it.javaClass.getMethod("getHandlerList").invoke(null)) }

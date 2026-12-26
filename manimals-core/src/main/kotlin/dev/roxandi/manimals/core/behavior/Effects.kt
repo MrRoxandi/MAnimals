@@ -4,6 +4,7 @@ import com.destroystokyo.paper.entity.ai.Goal
 import com.destroystokyo.paper.entity.ai.GoalKey
 import com.destroystokyo.paper.entity.ai.GoalType
 import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.api.PathResult
 import dev.roxandi.manimals.core.animal.isCarrier
 import dev.roxandi.manimals.core.scheduler.AnimalScheduler
 import net.kyori.adventure.text.minimessage.MiniMessage
@@ -103,6 +104,37 @@ public interface BehaviorEffects {
 
 private const val HALF_TURN = 180.0
 
+/** Recheck the order after provider calls, including a replacement navigator. */
+internal fun BehaviorEffects.walk(
+    brain: Brain,
+    to: Location,
+    speed: Double,
+    travel: Travel,
+    valid: () -> Boolean,
+): PathResult? {
+    val paths = (this as? PaperEffects)?.paths
+    val mob = brain.body
+    return when {
+        !speed.isFinite() || speed <= 0 || !mob.canTarget(to) -> {
+            PathResult.NoPath
+        }
+
+        paths == null -> {
+            if (!valid()) return PathResult.NoPath
+            walk(mob, to, speed)
+            null
+        }
+
+        brain.carrier -> {
+            paths.steer(mob, to, brain.settings().carrierSpeed * speed, travel, brain, valid)
+        }
+
+        else -> {
+            paths.native(brain, to, speed, travel, valid)
+        }
+    }
+}
+
 /** [BehaviorEffects] of a Paper server. [text] turns a config text into the language of a player: a key of `lang/`. */
 @Suppress("TooManyFunctions")
 public class PaperEffects(
@@ -189,7 +221,11 @@ public class PaperEffects(
 
     public override fun halt(mob: Mob) {
         if (mob.isCarrier) {
-            if (mob.passengers.none { it is Player }) mob.velocity = Vector()
+            paths?.forget(mob)
+            if (mob.passengers.none { it is Player }) {
+                mob.velocity = Vector()
+                mob.setGravity(true)
+            }
         } else {
             mob.pathfinder.stopPathfinding()
         }
@@ -222,7 +258,10 @@ public class PaperEffects(
     ): () -> Unit {
         val goal = BehaviorGoal(active, tick)
         plugin.server.mobGoals.addGoal(mob, 0, goal)
-        return { plugin.server.mobGoals.removeGoal(mob, goal) }
+        return {
+            if (mob.isValid && active()) halt(mob)
+            plugin.server.mobGoals.removeGoal(mob, goal)
+        }
     }
 
     private fun yaw(way: Vector): Float = (atan2(-way.x, way.z) * HALF_TURN / Math.PI).toFloat()

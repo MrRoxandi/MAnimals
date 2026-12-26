@@ -148,6 +148,7 @@ class MechanicsContractTest {
             BehaviorRig(mutableMapOf("species/horse.yml" to species(contract.line))).use { rig ->
                 val report = rig.load()
                 assertEquals(emptyList<Any>(), report.diagnostics, id)
+                rig.world.loadChunk(-1, 0)
                 val body = rig.spawn("horse")
                 rig.spawn("horse", x = 6.0)
                 rig.mock.addPlayer().teleport(body.location.add(3.0, 0.0, 0.0))

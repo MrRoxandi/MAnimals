@@ -12,6 +12,7 @@ import dev.roxandi.manimals.api.MAnimals
 import dev.roxandi.manimals.api.ModelReadiness
 import dev.roxandi.manimals.api.Modules
 import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.api.NavigationMetrics
 import dev.roxandi.manimals.api.Navigator
 import dev.roxandi.manimals.api.Pedigree
 import dev.roxandi.manimals.api.Populations
@@ -252,6 +253,8 @@ public class MAnimalsCore(
 
     private val paths = CarrierPaths(this)
 
+    override fun navigation(): NavigationMetrics = paths.metrics()
+
     override fun navigator(navigator: Navigator?) {
         paths.navigator = navigator ?: GridNavigator
     }
@@ -347,7 +350,10 @@ public class MAnimalsCore(
             log,
         )
 
-    private val population = PopulationDirector(plugin.server, this, scheduler, binder, spawnerService, random, log)
+    private val population =
+        PopulationDirector(plugin.server, this, scheduler, binder, spawnerService, random, log).also {
+            behaviors.population(it, paths)
+        }
 
     override fun populations(): Populations = population
 
@@ -493,8 +499,12 @@ public class MAnimalsCore(
         save: () -> Unit = { clockFile.save(gameClock.tick) },
     ) {
         serverTicks++
+        paths.advance(serverTicks)
         gameClock.advance()
         binder.think(serverTicks)
+        if (!scheduler.independentRegions) {
+            behaviors.steerSimple { !isStoring(it) && binder.companionLifecycle?.busy(it) != true }
+        }
         if (!scheduler.independentRegions &&
             serverTicks % ANIMATION_PERIOD == 0L
         ) {

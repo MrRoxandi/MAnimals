@@ -4,11 +4,15 @@ import dev.roxandi.manimals.api.Animal
 import dev.roxandi.manimals.api.Cell
 import dev.roxandi.manimals.api.MAnimals
 import dev.roxandi.manimals.api.MovementClass
+import dev.roxandi.manimals.api.NavigationLimits
+import dev.roxandi.manimals.api.Navigator
+import dev.roxandi.manimals.api.PathResult
 import dev.roxandi.manimals.core.command.sampleSpecies
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import org.bukkit.Location
+import org.bukkit.Material
 import org.bukkit.World
 import org.bukkit.block.Block
 import org.bukkit.entity.Mob
@@ -17,6 +21,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
+import java.util.UUID
 
 @Tag("R-RIDE-12")
 class NavigatorTest {
@@ -56,6 +61,7 @@ class NavigatorTest {
         every { api.species().get(species.id) } returns species
         every { api.protection() } returns null
         every { mob.world } returns world
+        every { mob.isValid } returns true
         every { mob.location } answers { Location(world, 0.5, 5.0, 0.5) }
         every { mob.width } returns 2.5
         every { mob.height } returns 2.0
@@ -64,8 +70,8 @@ class NavigatorTest {
         every { world.worldBorder.isInside(any()) } returns true
         every { world.minHeight } returns 0
         every { world.isChunkLoaded(any<Int>(), any<Int>()) } returns true
-        val air = mockk<Block> { every { isPassable } returns true }
-        val wall = mockk<Block> { every { isPassable } returns false }
+        val air = mockk<Block> { every { type } returns Material.AIR }
+        val wall = mockk<Block> { every { type } returns Material.STONE }
         every { world.getBlockAt(any<Int>(), any<Int>(), any<Int>()) } returns air
         every { world.getBlockAt(2, 6, 1) } returns wall
         val paths = CarrierPaths(api)
@@ -77,9 +83,70 @@ class NavigatorTest {
         val goal = Location(world, 1.5, 5.0, 0.5)
         paths.steer(mob, goal, 0.25)
         verify { mob.velocity = Vector(0.0, 0.25, 0.0) }
+        paths.navigator = Navigator { _, _, _ -> goal.cell() }
+        assertEquals(PathResult.Blocked, paths.steer(mob, goal, 0.25))
+        paths.navigator = Navigator { _, _, _ -> Cell(Int.MAX_VALUE, 5, 0) }
+        assertEquals(PathResult.Blocked, paths.steer(mob, goal, 0.25))
+        paths.navigator = Navigator { start, _, _ -> start.copy(y = 6) }
+        assertEquals(PathResult.NoPath, paths.steer(mob, goal, 0.25, valid = { false }))
+        verify(exactly = 1) { mob.velocity = any() }
         every { world.isChunkLoaded(any<Int>(), any<Int>()) } returns false
         paths.steer(mob, goal, 0.25)
         verify { mob.velocity = Vector() }
+    }
+
+    @Test
+    fun `native searches share a budget and validate the session again after planning`() {
+        val paths = CarrierPaths(mockk(relaxed = true))
+        val world = mockk<World>(relaxed = true)
+        every { world.maxHeight } returns 100
+        every { world.worldBorder.isInside(any()) } returns true
+        every { world.isChunkLoaded(any<Int>(), any<Int>()) } returns true
+        val goal = Location(world, 4.5, 5.0, 0.5)
+        val brain = mockk<Brain>(relaxed = true)
+        val mob = brain.body
+        val finder = mob.pathfinder
+        val path = mockk<com.destroystokyo.paper.entity.Pathfinder.PathResult>(relaxed = true)
+        every { mob.world } returns world
+        every { mob.isValid } returns true
+        every { mob.location } answers { Location(world, 0.5, 5.0, 0.5) }
+        every { mob.uniqueId } returns UUID(1, 1)
+        every { finder.findPath(goal) } returns path
+        every { finder.currentPath } returns path
+        every { finder.moveTo(path, 1.0) } returns true
+        every { finder.hasPath() } returns true
+        every { path.points } returns listOf(goal)
+        every { brain.species } returns sampleSpecies()
+        every { brain.permits } returns { _, _ -> true }
+        val travel = Travel()
+        repeat(5) { assertNull(paths.native(brain, goal, 1.0, travel) { true }) }
+        verify(exactly = 1) { finder.findPath(goal) }
+        repeat(NavigationLimits.SEARCHES - 1) {
+            assertEquals(PathResult.NoPath, paths.native(brain, goal, 1.0, Travel()) { false })
+        }
+        val waiting = Travel()
+        repeat(30) {
+            assertEquals(PathResult.Deferred, paths.native(brain, goal, 1.0, waiting) { true })
+        }
+        verify(exactly = 1) { finder.moveTo(path, 1.0) }
+        paths.advance(1)
+        assertNull(paths.native(brain, goal, 1.0, waiting) { true })
+        verify(exactly = 2) { finder.moveTo(path, 1.0) }
+        repeat(NavigationLimits.STEPS - 1) {
+            val cached =
+                Travel().apply {
+                    observe(mob.location)
+                    remember(1, goal.cell())
+                }
+            assertNull(paths.native(brain, goal, 1.0, cached) { true })
+        }
+        val before = paths.metrics().deferred
+        assertEquals(PathResult.Deferred, paths.native(brain, goal, 1.0, waiting) { true })
+        assertEquals(before + 1, paths.metrics().deferred)
+        paths.advance(2)
+        every { mob.isValid } returns false
+        assertEquals(PathResult.NoPath, paths.native(brain, goal, 1.0, Travel()) { true })
+        verify(exactly = 2) { finder.moveTo(path, 1.0) }
     }
 
     @Test

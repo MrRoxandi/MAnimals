@@ -94,7 +94,7 @@ internal class Placement(
     }
 
     @Suppress("ReturnCount")
-    private fun surface(): PopulationReason {
+    fun surface(): PopulationReason {
         val world = at.world
         val carrier = area.species.body as? BodySpec.Carrier
         val size = carrier?.width ?: NATIVE_SIZE
