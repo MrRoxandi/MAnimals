@@ -65,7 +65,7 @@ public class MemoryModule(
 
     private fun read(animal: Animal): Memories? =
         try {
-            control.readData(animal, MemoryData) ?: Memories()
+            if (control.allows(animal, "rp-memory")) control.readData(animal, MemoryData) ?: Memories() else null
         } catch (_: IllegalArgumentException) {
             null
         }
@@ -76,7 +76,7 @@ public class MemoryModule(
     ): Double = read(animal)?.scores?.get(player) ?: 0.0
 
     override fun scars(animal: Animal): Set<String> =
-        if (scarsEnabled) read(animal)?.scars.orEmpty().toSet() else emptySet()
+        if (scarsEnabled && control.allows(animal, "scars")) read(animal)?.scars.orEmpty().toSet() else emptySet()
 
     override fun fed(
         animal: Animal,
@@ -129,7 +129,9 @@ public class MemoryModule(
         val data = read(animal) ?: return
         if (player != null) data.change(player, -settings.penalty, settings.limit)
         val random = SeededRandom(animal.id.leastSignificantBits xor services.gameTick())
-        if (scarsEnabled && scar(damage, settings.minimum, settings.chance, random.nextDouble())) {
+        if (scarsEnabled && control.allows(animal, "scars") &&
+            scar(damage, settings.minimum, settings.chance, random.nextDouble())
+        ) {
             val available = marks(animal) - data.scars
             if (available.isNotEmpty()) {
                 data.scars.add(available[random.nextInt(available.size)])

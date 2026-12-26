@@ -287,6 +287,10 @@ internal class BehaviorRig(
             appearance = Appearance({ models }) { logs += it },
             behaviors = behaviors,
             modules = { modules },
+            profiles = {
+                loader.snapshot()?.profiles.orEmpty() +
+                    ("legacy" to dev.roxandi.manimals.api.AnimalProfile.LEGACY)
+            },
             // The tests run the animals at full detail; the levels have their own tests (LodTest).
             simulation = { SimulationSettings(lod = lod) },
             // No real time: a slow machine must not pass an animal over the tick budget it does not measure.

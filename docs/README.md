@@ -11,6 +11,7 @@ Start with the [installation steps](../README.md#quick-start), then check the
 
 - [config.yml](configuration/config.md)
 - [Switch mechanics on or off](configuration/modules.md)
+- [Choose a profile for an individual animal](configuration/profiles.md)
 - [Content packs](configuration/packs.md)
 - [Curves](configuration/curves.md)
 - [Species and breeds](configuration/species.md)

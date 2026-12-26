@@ -5,6 +5,7 @@ import com.destroystokyo.paper.event.entity.EntityRemoveFromWorldEvent
 import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
 import org.bukkit.event.Listener
+import org.bukkit.event.entity.EntityDamageEvent
 import org.bukkit.event.entity.EntityDeathEvent
 import org.bukkit.event.entity.EntityPortalEvent
 import org.bukkit.event.entity.EntityTeleportEvent
@@ -59,6 +60,13 @@ internal class BodyListener(
     }
 
     private val pending = java.util.concurrent.ConcurrentHashMap<EntityDeathEvent, () -> Unit>()
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    fun damaged(event: EntityDamageEvent) {
+        if (!binder.canHarm(event.entity) || event.damageSource.causingEntity?.let(binder::canHarm) == false) {
+            event.isCancelled = true
+        }
+    }
 
     // A later HIGHEST listener may reverse cancellation. Prepare cleanup either way, leaving cancelled drops alone.
     @EventHandler(priority = EventPriority.HIGHEST)

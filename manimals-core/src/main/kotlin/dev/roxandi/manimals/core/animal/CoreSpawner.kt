@@ -1,11 +1,13 @@
 package dev.roxandi.manimals.core.animal
 
+import dev.roxandi.manimals.api.AnimalProfiles
 import dev.roxandi.manimals.api.BodySpec
 import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.Gene
 import dev.roxandi.manimals.api.GeneSpec
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.Offspring
+import dev.roxandi.manimals.api.ProfileAction
 import dev.roxandi.manimals.api.Spawner
 import dev.roxandi.manimals.api.Species
 import dev.roxandi.manimals.core.scheduler.regionized
@@ -56,16 +58,33 @@ public class CoreSpawner(
     private val axes: () -> Collection<String> = { Personality.AXES },
     /** Called after the body is in the world and its data is written; the core binds the animal here. */
     private val onSpawned: (Entity) -> Unit = {},
+    private val profiles: AnimalProfiles? = null,
     private val log: (String) -> Unit,
 ) : Spawner {
-    @Suppress("ReturnCount")
+    override fun spawnProfile(
+        species: NamespacedId,
+        location: Location,
+        profile: String,
+        breed: String?,
+    ): Individual? = spawnBody(species, location, breed, emptyMap(), profile)?.animal
+
     public override fun spawnOffspring(
         species: NamespacedId,
         location: Location,
         offspring: Offspring,
         breed: String?,
+    ): Individual? = spawnOffspringProfile(species, location, offspring, "legacy", breed)
+
+    @Suppress("ReturnCount")
+    override fun spawnOffspringProfile(
+        species: NamespacedId,
+        location: Location,
+        offspring: Offspring,
+        profile: String,
+        breed: String?,
     ): Individual? {
         val spec = this.species.get(species) ?: return refuse("there is no species $species")
+        if (profiles?.resolve(profile, species)?.allows("reproduction") == false) return refuse("reproduction disabled")
         if (breed != null && breed !in spec.breeds) return refuse("the species $species has no breed $breed")
         if (offspring.genes.any { (name, value) -> !validGene(spec.genes[name], value) } ||
             offspring.personality.values.any { it !in 0.0..1.0 } || !spec.traits.keys.containsAll(offspring.traits)
@@ -82,7 +101,7 @@ public class CoreSpawner(
                 personality = wild.personality + offspring.personality,
                 traits = offspring.traits.toSet(),
             )
-        return spawn(newborn.coloured(spec), spec.body, bodyClass(spec.body), location)?.animal
+        return spawn(newborn.coloured(spec), spec.body, bodyClass(spec.body), location, profile)?.animal
     }
 
     public override fun spawn(
@@ -108,12 +127,13 @@ public class CoreSpawner(
         location: Location,
         breed: String?,
         genes: Map<String, Double>,
+        profile: String = "legacy",
     ): SpawnedAnimal? {
         val spec = this.species.get(species)
         return when {
             spec == null -> refuse("there is no species $species")
             breed != null && breed !in spec.breeds -> refuse("the species $species has no breed $breed")
-            else -> spawn(roll(spec, breed, genes).coloured(spec), spec.body, bodyClass(spec.body), location)
+            else -> spawn(roll(spec, breed, genes).coloured(spec), spec.body, bodyClass(spec.body), location, profile)
         }
     }
 
@@ -123,13 +143,25 @@ public class CoreSpawner(
             is BodySpec.Carrier -> CARRIER_TYPE
         }
 
+    @Suppress("ReturnCount")
     private fun <T : Entity> spawn(
         individual: Individual,
         body: BodySpec,
         type: Class<T>,
         location: Location,
+        profile: String = "legacy",
     ): SpawnedAnimal? {
         if (regionized && !Bukkit.isOwnedByCurrentRegion(location)) return refuse("spawn outside the owning region")
+        val policy =
+            profiles?.resolve(profile, individual.species)
+                ?: individual.profile.takeIf { profiles == null && profile == "legacy" }
+                ?: return refuse("unavailable profile $profile for ${individual.species}")
+        if (profiles?.permits(policy, ProfileAction.SPAWN, location) == false ||
+            profiles?.permits(policy, ProfileAction.ENTER, location) == false
+        ) {
+            return refuse("spawn denied at destination")
+        }
+        val data = individual.copy(profile = policy)
         // An entity in an unloaded chunk is removed again; the spawn must make the chunk ready first.
         location.chunk.load()
         val entity =
@@ -137,12 +169,12 @@ public class CoreSpawner(
                 // The data must be there before other CreatureSpawnEvent listeners look at the body.
                 if (spawned is LivingEntity) spawned.removeWhenFarAway = false
                 if (body is BodySpec.Carrier && spawned is Mob) dressCarrier(spawned, body)
-                codec.write(spawned.persistentDataContainer, individual)
+                codec.write(spawned.persistentDataContainer, data)
             }
         // A cancelled spawn leaves a dead entity; a body that joins on the next tick is not dead and is kept.
         val valid = entity.isValid
         if (valid) onSpawned(entity)
-        return if (!valid && entity.isDead) null else SpawnedAnimal(individual, entity)
+        return if (!valid && entity.isDead) null else SpawnedAnimal(data.activeData(policy::allows), entity)
     }
 
     private fun refuse(reason: String): Nothing? {

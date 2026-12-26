@@ -10,7 +10,18 @@ import kotlin.io.path.readText
 
 // What the content pipeline reads: one folder per kind of file, and files by id below it.
 internal val CONTENT_CATEGORIES: List<String> =
-    listOf("species", "breeds", "variants", "animations", "templates", "behaviors", "cosmetics", "tags", "lang")
+    listOf(
+        "species",
+        "breeds",
+        "variants",
+        "animations",
+        "templates",
+        "behaviors",
+        "cosmetics",
+        "tags",
+        "lang",
+        "profiles",
+    )
 
 /** Where a config file comes from. */
 enum class FileOrigin {

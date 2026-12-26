@@ -90,7 +90,7 @@ internal class Flocks(
                 .filter { it.local() }
                 .mapNotNull(brainOf)
                 .filter {
-                    it.awake && it.species.id == start.species.id &&
+                    it.awake && it.animal.profile.allows("herd") && it.species.id == start.species.id &&
                         it.body.location.distanceSquared(here) <= radius * radius
                 }.filterTo(queue) { members.add(it) }
         }

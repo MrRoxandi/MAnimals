@@ -102,7 +102,7 @@ internal class Targeters(
             }
 
             "herd" -> {
-                if (settings().herdEnabled) {
+                if (settings().herdEnabled && brain.animal.profile.allows("herd")) {
                     around(brain, radius(args)) { speciesOf(it)?.id == brain.species.id }.map(::Target)
                 } else {
                     emptyList()
@@ -273,7 +273,7 @@ internal class Targeters(
         use: StationUse?,
         radius: Number?,
     ): Target? {
-        val index = stations() ?: return null
+        val index = stations()?.takeIf { brain.animal.profile.allows("stations") } ?: return null
         val reach = (radius?.toDouble() ?: index.searchRadius).coerceAtMost(settings().maxRadius)
         return index.nearest(brain.body.location, reach, type, use)?.let { Target(null, it.at, it) }
     }

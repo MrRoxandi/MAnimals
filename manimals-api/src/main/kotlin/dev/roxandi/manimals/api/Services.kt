@@ -8,6 +8,9 @@ import org.bukkit.entity.Player
 /** The entry point of the plugin for addons: the services behind the loaded animals, species, spawner and modules. */
 @Suppress("TooManyFunctions")
 public interface MAnimals {
+    /** Policy service, absent on older implementations. */
+    public fun profiles(): AnimalProfiles? = null
+
     /** Replace the navigator of unmounted carriers. Null restores the built-in navigator. */
     public fun navigator(navigator: Navigator?) {}
 
@@ -115,6 +118,23 @@ public interface Species {
 
 /** Spawning animals. */
 public interface Spawner {
+    /** Inherit the dam's profile, including when a fertile egg hatches after an unload. */
+    public fun spawnOffspringProfile(
+        species: NamespacedId,
+        location: Location,
+        offspring: Offspring,
+        profile: String,
+        breed: String? = null,
+    ): Animal? = if (profile == "legacy") spawnOffspring(species, location, offspring, breed) else null
+
+    /** Explicit selection on the destination thread; unavailable profiles fail before spawning. */
+    public fun spawnProfile(
+        species: NamespacedId,
+        location: Location,
+        profile: String,
+        breed: String? = null,
+    ): Animal? = null
+
     /**
      * Spawns a newborn with the given inherited data. Returns null when the species, breed, or inherited data
      * cannot be used, or when Paper refuses the spawn. Call it on the owning thread of [location].

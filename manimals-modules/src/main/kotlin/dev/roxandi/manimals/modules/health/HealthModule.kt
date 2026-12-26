@@ -72,7 +72,7 @@ public class HealthModule(
 
     @EventHandler
     public fun died(event: AnimalDeathEvent) {
-        journal(event.animal, JournalKind.DEATH, event.cause)
+        if (event.animal.profile.allows("health")) journal(event.animal, JournalKind.DEATH, event.cause)
     }
 
     override fun onSimulate(turn: SimulationTurn) {
@@ -307,7 +307,7 @@ public class HealthModule(
 
     private fun state(animal: Animal): HealthState? =
         try {
-            control.readData(animal, HealthData) ?: HealthState()
+            if (control.allows(animal, "health")) control.readData(animal, HealthData) ?: HealthState() else null
         } catch (_: IllegalArgumentException) {
             null
         }

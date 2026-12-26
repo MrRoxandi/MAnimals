@@ -8,6 +8,7 @@ import dev.roxandi.manimals.api.AnimalBondChangeEvent
 import dev.roxandi.manimals.api.AnimalControl
 import dev.roxandi.manimals.api.AnimalModule
 import dev.roxandi.manimals.api.AnimalOwnershipTransfer
+import dev.roxandi.manimals.api.AnimalProfile
 import dev.roxandi.manimals.api.AnimalRecallEvent
 import dev.roxandi.manimals.api.AnimalTameEvent
 import dev.roxandi.manimals.api.Animals
@@ -95,6 +96,7 @@ private class QuietHorse(
 private class Pony(
     override val id: UUID,
 ) : Animal {
+    override var profile = AnimalProfile.LEGACY
     override val species = HORSE
 }
 
@@ -1130,7 +1132,18 @@ class OwnershipRecallTest : OwnershipFixture() {
             module.recall(pony.id, owner) { results += it }
             return results.single()
         }
+        val enabled = AnimalProfile("pet", setOf("ownership", "taming"), allowRecall = true, whistleTrust = 10.0)
+        val disabled = AnimalProfile("pet", setOf("ownership", "taming"))
+        rig.taming.trust = 10.0
+        pony.profile = disabled
+        assertEquals(RecallResult.DENIED, recall())
+        pony.profile = enabled
         assertEquals(RecallResult.CANCELLED, recall())
+        action = { pony.profile = disabled }
+        assertEquals(RecallResult.STALE, recall())
+        assertEquals(initial, body.location)
+        pony.profile = AnimalProfile.LEGACY
+        rig.taming.trust = 100.0
         action = { rig.indexAvailable = false }
         assertEquals(RecallResult.UNAVAILABLE, recall())
         rig.indexAvailable = true

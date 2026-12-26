@@ -210,7 +210,11 @@ public class Behaviors(
         if (brain.fullDetail && now < brain.perceiveAt && brain.inbox.isEmpty()) return emptyList()
         val events = brain.perceive(collector)
         if (now >= brain.perceiveAt) brain.perceiveAt = now + settings().period
-        if ("herd" in brain.species.tags) herd()?.let { flocks.update(brain, it, events) }
+        if ("herd" in brain.species.tags &&
+            brain.animal.profile.allows("herd")
+        ) {
+            herd()?.let { flocks.update(brain, it, events) }
+        }
         return events
     }
 

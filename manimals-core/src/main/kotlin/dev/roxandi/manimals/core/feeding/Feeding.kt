@@ -85,11 +85,13 @@ public class Feeding(
         val animal = animals.get(entity) ?: return false
         val spec = species.get(animal.species) ?: return false
         val food = food(spec, stack) ?: return false
-        feed(animal, food)
+        if (!feed(animal, food)) return false
         if (player != null) {
-            onHandFeed(animal, player)
-            if (food.favorite) treated(animal, player)
-            remembered(animal, player)
+            if (animal.profile.allows("taming")) {
+                onHandFeed(animal, player)
+                if (food.favorite) treated(animal, player)
+            }
+            if (animal.profile.allows("rp-memory")) remembered(animal, player)
         }
         return true
     }
@@ -99,6 +101,7 @@ public class Feeding(
         animal: Animal,
         food: Food,
     ): Boolean {
+        if (!control().allows(animal, "feeding")) return false
         val needs = control().needs(animal)
         val current = needs[HUNGER] ?: FULL_SATISFACTION
         val satiety = FoodQuality.satiety(food.quality, settings().satiety)
@@ -125,7 +128,7 @@ public class Feeding(
         species: CompiledSpecies,
         quality: Int,
     ): Boolean {
-        if (species.needs[THIRST] == null) return false
+        if (species.needs[THIRST] == null || !control().allows(animal, "feeding")) return false
         val needs = control().needs(animal)
         val current = needs[THIRST] ?: FULL_SATISFACTION
         val amount = FoodQuality.satiety(quality, settings().satiety)

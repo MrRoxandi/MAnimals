@@ -3,6 +3,7 @@ package dev.roxandi.manimals.modules.products
 import dev.roxandi.manimals.api.AgingSpec
 import dev.roxandi.manimals.api.Animal
 import dev.roxandi.manimals.api.AnimalControl
+import dev.roxandi.manimals.api.AnimalProfile
 import dev.roxandi.manimals.api.Animals
 import dev.roxandi.manimals.api.BodySpec
 import dev.roxandi.manimals.api.CardSettings
@@ -77,6 +78,7 @@ private class Content(
 }
 
 private class Chicken(
+    override var profile: AnimalProfile = AnimalProfile.LEGACY,
     override val id: UUID = UUID.randomUUID(),
     override var stage: String? = null,
     override val geneNumbers: Map<String, Double> = mapOf("yield" to 1.5),
@@ -321,6 +323,15 @@ class ProductsModuleTest {
         assertEquals(5, module.act(cow, MILK))
         module.onSimulate(turn(cow, 50))
         assertEquals(5, module.act(cow, MILK.copy(cooldown = 50)))
+    }
+
+    @Test
+    fun `a disabled action cannot spend the cooldown of a dormant product`() {
+        val cow = Chicken(profile = AnimalProfile("ambient"))
+        val module = module(Control().apply { needs = needs(100.0) }, MILK)
+        assertNull(module.act(cow, MILK))
+        cow.profile = AnimalProfile.LEGACY
+        assertEquals(5, module.act(cow, MILK))
     }
 
     @Test

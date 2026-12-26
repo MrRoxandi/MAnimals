@@ -12,10 +12,22 @@ import dev.roxandi.manimals.core.behavior.Behaviors
 import dev.roxandi.manimals.core.products.ProductDelivery
 import dev.roxandi.manimals.engine.behavior.BehaviorEvent
 import org.bukkit.Location
+import org.bukkit.NamespacedKey
 import org.bukkit.attribute.Attribute
+import org.bukkit.attribute.AttributeModifier
+import org.bukkit.entity.Mob
 import org.bukkit.entity.Player
 
 private const val FULL_SATISFACTION = 100.0
+private val COSMETIC_ARMOR = NamespacedKey("manimals", "cosmetic_armor")
+
+internal fun Mob.cosmeticArmor(bonus: Double) {
+    val armor = getAttribute(Attribute.ARMOR) ?: return
+    armor.modifiers.filter { it.key == COSMETIC_ARMOR }.forEach(armor::removeModifier)
+    if (bonus > 0) {
+        armor.addTransientModifier(AttributeModifier(COSMETIC_ARMOR, bonus, AttributeModifier.Operation.ADD_NUMBER))
+    }
+}
 
 /**
  * What a module may do to a live animal. The needs and the weight belong to the data of the animal, so they are saved
@@ -30,6 +42,8 @@ internal class CoreControl(
     private val station: (Location) -> NamespacedId? = { null },
     private val needsEnabled: Boolean = true,
 ) : AnimalControl {
+    override fun profile(animal: Animal) = animals.current(animal)
+
     override fun body(animal: Animal) = animals.bodyOf(animal)
 
     override fun save(animal: Animal) {
@@ -42,20 +56,22 @@ internal class CoreControl(
         pitch: Double,
         roll: Double,
     ) {
-        animals.animatorOf(animal)?.ride(animation, pitch, roll)
+        if (allows(animal, "riding")) animals.animatorOf(animal)?.ride(animation, pitch, roll)
     }
 
     override fun equipment(
         animal: Animal,
         effects: List<dev.roxandi.manimals.api.CosmeticEffects>,
     ) {
+        if (!allows(animal, "cosmetics")) return
         animals.animatorOf(animal)?.equipment = effects
+        body(animal)?.cosmeticArmor(effects.sumOf { it.armor })
     }
 
     override fun setSkin(
         animal: Animal,
         skin: String?,
-    ) = animals.setSkin(animal, skin)
+    ) = allows(animal, "skins") && animals.setSkin(animal, skin)
 
     override fun tracker(animal: Animal) = animals.trackerOf(animal)
 
@@ -81,7 +97,16 @@ internal class CoreControl(
         codec: ModuleDataCodec<T>,
         value: T,
     ): Boolean {
-        val body = animals.bodyOf(animal) ?: return false
+        val body =
+            animals.bodyOf(animal)?.takeIf {
+                animals.finishing(animal) ||
+                    profile(animal)?.let { policy ->
+                        // Existing seals must be revocable on an owner change even with documents switched off.
+                        policy.allows(codec.id.value) ||
+                            (codec.id == PASSPORT && policy.allows("taming")) ||
+                            (policy.id == "legacy" && codec.id != BOND)
+                    } == true
+            } ?: return false
         animals.update(animal) { it.with(codec, value, body.persistentDataContainer.adapterContext) }
         return true
     }
@@ -92,7 +117,7 @@ internal class CoreControl(
         animal: Animal,
         values: Map<NamespacedId, Double>,
     ) {
-        if (!needsEnabled) return
+        if (!needsEnabled || !allows(animal, "needs")) return
         val kept = values.mapValues { it.value.coerceIn(0.0, FULL_SATISFACTION) }
         animals.update(animal) { it.copy(needs = it.needs + kept) }
     }
@@ -103,7 +128,7 @@ internal class CoreControl(
         animal: Animal,
         value: Double,
     ) {
-        if (!needsEnabled) return
+        if (!needsEnabled || !allows(animal, "needs")) return
         val kept = value.coerceIn(0.0, 1.0)
         animals.update(animal) { it.copy(weight = kept) }
     }
@@ -118,6 +143,7 @@ internal class CoreControl(
 
     private fun commandBrain(animal: Animal) =
         body(animal)
+            ?.takeIf { allows(animal, "pet") }
             ?.takeIf { it.isValid && !it.isDead }
             ?.let(behaviors::brain)
             ?.takeIf { it.awake && it.animal.id == animal.id }
@@ -141,7 +167,7 @@ internal class CoreControl(
         cause: String,
     ) {
         val body = animals.bodyOf(animal) ?: return
-        if (amount <= 0 || body.isDead) return
+        if (amount <= 0 || body.isDead || !animals.canHarm(body)) return
         // The death event is called inside damage(): the cause must be on the animal before that (R-HLTH-04).
         val lethal = body.health <= amount
         if (lethal) animals.update(animal) { it.copy(deathCause = cause) }
@@ -165,6 +191,11 @@ internal class CoreControl(
         data: Map<String, String>,
         player: Player?,
     ) {
-        delivery?.produce(animal, product, data, player)
+        if (allows(animal, "products")) delivery?.produce(animal, product, data, player)
+    }
+
+    private companion object {
+        val BOND = NamespacedId.of("taming")
+        val PASSPORT = NamespacedId.of("rp-documents")
     }
 }

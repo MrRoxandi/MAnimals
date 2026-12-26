@@ -1,5 +1,6 @@
 package dev.roxandi.manimals.core.animal
 
+import dev.roxandi.manimals.api.AnimalProfile
 import dev.roxandi.manimals.api.Gene
 import dev.roxandi.manimals.api.NamespacedId
 import org.bukkit.NamespacedKey
@@ -13,6 +14,7 @@ private fun key(name: String) = NamespacedKey(NamespacedId.DEFAULT_NAMESPACE, na
 
 private val INDIVIDUAL = key("individual")
 private val VERSION = key("version")
+private val PROFILE = key("profile")
 private val ID = key("id")
 private val SPECIES = key("species")
 private val BREED = key("breed")
@@ -48,7 +50,7 @@ public typealias IndividualMigration = (PersistentDataContainer) -> Unit
 /**
  * The migrations of the plugin. Version 2 added the time of the animal, version 3 its behavior, version 4 its
  * character and emotions, version 5 its needs and weight, version 6 the cause of its death, version 7 its stage,
- * version 8 its traits, version 9 its natural colour.
+ * version 8 its traits, version 9 its natural colour, version 10 its profile.
  */
 internal val INDIVIDUAL_MIGRATIONS: List<IndividualMigration> =
     listOf(
@@ -67,6 +69,7 @@ internal val INDIVIDUAL_MIGRATIONS: List<IndividualMigration> =
         { },
         // Keep the original appearance of existing animals; never reroll on load.
         { },
+        { data -> data.set(PROFILE, PersistentDataType.STRING, "legacy") },
     )
 
 /**
@@ -88,6 +91,7 @@ public class IndividualCodec(
         val context = holder.adapterContext
         val data = context.newPersistentDataContainer()
         data.set(VERSION, PersistentDataType.INTEGER, version)
+        data.set(PROFILE, PersistentDataType.STRING, individual.profile.id)
         data.set(ID, PersistentDataType.STRING, individual.id.toString())
         data.set(SPECIES, PersistentDataType.STRING, individual.species.value)
         individual.breed?.let { data.set(BREED, PersistentDataType.STRING, it) }
@@ -149,6 +153,10 @@ public class IndividualCodec(
         val modules = data.required(MODULES, PersistentDataType.TAG_CONTAINER)
         val species = data.required(SPECIES, PersistentDataType.STRING)
         return Individual(
+            profile =
+                data.required(PROFILE, PersistentDataType.STRING).let {
+                    if (it == "legacy") AnimalProfile.LEGACY else AnimalProfile(it)
+                },
             id = UUID.fromString(data.required(ID, PersistentDataType.STRING)),
             species = requireNotNull(NamespacedId.parse(species)) { "not a species id: $species" },
             breed = data.get(BREED, PersistentDataType.STRING),

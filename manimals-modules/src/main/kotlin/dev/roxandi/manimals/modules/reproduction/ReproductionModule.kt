@@ -237,6 +237,7 @@ public class ReproductionModule(
         if (SeededRandom(seed).nextDouble() >= fertility(1.0, kinship, dam.settings.inbreedingPenalty)) return false
         val event = AnimalBreedEvent(dam.animal, sire.animal, dam.body.location, pair.species)
         if (!event.callEvent()) return false
+        if (!control.allows(dam.animal, "reproduction") || !control.allows(sire.animal, "reproduction")) return false
         val sireData = Offspring(sire.animal.genes.toMap(), sire.animal.traits.toSet(), sire.animal.personality.toMap())
         val snapshot = ParentSnapshot(sire.animal.id, sire.species.id, sireData)
         val due = deadline(now, dam.settings.gestation)
@@ -287,11 +288,12 @@ public class ReproductionModule(
                         pregnancy.sire.id,
                         dam.id,
                         inherited,
+                        profile = dam.profile.id,
                     )
                 if (eggs?.lay(body.location, incubation, egg) != true) return
                 pregnancy.copy(laid = pregnancy.laid + 1).takeIf { it.laid < incubation.clutch }
             } else {
-                if (!birth(pregnancy.species, parents, body.location, inherited, null)) return
+                if (!birth(pregnancy.species, parents, body.location, inherited, null, dam.profile.id)) return
                 null
             }
         control.writeData(dam, ReproductionData, stored.copy(pregnancy = next))
@@ -320,11 +322,12 @@ public class ReproductionModule(
         where: Location,
         inherited: Offspring,
         imprint: Imprint?,
+        profile: String,
     ): Boolean {
         val pre = AnimalBirthEvent.Pre(species, parents, where.clone(), inherited)
         if (!pre.callEvent()) return false
         if (imprint?.owner == true && !canImprint(imprint.player)) return false
-        val child = services.spawner().spawnOffspring(species, where, pre.offspring) ?: return false
+        val child = services.spawner().spawnOffspringProfile(species, where, pre.offspring, profile) ?: return false
         if (imprint != null) control.writeData(child, ReproductionData, BreedingState(imprint = imprint))
         services.pedigree()?.birth(child.id, parents.sire, parents.dam, species, child.breed, services.gameTick())
         AnimalBirthEvent(child, parents).callEvent()
@@ -333,7 +336,15 @@ public class ReproductionModule(
 
     private fun state(animal: Animal): BreedingState? =
         try {
-            control.readData(animal, ReproductionData) ?: BreedingState()
+            if (control.allows(
+                    animal,
+                    "reproduction",
+                )
+            ) {
+                control.readData(animal, ReproductionData) ?: BreedingState()
+            } else {
+                null
+            }
         } catch (_: IllegalArgumentException) {
             null
         }

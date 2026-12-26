@@ -2,6 +2,7 @@ package dev.roxandi.manimals.adapter.inventory
 
 import dev.roxandi.manimals.api.Animal
 import dev.roxandi.manimals.api.AnimalModule
+import dev.roxandi.manimals.api.AnimalProfile
 import dev.roxandi.manimals.api.ContentSnapshot
 import dev.roxandi.manimals.api.GuiTab
 import dev.roxandi.manimals.api.MAnimals
@@ -85,10 +86,19 @@ public class AnimalCard(
         val cardItem = item.isAir || item == Material.SPYGLASS
         val deliberate = event.hand == EquipmentSlot.HAND && player.isSneaking
         if (!enabled || !deliberate || !cardItem) return
-        val animal = services.animals().get(event.rightClicked) ?: return
+        val animal = services.animals().get(event.rightClicked)?.takeIf { it.profile.allows("card") } ?: return
+        request(player, animal.id, card(animal, player, item, event.rightClicked.uniqueId))
+    }
+
+    private fun card(
+        animal: Animal,
+        player: Player,
+        item: Material,
+        entity: UUID,
+    ): CardData {
         val exact = item == Material.SPYGLASS || player.hasPermission(BREEDER)
         val species = services.species().get(animal.species)
-        val skins = services.skins()?.available(animal, player)
+        val skins = services.skins()?.takeIf { animal.profile.allows("skins") }?.available(animal, player)
         val lines =
             mapOf(
                 "state" to stateLines(animal, player),
@@ -105,7 +115,7 @@ public class AnimalCard(
                 "genes" to geneLines(animal.genes, species?.genes.orEmpty(), animal.traits, exact),
             )
         val name = species?.name?.let { services.texts().line(it, player) } ?: animal.species.path
-        request(player, animal.id, CardData(name, lines, event.rightClicked.uniqueId))
+        return CardData(name, lines, entity, animal.profile, animal.id)
     }
 
     @EventHandler
@@ -120,7 +130,13 @@ public class AnimalCard(
         registries.guiTabs
             .all()
             .filter { tab -> tab.permission?.let(player::hasPermission) != false }
-            .sortedWith(compareBy<GuiTab> { it.slot }.thenBy { it.id.value })
+            .filter { tab ->
+                when (tab.id.path) {
+                    "state" -> animal.profile.allows("needs")
+                    "diagnosis" -> animal.profile.allows("health")
+                    else -> animal.profile.id == "legacy" || animal.profile.allows(tab.id.value)
+                }
+            }.sortedWith(compareBy<GuiTab> { it.slot }.thenBy { it.id.value })
             .flatMap { tab ->
                 val values = tab.values(animal)
                 listOf(CardLine(tab.title)) + tab.lines.map { CardLine(it, values) }
@@ -135,7 +151,7 @@ public class AnimalCard(
         val viewer = player.uniqueId
         val diagnoses = player.hasPermission("manimals.vet")
         pending[viewer] = token
-        val pedigree = services.pedigree()
+        val pedigree = services.pedigree()?.takeIf { data.visible("pedigree") || data.visible("journal") }
         if (pedigree == null) {
             nextTick(player) { present(player, viewer, token, data) }
             return
@@ -144,14 +160,26 @@ public class AnimalCard(
             val stored =
                 try {
                     val tree =
-                        pedigree.ancestors(animal, GENERATIONS) +
-                            listOfNotNull(pedigree.parents(animal)?.let { animal to it })
+                        if (!data.visible("pedigree")) {
+                            emptyMap()
+                        } else {
+                            pedigree.ancestors(animal, GENERATIONS) +
+                                listOfNotNull(pedigree.parents(animal)?.let { animal to it })
+                        }
                     data.copy(
                         lines =
                             data.lines +
                                 mapOf(
                                     "pedigree" to pedigreeLines(animal, tree),
-                                    "journal" to journalLines(pedigree.journal(animal), diagnoses),
+                                    "journal" to
+                                        if (data.visible(
+                                                "journal",
+                                            )
+                                        ) {
+                                            journalLines(pedigree.journal(animal), diagnoses)
+                                        } else {
+                                            emptyList()
+                                        },
                                 ),
                     )
                 } catch (failure: ExecutionException) {
@@ -169,6 +197,7 @@ public class AnimalCard(
         data: CardData,
     ) {
         if (!pending.remove(viewer, token) || !player.isOnline) return
+        if (!data.current(services)) return
         val settings = services.card()
         if (settings.gui && HOME in layouts) {
             val frame =
@@ -182,6 +211,7 @@ public class AnimalCard(
         } else if (settings.chat || settings.gui) {
             player.sendMessage(localize(player, CardLine("gui.card.chat", mapOf("name" to data.name)), services))
             for (section in sections) {
+                if (!data.visible(section)) continue
                 player.sendMessage(localize(player, CardLine("gui.card.tab.$section"), services))
                 data.section(section).forEach { player.sendMessage(localize(player, it, services)) }
             }
@@ -195,7 +225,20 @@ internal data class CardData(
     val name: String,
     val lines: Map<String, List<CardLine>>,
     val entity: UUID? = null,
+    val profile: AnimalProfile = AnimalProfile.LEGACY,
+    val id: UUID? = null,
 ) {
+    fun current(services: MAnimals): Boolean =
+        id == null || services.profiles() == null || services.animals().loaded(id)?.profile === profile
+
+    fun visible(section: String): Boolean =
+        when (section) {
+            "genes", "pedigree" -> profile.allows("genetics")
+            "journal" -> profile.allows("health") || profile.allows("rp-documents")
+            "skins", "cosmetics" -> profile.allows(section)
+            else -> true
+        }
+
     fun section(id: String): List<CardLine> =
         lines[id]?.ifEmpty { listOf(CardLine("gui.card.empty")) } ?: listOf(CardLine("gui.card.unavailable"))
 }

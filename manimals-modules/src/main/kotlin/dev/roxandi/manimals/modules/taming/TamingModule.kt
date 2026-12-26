@@ -87,7 +87,7 @@ public class TamingModule(
 
     override fun hasWildBond(animal: Animal): Boolean =
         try {
-            control.readData(animal, TamingData)?.let { it.owner == null } == true
+            control.allows(animal, "taming") && control.readData(animal, TamingData)?.let { it.owner == null } == true
         } catch (_: IllegalArgumentException) {
             false
         }
@@ -97,8 +97,10 @@ public class TamingModule(
         previous: UUID,
         owner: UUID,
     ): Boolean {
-        if (previous == owner || owner(animal) != previous) return false
+        val profile = control.profile(animal) ?: return false
+        if (!profile.allows("ownership") || previous == owner || owner(animal) != previous) return false
         if (!AnimalTameEvent(animal, owner, "transfer").callEvent()) return false
+        if (control.profile(animal) !== profile) return false
         val current = state(animal)?.takeIf { it.owner == previous } ?: return false
         val next = current.copy(owner = owner, lastCheck = services.gameTick(), absentSince = -1)
         if (!control.writeData(animal, TamingData, next)) return false
@@ -125,9 +127,14 @@ public class TamingModule(
         trust: Double,
         stillValid: () -> Boolean = { true },
     ): Boolean {
-        if (!AnimalTameEvent(animal, player, method).callEvent() || !stillValid()) return false
+        val profile = control.profile(animal) ?: return false
+        if (!AnimalTameEvent(animal, player, method).callEvent() || !stillValid() ||
+            control.profile(animal) !== profile
+        ) {
+            return false
+        }
         val current = wild(animal, method) ?: return false
-        val start = trust.coerceIn(0.0, MAX_TRUST)
+        val start = (profile.startTrust ?: trust).coerceIn(0.0, MAX_TRUST)
         val tamed = current.copy(owner = player, trust = start, lastCheck = services.gameTick(), absentSince = -1)
         if (!control.writeData(animal, TamingData, tamed)) return false
         breaking.forget(animal.id)
@@ -259,9 +266,17 @@ public class TamingModule(
             }
         }
         val owner = current.owner ?: return
+        val online = plugin.server.getPlayer(owner) != null
+        if (animal.profile.pauseOffline) {
+            current = current.copy(lastCheck = services.gameTick() - turn.elapsed, absentSince = -1)
+            if (!online) {
+                control.writeData(animal, TamingData, current.copy(lastCheck = services.gameTick()))
+                return
+            }
+        }
         val satisfaction = control.needs(animal)[HUNGER] ?: FULL
         val result =
-            upkeep(current, services.gameTick(), plugin.server.getPlayer(owner) != null, satisfaction, rules) { day ->
+            upkeep(current, services.gameTick(), online, satisfaction, rules) { day ->
                 SeededRandom(animal.id.leastSignificantBits xor day).nextDouble()
             }
         if (result.flees) {
@@ -306,7 +321,7 @@ public class TamingModule(
 
     private fun state(animal: Animal): TamingState? =
         try {
-            control.readData(animal, TamingData) ?: TamingState()
+            if (control.allows(animal, "taming")) control.readData(animal, TamingData) ?: TamingState() else null
         } catch (_: IllegalArgumentException) {
             null
         }

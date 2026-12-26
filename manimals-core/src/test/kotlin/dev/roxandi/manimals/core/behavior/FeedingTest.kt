@@ -124,6 +124,29 @@ class FeedingTest {
     }
 
     @Test
+    @Tag("MA-S02")
+    fun `visual foraging does not consume wheat or grass even when feeding is enabled`() {
+        for (goal in listOf(EAT, GRAZE)) {
+            val rig = open(goal)
+            val block = rig.world.getBlockAt(0, 4, 0).apply { type = Material.GRASS_BLOCK }
+            val config = "capabilities: {behavior: true, needs: true, feeding: true}\npolicies: {forage: visual-forage}"
+            assertFalse(rig.reload(mapOf("profiles/ambient.yml" to config)).failed)
+            val body = rig.spawn("cow")
+            val cow = checkNotNull(rig.binder.get(body))
+            rig.control().setNeeds(cow, mapOf(HUNGER to 10.0))
+            assertTrue(rig.binder.policies.change(cow, "ambient"))
+            val dropped = rig.world.dropItem(body.location, ItemStack(Material.WHEAT, 2))
+            rig.run()
+            rig.effects.tickGoals()
+            assertEquals(2, dropped.itemStack.amount)
+            assertEquals(Material.GRASS_BLOCK, block.type)
+            assertEquals(10.0, hunger(rig, body))
+            rig.close()
+            this.rig = null
+        }
+    }
+
+    @Test
     @Tag("R-PRD-01")
     fun `a dropped stack loses one item and stays when more are left`() {
         val rig = open(EAT)

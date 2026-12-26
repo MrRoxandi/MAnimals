@@ -294,13 +294,9 @@ internal object CommandMechanic : Mechanic("command", { required("cmd", TEXT) })
  */
 internal object EatCropMechanic : Mechanic("eat_crop", plugin = CUSTOM_CROPS) {
     override fun apply(use: MechanicUse) {
-        if (!use.self.feedingEnabled) return
+        val target = use.target?.takeIf { use.self.feedingEnabled && use.self.edits(it.at) } ?: return
         val provider = use.crops() ?: return
-        val crop =
-            use.target
-                ?.at
-                ?.block
-                ?.let(provider::cropAt)
+        val crop = provider.cropAt(target.at.block)
         if (crop != null && crop.ripe && provider.eat(crop)) {
             use.self.grass(crop.id)?.let(use.self::feed)
         }
@@ -310,24 +306,17 @@ internal object EatCropMechanic : Mechanic("eat_crop", plugin = CUSTOM_CROPS) {
 /** R-BRG-05: the manure of the animal makes the planting at the target grow faster. */
 internal object FertilizeMechanic : Mechanic("fertilize", plugin = CUSTOM_CROPS) {
     override fun apply(use: MechanicUse) {
+        val target = use.target?.takeIf { use.self.edits(it.at) } ?: return
         val provider = use.crops() ?: return
-        val crop =
-            use.target
-                ?.at
-                ?.block
-                ?.let(provider::cropAt) ?: return
-        provider.fertilize(crop)
+        provider.cropAt(target.at.block)?.let(provider::fertilize)
     }
 }
 
 /** R-BRG-05: the animal tills the ground at the target into the farmland of the crop plugin. */
 internal object TillMechanic : Mechanic("till", plugin = CUSTOM_CROPS) {
     override fun apply(use: MechanicUse) {
-        val provider = use.crops() ?: return
-        use.target
-            ?.at
-            ?.block
-            ?.let(provider::till)
+        val target = use.target?.takeIf { use.self.edits(it.at) } ?: return
+        use.crops()?.till(target.at.block)
     }
 }
 

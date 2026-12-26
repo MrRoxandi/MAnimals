@@ -1,0 +1,12 @@
+id: ambient
+lifecycle: ephemeral
+capabilities:
+  behavior: true
+  animation: true
+  personality: true
+  herd: true
+policies:
+  damage: safe
+  forage: visual-forage
+  lod: crowd
+  offline-simulation: paused

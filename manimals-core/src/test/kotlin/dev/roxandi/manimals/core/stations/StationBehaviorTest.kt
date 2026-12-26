@@ -114,6 +114,45 @@ class StationBehaviorTest {
         return rig
     }
 
+    private fun visual(
+        behavior: String,
+        path: String,
+        use: StationUse,
+    ): BehaviorRig {
+        val rig = open(behavior)
+        val config = "capabilities: {behavior: true, stations: true, feeding: true}\npolicies: {forage: visual-forage}"
+        assertTrue(!rig.reload(mapOf("profiles/ambient.yml" to config)).failed)
+        rig.registries.stations.register(type(path, use))
+        val body = rig.spawn("cow")
+        assertTrue(rig.binder.policies.change(checkNotNull(rig.binder.get(body)), "ambient"))
+        return rig
+    }
+
+    @Test
+    @Tag("MA-S02")
+    fun `visual forage leaves water levels unchanged`() {
+        val rig = visual(DRINK, "water", StationUse.DRINK)
+        val block = rig.world.getBlockAt(1, 5, 0).apply { type = Material.WATER_CAULDRON }
+        block.blockData = (block.blockData as Levelled).apply { level = 3 }
+        rig.stations.placed(block)
+        rig.run()
+        rig.effects.tickGoals()
+        assertEquals(3, (block.blockData as Levelled).level)
+    }
+
+    @Test
+    @Tag("MA-S02")
+    fun `visual forage visits but never empties a feeder`() {
+        val rig = visual(FEED, "feed", StationUse.FEED)
+        val block = rig.world.getBlockAt(1, 5, 0).apply { type = Material.BARREL }
+        val barrel = block.state as Container
+        barrel.inventory.addItem(ItemStack(Material.WHEAT, 2))
+        rig.stations.placed(block)
+        rig.run()
+        rig.effects.tickGoals()
+        assertEquals(2, barrel.inventory.getItem(0)?.amount)
+    }
+
     @Test
     @Tag("R-STN-02")
     fun `an animal walks to a feeder, eats one item out of it and is fed`() {

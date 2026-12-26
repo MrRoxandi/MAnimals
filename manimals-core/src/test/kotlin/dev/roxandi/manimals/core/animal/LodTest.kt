@@ -1,9 +1,11 @@
 package dev.roxandi.manimals.core.animal
 
 import dev.roxandi.manimals.api.AnimalModule
+import dev.roxandi.manimals.api.AnimalProfile
 import dev.roxandi.manimals.api.BodySpec
 import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.Lod
+import dev.roxandi.manimals.api.LodPolicy
 import dev.roxandi.manimals.api.MovementClass
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.SimulationTurn
@@ -92,6 +94,8 @@ class LodTest {
     private val catchUps = mutableListOf<Long>()
     private val forgotten = mutableListOf<java.util.UUID>()
     private var beforeTurn: (SimulationTurn) -> Unit = {}
+    private val crowd =
+        AnimalProfile("crowd", setOf("simulation", "test:recorder"), lod = LodPolicy.CROWD, pauseOffline = true)
     private val first =
         object : AnimalModule {
             override val id = NamespacedId.of("test", "first")
@@ -173,6 +177,7 @@ class LodTest {
                 { },
                 simulation = { settings },
                 modules = { listOf(first, recorder) },
+                profiles = { mapOf("legacy" to AnimalProfile.LEGACY, "crowd" to crowd) },
                 nanos = NanoClock { 0L },
             )
         spawner = CoreSpawner(service, codec, SeededRandom(1)) { }
@@ -192,6 +197,24 @@ class LodTest {
             }
         binder.bind(body)
         return body
+    }
+
+    @Test
+    @Tag("MA-S02")
+    fun `crowd caps detail filters modules and pauses unloaded simulation`() {
+        val body = spawn()
+        mock.addPlayer().teleport(body.location)
+        var excluded = 0
+        beforeTurn = { excluded++ }
+        assertEquals(true, binder.policies.change(checkNotNull(binder.get(body)), "crowd"))
+        binder.think(1)
+        assertEquals(listOf(Lod.SIMPLE), levels)
+        binder.release(body)
+        clock.advance(100)
+        binder.bind(body)
+        assertEquals(emptyList<Long>(), catchUps)
+        assertEquals(0, excluded)
+        assertEquals("crowd", binder.get(body)?.profile?.id)
     }
 
     @Test

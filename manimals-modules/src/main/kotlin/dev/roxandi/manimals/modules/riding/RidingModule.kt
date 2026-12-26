@@ -13,6 +13,7 @@ import dev.roxandi.manimals.api.MAnimals
 import dev.roxandi.manimals.api.MovementClass
 import dev.roxandi.manimals.api.MovementController
 import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.api.ProfileAction
 import dev.roxandi.manimals.api.RideContext
 import dev.roxandi.manimals.api.RideInput
 import dev.roxandi.manimals.api.RideReasons
@@ -176,6 +177,7 @@ public class RidingModule(
         reserves[animal.id]?.let { it.stamina.value / maxStamina(animal) } ?: 1.0
 
     override fun fed(animal: Animal) {
+        if (!control.allows(animal, "riding")) return
         reserves[animal.id]?.let { rest(animal, it, FEED_REST_TICKS) }
     }
 
@@ -189,6 +191,7 @@ public class RidingModule(
         animal: Animal,
         player: Player,
     ): String? {
+        if (!control.allows(animal, "riding")) return RideReasons.NOT_RIDEABLE
         val species = services.species().get(animal.species)
         val spec = species?.riding
         val stage = species?.stages?.firstOrNull { it.name == animal.stage }
@@ -213,7 +216,11 @@ public class RidingModule(
     ): String? {
         check(animal, player)?.let { return it }
         val body = control.body(animal) ?: return RideReasons.NOT_RIDEABLE
-        if (!AnimalMountEvent(animal, player).callEvent() || !body.addPassenger(player)) return RideReasons.CANCELLED
+        if (!AnimalMountEvent(animal, player).callEvent() || !control.allows(animal, "riding") ||
+            !body.addPassenger(player)
+        ) {
+            return RideReasons.CANCELLED
+        }
         val ride =
             rides.getOrPut(animal.id) {
                 val energy = reserves.getOrPut(animal.id) { Energy(full(animal)) }
@@ -283,7 +290,7 @@ public class RidingModule(
         animal: Animal,
         player: Player,
     ): Boolean {
-        val ride = rides[animal.id] ?: return false
+        val ride = rides[animal.id]?.takeIf { control.allows(animal, "riding") } ?: return false
         if (ride.driver != player.uniqueId) return false
         val species = services.species().get(animal.species) ?: return false
         val key = species.riding?.input?.get("ability_1") ?: "SWAP_HANDS"
@@ -305,7 +312,7 @@ public class RidingModule(
     private fun mounted(player: Player): Animal? {
         val id = mounts[player.uniqueId] ?: return null
         val body = plugin.server.getEntity(id) ?: return null
-        return services.animals().get(body)
+        return services.animals().get(body)?.takeIf { it.profile.allows("riding") }
     }
 
     /** What [player] asks for now; the animal they steer follows it on its next turn. */
@@ -314,7 +321,7 @@ public class RidingModule(
         input: RideInput,
         animal: Animal? = mounted(player),
     ) {
-        if (animal == null) return
+        if (animal == null || !control.allows(animal, "riding")) return
         inputs[player.uniqueId] = input
         if (rides[animal.id]?.driver == player.uniqueId) AnimalInputEvent(animal, player, input).callEvent()
     }
@@ -339,6 +346,7 @@ public class RidingModule(
         load: Double,
     ) {
         require(load.isFinite() && load >= 0)
+        if (!control.allows(animal, "riding")) return
         loads[animal.id] = load
     }
 
@@ -352,6 +360,7 @@ public class RidingModule(
             return true
         }
         require(stackWeight.isFinite() && stackWeight >= 0)
+        if (!control.allows(animal, "riding")) return false
         val body = control.body(animal) ?: return false
         return harnessed(animal) && trailers.attach(animal.id, body, cart, stackWeight)
     }
@@ -536,6 +545,14 @@ public class RidingModule(
     ) {
         val (x, z) = heading(headingYaw, state.speed)
         val up = if (jump && body.isOnGround) jumpPower(animal.geneNumbers["jump"] ?: 0.0) else body.velocity.y
+        val at = body.location.add(x, state.vertical ?: up, z)
+        val policies = services.profiles()
+        if (policies?.permits(animal.profile, ProfileAction.ENTER, at) == false ||
+            (state.vertical != null && policies?.permits(animal.profile, ProfileAction.FLIGHT, at) == false)
+        ) {
+            body.velocity = Vector(0.0, minOf(body.velocity.y, 0.0), 0.0)
+            return
+        }
         body.setRotation(state.yaw.toFloat(), 0f)
         body.velocity = Vector(x, state.vertical ?: up, z)
     }
@@ -646,7 +663,7 @@ public class RidingModule(
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public fun hurt(event: EntityDamageEvent) {
         val animal = services.animals().get(event.entity) ?: return
-        if (!rides.containsKey(animal.id)) return
+        if (!animal.profile.allows("riding") || !rides.containsKey(animal.id)) return
         if (services
                 .species()
                 .get(animal.species)

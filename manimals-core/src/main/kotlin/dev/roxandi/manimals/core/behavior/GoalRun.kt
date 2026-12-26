@@ -1,6 +1,9 @@
 package dev.roxandi.manimals.core.behavior
 
 import dev.roxandi.manimals.api.BehaviorStatus
+import dev.roxandi.manimals.api.DamagePolicy
+import dev.roxandi.manimals.api.MovementClass
+import dev.roxandi.manimals.api.ProfileAction
 import dev.roxandi.manimals.api.StationUse
 import dev.roxandi.manimals.core.scheduler.nearby
 import dev.roxandi.manimals.core.scheduler.ownsSightLine
@@ -124,6 +127,12 @@ internal class GoalRun(
     }
 
     private fun walk(to: Location) {
+        if (!brain.permits(ProfileAction.ENTER, to) ||
+            (brain.species.movement == MovementClass.FLYING && !brain.permits(ProfileAction.FLIGHT, to))
+        ) {
+            effects.halt(brain.body)
+            return
+        }
         effects.walk(brain.body, to, speed)
     }
 
@@ -165,8 +174,10 @@ internal class GoalRun(
         place: Location,
         types: List<String>,
     ): Boolean {
-        if (!brain.feedingEnabled || !place.isChunkLoaded) return false
+        if (!place.isChunkLoaded) return false
         val block = place.block.getRelative(BlockFace.DOWN)
+        if (!brain.edits(block.location)) return true
+        if (!brain.feedingEnabled) return false
         val type = block.type.key.toString()
         if (type !in types && block.type.key.key !in types) return false
         val asked = call.args["to"] as? String
@@ -201,6 +212,7 @@ internal class GoalRun(
             return BehaviorStatus.RUNNING
         }
         if (!contact()) return BehaviorStatus.RUNNING
+        if (!brain.edits(item.location)) return BehaviorStatus.DONE
         if (!brain.feed(food)) return BehaviorStatus.FAILED
         val left = item.itemStack
         left.amount -= 1
@@ -224,6 +236,12 @@ internal class GoalRun(
         }
         effects.halt(brain.body)
         effects.look(brain.body, place)
+        if (!brain.edits(place)) return BehaviorStatus.DONE
+        if (found.use in listOf(StationUse.FEED, StationUse.DRINK) &&
+            !brain.feedingEnabled
+        ) {
+            return BehaviorStatus.FAILED
+        }
         return when (found.use) {
             StationUse.FEED -> feedFrom(found)
             StationUse.DRINK -> drinkFrom(found)
@@ -308,6 +326,11 @@ internal class GoalRun(
     }
 
     private fun hunt(): BehaviorStatus {
+        if (brain.animal.profile.damage == DamagePolicy.SAFE ||
+            !brain.permits(ProfileAction.HARM, brain.body.location)
+        ) {
+            return BehaviorStatus.FAILED
+        }
         val name = if (call.args["target"] == "threat") "threat" else "prey"
         val prey = targeters.find(brain, name, call.args, now()).firstOrNull() ?: return BehaviorStatus.FAILED
         val body = brain.body
@@ -322,11 +345,13 @@ internal class GoalRun(
             walk(prey.at)
             return BehaviorStatus.RUNNING
         }
+        if (!brain.permits(ProfileAction.HARM, victim.location)) return BehaviorStatus.FAILED
         body.attack(victim)
         return BehaviorStatus.DONE
     }
 
     private fun follow(): BehaviorStatus {
+        if (targetsOwner && !brain.animal.profile.allows("pet")) return followFailed()
         val target = target("herd") ?: return BehaviorStatus.FAILED
         if (!brain.body.canTarget(target.at)) return followFailed()
         if (targetsOwner) {

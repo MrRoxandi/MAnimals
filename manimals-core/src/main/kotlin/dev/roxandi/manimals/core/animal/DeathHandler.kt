@@ -44,7 +44,7 @@ internal class DeathHandler(
     fun prepare(event: EntityDeathEvent): (() -> Unit)? {
         val body = event.entity
         val data = animals.deathData(body) ?: return null
-        val spec = species.get(data.species)
+        val spec = dropsFor(data, event)
         val animal = spec?.let(data::within) ?: data
         val cause = animal.deathCause ?: deathCause(event)
         val killer = killerOf(event)
@@ -62,6 +62,18 @@ internal class DeathHandler(
                 }
             }
         }
+    }
+
+    private fun dropsFor(
+        data: Individual,
+        event: EntityDeathEvent,
+    ): CompiledSpecies? {
+        if (data.profile.id == "legacy" || data.profile.allows("drops")) return species.get(data.species)
+        if (!event.isCancelled) {
+            event.drops.clear()
+            event.droppedExp = 0
+        }
+        return null
     }
 
     private fun prepareDrops(

@@ -126,6 +126,10 @@ public class OwnershipModule(
 
     override fun bound(animal: Animal) {
         val current = services.animals().loaded(animal.id) ?: return
+        if (!current.profile.allows("ownership") || !current.profile.allows("taming")) {
+            reads.detached(animal.id, OwnerStatus.UNKNOWN)
+            return
+        }
         val owner = owner(current)
         if (owner != null) {
             val data = state(current) ?: return
@@ -154,6 +158,7 @@ public class OwnershipModule(
         player: UUID,
         right: String,
     ): Boolean {
+        if (!control.allows(animal, "ownership")) return false
         val owner = services.taming()?.owner(animal)
         return allowed(owner, state(animal) ?: OwnershipState(), player, right) { id, member ->
             groups.any { member in it.members(id) }
@@ -188,6 +193,7 @@ public class OwnershipModule(
 
     private fun confirmed(animal: Animal): Boolean {
         val current = services.animals().loaded(animal.id) ?: return false
+        if (!current.profile.allows("ownership")) return false
         val owner = owner(current) ?: return false
         return (ownedState(owner) as? OwnerRead.Ready)?.list?.any { it.entry.id == animal.id } == true
     }
@@ -265,15 +271,20 @@ public class OwnershipModule(
     // Several eggs can hatch before taming runs on the first simulation turn.
     @EventHandler(priority = EventPriority.MONITOR)
     public fun born(event: AnimalBirthEvent) {
+        if (!control.allows(event.newborn, "ownership")) return
         val imprint = services.reproduction()?.imprint(event.newborn) ?: return
         if (imprint.owner) hatchlings[event.newborn.id] = imprint.player
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public fun taming(event: AnimalTameEvent) {
+        if (!control.allows(event.animal, "ownership")) {
+            event.isCancelled = true
+            return
+        }
         hatchlings.remove(event.animal.id, event.player)
         val player = plugin.server.getPlayer(event.player)
-        if (player != null && !plugin.server.isOwnedByCurrentRegion(player)) {
+        if (!local(player)) {
             event.isCancelled = true
             return
         }
@@ -304,6 +315,8 @@ public class OwnershipModule(
         }
     }
 
+    private fun local(player: Player?): Boolean = player == null || plugin.server.isOwnedByCurrentRegion(player)
+
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public fun birth(event: AnimalBirthEvent.Pre) {
         if (rules.perChunk > 0 && chunkFull(animalsIn(event.location.chunk), rules.perChunk)) event.isCancelled = true
@@ -312,6 +325,7 @@ public class OwnershipModule(
     @EventHandler(priority = EventPriority.MONITOR)
     public fun transferred(event: AnimalOwnershipTransfer) {
         val animal = services.animals().loaded(event.animal.id) ?: return
+        if (!animal.profile.allows("ownership")) return
         if (owner(animal) != event.owner) return
         val name = state(animal)?.name
         control.writeData(animal, OwnershipData, OwnershipState(name = name))
@@ -321,6 +335,7 @@ public class OwnershipModule(
     @EventHandler(priority = EventPriority.MONITOR)
     public fun bond(event: AnimalBondChangeEvent) {
         val animal = event.animal
+        if (!control.allows(animal, "ownership")) return
         when (event.reason) {
             BondReasons.TAMED -> {
                 val owner = owner(animal) ?: return
@@ -343,6 +358,7 @@ public class OwnershipModule(
     public fun damaged(event: EntityDamageEvent) {
         val player = event.damageSource.causingEntity as? Player ?: return
         val animal = services.animals().get(event.entity) ?: return
+        if (!animal.profile.allows("ownership")) return
         if (!player.hasPermission(BYPASS) && !can(animal, player.uniqueId, AccessRights.SLAUGHTER)) {
             event.isCancelled = true
         }
@@ -351,6 +367,7 @@ public class OwnershipModule(
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
     public fun interacted(event: PlayerInteractEntityEvent) {
         val animal = services.animals().get(event.rightClicked) ?: return
+        if (!animal.profile.allows("ownership")) return
         val player = event.player
         if (services.taming()?.owner(animal) == null || player.hasPermission(BYPASS)) return
         val held = player.inventory.getItem(event.hand)
@@ -400,6 +417,7 @@ public class OwnershipModule(
 
     private fun savePosition(entity: Entity) {
         val animal = services.animals().get(entity) ?: return
+        if (!animal.profile.allows("ownership")) return
         hatchlings.remove(animal.id)
         flushed.remove(animal.id)
         val owner = owner(animal) ?: return
@@ -463,7 +481,12 @@ public class OwnershipModule(
         requireSaved: Boolean = false,
     ): OwnershipState? =
         try {
-            control.readData(animal, OwnershipData) ?: if (requireSaved) null else OwnershipState()
+            if (!control.allows(animal, "ownership")) {
+                null
+            } else {
+                control.readData(animal, OwnershipData)
+                    ?: if (requireSaved) null else OwnershipState()
+            }
         } catch (_: IllegalArgumentException) {
             null
         }

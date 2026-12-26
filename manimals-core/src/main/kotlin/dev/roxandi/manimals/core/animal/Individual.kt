@@ -1,6 +1,7 @@
 package dev.roxandi.manimals.core.animal
 
 import dev.roxandi.manimals.api.Animal
+import dev.roxandi.manimals.api.AnimalProfile
 import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.Gene
 import dev.roxandi.manimals.api.GeneSpec
@@ -15,14 +16,17 @@ internal fun Individual.activeData(enabled: (String) -> Boolean): Individual {
     val character = enabled("personality")
     val mood = enabled("emotions")
     val needsOn = enabled("needs")
-    val temperament = character && mood
-    if (genetics && temperament && needsOn) return this
+    val biology = genetics && character && mood
+    val skinOn = profile.id == "legacy" || enabled("skins")
+    if (biology && needsOn && skinOn) return this
     return copy(
         genes = if (genetics) genes else emptyMap(),
         traits = if (genetics) traits else emptySet(),
         personality = if (character) personality else emptyMap(),
         emotions = if (mood) emotions else emptyMap(),
         needs = if (needsOn) needs else emptyMap(),
+        weight = if (needsOn || profile.id == "legacy") weight else 1.0,
+        skin = skin.takeIf { skinOn },
     )
 }
 
@@ -35,7 +39,7 @@ internal fun Individual.fromBrain(
         emotions = if (enabled("emotions")) changed.emotions else emotions,
         emotionsAt = if (enabled("emotions")) changed.emotionsAt else emotionsAt,
         needs = if (enabled("needs")) changed.needs else needs,
-        weight = changed.weight,
+        weight = if (enabled("needs")) changed.weight else weight,
     )
 
 /** Everything saved about one animal. */
@@ -82,6 +86,7 @@ public data class Individual(
     /** The skin of the animal (R-SKIN-01); null for the plain look of its species. */
     public override val skin: String? = null,
     public override val variant: String? = null,
+    public override val profile: AnimalProfile = AnimalProfile.LEGACY,
 ) : Animal {
     override val livedTicks: Long get() = loadedTicks
 

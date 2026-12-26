@@ -84,6 +84,7 @@ class GeneticsApiTest {
     @Test
     fun `services without the genetics module have no genetics`() {
         assertEquals(null, TestServices().genetics())
+        assertEquals(null, TestServices().profiles())
     }
 
     @Test

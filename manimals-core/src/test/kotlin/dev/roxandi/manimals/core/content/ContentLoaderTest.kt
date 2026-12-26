@@ -54,6 +54,27 @@ class ContentLoaderTest {
     )?.value
 
     @Test
+    fun `a partial profile reload never replaces the valid snapshot`() {
+        file("profiles/chosen.yml", "capabilities: {behavior: true}")
+        val loader = loader()
+        val previous = checkNotNull(loader.reload().snapshot)
+        for (invalid in listOf(
+            "capabilities: {junk: true}",
+            "capabilities: {pet: true}",
+            "capabilities: {needs: 1}",
+            "capabilities: {}\npolicies: {damage: unchecked}",
+            "capabilities: {}\npolicies: {whistle-trust: 101}",
+            "extends: chosen\ncapabilities: {}",
+            "capabilities: {}\nspecies: [missing]",
+            "capabilities: {}\nlifecycle: ephemeral\npolicies: {max-active-per-owner: 1}",
+        )) {
+            file("profiles/second.yml", invalid)
+            assertTrue(loader.reload().failed, invalid)
+            assertTrue(loader.snapshot() === previous)
+        }
+    }
+
+    @Test
     fun `non mapping settings keep the published snapshot`() {
         var text = "storage: {flush: 30s}"
         val loader = loader(config = { text })

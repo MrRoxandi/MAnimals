@@ -73,6 +73,15 @@ public data class NeedSpec(
  */
 @Suppress("TooManyFunctions")
 public interface AnimalControl {
+    /** Current effective policy by ID on the animal thread. Null for frozen or unavailable bodies. */
+    public fun profile(animal: Animal): AnimalProfile? = animal.profile
+
+    /** Recheck this before performing a module action, including from event callbacks. */
+    public fun allows(
+        animal: Animal,
+        capability: String,
+    ): Boolean = profile(animal)?.allows(capability) == true
+
     /** The loaded body of [animal]. Use it only on the owning entity thread. */
     public fun body(animal: Animal): Mob? = null
 

@@ -64,7 +64,7 @@ The plugin reads these keys now; it draws [models](../features/models.md), ages 
 | `stages.<name>.behavior` | `add_templates: [templates…]` added to the behavior of the species while the animal is in that stage. |
 | `growth` | `feed_bonus` and `max_bonus_per_day`: how a delicacy shortens the growth of a young animal. |
 | `aging` | `productivity`, `speed` and `fertility`: the shares an `old` animal keeps of them, 1 being no change. |
-| `modules` | Module ids; a name without `:` belongs to `manimals`. |
+| `modules` | Legacy metadata. A name without `:` belongs to `manimals`. This list does not filter dispatch. Choose an [individual profile](profiles.md) to limit mechanics. |
 | `tags` | Tags of the species, for example `['#prey']`. |
 | `genes.<name>` | Either `min` and `max` (numbers, or durations) with an optional `mutation`, or `alleles` with a `dominance` order that lists each allele. Names use `a-z`, `0-9`, `_`, `-`, `.`. A numeric gene may set `sd`, the spread of a wild roll around the mean of a breed. |
 | `traits.<name>` | `chance` from 0 to 1 (or a percentage) of the trait at birth; `active`, `cost` and `cooldown` are accepted and reserved for later versions. See [Genetics](../features/genetics.md). |

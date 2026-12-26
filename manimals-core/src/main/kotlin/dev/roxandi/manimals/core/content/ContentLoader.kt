@@ -1,8 +1,10 @@
 package dev.roxandi.manimals.core.content
 
+import dev.roxandi.manimals.api.AnimalProfile
 import dev.roxandi.manimals.api.CardSettings
 import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.ContentSnapshot
+import dev.roxandi.manimals.api.Modules
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.providers.ItemProviders
 import dev.roxandi.manimals.core.behavior.BehaviorContent
@@ -109,6 +111,7 @@ public class CoreSnapshot(
     public val cosmetics: Map<String, dev.roxandi.manimals.api.Cosmetic> = emptyMap(),
     public val devMode: Boolean = false,
     override val moduleSettings: MapNode? = null,
+    public val profiles: Map<String, AnimalProfile> = emptyMap(),
 ) : ContentSnapshot,
     dev.roxandi.manimals.engine.config.ModuleSettings {
     public companion object {
@@ -134,6 +137,7 @@ public class ContentLoader(
     private val backend: () -> dev.roxandi.manimals.api.providers.ModelBackend? = { null },
     private val plugins: () -> Map<String, String> = { emptyMap() },
     private val modules: ModuleFiles? = null,
+    private val implementations: Modules? = null,
     private val log: (String) -> Unit = {},
 ) {
     @Volatile
@@ -227,6 +231,7 @@ public class ContentLoader(
         }
         val tags = TagResolver(items, diagnostics).resolve(tagFiles(merged))
         val species = withTemplates(compiler.compile(compilable, diagnostics), templates, parsed)
+        val profiles = ProfileCompiler(modules, implementations, diagnostics).compile(compilable, species)
         val cosmetics = loadCosmetics(compilable, diagnostics, dataRoot?.let(::CosmeticTuning))
         val matrix =
             if (publish) {
@@ -237,7 +242,11 @@ public class ContentLoader(
                     cosmetics.values,
                     backend(),
                     diagnostics,
-                )
+                ) +
+                    profiles.values
+                        .filter {
+                            it.id != "legacy"
+                        }.map { "profile ${it.id}: ${it.capabilities.sorted().joinToString()}" }
             }
         val behaviorContent = BehaviorSources(behaviorFiles(parsed), curves, constants, patches)
         val compiled = compileBehaviors(behaviorContent, species.values, compilable, params, diagnostics)
@@ -267,6 +276,7 @@ public class ContentLoader(
                     db,
                     cosmetics,
                     devMode = devMode,
+                    profiles = profiles,
                     moduleSettings =
                         settings?.let {
                             it.copy(
@@ -414,6 +424,15 @@ public class ContentLoader(
 
                 loaded.diagnostics.isNotEmpty() -> {
                     // The syntax error is reported already.
+                }
+
+                file.category == "profiles" -> {
+                    diagnostics +=
+                        Diagnostic(
+                            DiagnosticCode.WRONG_VALUE,
+                            "a profile must be a mapping",
+                            SourcePos(file.path, 1, 1),
+                        )
                 }
 
                 root == null || (root is ScalarNode && root.type == ScalarType.NULL) -> {

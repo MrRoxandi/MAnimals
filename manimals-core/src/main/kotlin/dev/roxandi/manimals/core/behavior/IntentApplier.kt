@@ -144,6 +144,7 @@ internal class IntentApplier(
         state: State,
     ): Coded? {
         val type = stateId(checkNotNull(state.classId))?.let(states::get) ?: return null
+        if (brain.animal.profile.id != "legacy" && !brain.animal.profile.allows(type.id.value)) return null
         val animal: Animal = brain.animal
         val code: BehaviorState = guarded(state.path) { type.create(state.params) } ?: return null
         guarded(state.path) { code.onEnter(animal, brain.body) }
@@ -184,7 +185,7 @@ internal class IntentApplier(
             if (warned.add(call.name)) log("MAnimals: the mechanic ${call.name} does nothing yet")
             return
         }
-        if (!usable(mechanic)) return
+        if (!usable(mechanic) || !brain.allowed(mechanic)) return
         val order: (Call, Target?) -> Unit = { goal, target ->
             brain.order = Movement(run(brain, goal, target), activity)
         }
@@ -207,11 +208,22 @@ internal class IntentApplier(
                     }
 
                     else -> {
-                        scheduler.runOnEntity(entity) { mechanic.apply(use) }
+                        scheduler.runOnEntity(entity) {
+                            if (current(use, mechanic)) mechanic.apply(use)
+                        }
                     }
                 }
             }
         }
+    }
+
+    private fun current(
+        use: MechanicUse,
+        mechanic: Mechanic,
+    ): Boolean {
+        val entity = use.target?.entity ?: return false
+        val receiver = brainOf(entity)
+        return brainOf(use.self.body) === use.self && receiver === use.brain && receiver?.allowed(mechanic) != false
     }
 
     private fun move(
@@ -236,6 +248,18 @@ internal class IntentApplier(
             log("MAnimals: the mechanic ${mechanic.id} does nothing without the bridge of ${mechanic.plugin}")
         }
         return false
+    }
+
+    private fun Brain.allowed(mechanic: Mechanic): Boolean {
+        val policy = animal.profile
+        return when (mechanic) {
+            CommandMechanic, JumpMechanic, LeapMechanic -> edits(body.location)
+            ThrowRiderMechanic -> policy.allows("riding")
+            EmotionMechanic -> policy.allows("emotions")
+            NeedMechanic -> policy.allows("needs")
+            AnimationMechanic, TintMechanic, BoneVisibleMechanic -> policy.allows("animation")
+            else -> true
+        }
     }
 
     private fun use(
