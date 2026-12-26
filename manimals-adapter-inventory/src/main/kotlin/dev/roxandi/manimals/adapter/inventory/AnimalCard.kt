@@ -1,5 +1,6 @@
 package dev.roxandi.manimals.adapter.inventory
 
+import dev.roxandi.manimals.api.AccessRights
 import dev.roxandi.manimals.api.ActorSession
 import dev.roxandi.manimals.api.Animal
 import dev.roxandi.manimals.api.AnimalModule
@@ -322,6 +323,20 @@ internal data class CardData(
     private fun authorized(player: Player): Boolean =
         (actor == null || (actor.account == player.uniqueId && id != null && actor.allows(id))) &&
             permissions.all(player::hasPermission)
+
+    fun target(
+        services: MAnimals,
+        player: Player,
+        capability: String,
+    ): Animal? {
+        val body = entity?.let(player.server::getEntity) ?: return null
+        val local = services.card().gui && player.server.isOwnedByCurrentRegion(body) && body.world == player.world
+        return body
+            .takeIf { local && current(services, player, change = true) }
+            ?.let { services.animals().get(it) }
+            ?.takeIf { it.id == id && it.profile.allows("card") && it.profile.allows(capability) }
+            ?.takeIf { owner == null || services.ownership()?.can(it, player.uniqueId, AccessRights.MANAGE) == true }
+    }
 
     fun current(
         services: MAnimals,

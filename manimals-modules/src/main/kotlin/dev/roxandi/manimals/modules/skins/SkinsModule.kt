@@ -116,6 +116,10 @@ public class SkinsModule(
         return control.writeData(animal, SkinsData, extended)
     }
 
+    override fun expireTrials(animal: Animal) {
+        if (control.allows(animal, "skins")) expire(animal)
+    }
+
     private fun expire(animal: Animal): SkinState {
         val current = state(animal)
         if (current.temporary.isEmpty()) return current

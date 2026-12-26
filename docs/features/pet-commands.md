@@ -4,6 +4,9 @@
 `/animals command <animal> <name>` to queue one. Managers can target a loaded animal by UUID.
 The animal must have an owner, be awake, have enough trust and have a matching handler
 in its current behavior. Only players with `manage` access can give commands.
+For non-legacy profiles, issue orders in the animal's world. The animal's
+region must allow changes both when you issue the order and when the animal
+acts on it. The same restriction applies to delegated managers.
 
 | Command | Default trust | What the animal does |
 |---------|---------------|----------------------|

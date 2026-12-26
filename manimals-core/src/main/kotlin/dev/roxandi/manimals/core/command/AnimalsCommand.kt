@@ -96,7 +96,7 @@ internal class AnimalsCommand(
     ): List<String> {
         val sub = args[0].lowercase()
         if (sub !in SUBS || args.size < 2) return text("animals.usage", sender)
-        if (sub == "command" || sub == "store") return manage(sender, ownership, args, owned)
+        if (sub == "command" || sub == "store") return manage(sender, args, owned)
         if (sub in HOME) return home(sender, args, owned)
         val entry = pick(owned, args[1]) ?: return text("animals.notOwned", sender)
         val name = label(entry)
@@ -181,7 +181,6 @@ internal class AnimalsCommand(
     @Suppress("ReturnCount")
     private fun manage(
         sender: Player,
-        ownership: Ownership,
         args: List<String>,
         owned: List<OwnedAnimal>,
     ): List<String> {
@@ -192,14 +191,12 @@ internal class AnimalsCommand(
         val animal =
             core.animals().loaded(target)
                 ?: return text(if (entry == null) "animals.notOwned" else "animals.notLoaded", sender)
-        // Wild animals allow ordinary interactions but have no manager.
-        val owner = core.taming()?.owner(animal) ?: return text("animals.notOwned", sender)
-        if (entry != null && owner != sender.uniqueId) return text("animals.notOwned", sender)
-        if (!ownership.can(animal, sender.uniqueId, AccessRights.MANAGE)) return text("animals.notOwned", sender)
+        if (!core.managedBy(animal, sender.uniqueId, entry)) return text("animals.notOwned", sender)
         val name = entry?.let(::label) ?: animal.species.path
         if (args[0].equals("command", ignoreCase = true)) {
             return order(sender, animal, args.getOrNull(2).orEmpty(), name)
         }
+        if (!core.permitted(animal, sender, delegated = true)) return text("ownership.denied", sender)
         if (core.storage() == null) return text("animals.failed", sender)
         store(animal, sender) { stored ->
             val key = if (stored) "animals.stored" else "animals.failed"
@@ -342,16 +339,32 @@ internal class AnimalsCommand(
     }
 }
 
+private fun MAnimals.managedBy(
+    animal: Animal,
+    player: UUID,
+    entry: OwnedAnimal?,
+): Boolean {
+    // Wild animals have no manager. Only an explicit UUID can address another owner's animal.
+    val owner = taming()?.owner(animal) ?: return false
+    return (entry == null || owner == player) && ownership()?.can(animal, player, AccessRights.MANAGE) == true
+}
+
 private fun MAnimals.permitted(
     animal: Animal,
     player: Player,
+    delegated: Boolean = false,
 ): Boolean {
     if (animal.profile.id == "legacy") return true
     val session = identities()?.session(player.uniqueId)
     val body = control().body(animal)
     return body != null && player.server.isOwnedByCurrentRegion(body) && body.world == player.world &&
         profiles()?.permits(animal.profile, ProfileAction.CHANGE, body.location) == true &&
-        taming()?.owner(animal) == player.uniqueId && session?.allows(animal.id) == true
+        companions()?.changing(animal.id) != true &&
+        if (delegated) {
+            session?.allows(animal.id, AccessRights.MANAGE) == true
+        } else {
+            taming()?.owner(animal) == player.uniqueId && session?.allows(animal.id) == true
+        }
 }
 
 /** Shared text and inventory admission; [current] guards the final reply on the player's thread. */
@@ -362,7 +375,7 @@ public fun MAnimals.submitOrder(
     current: () -> Boolean,
 ): String {
     val actor = identities()?.session(player.uniqueId)
-    if (order == "pet" && !permitted(animal, player)) return "ownership.denied"
+    if (!permitted(animal, player, delegated = true)) return "ownership.denied"
     val result = pet()?.submit(animal, player.uniqueId, order)
     if (result is CommandTicket && this is MAnimalsCore) {
         result.finished.thenAccept { execution ->

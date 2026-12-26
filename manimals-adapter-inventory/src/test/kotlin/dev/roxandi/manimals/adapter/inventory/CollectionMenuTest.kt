@@ -69,6 +69,7 @@ class CollectionMenuTest {
     private val later = ArrayDeque<() -> Unit>()
     private val calls = mutableListOf<String>()
     private var allowed = true
+    private var manage = true
     private var region = true
     private var session = true
     private var busy = false
@@ -79,7 +80,7 @@ class CollectionMenuTest {
             override val id = body.uniqueId
             override val species = NamespacedId.of("cat")
             override val genes = emptyMap<String, Gene>()
-            override val profile = AnimalProfile("companion", setOf("pet", "card"))
+            override val profile = AnimalProfile("companion", setOf("pet", "card", "skins", "cosmetics"))
         }
     private val owned = OwnedAnimal(animal.id, owner, animal.species, "Kit", null, 0.0, 0.0, 0.0, 0)
     private var record = OwnerRecord(owned, OwnerStatus.ACTIVE, 1)
@@ -144,7 +145,7 @@ class CollectionMenuTest {
                 }
 
                 "ownership" -> {
-                    stub<Ownership> { name -> if (name == "can") true else OwnerRead.Ready(listOf(record)) }
+                    stub<Ownership> { name -> if (name == "can") manage else OwnerRead.Ready(listOf(record)) }
                 }
 
                 "taming" -> {
@@ -322,6 +323,27 @@ class CollectionMenuTest {
         click(27)
         drain()
         assertFalse(deliver())
+    }
+
+    @Test
+    fun `appearance changes require current management rights even with a valid session`() {
+        val data =
+            CardData(
+                "Kit",
+                emptyMap(),
+                body.uniqueId,
+                animal.profile,
+                animal.id,
+                owner = owner,
+                revision = 1,
+                actor = actor,
+            )
+        for (capability in listOf("skins", "cosmetics")) {
+            manage = false
+            assertNull(data.target(services, player, capability))
+            manage = true
+            assertEquals(animal, data.target(services, player, capability))
+        }
     }
 
     @Test

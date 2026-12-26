@@ -14,12 +14,10 @@ import org.bukkit.event.inventory.InventoryDragEvent
 import org.bukkit.inventory.Inventory
 import org.bukkit.inventory.InventoryHolder
 import org.bukkit.inventory.ItemStack
-import java.util.UUID
 
 /** Icons are previews only. Recheck the real cursor and live animal after the cancelled inventory transaction. */
 internal class EquipmentMenu(
     private val services: MAnimals,
-    private val entity: UUID,
     title: Component,
     private val data: CardData,
 ) : InventoryHolder {
@@ -28,14 +26,7 @@ internal class EquipmentMenu(
 
     override fun getInventory(): Inventory = view
 
-    private fun target(player: Player): Animal? {
-        val body = Bukkit.getEntity(entity) ?: return null
-        val accessible = services.card().gui && Bukkit.isOwnedByCurrentRegion(body) && body.world == player.world
-        return body
-            .takeIf { accessible && data.current(services, player, change = true) }
-            ?.let { services.animals().get(it) }
-            ?.takeIf { it.id == data.id && it.profile.allows("card") && it.profile.allows("cosmetics") }
-    }
+    private fun target(player: Player) = data.target(services, player, "cosmetics")
 
     fun open(player: Player) {
         val animal = target(player) ?: return
@@ -69,6 +60,7 @@ internal class EquipmentMenu(
         nextTick: (Player, () -> Unit) -> Unit,
     ) {
         val slot = slots.getOrNull(index) ?: return
+        if (target(player) == null) return
         val before = player.itemOnCursor.clone()
         nextTick(player) {
             if (player.openInventory.topInventory != view || player.itemOnCursor != before) return@nextTick

@@ -2603,6 +2603,7 @@ public final class dev/roxandi/manimals/api/SkinReasons {
 public abstract interface class dev/roxandi/manimals/api/Skins {
 	public abstract fun addProvider (Ldev/roxandi/manimals/api/SkinProvider;)V
 	public abstract fun available (Ldev/roxandi/manimals/api/Animal;Lorg/bukkit/entity/Player;)Ljava/util/Set;
+	public fun expireTrials (Ldev/roxandi/manimals/api/Animal;)V
 	public abstract fun grant (Ldev/roxandi/manimals/api/Animal;Ljava/lang/String;)Z
 	public abstract fun grant-qI9Gb_Y (Lorg/bukkit/entity/Player;Ljava/lang/String;Ljava/lang/String;)Z
 	public fun grantUntil (Ldev/roxandi/manimals/api/Animal;Ljava/lang/String;J)Z
@@ -2610,6 +2611,7 @@ public abstract interface class dev/roxandi/manimals/api/Skins {
 }
 
 public final class dev/roxandi/manimals/api/Skins$DefaultImpls {
+	public static fun expireTrials (Ldev/roxandi/manimals/api/Skins;Ldev/roxandi/manimals/api/Animal;)V
 	public static fun grantUntil (Ldev/roxandi/manimals/api/Skins;Ldev/roxandi/manimals/api/Animal;Ljava/lang/String;J)Z
 }
 

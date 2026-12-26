@@ -1,5 +1,6 @@
 package dev.roxandi.manimals.modules.skins
 
+import dev.roxandi.manimals.api.Animal
 import dev.roxandi.manimals.api.AnimalProfile
 import dev.roxandi.manimals.api.CompiledBreed
 import dev.roxandi.manimals.api.CompiledSkin
@@ -14,6 +15,7 @@ import dev.roxandi.manimals.modules.shared.HORSE
 import dev.roxandi.manimals.modules.shared.MODEL
 import dev.roxandi.manimals.modules.shared.ModuleRig
 import dev.roxandi.manimals.modules.shared.Pony
+import org.bukkit.entity.Cat
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -22,6 +24,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.mockbukkit.mockbukkit.MockBukkit
+import org.mockbukkit.mockbukkit.entity.CatMock
 import java.util.UUID
 
 class SkinsModuleTest {
@@ -64,6 +67,130 @@ class SkinsModuleTest {
         assertEquals(setOf("pinto"), module.available(rig.pony, player))
         module.onSimulate(turn(rig.pony))
         assertEquals(listOf("black", null), rig.skinned)
+    }
+
+    @Test
+    fun `expiring a native trial restores the variant without rolling a birth coat`() {
+        val rig = rig(black, CompiledSkin("calico"))
+        val module = module(rig)
+        val body = CatMock(rig.server, UUID.randomUUID())
+        rig.bodyOf = body
+        val player = rig.server.addPlayer()
+        val cat =
+            object : Animal {
+                override val id = body.uniqueId
+                override val profile = AnimalProfile("companion", setOf("skins", "cosmetics"))
+                override val species = NamespacedId.of("cat")
+                override var variant = "vanilla_red"
+                override var skin: String? = null
+            }
+        module.onMaterialize(cat)
+        assertEquals(Cat.Type.RED, body.catType)
+        assertTrue(module.grantUntil(cat, "calico", 2))
+        assertTrue(module.grantUntil(cat, "black", 5))
+        assertNull(module.set(cat, player, "calico"))
+        assertEquals(Cat.Type.CALICO, body.catType)
+        cat.skin = "calico"
+        rig.now = 2
+        module.expireTrials(cat)
+        assertEquals(Cat.Type.RED, body.catType)
+        assertEquals(SkinState(temporary = mapOf("black" to 5L)), rig.data[cat.id])
+        cat.variant = "vanilla_tabby"
+        assertNull(module.set(cat, player, "black"))
+        assertEquals(Cat.Type.BLACK, body.catType)
+        cat.skin = "black"
+        rig.now = 5
+        module.expireTrials(cat)
+        assertEquals(Cat.Type.TABBY, body.catType)
+        assertEquals(SkinState(), rig.data[cat.id])
+    }
+
+    @Test
+    fun `a provider retains an extended coat only for a local owner`() {
+        val rig = rig(black, pinto)
+        val module = module(rig)
+        val player = rig.server.addPlayer()
+        rig.skinOwner = player.uniqueId
+        module.addProvider(SkinProvider { _, _ -> setOf("black", "pinto") })
+        assertTrue(module.grantUntil(rig.pony, "black", 1))
+        assertTrue(module.grantUntil(rig.pony, "black", 3))
+        assertTrue(module.grantUntil(rig.pony, "pinto", 4))
+        assertNull(module.set(rig.pony, player, "black"))
+        rig.now = 1
+        module.expireTrials(rig.pony)
+        assertEquals(3L, (rig.data[rig.pony.id] as SkinState).temporary["black"])
+        rig.now = 3
+        module.expireTrials(rig.pony)
+        assertEquals("black", rig.pony.skin)
+        assertNull(module.set(rig.pony, player, "pinto"))
+        rig.local = false
+        rig.now = 4
+        module.expireTrials(rig.pony)
+        assertNull(rig.pony.skin)
+        assertEquals(SkinState(), rig.data[rig.pony.id])
+    }
+
+    @Test
+    fun `failed coat removal keeps the expired timer for the next loaded turn`() {
+        val rig =
+            object : ModuleRig() {
+                var writable = true
+
+                override fun setSkin(
+                    animal: Animal,
+                    skin: String?,
+                ) = writable && super.setSkin(animal, skin)
+            }
+        rig.skins = mapOf("black" to black)
+        val module = module(rig)
+        val player = rig.server.addPlayer()
+        assertTrue(module.grantUntil(rig.pony, "black", 2))
+        rig.writable = false
+        assertEquals(SkinReasons.NOT_ALLOWED, module.set(rig.pony, player, "black"))
+        rig.writable = true
+        assertNull(module.set(rig.pony, player, "black"))
+        rig.now = 2
+        rig.writable = false
+        module.expireTrials(rig.pony)
+        assertEquals("black", rig.pony.skin)
+        assertEquals(SkinState(temporary = mapOf("black" to 2L)), rig.data[rig.pony.id])
+        assertTrue(module.available(rig.pony, player).isEmpty())
+        rig.writable = true
+        module.expireTrials(rig.pony)
+        assertNull(rig.pony.skin)
+        assertEquals(SkinState(), rig.data[rig.pony.id])
+    }
+
+    @Test
+    fun `expiry discards unused timers without stripping a different permanent coat`() {
+        val rig = rig(black, pinto)
+        val module = module(rig)
+        val player = rig.server.addPlayer()
+        assertTrue(module.grant(rig.pony, "pinto"))
+        assertTrue(module.grantUntil(rig.pony, "black", 2))
+        assertNull(module.set(rig.pony, player, "pinto"))
+        rig.now = 2
+        module.expireTrials(rig.pony)
+        assertEquals("pinto", rig.pony.skin)
+        assertTrue(module.grantUntil(rig.pony, "black", 4))
+        assertNull(module.set(rig.pony, player, null))
+        rig.now = 4
+        module.expireTrials(rig.pony)
+        assertEquals(listOf("pinto", null), rig.skinned)
+        assertEquals(SkinState(owned = setOf("pinto")), rig.data[rig.pony.id])
+    }
+
+    @Test
+    fun `permanent and disabled profiles cannot acquire redundant timers`() {
+        val rig = rig(black, pinto)
+        val module = module(rig)
+        assertTrue(module.grant(rig.pony, "black"))
+        assertTrue(module.grantUntil(rig.pony, "black", 3))
+        rig.pony.profile = AnimalProfile("quiet")
+        module.expireTrials(rig.pony)
+        assertFalse(module.grantUntil(rig.pony, "pinto", 3))
+        module.onMaterialize(rig.pony)
+        assertEquals(SkinState(owned = setOf("black")), rig.data[rig.pony.id])
     }
 
     @Test
@@ -115,6 +242,31 @@ class SkinsModuleTest {
         module.grant(player, HORSE, "ghost")
         assertEquals(SkinReasons.TAGS, module.set(rig.pony, player, "ghost"))
         assertTrue(rig.skinned.isEmpty())
+    }
+
+    @Test
+    @Tag("R-SKIN-03")
+    fun `a trial must preserve the natural variant tags at each stage`() {
+        val winter = CompiledSkin("winter", stages = mapOf("*" to StageAppearance("winter")))
+        val rig = rig(winter)
+        val player = rig.server.addPlayer()
+        val module = module(rig)
+        val pony =
+            object : Animal by rig.pony {
+                override val breed = "pony"
+                override val variant = "red"
+                override var stage = "adult"
+            }
+        val stages = mapOf("adult" to StageAppearance("red_adult"), "*" to StageAppearance("red"))
+        val variants = mapOf("red" to CompiledSkin("red", stages = stages))
+        rig.breeds = mapOf("pony" to CompiledBreed("pony", null, emptyMap(), variants = variants))
+        rig.backend.bones[NamespacedId.of("red_adult")] = setOf("seat#driver")
+        rig.backend.bones[NamespacedId.of("red")] = setOf("cos#ear")
+        rig.backend.bones[NamespacedId.of("winter")] = setOf("cos#ear")
+        assertTrue(module.grantUntil(pony, "winter", 10))
+        assertEquals(SkinReasons.TAGS, module.set(pony, player, "winter"))
+        pony.stage = "young"
+        assertNull(module.set(pony, player, "winter"))
     }
 
     @Test
