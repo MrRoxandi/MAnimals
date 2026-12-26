@@ -13,6 +13,7 @@ import org.bukkit.event.world.EntitiesUnloadEvent
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
@@ -89,13 +90,14 @@ class OwnerBondTest {
     private fun follow(
         rig: BehaviorRig,
         body: Mob,
+        region: String = "activity",
     ) {
         val animal = checkNotNull(rig.binder.get(body))
         val ticket = rig.control().enqueuePetCommand(animal, "follow") { true }
         assertTrue(ticket is PetCommandResult.Accepted, ticket.toString())
         rig.run()
         rig.effects.tickGoals()
-        assertEquals("activity/following", rig.state(body))
+        assertEquals("$region/following", rig.state(body, region))
         val movement = rig.effects.done.last()
         assertTrue(movement.startsWith("walk"))
         rig.effects.done.clear()
@@ -176,6 +178,80 @@ class OwnerBondTest {
         assertFalse(rig.effects.done.any { it.startsWith("walk") })
         assertEquals("activity/stay", rig.state(body))
         follow(rig, body)
+    }
+
+    @Test
+    fun `a restored work follow stays failed through application until a new command reenters it`() {
+        val behavior =
+            """
+            regions:
+              activity:
+                states:
+                  following: {}
+              work:
+                initial: idle
+                states:
+                  idle: {}
+                  following:
+                    goal: follow{target=owner}
+                interrupts:
+                  - on: command{name=follow} -> ^following
+            """
+        val rig = BehaviorRig(mutableMapOf("species/cow.yml" to horse(behavior))).also { this.rig = it }
+        assertFalse(rig.load().failed, rig.logs.toString())
+        val body = rig.spawn("cow", 0.5, 0.5)
+        val owner = rig.mock.addPlayer().also { it.teleport(body.location.add(8.0, 0.0, 0.0)) }
+        rig.bond = { Bond(owner.uniqueId, 80.0) }
+        rig.run()
+        follow(rig, body, "work")
+        val entered = brain(rig, body).entered.getValue("work/following")
+        EntitiesUnloadEvent(body.chunk, listOf(body)).callEvent()
+        owner.disconnect()
+        rig.clock.advanceTicks(20)
+        owner.reconnect()
+        owner.teleport(body.location.add(8.0, 0.0, 0.0))
+        EntityAddToWorldEvent(body, rig.world).callEvent()
+        val restored = brain(rig, body)
+        val interrupted = restored.goal
+        rig.run()
+        rig.effects.tickGoals()
+        assertEquals(listOf("halt"), rig.effects.done)
+        assertEquals("work/following", rig.state(body, "work"))
+        assertSame(interrupted, restored.goal)
+        assertEquals(entered + 20, interrupted?.entered)
+        assertEquals(interrupted?.entered, restored.entered["work/following"])
+        follow(rig, body, "work")
+        assertTrue(checkNotNull(restored.goal).entered > entered + 20)
+    }
+
+    @Test
+    fun `a deeper activity goal takes precedence over owner follow in an earlier region on rebind`() {
+        val behavior =
+            """
+            regions:
+              work:
+                states:
+                  following:
+                    goal: follow{target=owner}
+              activity:
+                states:
+                  resting:
+                    goal: follow{target=owner}
+                    initial: still
+                    states:
+                      still:
+                        goal: stop
+            """
+        val rig = BehaviorRig(mutableMapOf("species/cow.yml" to horse(behavior))).also { this.rig = it }
+        assertFalse(rig.load().failed, rig.logs.toString())
+        val body = rig.spawn("cow")
+        rig.run()
+        assertEquals("activity/resting/still", brain(rig, body).goal?.path)
+        rig.binder.release(body)
+        rig.binder.bind(body)
+        assertFalse(brain(rig, body).inbox.any { it.name == "owner_unreachable" })
+        rig.run()
+        assertEquals("activity/resting/still", brain(rig, body).goal?.path)
     }
 
     @Test
