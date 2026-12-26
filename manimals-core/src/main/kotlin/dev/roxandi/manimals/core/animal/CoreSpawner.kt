@@ -235,6 +235,7 @@ public class CoreSpawner(
             // A missing body may have unloaded or died. Keep the reservation until it can be reconciled.
             check(body.isValid) { "Carrier ${body.uniqueId} disappeared during placement" }
             body.remove()
+            check(!body.isValid) { "Carrier ${body.uniqueId} survived removal" }
         }
         return admitted
     }

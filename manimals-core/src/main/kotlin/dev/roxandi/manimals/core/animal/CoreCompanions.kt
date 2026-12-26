@@ -305,6 +305,8 @@ internal class CoreCompanions(
         val id = row.id
         val origin = player.location
 
+        private fun observation() = records(row.owner)?.find { it.entry.id == id }
+
         fun invalid(reserved: Boolean = false): Code? {
             if (!player.current() || player.location != origin || profile(row) !== policy) return Code.STALE
             if (ledger.rows[id] !== row || binder.binding(id) != null ||
@@ -312,7 +314,7 @@ internal class CoreCompanions(
             ) {
                 return Code.STALE
             }
-            if (records(row.owner)?.find { it.entry.id == id }?.revision != record.revision) return Code.STALE
+            if (observation()?.revision != record.revision) return Code.STALE
             if (!reserved && ledger.pending.containsKey(id)) return Code.BUSY
             return if (reserved) null else quota(player, policy, false, true)
         }
@@ -337,6 +339,15 @@ internal class CoreCompanions(
             ledger.reserve(PetChange(row, next, false) { place(animal, body, at) }, reply)
         }
 
+        private fun PetChange.released() {
+            // Capture the release revision before removal and spawn failure listeners can supersede it.
+            val detached = observation() ?: return
+            if (detached.status != OwnerStatus.UNLOADED || detached.revision == record.revision) return
+            restoreInactive = {
+                if (binder.binding(id) == null && observation() == detached) ownership?.inactive(detached.entry)
+            }
+        }
+
         private fun visible(
             data: Individual,
             body: Mob,
@@ -350,7 +361,7 @@ internal class CoreCompanions(
                 core.modelReadiness().pack(row.owner) == ModelStatus.READY &&
                 body.world == at.world && body.location.distanceSquared(at) == 0.0
 
-        fun place(
+        private fun PetChange.place(
             data: Individual,
             body: Mob,
             at: Location,
@@ -362,8 +373,16 @@ internal class CoreCompanions(
             if (!event.callEvent()) return Code.CANCELLED
             if (!safe()) return Code.STALE
 
-            fun drawn(): Boolean = core.carriers.admit(data, body.location, body) { ownerReady(body, at) }
+            fun drawn(): Boolean {
+                val admitted = core.carriers.admit(data, body.location, body) { ownerReady(body, at) }
+                if (!admitted) released()
+                return admitted
+            }
             if (!spawner.activate(data, body, at, bodies, ::safe, ::drawn)) return Code.CANCELLED
+            return placed(body)
+        }
+
+        private fun placed(body: Mob): Code {
             val live = binder.loaded(id) ?: return Code.UNCERTAIN
             return if (binder.bodyOf(live) === body && body.isValid && core.taming()?.owner(live) == row.owner) {
                 Code.OK

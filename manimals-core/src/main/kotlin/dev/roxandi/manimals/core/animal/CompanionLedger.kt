@@ -23,12 +23,13 @@ internal class PetChange(
     val snapshot: ByteArray? = null,
     val projection: OwnedAnimal? = null,
     val confirmed: () -> Unit = {},
-    val perform: () -> CompanionOutcome,
+    val perform: PetChange.() -> CompanionOutcome,
 ) {
     val pending = next.copy(state = PetState.PENDING)
     val expectedOwner = before?.owner ?: next.owner.takeUnless { newSlot }
     var started = false
     var assigned = false
+    var restoreInactive: (() -> Unit)? = null
 
     @Volatile
     var written = false
@@ -148,7 +149,7 @@ internal class CompanionLedger(
         val next = change.next
         change.started = true
         val outcome =
-            runCatching(change.perform).getOrElse {
+            change.runCatching(change.perform).getOrElse {
                 error(change, it)
                 CompanionOutcome.UNCERTAIN
             }
@@ -162,6 +163,9 @@ internal class CompanionLedger(
                 change.projection?.let { applyChange(OwnerChange(next.id, it, true), verify = true) }
                 check(indexedOwner(next.id) == next.owner && core.ownerIndex()?.available() == true)
             } else {
+                if (change.restoreInactive != null) {
+                    check(indexedOwner(next.id) == change.expectedOwner && core.ownerIndex()?.available() == true)
+                }
                 check(undo(change))
             }
         }) { saved ->
@@ -180,10 +184,13 @@ internal class CompanionLedger(
     ) {
         val id = change.next.id
         if (pending.remove(id, change)) {
-            if (outcome == CompanionOutcome.UNCERTAIN) rows[id] = change.pending
-            if (outcome == CompanionOutcome.OK) {
+            if (outcome == CompanionOutcome.UNCERTAIN) {
+                rows[id] = change.pending
+            } else if (outcome == CompanionOutcome.OK) {
                 rows[id] = change.next.copy(revision = change.next.revision + 1)
                 runCatching(change.confirmed).onFailure { error(change, it) }
+            } else {
+                change.restoreInactive?.let { runCatching(it).onFailure { error(change, it) } }
             }
             result.complete(CompanionResult(outcome, id))
         } else {

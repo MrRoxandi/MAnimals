@@ -1,13 +1,20 @@
 package dev.roxandi.manimals.plugin
 
+import dev.roxandi.manimals.api.AnimalMaterialized
 import dev.roxandi.manimals.api.AnimalProfileChanged
 import dev.roxandi.manimals.api.AnimalRecallEvent
+import dev.roxandi.manimals.api.AnimalSpawnFailed
 import dev.roxandi.manimals.api.AnimalSpawnRequest
+import dev.roxandi.manimals.api.AnimalSpawned
 import dev.roxandi.manimals.api.CompanionOutcome
 import dev.roxandi.manimals.api.CompanionRead
 import dev.roxandi.manimals.api.CompanionStatus
 import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.api.OwnerRead
+import dev.roxandi.manimals.api.OwnerStatus
 import dev.roxandi.manimals.api.OwnershipChanged
+import dev.roxandi.manimals.api.OwnershipLifecycle
+import dev.roxandi.manimals.api.SpawnFailure
 import dev.roxandi.manimals.api.providers.ModelBackend
 import dev.roxandi.manimals.api.providers.ModelTracker
 import dev.roxandi.manimals.core.MAnimalsCore
@@ -78,11 +85,18 @@ class CompanionTest {
     private val changes = mutableListOf<UUID>()
     private var veto = false
     private var requests = 0
+    private val spawned = mutableListOf<UUID>()
+    private val failures = mutableListOf<SpawnFailure>()
+    private var onRecall: () -> Unit = {}
+    private var onSpawn: () -> Unit = {}
+    private var onFailure: (UUID) -> Unit = {}
     private var onPlacement: () -> Unit = {}
+    private var preventRemoval = false
     private val pigeon = NamespacedId.of("pigeon")
+    private val pack = UUID(1, 2)
 
-    private fun carrier() =
-        object : PigMock(server, UUID.randomUUID()) {
+    private fun carrier(id: UUID = UUID.randomUUID()) =
+        object : PigMock(server, id) {
             override fun getWidth() = 0.6
 
             override fun getHeight() = 0.8
@@ -92,6 +106,10 @@ class CompanionTest {
             override fun setRemoveWhenFarAway(remove: Boolean) = Unit
 
             override fun setVisibleByDefault(visible: Boolean) = Unit
+
+            override fun remove() {
+                if (!preventRemoval) super.remove()
+            }
         }
 
     private fun body() =
@@ -121,12 +139,25 @@ class CompanionTest {
 
                 @EventHandler
                 fun recall(event: AnimalRecallEvent) {
+                    onRecall()
                     if (veto) event.isCancelled = true
                 }
 
                 @EventHandler
                 fun spawn(event: AnimalSpawnRequest) {
                     requests++
+                    onSpawn()
+                }
+
+                @EventHandler
+                fun success(event: AnimalSpawned) {
+                    spawned += event.spawn.id
+                }
+
+                @EventHandler
+                fun failure(event: AnimalSpawnFailed) {
+                    failures += event.reason
+                    onFailure(event.spawn.id)
                 }
             },
             plugin,
@@ -211,9 +242,11 @@ class CompanionTest {
 
     private fun collection() = (pets.getOwned(player.uniqueId).await() as CompanionRead.Ready).entries
 
-    @Test
-    fun `only owner pack confirmation admits a purchased or dismissed carrier`() {
-        val pack = UUID(1, 2)
+    private fun observation() = (core.ownership()?.ownedState(player.uniqueId) as OwnerRead.Ready).list.single()
+
+    private fun confirm(status: Status) = PlayerResourcePackStatusEvent(player, pack, status).callEvent()
+
+    private fun grantBird(): UUID {
         plugin.dataFolder.resolve("config.yml").writeText("model_readiness: { pack_id: '$pack' }")
         assertFalse(core.reload().failed)
         val models = FakeModelBackend()
@@ -227,12 +260,16 @@ class CompanionTest {
                 ): ModelTracker? = models.spawnTracker(entity, NamespacedId.of("test_bird"))
             }
 
-        fun confirm(status: Status) = PlayerResourcePackStatusEvent(player, pack, status).callEvent()
         PlayerResourcePackStatusEvent(other, pack, Status.SUCCESSFULLY_LOADED).callEvent()
         confirm(Status.DECLINED)
         val grant = pets.grant(player, pigeon, "companion", "bird").await()
         assertEquals(CompanionOutcome.OK, grant.outcome)
-        val id = grant.id
+        return grant.id
+    }
+
+    @Test
+    fun `only owner pack confirmation admits a purchased or dismissed carrier`() {
+        val id = grantBird()
         assertEquals(CompanionOutcome.UNAVAILABLE, pets.activate(player, id).await().outcome)
         assertEquals(0, requests)
         assertNull(binder.loaded(id))
@@ -241,16 +278,157 @@ class CompanionTest {
         assertEquals(CompanionOutcome.CANCELLED, pets.activate(player, id).await().outcome)
         assertNull(binder.loaded(id))
         assertTrue(world.entities.none { it is Pig && it.isValid })
+        assertEquals(CompanionStatus.DISMISSED, collection().single().status)
+        assertEquals(OwnerStatus.STORED, observation().status)
         onPlacement = {}
+        PlayerResourcePackStatusEvent(other, pack, Status.DECLINED).callEvent()
         confirm(Status.SUCCESSFULLY_LOADED)
         assertEquals(CompanionOutcome.OK, pets.activate(player, id).await().outcome)
         assertEquals(CompanionOutcome.OK, pets.dismiss(player, id).await().outcome)
+        PlayerResourcePackStatusEvent(other, pack, Status.SUCCESSFULLY_LOADED).callEvent()
         confirm(Status.DECLINED)
         assertEquals(CompanionOutcome.UNAVAILABLE, pets.activate(player, id).await().outcome)
         assertEquals(CompanionStatus.DISMISSED, collection().single().status)
         confirm(Status.SUCCESSFULLY_LOADED)
+        PlayerResourcePackStatusEvent(other, pack, Status.DECLINED).callEvent()
         assertEquals(CompanionOutcome.OK, pets.activate(player, id).await().outcome)
         assertEquals(2, requests)
+        assertEquals(listOf(SpawnFailure.CANCELLED), failures)
+        assertEquals(listOf(id), spawned)
+    }
+
+    @Test
+    fun `an unconfirmed carrier removal keeps the reservation and ownership observation`() {
+        val id = grantBird()
+        confirm(Status.SUCCESSFULLY_LOADED)
+        onPlacement = { confirm(Status.DECLINED) }
+        preventRemoval = true
+        assertEquals(CompanionOutcome.UNCERTAIN, pets.activate(player, id).await().outcome)
+        assertEquals(CompanionStatus.PENDING, collection().single().status)
+        assertEquals(OwnerStatus.UNLOADED, observation().status)
+        confirm(Status.SUCCESSFULLY_LOADED)
+        assertEquals(CompanionOutcome.UNCERTAIN, pets.activate(player, id).await().outcome)
+        assertEquals(1, requests)
+    }
+
+    @Test
+    fun `a newer ownership observation supersedes carrier rollback`() {
+        val id = grantBird()
+        confirm(Status.SUCCESSFULLY_LOADED)
+        onPlacement = { confirm(Status.DECLINED) }
+        onFailure = { (core.ownership() as OwnershipLifecycle).detached(it, OwnerStatus.UNKNOWN) }
+        assertEquals(CompanionOutcome.CANCELLED, pets.activate(player, id).await().outcome)
+        assertEquals(CompanionStatus.DISMISSED, collection().single().status)
+        assertEquals(OwnerStatus.UNKNOWN, observation().status)
+    }
+
+    @Test
+    fun `a changed indexed owner prevents a stale carrier rollback`() {
+        val id = grantBird()
+        val newer = observation().entry.copy(owner = other.uniqueId)
+        confirm(Status.SUCCESSFULLY_LOADED)
+        onPlacement = { confirm(Status.DECLINED) }
+        onFailure = { core.ownerIndex()?.put(newer) }
+        assertEquals(CompanionOutcome.UNCERTAIN, pets.activate(player, id).await().outcome)
+        assertEquals(newer, core.ownerIndex()?.get(id))
+        assertEquals(CompanionStatus.PENDING, collection().single().status)
+        assertEquals(OwnerStatus.UNLOADED, observation().status)
+    }
+
+    @Test
+    fun `pack loss in recall or spawn callbacks prevents placement and permits retry`() {
+        val id = grantBird()
+        val before = observation()
+        onRecall = { confirm(Status.DECLINED) }
+        confirm(Status.SUCCESSFULLY_LOADED)
+        assertEquals(CompanionOutcome.STALE, pets.activate(player, id).await().outcome)
+        assertEquals(0, requests)
+        onRecall = {}
+        onSpawn = { confirm(Status.DECLINED) }
+        confirm(Status.SUCCESSFULLY_LOADED)
+        assertEquals(CompanionOutcome.CANCELLED, pets.activate(player, id).await().outcome)
+        assertEquals(listOf(SpawnFailure.STALE), failures)
+        assertEquals(CompanionStatus.DISMISSED, collection().single().status)
+        assertEquals(before, observation())
+        assertNull(binder.loaded(id))
+        assertTrue(world.entities.none { it is Pig && it.isValid })
+        onSpawn = {}
+        confirm(Status.SUCCESSFULLY_LOADED)
+        assertEquals(CompanionOutcome.OK, pets.activate(player, id).await().outcome)
+        assertEquals(2, requests)
+        assertEquals(listOf(id), spawned)
+    }
+
+    @Test
+    fun `a vanished materializing carrier reserves its slot and only its original body can return`() {
+        val id = grantBird()
+        confirm(Status.SUCCESSFULLY_LOADED)
+        var removed: Entity? = null
+        server.pluginManager.registerEvents(
+            object : Listener {
+                @EventHandler
+                fun materialize(event: AnimalMaterialized) {
+                    if (event.id == id && removed == null) {
+                        removed = checkNotNull(server.getEntity(event.bodyId)).also { it.remove() }
+                    }
+                }
+            },
+            plugin,
+        )
+        assertEquals(CompanionOutcome.UNCERTAIN, pets.activate(player, id).await().outcome)
+        assertNull(binder.loaded(id))
+        assertEquals(CompanionStatus.PENDING, collection().single().status)
+        assertEquals(OwnerStatus.UNLOADED, observation().status)
+        assertEquals(CompanionOutcome.UNCERTAIN, pets.activate(player, id).await().outcome)
+        assertEquals(CompanionOutcome.ACTIVE_LIMIT, pets.activate(player, grant("second").id).await().outcome)
+        assertEquals(listOf(SpawnFailure.ERROR), failures)
+        val missing = checkNotNull(removed)
+        core.onDisable()
+        enable()
+        assertEquals(CompanionOutcome.UNCERTAIN, pets.activate(player, id).await().outcome)
+
+        fun rebind(bodyId: UUID) =
+            carrier(bodyId).also {
+                it.location = missing.location
+                missing.persistentDataContainer.copyTo(it.persistentDataContainer, true)
+                server.registerEntity(it)
+                binder.bind(it)
+            }
+        rebind(UUID.randomUUID())
+        assertNull(binder.loaded(id))
+        val original = rebind(missing.uniqueId)
+        assertEquals(original, core.control().body(checkNotNull(binder.loaded(id))))
+        assertEquals(1, requests)
+        assertTrue(spawned.isEmpty())
+    }
+
+    @Test
+    fun `death recovery needs the owner pack and restores the carrier without a second spawn`() {
+        val id = grantBird()
+        confirm(Status.SUCCESSFULLY_LOADED)
+        assertEquals(CompanionOutcome.OK, pets.activate(player, id).await().outcome)
+        val first = checkNotNull(binder.loaded(id))
+        val body = checkNotNull(core.control().body(first))
+        confirm(Status.DECLINED)
+        binder.forget(body)
+        body.remove()
+        assertEquals(CompanionStatus.RECOVERING, collection().single().status)
+        assertEquals(CompanionOutcome.COOLDOWN, pets.activate(player, id).await().outcome)
+        val scheduler = checkNotNull(MockBukkit.getMock()).scheduler
+        scheduler.performTicks(checkNotNull(first.profile.recoveryTicks).toLong())
+        assertEquals(CompanionOutcome.UNAVAILABLE, pets.activate(player, id).await().outcome)
+        assertNull(binder.loaded(id))
+        assertEquals(OwnerStatus.STORED, observation().status)
+        PlayerResourcePackStatusEvent(other, pack, Status.DECLINED).callEvent()
+        confirm(Status.SUCCESSFULLY_LOADED)
+        assertEquals(CompanionOutcome.OK, pets.activate(player, id).await().outcome)
+        val recovered = checkNotNull(binder.loaded(id))
+        assertEquals(first.variant, recovered.variant)
+        assertEquals(player.uniqueId, core.taming()?.owner(recovered))
+        assertEquals(OwnerStatus.ACTIVE, observation().status)
+        assertEquals(1, requests)
+        assertEquals(listOf(id), spawned)
+        assertTrue(failures.isEmpty())
     }
 
     @Test
