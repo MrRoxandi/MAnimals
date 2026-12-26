@@ -1,20 +1,40 @@
 package dev.roxandi.manimals.plugin
 
+import com.destroystokyo.paper.entity.ai.MobGoals
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.core.MAnimalsCore
+import dev.roxandi.manimals.core.animal.AnimalBinder
 import dev.roxandi.manimals.core.animal.Individual
+import dev.roxandi.manimals.core.animal.IndividualCodec
 import dev.roxandi.manimals.core.content.roleplayEnabled
 import io.papermc.paper.plugin.bootstrap.PluginProviderContext
 import io.papermc.paper.plugin.loader.PluginClasspathBuilder
 import io.papermc.paper.plugin.loader.library.ClassPathLibrary
 import io.papermc.paper.plugin.loader.library.impl.MavenLibraryResolver
+import org.bukkit.entity.EntityType
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.mockbukkit.mockbukkit.MockBukkit
+import org.mockbukkit.mockbukkit.ServerMock
+import java.lang.reflect.Proxy
 import java.util.UUID
+
+// MockBukkit does not implement Paper's mob goal registry.
+private class PetServer : ServerMock() {
+    private val goals =
+        Proxy.newProxyInstance(MobGoals::class.java.classLoader, arrayOf(MobGoals::class.java)) { _, method, _ ->
+            when (method.name) {
+                "getAllGoals" -> emptyList<Any>()
+                "addGoal", "removeGoal" -> null
+                else -> error("Unexpected mob goal method: $method")
+            }
+        } as MobGoals
+
+    override fun getMobGoals(): MobGoals = goals
+}
 
 class MAnimalsPluginTest {
     @Test
@@ -88,16 +108,33 @@ class MAnimalsPluginTest {
 
     @Test
     fun `pet uses the published module settings on reload and keeps startup registration`() {
-        MockBukkit.mock()
+        val server = MockBukkit.mock(PetServer())
         try {
             val plugin = MockBukkit.load(MAnimalsPlugin::class.java)
             val pet = requireNotNull(plugin.core.pet())
-            val cat = Individual(UUID.randomUUID(), NamespacedId.of("cat"), null, 1, emptyMap())
+            val world = server.addSimpleWorld("farm")
+            val body = world.spawnEntity(world.spawnLocation, EntityType.CAT)
+            val binder = plugin.core.animals() as AnimalBinder
+            val cat = Individual(UUID(1, 1), NamespacedId.of("cat"), null, 1, emptyMap())
+            IndividualCodec().write(body.persistentDataContainer, cat)
+            binder.bind(body)
+            val owner = UUID(2, 2)
+            val taming = requireNotNull(plugin.core.taming())
+            assertTrue(taming.tame(cat, owner, "feeding", 10.0))
+            assertEquals(owner, taming.owner(cat))
+            assertEquals(10.0, taming.trust(cat))
+            assertTrue(plugin.core.control().handlesPetCommand(cat, "follow"))
+            assertTrue(pet.available(cat).isEmpty())
             val path = plugin.dataFolder.resolve("modules/pet.yaml")
             path.writeText("enabled: false\npet: {commands: {follow: 0}}")
             assertTrue(!plugin.core.reload().failed)
-            assertEquals(setOf("follow"), pet.available(cat))
             assertTrue(plugin.core.pet() === pet)
+            assertEquals(10.0, taming.trust(cat))
+            assertEquals(setOf("follow"), pet.available(cat))
+            assertEquals(setOf("follow"), pet.available(cat, owner))
+            binder.release(body)
+            assertTrue(pet.available(cat).isEmpty())
+            assertTrue(!pet.command(cat, owner, "follow"))
         } finally {
             MockBukkit.unmock()
         }

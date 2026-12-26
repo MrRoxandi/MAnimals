@@ -133,6 +133,7 @@ class CosmeticsApiTest {
 class ControlDefaultsTest {
     @Test
     fun `the control has no tracker or model by default and an attachment keeps its fit`() {
+        val events = mutableListOf<Pair<String, Map<String, Any>>>()
         val control =
             object : AnimalControl {
                 override fun needs(animal: Animal) = emptyMap<NamespacedId, Double>()
@@ -153,7 +154,9 @@ class ControlDefaultsTest {
                     animal: Animal,
                     event: String,
                     args: Map<String, Any>,
-                ) = Unit
+                ) {
+                    events += event to args
+                }
 
                 override fun damage(
                     animal: Animal,
@@ -172,6 +175,8 @@ class ControlDefaultsTest {
                 override fun get(entity: org.bukkit.entity.Entity): Animal? = null
             }
         assertNull(animals.loaded(animal.id))
+        control.equipment(animal, emptyList())
+        control.ridingPose(animal, null, 0.0, 0.0)
         assertNull(control.tracker(animal))
         assertNull(control.modelOf(animal))
         assertNull(control.body(animal))
@@ -180,8 +185,10 @@ class ControlDefaultsTest {
         assertEquals(false, control.handlesPetCommand(animal, "sit"))
         assertEquals(
             PetCommandResult.Rejected(PetCommandFailure.UNAVAILABLE),
-            control.enqueuePetCommand(animal, "sit") { true },
+            control.enqueuePetCommand(animal, "sit") { error("an unsupported command cannot be dispatched") },
         )
+        control.emit(animal, "owner_join")
+        assertEquals(listOf("owner_join" to emptyMap<String, Any>()), events)
         assertEquals(false, control.setSkin(animal, "x"))
         assertEquals(1.0, control.health(animal))
         assertEquals(CALM, control.mood(animal))
