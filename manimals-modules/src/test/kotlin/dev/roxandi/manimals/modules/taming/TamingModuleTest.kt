@@ -26,6 +26,7 @@ import dev.roxandi.manimals.api.Texts
 import dev.roxandi.manimals.core.registry.CoreRegistries
 import dev.roxandi.manimals.modules.taming.domain.DAY
 import dev.roxandi.manimals.modules.taming.domain.TamingState
+import net.kyori.adventure.text.Component
 import org.bukkit.Location
 import org.bukkit.Material
 import org.bukkit.entity.Entity
@@ -37,6 +38,7 @@ import org.bukkit.event.EventPriority
 import org.bukkit.event.Listener
 import org.bukkit.event.entity.EntityDamageByEntityEvent
 import org.bukkit.event.entity.EntityDamageEvent
+import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.inventory.ItemStack
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -215,6 +217,7 @@ private fun blow(
 private class Bond : Listener {
     val changes = mutableListOf<Pair<Double, String>>()
     var veto = false
+    var beforeTame: (AnimalTameEvent) -> Unit = {}
 
     @EventHandler(priority = EventPriority.HIGHEST)
     fun cancelDamage(event: EntityDamageByEntityEvent) {
@@ -228,6 +231,7 @@ private class Bond : Listener {
 
     @EventHandler
     fun tame(event: AnimalTameEvent) {
+        beforeTame(event)
         if (veto) event.isCancelled = true
     }
 }
@@ -324,6 +328,124 @@ class TamingModuleTest {
         rig.now = 10
         assertTrue(module.onInteract(rig.animal, player, ItemStack(Material.AIR)))
         assertEquals(player.uniqueId, module.owner(rig.animal))
+    }
+
+    @Test
+    @Tag("R-TAME-03")
+    fun `switching players starts over even if the first player returns`() {
+        val rig = Rig(setOf(TamingMethods.BREAKING))
+        val (module, _) = module(rig)
+        val first = rig.server.addPlayer()
+        val second = rig.server.addPlayer()
+        for (player in listOf(first, second, first)) {
+            assertTrue(module.onInteract(rig.animal, player, ItemStack.empty()))
+            assertNull(module.owner(rig.animal))
+            rig.now++
+        }
+        assertTrue(module.onInteract(rig.animal, first, ItemStack.empty()))
+        assertEquals(first.uniqueId, module.owner(rig.animal))
+    }
+
+    @Test
+    @Tag("R-TAME-03")
+    fun `quitting and timeout each interrupt the player's holds`() {
+        val rig = Rig(setOf(TamingMethods.BREAKING))
+        val (module, _) = module(rig)
+        val player = rig.server.addPlayer()
+        module.onInteract(rig.animal, player, ItemStack.empty())
+        PlayerQuitEvent(player, Component.empty(), PlayerQuitEvent.QuitReason.DISCONNECTED).callEvent()
+        rig.now = 1
+        module.onInteract(rig.animal, player, ItemStack.empty())
+        assertNull(module.owner(rig.animal))
+        rig.now = 102
+        module.onInteract(rig.animal, player, ItemStack.empty())
+        assertNull(module.owner(rig.animal))
+        rig.now = 202
+        module.onInteract(rig.animal, player, ItemStack.empty())
+        assertEquals(player.uniqueId, module.owner(rig.animal))
+    }
+
+    @Test
+    @Tag("R-TAME-03")
+    fun `a full inventory interrupts empty hand breaking without consuming anything`() {
+        val rig = Rig(setOf(TamingMethods.BREAKING))
+        val (module, _) = module(rig)
+        val player = rig.server.addPlayer()
+        val inventory = player.inventory
+        module.onInteract(rig.animal, player, inventory.itemInMainHand)
+        for (slot in inventory.storageContents.indices) inventory.setItem(slot, ItemStack(Material.STONE, 64))
+        assertTrue(inventory.storageContents.all { it?.amount == 64 })
+        assertFalse(module.onInteract(rig.animal, player, inventory.itemInMainHand))
+        assertTrue(inventory.storageContents.all { it?.type == Material.STONE && it.amount == 64 })
+        inventory.clear(inventory.heldItemSlot)
+        module.onInteract(rig.animal, player, inventory.itemInMainHand)
+        assertNull(module.owner(rig.animal))
+    }
+
+    @Test
+    @Tag("R-TAME-03")
+    fun `a veto consumes the attempt and blocks retries for one window`() {
+        val rig = Rig(setOf(TamingMethods.BREAKING))
+        val (module, bond) = module(rig, "taming: { breaking: { difficulty: 2, window: 1 } }")
+        val player = rig.server.addPlayer()
+        bond.veto = true
+        repeat(2) { assertTrue(module.onInteract(rig.animal, player, ItemStack.empty())) }
+        assertNull(module.owner(rig.animal))
+        assertTrue(bond.changes.isEmpty())
+        bond.veto = false
+        rig.now = 19
+        repeat(2) { assertTrue(module.onInteract(rig.animal, player, ItemStack.empty())) }
+        assertNull(module.owner(rig.animal))
+        rig.now = 20
+        module.onInteract(rig.animal, player, ItemStack.empty())
+        assertNull(module.owner(rig.animal))
+        rig.now++
+        module.onInteract(rig.animal, player, ItemStack.empty())
+        assertEquals(player.uniqueId, module.owner(rig.animal))
+        assertEquals(listOf(10.0 to BondReasons.TAMED), bond.changes)
+    }
+
+    @Test
+    @Tag("R-TAME-03")
+    fun `the player must still have an empty hand after the tame event`() {
+        val rig = Rig(setOf(TamingMethods.BREAKING))
+        val (module, bond) = module(rig)
+        val player = rig.server.addPlayer()
+        bond.beforeTame = { player.inventory.setItemInMainHand(ItemStack(Material.STONE)) }
+        repeat(2) { module.onInteract(rig.animal, player, ItemStack.empty()) }
+        assertNull(module.owner(rig.animal))
+        assertTrue(bond.changes.isEmpty())
+        assertEquals(Material.STONE, player.inventory.itemInMainHand.type)
+    }
+
+    @Test
+    @Tag("R-TAME-03")
+    fun `forgetting the animal discards holds without writing them to its bond`() {
+        val rig = Rig(setOf(TamingMethods.BREAKING))
+        val (module, _) = module(rig)
+        val player = rig.server.addPlayer()
+        module.onInteract(rig.animal, player, ItemStack.empty())
+        assertNull(rig.data)
+        module.onForget(rig.animal)
+        module.onInteract(rig.animal, player, ItemStack.empty())
+        assertNull(module.owner(rig.animal))
+    }
+
+    @Test
+    @Tag("R-TAME-03")
+    fun `a purchase during the tame event cannot be overwritten by breaking`() {
+        val rig = Rig(setOf(TamingMethods.BREAKING, TamingMethods.PURCHASE))
+        val (module, bond) = module(rig)
+        val player = rig.server.addPlayer()
+        val buyer = rig.server.addPlayer()
+        bond.beforeTame = {
+            if (it.method == TamingMethods.BREAKING) {
+                module.tame(rig.animal, buyer.uniqueId, TamingMethods.PURCHASE, 25.0)
+            }
+        }
+        repeat(2) { module.onInteract(rig.animal, player, ItemStack.empty()) }
+        assertEquals(buyer.uniqueId, module.owner(rig.animal))
+        assertEquals(listOf(25.0 to BondReasons.TAMED), bond.changes)
     }
 
     @Test

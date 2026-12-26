@@ -168,6 +168,7 @@ rp:
 
 taming:
   holding: "<gray>The animal tolerates you. Keep holding on.</gray>"
+  retry: "<gray>Breaking stopped. Wait a moment, then start again.</gray>"
   broken: "<green>The animal is broken in and trusts you.</green>"
 ownership:
   limit: "<red>You cannot own more than {limit} animals.</red>"

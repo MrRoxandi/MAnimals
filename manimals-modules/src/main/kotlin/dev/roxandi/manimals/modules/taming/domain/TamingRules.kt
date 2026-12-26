@@ -34,8 +34,6 @@ internal data class TamingState(
     val lastCheck: Long = 0,
     val absentSince: Long = -1,
     val lastTreat: Long = -1,
-    val breakCount: Int = 0,
-    val breakAt: Long = -1,
     val fleeDay: Long = -1,
     val lastHit: Long = -1,
     val imprintDone: Boolean = false,
@@ -53,21 +51,6 @@ internal fun breakingHolds(
     rules: TamingRules,
     docility: Double,
 ): Int = ceil(rules.breakingDifficulty * (1.5 - docility)).toInt().coerceAtLeast(1)
-
-/** One hold of the breaking game: the holds must follow each other within the window; true when the animal gives in. */
-internal fun hold(
-    state: TamingState,
-    now: Long,
-    rules: TamingRules,
-    docility: Double,
-): Pair<TamingState, Boolean> {
-    val count = if (state.breakAt >= 0 && now - state.breakAt <= rules.breakingWindow) state.breakCount + 1 else 1
-    return if (count >= breakingHolds(rules, docility)) {
-        state.copy(breakCount = 0, breakAt = -1) to true
-    } else {
-        state.copy(breakCount = count, breakAt = now) to false
-    }
-}
 
 /** R-TAME-04: the chance of a capture tool; [healthShare] is the health of the target from 0 to 1. */
 internal fun captureChance(

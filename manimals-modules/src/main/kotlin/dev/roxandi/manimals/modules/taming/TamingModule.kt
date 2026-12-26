@@ -16,22 +16,26 @@ import dev.roxandi.manimals.api.TamingMethods
 import dev.roxandi.manimals.engine.random.SeededRandom
 import dev.roxandi.manimals.modules.settings
 import dev.roxandi.manimals.modules.taming.config.tamingRules
+import dev.roxandi.manimals.modules.taming.domain.BreakingSessions
+import dev.roxandi.manimals.modules.taming.domain.Hold
 import dev.roxandi.manimals.modules.taming.domain.MAX_TRUST
 import dev.roxandi.manimals.modules.taming.domain.TamingRules
 import dev.roxandi.manimals.modules.taming.domain.TamingState
 import dev.roxandi.manimals.modules.taming.domain.beaten
+import dev.roxandi.manimals.modules.taming.domain.breakingHolds
 import dev.roxandi.manimals.modules.taming.domain.captureChance
 import dev.roxandi.manimals.modules.taming.domain.feedingChance
-import dev.roxandi.manimals.modules.taming.domain.hold
 import dev.roxandi.manimals.modules.taming.domain.treat
 import dev.roxandi.manimals.modules.taming.domain.upkeep
 import net.kyori.adventure.text.minimessage.MiniMessage
+import org.bukkit.entity.Mob
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
 import org.bukkit.event.HandlerList
 import org.bukkit.event.Listener
 import org.bukkit.event.entity.EntityDamageEvent
+import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.inventory.ItemStack
 import org.bukkit.plugin.Plugin
 import java.nio.file.Path
@@ -50,6 +54,7 @@ public class TamingModule(
     override val id: NamespacedId = NamespacedId.of("taming")
 
     private val control get() = services.control()
+    private val breaking = BreakingSessions()
 
     @Volatile
     private var rules = TamingRules()
@@ -63,9 +68,20 @@ public class TamingModule(
         plugin.server.pluginManager.registerEvents(this, plugin)
     }
 
-    override fun onReload(snapshot: ContentSnapshot) = readRules(snapshot)
+    override fun onReload(snapshot: ContentSnapshot) {
+        readRules(snapshot)
+        breaking.clear()
+    }
 
-    override fun onDisable() = HandlerList.unregisterAll(this as Listener)
+    override fun onDisable() {
+        HandlerList.unregisterAll(this as Listener)
+        breaking.clear()
+    }
+
+    override fun onForget(animal: Animal) = breaking.forget(animal.id)
+
+    @EventHandler
+    public fun left(event: PlayerQuitEvent) = breaking.quit(event.player.uniqueId)
 
     override fun owner(animal: Animal): UUID? = state(animal)?.owner
 
@@ -91,12 +107,23 @@ public class TamingModule(
         method: String,
         trust: Double,
     ): Boolean {
-        val current = state(animal) ?: return false
-        if (current.owner != null || !allows(animal, method)) return false
-        if (!AnimalTameEvent(animal, player, method).callEvent()) return false
+        if (wild(animal, method) == null) return false
+        return finishTaming(animal, player, method, trust)
+    }
+
+    private fun finishTaming(
+        animal: Animal,
+        player: UUID,
+        method: String,
+        trust: Double,
+        stillValid: () -> Boolean = { true },
+    ): Boolean {
+        if (!AnimalTameEvent(animal, player, method).callEvent() || !stillValid()) return false
+        val current = wild(animal, method) ?: return false
         val start = trust.coerceIn(0.0, MAX_TRUST)
         val tamed = current.copy(owner = player, trust = start, lastCheck = services.gameTick(), absentSince = -1)
         if (!control.writeData(animal, TamingData, tamed)) return false
+        breaking.forget(animal.id)
         AnimalBondChangeEvent(animal, 0.0, start, BondReasons.TAMED).callEvent()
         return true
     }
@@ -139,6 +166,7 @@ public class TamingModule(
         animal: Animal,
         player: UUID,
     ) {
+        breaking.interrupt(animal.id, player)
         val current = state(animal) ?: return
         if (current.owner == player) {
             treat(current, services.gameTick(), rules)?.let { change(animal, current, it, BondReasons.CARE) }
@@ -155,15 +183,46 @@ public class TamingModule(
         player: Player,
         item: ItemStack,
     ): Boolean {
-        if (!item.type.isAir || !allows(animal, TamingMethods.BREAKING)) return false
-        val current = state(animal)?.takeIf { it.owner == null } ?: return false
+        val actor = player.uniqueId
+        val body = if (item.type.isAir && wild(animal, TamingMethods.BREAKING) != null) control.body(animal) else null
+        if (body == null || !canHold(player, body)) {
+            breaking.interrupt(animal.id, actor)
+            return false
+        }
+        val settings = rules
         val docility = animal.personality["docility"] ?: MIDDLE
-        val (next, done) = hold(current, services.gameTick(), rules, docility)
-        control.writeData(animal, TamingData, next)
-        val tamed = done && tame(animal, player.uniqueId, TamingMethods.BREAKING, rules.startTrust)
-        say(player, if (tamed) "taming.broken" else "taming.holding")
+        val required = breakingHolds(settings, docility)
+        when (breaking.hold(animal.id, actor, body.entityId, services.gameTick(), settings.breakingWindow, required)) {
+            Hold.HOLDING -> {
+                say(player, "taming.holding")
+            }
+
+            Hold.COOLDOWN -> {
+                say(player, "taming.retry")
+            }
+
+            Hold.READY -> {
+                val tamed =
+                    finishTaming(animal, actor, TamingMethods.BREAKING, settings.startTrust) {
+                        settings === rules && control.body(animal) === body && canHold(player, body)
+                    }
+                if (player.isOnline) say(player, if (tamed) "taming.broken" else "taming.retry")
+            }
+        }
         return true
     }
+
+    private fun canHold(
+        player: Player,
+        body: Mob,
+    ): Boolean =
+        player.isOnline && !player.isDead && body.isValid && player.world == body.world &&
+            player.inventory.itemInMainHand.type.isAir
+
+    private fun wild(
+        animal: Animal,
+        method: String,
+    ): TamingState? = if (allows(animal, method)) state(animal)?.takeIf { it.owner == null } else null
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public fun struck(event: EntityDamageEvent) {
