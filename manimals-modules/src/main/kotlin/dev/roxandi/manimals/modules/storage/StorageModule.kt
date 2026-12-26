@@ -6,6 +6,8 @@ import dev.roxandi.manimals.api.AnimalModule
 import dev.roxandi.manimals.api.ContentSnapshot
 import dev.roxandi.manimals.api.MAnimals
 import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.api.OwnerStatus
+import dev.roxandi.manimals.api.OwnershipLifecycle
 import dev.roxandi.manimals.api.Storage
 import dev.roxandi.manimals.api.StoredAnimal
 import dev.roxandi.manimals.api.StoredAnimals
@@ -150,6 +152,7 @@ public class StorageModule(
                 it.displayName(Component.text(entry.name ?: entry.species.path))
             }
             body.remove()
+            (services.ownership() as? OwnershipLifecycle)?.detached(animal.id, OwnerStatus.STORED)
             player.giveOrDrop(item)
             return item
         }

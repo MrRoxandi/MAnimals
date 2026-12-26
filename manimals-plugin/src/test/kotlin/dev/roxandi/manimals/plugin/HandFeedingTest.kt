@@ -4,6 +4,8 @@ import dev.roxandi.manimals.adapter.inventory.AnimalCard
 import dev.roxandi.manimals.api.Animal
 import dev.roxandi.manimals.api.AnimalModule
 import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.api.OwnerRead
+import dev.roxandi.manimals.api.OwnerStatus
 import dev.roxandi.manimals.core.MAnimalsCore
 import dev.roxandi.manimals.core.animal.AnimalBinder
 import dev.roxandi.manimals.core.animal.GoalController
@@ -168,6 +170,25 @@ class HandFeedingTest {
     }
 
     @Test
+    fun `only a confirmed wild bond clears stale ownership on rebind`() {
+        val body = bind(false)
+        val binder = core.animals() as AnimalBinder
+        val cat = checkNotNull(binder.get(body))
+        val ownership = checkNotNull(core.ownership())
+        val index = checkNotNull(core.ownerIndex())
+        player.inventory.setItemInMainHand(ItemStack(Material.SALMON))
+        assertFalse(PlayerInteractEntityEvent(player, body).callEvent())
+        val stale = checkNotNull(index.get(cat.id))
+        assertTrue(ownership.release(cat))
+        binder.release(body)
+        index.put(stale)
+        assertEquals(stale, index.get(cat.id))
+        binder.bind(body)
+        assertNull(index.get(cat.id))
+        assertNull(core.taming()?.owner(cat))
+    }
+
+    @Test
     fun `store command rejects a stale bond snapshot and accepts a fresh one`() {
         val body = bind(false)
         player.inventory.setItemInMainHand(ItemStack(Material.SALMON, 2))
@@ -184,6 +205,8 @@ class HandFeedingTest {
         database.removeFirst()()
         assertTrue(body.isDead)
         assertTrue(player.inventory.contains(Material.SADDLE))
+        val collection = checkNotNull(core.ownership()).ownedState(player.uniqueId) as OwnerRead.Ready
+        assertEquals(OwnerStatus.STORED, collection.list.single().status)
     }
 
     @Test

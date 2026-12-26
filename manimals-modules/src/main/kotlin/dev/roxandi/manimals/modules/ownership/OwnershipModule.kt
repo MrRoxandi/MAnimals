@@ -14,7 +14,11 @@ import dev.roxandi.manimals.api.ContentSnapshot
 import dev.roxandi.manimals.api.MAnimals
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.OwnedAnimal
+import dev.roxandi.manimals.api.OwnerRead
+import dev.roxandi.manimals.api.OwnerRecord
+import dev.roxandi.manimals.api.OwnerStatus
 import dev.roxandi.manimals.api.Ownership
+import dev.roxandi.manimals.api.OwnershipLifecycle
 import dev.roxandi.manimals.api.Registries
 import dev.roxandi.manimals.api.ReproductionSpec
 import dev.roxandi.manimals.api.SimulationTurn
@@ -70,6 +74,7 @@ public class OwnershipModule(
     },
 ) : AnimalModule,
     Ownership,
+    OwnershipLifecycle,
     Listener {
     override val id: NamespacedId = NamespacedId.of("ownership")
     override val requires: Set<NamespacedId> = setOf(NamespacedId.of("taming"))
@@ -77,7 +82,7 @@ public class OwnershipModule(
     @Volatile
     private var rules = OwnershipRules()
     private val groups = CopyOnWriteArrayList<AccessGroupProvider>()
-    private val online = ConcurrentHashMap<UUID, OnlineAnimals>()
+    private val reads = OwnerReads(services::ownerIndex, runAsync, log)
     private val hatchlings = ConcurrentHashMap<UUID, UUID>()
     private val flushed = ConcurrentHashMap<UUID, Long>()
     private val control get() = services.control()
@@ -92,14 +97,14 @@ public class OwnershipModule(
     override fun onEnable(snapshot: ContentSnapshot) {
         readRules(snapshot)
         plugin.server.pluginManager.registerEvents(this, plugin)
-        plugin.server.onlinePlayers.forEach { load(it.uniqueId) }
+        plugin.server.onlinePlayers.forEach { reads.join(it.uniqueId) }
     }
 
     override fun onReload(snapshot: ContentSnapshot) = readRules(snapshot)
 
     override fun onDisable() {
         HandlerList.unregisterAll(this as Listener)
-        online.clear()
+        reads.close()
         hatchlings.clear()
         flushed.clear()
     }
@@ -108,7 +113,28 @@ public class OwnershipModule(
         hatchlings.remove(animal.id)
         flushed.remove(animal.id)
         services.ownerIndex()?.remove(animal.id)
-        owner(animal)?.let { online[it]?.remove(animal.id) }
+        reads.detached(animal.id, OwnerStatus.DECEASED)
+    }
+
+    override fun bound(animal: Animal) {
+        val current = services.animals().loaded(animal.id) ?: return
+        val owner = owner(current)
+        if (owner != null) {
+            val data = state(current) ?: return
+            store(current, owner, data.name)
+        } else if (state(current, requireSaved = true) != null && services.taming()?.hasWildBond(current) == true) {
+            services.ownerIndex()?.remove(current.id)
+            reads.remove(current.id)
+        }
+    }
+
+    override fun detached(
+        animal: UUID,
+        status: OwnerStatus,
+    ) {
+        hatchlings.remove(animal)
+        flushed.remove(animal)
+        reads.detached(animal, status)
     }
 
     override fun addGroups(provider: AccessGroupProvider) {
@@ -149,12 +175,20 @@ public class OwnershipModule(
         return control.writeData(animal, OwnershipData, current.revoke(player))
     }
 
-    override fun release(animal: Animal): Boolean = services.taming()?.abandon(animal, BondReasons.RELEASED) == true
+    override fun release(animal: Animal): Boolean =
+        confirmed(animal) && services.taming()?.abandon(animal, BondReasons.RELEASED) == true
+
+    private fun confirmed(animal: Animal): Boolean {
+        val current = services.animals().loaded(animal.id) ?: return false
+        val owner = owner(current) ?: return false
+        return (ownedState(owner) as? OwnerRead.Ready)?.list?.any { it.entry.id == animal.id } == true
+    }
 
     override fun rename(
         animal: Animal,
         name: String?,
     ): Boolean {
+        if (!confirmed(animal)) return false
         val owner = owner(animal) ?: return false
         val current = state(animal) ?: return false
         val clean = cleanName(name, rules.nameLength)
@@ -165,35 +199,17 @@ public class OwnershipModule(
     }
 
     @EventHandler
-    public fun joined(event: PlayerJoinEvent) = load(event.player.uniqueId)
+    public fun joined(event: PlayerJoinEvent) = reads.join(event.player.uniqueId)
 
     @EventHandler
-    public fun left(event: PlayerQuitEvent) {
-        online.remove(event.player.uniqueId)
-    }
+    public fun left(event: PlayerQuitEvent) = reads.leave(event.player.uniqueId)
 
-    private fun load(owner: UUID) {
-        val index = services.ownerIndex() ?: return
-        val animals = OnlineAnimals()
-        online[owner] = animals
-        runAsync {
-            if (online[owner] !== animals) return@runAsync
-            runCatching { index.of(owner) }
-                .onSuccess(animals::loaded)
-                .onFailure {
-                    online.remove(owner, animals)
-                    log("MAnimals: cannot read the owners index: ${it.message}")
-                }
-        }
-    }
+    override fun ownedState(player: UUID): OwnerRead = reads.state(player)
 
-    override fun owned(player: UUID): List<OwnedAnimal> {
-        val index = services.ownerIndex() ?: return emptyList()
-        online[player]?.let { return it.list() }
-        if (plugin.server.getPlayer(player) == null) return index.of(player)
-        load(player)
-        return emptyList()
-    }
+    override fun getOwned(player: UUID): java.util.concurrent.CompletionStage<OwnerRead> = reads.get(player)
+
+    override fun owned(player: UUID): List<OwnedAnimal> =
+        (ownedState(player) as? OwnerRead.Ready)?.list?.map { it.entry }.orEmpty()
 
     override fun limit(player: Player): Int =
         limitOf(player.effectivePermissions.filter { it.value }.map { it.permission }, rules.defaultLimit)
@@ -203,22 +219,32 @@ public class OwnershipModule(
         player: Player,
         done: (Boolean) -> Unit,
     ) {
-        val cached = online[player.uniqueId]?.list()?.find { it.id == animal }
+        val ready = ownedState(player.uniqueId) as? OwnerRead.Ready ?: return done(false)
+        val cached = ready.list.find { it.entry.id == animal }
         if (cached != null) return summon(cached, player, done)
         val index = services.ownerIndex() ?: return done(false)
         runAsync {
-            val entry = runCatching { index.get(animal) }.getOrNull()
+            val entry =
+                runCatching { index.get(animal) }
+                    .onFailure { log("MAnimals: cannot look up animal $animal: ${it.message}") }
+                    .getOrNull()
             onEntity(player) {
-                if (entry == null || !player.isOnline) done(false) else summon(entry, player, done)
+                if (entry == null || !player.isOnline || !index.available()) {
+                    done(false)
+                } else {
+                    summon(OwnerRecord(entry, OwnerStatus.UNKNOWN, 0), player, done)
+                }
             }
         }
     }
 
     private fun summon(
-        entry: OwnedAnimal,
+        record: OwnerRecord,
         player: Player,
         done: (Boolean) -> Unit,
     ) {
+        if (record.status == OwnerStatus.STORED) return done(false)
+        val entry = record.entry
         val world = entry.world?.let(plugin.server::getWorld) ?: return done(false)
         val place = Location(world, entry.x, entry.y, entry.z)
         val actor = player.uniqueId
@@ -226,25 +252,30 @@ public class OwnershipModule(
         world.getChunkAtAsync(place).whenComplete { chunk, failure ->
             if (failure != null || chunk == null) return@whenComplete reply(false)
             onEntity(player) {
+                if (!player.isOnline) return@onEntity reply(false)
                 val destination = player.location
-                schedule(place) { summonFrom(chunk, entry.id, actor, destination, reply) }
+                schedule(place) { summonFrom(chunk, record, actor, destination, reply) }
             }
         }
     }
 
     private fun summonFrom(
         chunk: Chunk,
-        animal: UUID,
+        record: OwnerRecord,
         actor: UUID,
         destination: Location,
         reply: (Boolean) -> Unit,
     ) {
         val animals = services.animals()
+        val entry = record.entry
+        val animal = entry.id
         val found =
             animals.loaded(animal) ?: chunk.entities.firstNotNullOfOrNull {
                 animals.get(it)?.takeIf { candidate -> candidate.id == animal }
-            } ?: return reply(false)
+            } ?: return missing(record, reply)
         val body = control.body(found) ?: return reply(false)
+        if (owner(found) != entry.owner || services.ownerIndex()?.available() != true) return reply(false)
+        if (record.status == OwnerStatus.ACTIVE && !reads.current(record)) return reply(false)
         if (plugin.server.isOwnedByCurrentRegion(body) && can(found, actor, AccessRights.MANAGE) && whistles(found)) {
             body.teleportAsync(destination).whenComplete { ok, _ ->
                 if (ok == true) onEntity(body) { savePosition(body) }
@@ -253,6 +284,14 @@ public class OwnershipModule(
         } else {
             reply(false)
         }
+    }
+
+    private fun missing(
+        record: OwnerRecord,
+        reply: (Boolean) -> Unit,
+    ) {
+        if (reads.current(record)) reads.detached(record.entry.id, OwnerStatus.UNKNOWN)
+        reply(false)
     }
 
     /** The nearest player must still be local and have a known free slot at hatch time. */
@@ -312,11 +351,11 @@ public class OwnershipModule(
 
     @EventHandler(priority = EventPriority.MONITOR)
     public fun transferred(event: AnimalOwnershipTransfer) {
-        val animal = event.animal
+        val animal = services.animals().loaded(event.animal.id) ?: return
+        if (owner(animal) != event.owner) return
         val name = state(animal)?.name
         control.writeData(animal, OwnershipData, OwnershipState(name = name))
         store(animal, event.owner, name, newOwner = true)
-        online[event.previous]?.remove(animal.id)
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
@@ -330,8 +369,9 @@ public class OwnershipModule(
             }
 
             BondReasons.FLED, BondReasons.RELEASED -> {
+                if (control.body(animal) == null || owner(animal) != null) return
                 services.ownerIndex()?.remove(animal.id)
-                online.values.forEach { it.remove(animal.id) }
+                reads.remove(animal.id)
                 control.writeData(animal, OwnershipData, OwnershipState())
                 control.body(animal)?.customName(null)
                 flushed.remove(animal.id)
@@ -437,7 +477,7 @@ public class OwnershipModule(
                 services.gameTick(),
             )
         if (newOwner) index.put(entry) else index.position(entry)
-        online[owner]?.put(entry, newOwner)
+        reads.put(entry, newOwner)
     }
 
     private fun whistles(animal: Animal): Boolean = (services.taming()?.trust(animal) ?: 0.0) >= rules.whistleTrust
@@ -445,16 +485,8 @@ public class OwnershipModule(
     private fun owner(animal: Animal): UUID? = services.taming()?.owner(animal)
 
     private fun countOf(owner: UUID): Int? {
-        val index = services.ownerIndex() ?: return null
         val pending = hatchlings.values.count { it == owner }
-        online[owner]?.let { return it.count()?.plus(pending) }
-        if (plugin.server.getPlayer(owner) != null) {
-            load(owner)
-            return null
-        }
-        return runCatching { index.of(owner).size + pending }
-            .onFailure { log("MAnimals: cannot check ownership limit: ${it.message}") }
-            .getOrNull()
+        return (ownedState(owner) as? OwnerRead.Ready)?.list?.size?.plus(pending)
     }
 
     private fun animalsIn(
@@ -468,9 +500,12 @@ public class OwnershipModule(
         values: Map<String, String>,
     ) = player.sendMessage(MiniMessage.miniMessage().deserialize(services.texts().line(key, player, values)))
 
-    private fun state(animal: Animal): OwnershipState? =
+    private fun state(
+        animal: Animal,
+        requireSaved: Boolean = false,
+    ): OwnershipState? =
         try {
-            control.readData(animal, OwnershipData) ?: OwnershipState()
+            control.readData(animal, OwnershipData) ?: if (requireSaved) null else OwnershipState()
         } catch (_: IllegalArgumentException) {
             null
         }

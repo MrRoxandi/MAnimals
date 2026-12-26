@@ -5,6 +5,7 @@ import dev.roxandi.manimals.api.OwnedAnimal
 import dev.roxandi.manimals.api.OwnerIndex
 import org.jetbrains.exposed.v1.core.Table
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.jdbc.JdbcTransaction
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.upsert
@@ -28,7 +29,44 @@ private object Owners : Table("owners_index") {
 /** The owners index in the table `owners_index`; writes are queued to [Database.writer] (R-OWN-05). */
 public class SqlOwnerIndex(
     private val database: Database,
+    private val log: (String) -> Unit = {},
 ) : OwnerIndex {
+    // Writer-confined: retain only the latest authoritative change per animal until commit.
+    private val failed = mutableMapOf<UUID, JdbcTransaction.() -> Unit>()
+
+    @Volatile
+    private var unavailable = false
+
+    override fun available(): Boolean = !unavailable && !database.writer.closed
+
+    private fun queue(
+        id: UUID,
+        change: JdbcTransaction.() -> Unit,
+    ) {
+        database.writer.submit {
+            runCatching { database.onWriter(change) }
+                .onSuccess { failed.remove(id) }
+                .onFailure {
+                    failed[id] = change
+                    unavailable = true
+                    log("MAnimals: owner index write failed for $id; will retry on read: ${it.message}")
+                }
+        }
+    }
+
+    private fun <T> read(query: JdbcTransaction.() -> T): T =
+        database.writer.call {
+            val result =
+                database.onWriter {
+                    failed.values.forEach { it() }
+                    query()
+                }
+            if (failed.isNotEmpty()) log("MAnimals: reconciled ${failed.size} owner index changes")
+            failed.clear()
+            unavailable = false
+            result
+        }
+
     override fun put(entry: OwnedAnimal) = write(entry, false)
 
     override fun position(entry: OwnedAnimal) = write(entry, true)
@@ -37,8 +75,15 @@ public class SqlOwnerIndex(
         entry: OwnedAnimal,
         preserveSince: Boolean,
     ) {
-        database.write {
-            Owners.upsert(onUpdateExclude = if (preserveSince) listOf(Owners.sinceTick) else null) {
+        queue(entry.id) {
+            val sameOwner =
+                preserveSince &&
+                    Owners
+                        .select(Owners.owner)
+                        .where { Owners.animal eq entry.id.toString() }
+                        .singleOrNull()
+                        ?.get(Owners.owner) == entry.owner.toString()
+            Owners.upsert(onUpdateExclude = if (sameOwner) listOf(Owners.sinceTick) else null) {
                 it[animal] = entry.id.toString()
                 it[owner] = entry.owner.toString()
                 it[sinceTick] = entry.since
@@ -53,20 +98,20 @@ public class SqlOwnerIndex(
     }
 
     override fun remove(animal: UUID) {
-        database.write { Owners.deleteWhere { Owners.animal eq animal.toString() } }
+        queue(animal) { Owners.deleteWhere { Owners.animal eq animal.toString() } }
     }
 
     override fun of(owner: UUID): List<OwnedAnimal> =
-        database.read {
+        read {
             Owners
                 .select(Owners.columns)
                 .where { Owners.owner eq owner.toString() }
                 .orderBy(Owners.sinceTick)
-                .mapNotNull(::entry)
+                .map { checkNotNull(entry(it)) { "Unreadable owner index row for $owner" } }
         }
 
     override fun get(animal: UUID): OwnedAnimal? =
-        database.read {
+        read {
             Owners
                 .select(Owners.columns)
                 .where { Owners.animal eq animal.toString() }

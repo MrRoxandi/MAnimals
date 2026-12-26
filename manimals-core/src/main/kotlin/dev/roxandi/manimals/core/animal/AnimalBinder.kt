@@ -7,6 +7,8 @@ import dev.roxandi.manimals.api.BodySpec
 import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.Lod
 import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.api.OwnerStatus
+import dev.roxandi.manimals.api.OwnershipLifecycle
 import dev.roxandi.manimals.api.SimulationTurn
 import dev.roxandi.manimals.api.Species
 import dev.roxandi.manimals.api.providers.ModelTracker
@@ -312,7 +314,7 @@ public class AnimalBinder(
         animal.finished = true
         animal.brain?.let { behaviors?.detach(it) }
         live.remove(entity.uniqueId, animal)
-        byId.remove(animal.data.id, animal)
+        if (byId.remove(animal.data.id, animal)) ownership()?.detached(animal.data.id, OwnerStatus.UNLOADED)
         changes.add(entity.uniqueId)
     }
 
@@ -355,7 +357,13 @@ public class AnimalBinder(
 
     /** Applies the new content to the loaded animals: species that left freeze them, returned ones wake them. */
     public fun refresh() {
-        live.values.forEach { animal -> onBody(animal) { apply(animal) } }
+        live.values.forEach { animal ->
+            onBody(animal) {
+                val frozen = animal.since == null
+                apply(animal)
+                if (frozen && animal.since != null) ownership()?.bound(animal.data)
+            }
+        }
     }
 
     @Volatile
@@ -659,6 +667,8 @@ public class AnimalBinder(
     private fun owned(id: UUID): LiveAnimal? =
         byId[id]?.takeIf { !scheduler.independentRegions || scheduler.owns(it.body) }
 
+    private fun ownership(): OwnershipLifecycle? = modules().firstNotNullOfOrNull { it as? OwnershipLifecycle }
+
     private fun track(entity: Entity): LiveAnimal? {
         val data = reader.read(entity) ?: return null
         val animal = LiveAnimal(entity, data, clock.tick, serverTick)
@@ -668,6 +678,7 @@ public class AnimalBinder(
         val events = catchUp(animal)
         return animal.takeUnless { it.finished }?.also {
             apply(it)
+            if (it.since != null) ownership()?.bound(it.data)
             it.brain?.inbox?.addAll(events)
         }
     }
@@ -786,6 +797,7 @@ public class AnimalBinder(
         val spec = reader.spec(animal.data)
         if (spec == null) {
             animal.save(codec, clock.tick)
+            if (animal.since != null) ownership()?.detached(animal.data.id, OwnerStatus.UNKNOWN)
             animal.since = null
             animal.brain?.let { behaviors?.detach(it) }
             animal.brain = null

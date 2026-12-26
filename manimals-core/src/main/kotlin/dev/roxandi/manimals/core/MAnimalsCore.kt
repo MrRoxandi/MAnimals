@@ -590,7 +590,7 @@ public class MAnimalsCore(
         val database = Database.open(settings, contentRoot, gameClock.tick, log) ?: return
         databaseValue = database
         pedigreeValue = SqlPedigree(database)
-        ownerIndexValue = SqlOwnerIndex(database)
+        ownerIndexValue = SqlOwnerIndex(database, log)
         storedValue = SqlStoredAnimals(database)
     }
 

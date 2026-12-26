@@ -42,3 +42,23 @@ whistle:
 A player owns as many animals as the largest `manimals.limit.<n>` permission they have, or `limits.default`. Taming
 and births are refused when the limit of the player or of the chunk is reached. The database table `owners_index`
 holds the owner, species, name and last position of every owned animal; the whistle and `/animals` use it.
+
+The list loads in the background on join or first lookup. `/animals` distinguishes a list that is still loading,
+an unavailable index and a successfully loaded empty list. Retry after a loading or availability message.
+Purchases, transfers and taming require a known count, including for offline buyers. If a database write fails,
+check the server log for the animal ID. The next index read retries the latest pending change for that animal.
+Pending retries are held in memory. When a body loads, its live owner and name refresh the index.
+Unloading a chunk or failing to find a body keeps the record.
+
+### Reading the list from an addon
+
+Use `ownership.ownedState(playerId)` for an immediate result, or `ownership.getOwned(playerId)` for a
+`CompletionStage<OwnerRead>` that waits for the pending query. Never block the game thread on the stage.
+Only `OwnerRead.Ready` has a `list`. The other states are `Loading` and `Unavailable`.
+The older `owned(playerId)` returns an empty list in both cases.
+
+Each record has an `entry`, a `status` and a process-local `revision`. `ACTIVE` means the body was bound,
+`UNLOADED` means it detached and `STORED` means storage was confirmed. A row without a confirmed observation
+is `UNKNOWN`, including after a restart. Confirmed death (`DECEASED`) removes the row from the collection.
+Callbacks may run on a worker. Schedule actions on the owning thread, compare the current revision and check
+the live animal ID, owner and access again before changing anything.

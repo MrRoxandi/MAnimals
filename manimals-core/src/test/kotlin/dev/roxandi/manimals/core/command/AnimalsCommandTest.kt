@@ -10,6 +10,7 @@ import dev.roxandi.manimals.api.MAnimals
 import dev.roxandi.manimals.api.Modules
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.OwnedAnimal
+import dev.roxandi.manimals.api.OwnerRead
 import dev.roxandi.manimals.api.Ownership
 import dev.roxandi.manimals.api.Spawner
 import dev.roxandi.manimals.api.Species
@@ -44,6 +45,9 @@ private class FakeOwnership(
     var works = true
     var summoned = true
     var manage = true
+    var result: OwnerRead? = null
+
+    override fun ownedState(player: UUID): OwnerRead = result ?: super.ownedState(player)
 
     override fun can(
         animal: Animal,
@@ -156,9 +160,10 @@ class AnimalsCommandTest {
         if (server.worlds.isEmpty()) server.addSimpleWorld("farm")
         if (load && server.getEntity(BODY_ID) == null) server.registerEntity(HorseMock(server, BODY_ID))
         val player = server.addPlayer()
+        val bond = taming ?: mockk<Taming>().also { every { it.owner(any()) } returns player.uniqueId }
         return Triple(
             AnimalsCommand(
-                ServicesStub(ownership, OwnedPet(), petService, storageService, cosmeticsService, skinsService, taming),
+                ServicesStub(ownership, OwnedPet(), petService, storageService, cosmeticsService, skinsService, bond),
                 server,
                 { animal, sender, done -> done(storageService?.store(animal, sender) != null) },
             ) {
@@ -170,6 +175,32 @@ class AnimalsCommandTest {
     }
 
     private fun text(lines: List<String>) = lines.joinToString("\n")
+
+    @Test
+    fun `loading and unavailable have distinct replies for lists and indexed commands`() {
+        val ownership = FakeOwnership(mutableListOf())
+        val (command, player) = setup(ownership)
+        val empty = command.handle(player, emptyList())
+        ownership.result = OwnerRead.Loading
+        val loading = command.handle(player, emptyList())
+        assertEquals(loading, command.handle(player, listOf("release", "1")))
+        ownership.result = OwnerRead.Unavailable
+        val unavailable = command.handle(player, emptyList())
+        assertEquals(unavailable, command.handle(player, listOf("store", "1")))
+        assertEquals(3, setOf(empty, loading, unavailable).size)
+    }
+
+    @Test
+    fun `a stale list cannot rename release or grant access after transfer`() {
+        val ownership = FakeOwnership(mutableListOf(entry("Bella")))
+        val taming = mockk<Taming>()
+        every { taming.owner(any()) } returns UUID(3, 5)
+        val (command, player) = setup(ownership, taming = taming)
+        for (sub in listOf("name", "release", "access")) {
+            command.handle(player, listOf(sub, "1", "add", player.name))
+        }
+        assertTrue(ownership.calls.isEmpty())
+    }
 
     @Test
     fun `the list uses the containing block west and north of zero`() {

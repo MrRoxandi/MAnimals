@@ -7,6 +7,7 @@ import dev.roxandi.manimals.api.AnimalBirthEvent
 import dev.roxandi.manimals.api.AnimalBondChangeEvent
 import dev.roxandi.manimals.api.AnimalControl
 import dev.roxandi.manimals.api.AnimalModule
+import dev.roxandi.manimals.api.AnimalOwnershipTransfer
 import dev.roxandi.manimals.api.AnimalTameEvent
 import dev.roxandi.manimals.api.Animals
 import dev.roxandi.manimals.api.BondReasons
@@ -22,6 +23,8 @@ import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.Offspring
 import dev.roxandi.manimals.api.OwnedAnimal
 import dev.roxandi.manimals.api.OwnerIndex
+import dev.roxandi.manimals.api.OwnerRead
+import dev.roxandi.manimals.api.OwnerStatus
 import dev.roxandi.manimals.api.Parents
 import dev.roxandi.manimals.api.Reproduction
 import dev.roxandi.manimals.api.SimulationTurn
@@ -275,6 +278,144 @@ private class Rig :
 }
 
 class OwnershipModuleTest {
+    @Test
+    fun `missing body changes only the observation and retains the SQL entry`() {
+        val rig = Rig()
+        val module = module(rig)
+        val player = rig.server.addPlayer()
+        val pony = rig.add(1)
+        assertTrue(rig.taming.tame(pony, player.uniqueId, "feeding", 90.0))
+        module.detached(pony.id, OwnerStatus.UNLOADED)
+        rig.animals.remove(pony.id)
+        var summoned: Boolean? = null
+        module.summon(pony.id, player) { summoned = it }
+        assertEquals(false, summoned)
+        rig.taming.owners.remove(pony.id)
+        module.bond(AnimalBondChangeEvent(pony, 90.0, 0.0, BondReasons.RELEASED))
+        val row = (module.ownedState(player.uniqueId) as OwnerRead.Ready).list.single()
+        assertEquals(OwnerStatus.UNKNOWN, row.status)
+        assertEquals(row.entry, rig.index.get(pony.id))
+    }
+
+    @Test
+    fun `a queued whistle cannot survive transfer away and back to the same owner`() {
+        val rig = Rig()
+        val actions = ArrayDeque<() -> Unit>()
+        val module = module(rig, schedule = { _, action -> actions.addLast(action) })
+        val player = rig.server.addPlayer()
+        val other = rig.server.addPlayer()
+        val pony = rig.add(1, at = 100.0)
+        assertTrue(rig.taming.tame(pony, player.uniqueId, "feeding", 90.0))
+        var result: Boolean? = null
+        module.summon(pony.id, player) { result = it }
+        for (next in listOf(other, player)) {
+            val previous = rig.taming.owners.put(pony.id, next.uniqueId)
+            module.transferred(AnimalOwnershipTransfer(pony, checkNotNull(previous), next.uniqueId))
+        }
+        actions.single()()
+        assertEquals(false, result)
+        assertEquals(100.0, rig.body(pony)?.location?.x)
+    }
+
+    @Test
+    fun `rejoining drops a late read even if the old task runs last`() {
+        val rig = Rig()
+        val tasks = ArrayDeque<() -> Unit>()
+        val reads = OwnerReads(rig::ownerIndex, tasks::addLast) {}
+        val owner = UUID(1, 2)
+        reads.join(owner)
+        val stale = reads.get(owner).toCompletableFuture()
+        reads.leave(owner)
+        reads.join(owner)
+        tasks.removeLast()()
+        rig.index.beforeRead = { error("stale read") }
+        tasks.removeFirst()()
+        assertEquals(OwnerRead.Unavailable, stale.getNow(null))
+        assertTrue((reads.state(owner) as OwnerRead.Ready).list.isEmpty())
+    }
+
+    @Test
+    fun `failed join and shutdown never publish an empty collection or complete a later session`() {
+        val rig = Rig()
+        val reads = ArrayDeque<() -> Unit>()
+        val module = module(rig, runAsync = reads::addLast)
+        val player = rig.server.addPlayer()
+        val owner = player.uniqueId
+        val pending = module.getOwned(owner).toCompletableFuture()
+        assertEquals(OwnerRead.Loading, module.ownedState(owner))
+        assertFalse(pending.isDone)
+        rig.index.beforeRead = { error("connection lost") }
+        reads.removeFirst()()
+        assertEquals(OwnerRead.Unavailable, pending.getNow(null))
+        assertEquals(OwnerRead.Unavailable, module.ownedState(owner))
+        val retry = module.getOwned(owner).toCompletableFuture()
+        rig.index.beforeRead = {}
+        reads.removeFirst()()
+        assertTrue((retry.getNow(null) as OwnerRead.Ready).list.isEmpty())
+        val old = module.getOwned(UUID(4, 4)).toCompletableFuture()
+        module.onDisable()
+        reads.removeFirst()()
+        assertEquals(OwnerRead.Unavailable, old.getNow(null))
+        assertEquals(OwnerRead.Unavailable, module.ownedState(owner))
+    }
+
+    @Test
+    fun `binding repairs a stale owner and late transfer cannot undo it or erase grants`() {
+        val rig = Rig()
+        val previous = rig.server.addPlayer().uniqueId
+        val actual = rig.server.addPlayer().uniqueId
+        val pony = rig.add(1)
+        rig.index.put(OwnedAnimal(pony.id, previous, HORSE, null, null, 0.0, 0.0, 0.0, 1))
+        val module = module(rig)
+
+        fun record(owner: UUID) = (module.ownedState(owner) as OwnerRead.Ready).list.single()
+        assertEquals(OwnerStatus.UNKNOWN, record(previous).status)
+        rig.taming.owners[pony.id] = actual
+        module.bound(pony)
+        assertTrue(module.owned(previous).isEmpty())
+        val active = record(actual)
+        assertEquals(OwnerStatus.ACTIVE, active.status)
+        assertTrue(module.grant(pony, previous, setOf(AccessRights.FEED)))
+        module.transferred(AnimalOwnershipTransfer(pony, actual, previous))
+        assertEquals(actual, rig.index.get(pony.id)?.owner)
+        assertTrue(previous in module.access(pony))
+        module.detached(pony.id, OwnerStatus.UNLOADED)
+        assertEquals(OwnerStatus.UNLOADED, record(actual).status)
+        assertTrue(record(actual).revision > active.revision)
+        assertEquals(actual, rig.index.get(pony.id)?.owner)
+    }
+
+    @Test
+    fun `cold offline lookups queue one read and deny purchases until it completes`() {
+        val rig = Rig()
+        val reads = ArrayDeque<() -> Unit>()
+        val module = module(rig, runAsync = reads::addLast)
+        val owner = UUID(7, 7)
+        val pony = rig.add(1)
+        var queries = 0
+        rig.index.beforeRead = { queries++ }
+        module.owned(owner)
+        assertFalse(rig.taming.tame(pony, owner, "purchase", 0.0))
+        assertEquals(0, queries)
+        reads.single()()
+        assertEquals(1, queries)
+        assertTrue(rig.taming.tame(pony, owner, "purchase", 0.0))
+    }
+
+    @Test
+    fun `unavailable index cannot rename or release a live animal`() {
+        val rig = Rig()
+        val module = module(rig)
+        val owner = rig.server.addPlayer().uniqueId
+        val pony = rig.add(1)
+        assertTrue(rig.taming.tame(pony, owner, "feeding", 80.0))
+        rig.indexAvailable = false
+        assertFalse(module.rename(pony, "Changed"))
+        assertFalse(module.release(pony))
+        assertEquals(owner, rig.taming.owner(pony))
+        assertNull((rig.data[pony.id] as OwnershipState).name)
+    }
+
     @Test
     fun `manage without feed reaches bags and tools but never food`() {
         val rig = ModuleRig()
@@ -639,7 +780,8 @@ class OwnershipModuleTest {
         animals.put(second.copy(x = 9.0, since = 50), false)
         animals.put(third.copy(since = 60), true)
         animals.loaded(listOf(first, second, third))
-        assertEquals(listOf(second.copy(x = 9.0), third.copy(since = 60)), animals.list())
+        val list = (animals.state() as OwnerRead.Ready).list
+        assertEquals(listOf(second.copy(x = 9.0), third.copy(since = 60)), list.map { it.entry })
     }
 
     @Test

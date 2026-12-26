@@ -3,11 +3,21 @@ package dev.roxandi.manimals.api
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.util.UUID
 
 class OwnershipApiTest {
+    @Test
+    fun `ready owns an immutable snapshot independent of the source list`() {
+        val source = mutableListOf(OwnerRecord(entry, OwnerStatus.ACTIVE, 1))
+        val ready = OwnerRead.Ready(source)
+        source.clear()
+        assertEquals(entry, ready.list.single().entry)
+        assertThrows(UnsupportedOperationException::class.java) { (ready.list as MutableList).clear() }
+    }
+
     private val entry =
         OwnedAnimal(UUID(1, 1), UUID(2, 2), NamespacedId.of("horse"), "Bella", UUID(3, 3), 1.0, 2.0, 3.0, 4)
 
@@ -29,6 +39,7 @@ class OwnershipApiTest {
                 override fun get(animal: UUID) = entries[animal]
             }
         index.position(entry)
+        assertTrue(index.available())
         assertEquals(entry, index.get(entry.id))
     }
 

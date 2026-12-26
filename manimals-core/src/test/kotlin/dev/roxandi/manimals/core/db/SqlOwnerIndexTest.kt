@@ -4,11 +4,14 @@ import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.OwnedAnimal
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
+import java.sql.DriverManager
 import java.util.UUID
 
 @Tag("R-OWN-05")
@@ -30,6 +33,42 @@ class SqlOwnerIndexTest {
     }
 
     private val owner = UUID(0, 1)
+
+    @Test
+    fun `failed transfer is retried before a read and never replaces an even newer change`() {
+        val index = index()
+        val db = checkNotNull(database)
+        index.put(entry(1))
+        db.read {
+            exec("CREATE TRIGGER offline BEFORE UPDATE ON owners_index BEGIN SELECT RAISE(FAIL, 'offline'); END")
+        }
+        val next = entry(1, since = 12).copy(owner = UUID(0, 3))
+        index.put(next)
+        db.read { exec("DROP TRIGGER offline") }
+        assertFalse(index.available())
+        assertEquals(listOf(next), index.of(next.owner))
+        assertTrue(index.available())
+        index.remove(next.id)
+        assertTrue(index.of(next.owner).isEmpty())
+    }
+
+    @Test
+    fun `SQLite uses the owner index`() {
+        val index = index()
+        index.put(entry(1))
+        assertEquals(1, index.of(owner).size)
+        assertTrue(ownerPlan(DatabaseSettings(), folder, owner).contains("owners_index_owner"))
+    }
+
+    @Test
+    fun `reconciliation replaces a stale owner without inheriting their ownership date`() {
+        val index = index()
+        index.put(entry(1))
+        val actual = entry(1, since = 27).copy(owner = UUID(8, 9))
+        index.position(actual)
+        assertEquals(emptyList<OwnedAnimal>(), index.of(owner))
+        assertEquals(actual, index.get(actual.id))
+    }
 
     private fun entry(
         id: Long,
@@ -91,5 +130,27 @@ class SqlOwnerIndexTest {
             )
         }
         assertNull(index.get(UUID(1, 7)))
+        assertTrue(runCatching { index.of(owner) }.isFailure)
+    }
+}
+
+internal fun ownerPlan(
+    settings: DatabaseSettings,
+    folder: Path,
+    owner: UUID,
+): String {
+    val explain = if (settings.type == DatabaseType.SQLITE) "EXPLAIN QUERY PLAN" else "EXPLAIN"
+    val sql = "$explain SELECT * FROM owners_index WHERE owner = ? ORDER BY since_tick"
+    return DriverManager.getConnection(settings.url(folder), settings.user, settings.password).use { connection ->
+        connection.prepareStatement(sql).use { statement ->
+            statement.setString(1, owner.toString())
+            statement.executeQuery().use { rows ->
+                buildString {
+                    while (rows.next()) {
+                        for (column in 1..rows.metaData.columnCount) append("${rows.getString(column)} ")
+                    }
+                }
+            }
+        }
     }
 }

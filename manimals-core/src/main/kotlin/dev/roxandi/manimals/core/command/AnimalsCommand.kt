@@ -4,6 +4,7 @@ import dev.roxandi.manimals.api.AccessRights
 import dev.roxandi.manimals.api.Animal
 import dev.roxandi.manimals.api.MAnimals
 import dev.roxandi.manimals.api.OwnedAnimal
+import dev.roxandi.manimals.api.OwnerRead
 import dev.roxandi.manimals.api.Ownership
 import dev.roxandi.manimals.core.i18n.Localization
 import org.bukkit.Server
@@ -32,20 +33,36 @@ internal class AnimalsCommand(
         sender: CommandSender,
         args: List<String>,
     ): List<String> {
+        if (sender !is Player) return text("animals.playerOnly", sender)
         val ownership = core.ownership()
-        return when {
-            sender !is Player -> text("animals.playerOnly", sender)
-            ownership == null -> text("animals.off", sender)
-            args.isEmpty() || args[0].equals("list", ignoreCase = true) -> list(sender, ownership)
-            else -> one(sender, ownership, args)
+        return when (val state = ownership?.ownedState(sender.uniqueId)) {
+            null -> {
+                text("animals.off", sender)
+            }
+
+            OwnerRead.Loading -> {
+                text("animals.loading", sender)
+            }
+
+            OwnerRead.Unavailable -> {
+                text("animals.unavailable", sender)
+            }
+
+            is OwnerRead.Ready -> {
+                val owned = state.list.map { it.entry }
+                if (args.isEmpty() || args[0].equals("list", ignoreCase = true)) {
+                    list(sender, owned)
+                } else {
+                    one(sender, ownership, args, owned)
+                }
+            }
         }
     }
 
     private fun list(
         sender: Player,
-        ownership: Ownership,
+        owned: List<OwnedAnimal>,
     ): List<String> {
-        val owned = ownership.owned(sender.uniqueId)
         if (owned.isEmpty()) return text("animals.empty", sender)
         return owned.mapIndexed { index, entry ->
             lang().line(
@@ -67,11 +84,12 @@ internal class AnimalsCommand(
         sender: Player,
         ownership: Ownership,
         args: List<String>,
+        owned: List<OwnedAnimal>,
     ): List<String> {
         val sub = args[0].lowercase()
         if (sub !in SUBS || args.size < 2) return text("animals.usage", sender)
-        if (sub == "command" || sub == "store") return manage(sender, ownership, args)
-        val entry = pick(ownership.owned(sender.uniqueId), args[1]) ?: return text("animals.notOwned", sender)
+        if (sub == "command" || sub == "store") return manage(sender, ownership, args, owned)
+        val entry = pick(owned, args[1]) ?: return text("animals.notOwned", sender)
         val name = label(entry)
         if (sub == "whistle") {
             ownership.summon(entry.id, sender) { ok ->
@@ -84,6 +102,7 @@ internal class AnimalsCommand(
             return emptyList()
         }
         val animal = core.animals().loaded(entry.id) ?: return text("animals.notLoaded", sender)
+        if (core.taming()?.owner(animal) != sender.uniqueId) return text("animals.notOwned", sender)
         val rest = args.drop(2)
         return when (sub) {
             "equip" -> {
@@ -129,16 +148,18 @@ internal class AnimalsCommand(
         sender: Player,
         ownership: Ownership,
         args: List<String>,
+        owned: List<OwnedAnimal>,
     ): List<String> {
         val key = args[1]
         val id = fullId(key)
-        val entry = if (id == null) pick(ownership.owned(sender.uniqueId), key) else null
+        val entry = if (id == null) pick(owned, key) else null
         val target = id ?: entry?.id ?: return text("animals.notOwned", sender)
         val animal =
             core.animals().loaded(target)
                 ?: return text(if (entry == null) "animals.notOwned" else "animals.notLoaded", sender)
         // Wild animals allow ordinary interactions but have no manager.
-        if (id != null && core.taming()?.owner(animal) == null) return text("animals.notOwned", sender)
+        val owner = core.taming()?.owner(animal) ?: return text("animals.notOwned", sender)
+        if (entry != null && owner != sender.uniqueId) return text("animals.notOwned", sender)
         if (!ownership.can(animal, sender.uniqueId, AccessRights.MANAGE)) return text("animals.notOwned", sender)
         val name = entry?.let(::label) ?: animal.species.path
         if (args[0].equals("command", ignoreCase = true)) {
