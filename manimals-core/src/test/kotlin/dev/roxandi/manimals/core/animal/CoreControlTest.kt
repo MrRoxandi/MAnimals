@@ -6,6 +6,8 @@ import dev.roxandi.manimals.api.AnimalCommandCompleted
 import dev.roxandi.manimals.api.AnimalModule
 import dev.roxandi.manimals.api.AnimalProfileChanged
 import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.api.OwnerStatus
+import dev.roxandi.manimals.api.OwnershipLifecycle
 import dev.roxandi.manimals.api.PetCommandExecution
 import dev.roxandi.manimals.api.PetCommandFailure
 import dev.roxandi.manimals.api.PetCommandResult
@@ -21,6 +23,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.mockbukkit.mockbukkit.MockBukkit
+import java.util.UUID
 
 private const val SPECIES =
     """
@@ -43,6 +46,27 @@ private const val STAY =
     """
 
 private const val PET = "capabilities: {behavior: true, taming: true, ownership: true, pet: true}"
+
+private class CheckpointObserver(
+    private val checkpoint: (Animal) -> Unit,
+) : AnimalModule,
+    OwnershipLifecycle {
+    override val id = NamespacedId.of("checkpoint")
+    val ownership = mutableListOf<String>()
+
+    override fun onCheckpoint(animal: Animal) = checkpoint(animal)
+
+    override fun bound(animal: Animal) {
+        ownership += "bound:${animal.profile.id}"
+    }
+
+    override fun detached(
+        animal: UUID,
+        status: OwnerStatus,
+    ) {
+        ownership += status.name
+    }
+}
 
 class CoreControlTest {
     @Test
@@ -144,12 +168,106 @@ class CoreControlTest {
     }
 
     @Test
+    fun `a reload during the second checkpoint reports the saved profile and its current policy once`() {
+        val files = mutableMapOf("species/horse.yml" to SPECIES, "profiles/pet.yml" to PET)
+        BehaviorRig(files).use { rig ->
+            assertFalse(rig.load().failed)
+            val body = rig.spawn("horse")
+            val animal = checkNotNull(rig.binder.get(body))
+            val changes = rig.profileChanges()
+            val checkpoints = mutableListOf<String>()
+            val observer =
+                CheckpointObserver {
+                    checkpoints += it.profile.id
+                    if (checkpoints.size == 2) {
+                        check(!rig.reload(mapOf("profiles/pet.yml" to "capabilities: {}")).failed)
+                    }
+                }
+            rig.modules += observer
+            val changed = rig.binder.policies.change(animal, "pet")
+            val saved = checkNotNull(IndividualCodec().read(body.persistentDataContainer))
+            val current = checkNotNull(rig.binder.loaded(animal.id))
+            assertEquals(listOf("legacy", "pet"), checkpoints)
+            assertEquals("pet", saved.profile.id)
+            assertEquals("pet", current.profile.id)
+            assertFalse(current.profile.allows("behavior"))
+            assertNull(rig.behaviors.brain(body))
+            assertTrue(changed)
+            val event = changes.single()
+            assertEquals(animal.id, event.id)
+            assertEquals(animal.profile, event.previous)
+            assertEquals(current.profile, event.current)
+            assertEquals(listOf("bound:pet"), observer.ownership)
+        }
+    }
+
+    @Test
+    fun `unloading during the destination checkpoint preserves the commit without rebinding ownership`() {
+        val files = mutableMapOf("species/horse.yml" to SPECIES, "profiles/pet.yml" to PET)
+        BehaviorRig(files).use { rig ->
+            assertFalse(rig.load().failed)
+            val body = rig.spawn("horse")
+            val animal = checkNotNull(rig.binder.get(body))
+            val changes = rig.profileChanges()
+            val observer = CheckpointObserver { if (it.profile.id == "pet") rig.binder.release(body) }
+            rig.modules += observer
+            val changed = rig.binder.policies.change(animal, "pet")
+            assertNull(rig.binder.loaded(animal.id))
+            assertNull(rig.behaviors.brain(body))
+            assertEquals(listOf("UNLOADED"), observer.ownership)
+            val saved = checkNotNull(IndividualCodec().read(body.persistentDataContainer))
+            assertEquals("pet", saved.profile.id)
+            assertTrue(changed)
+            assertEquals("pet", changes.single().current.id)
+        }
+    }
+
+    @Test
+    fun `unloading during destination visibility cannot attach a brain to the released body`() {
+        val files = mutableMapOf("species/horse.yml" to SPECIES, "profiles/pet.yml" to PET)
+        BehaviorRig(files).use { rig ->
+            assertFalse(rig.load().failed)
+            val body = rig.spawn("horse")
+            val animal = checkNotNull(rig.binder.get(body))
+            val changes = rig.profileChanges()
+            val policies = rig.binder.policies
+            val restriction =
+                policies.restrict { _, action, _ ->
+                    if (action == ProfileAction.VISIBILITY) rig.binder.release(body)
+                    true
+                }
+            restriction.use {
+                val changed = policies.change(animal, "pet")
+                assertNull(rig.binder.loaded(animal.id))
+                assertNull(rig.behaviors.brain(body))
+                assertTrue(changed)
+                assertEquals("pet", changes.single().current.id)
+            }
+        }
+    }
+
+    private fun BehaviorRig.profileChanges(): List<AnimalProfileChanged> {
+        val changes = mutableListOf<AnimalProfileChanged>()
+        mock.pluginManager.registerEvents(
+            object : Listener {
+                @EventHandler
+                fun changed(event: AnimalProfileChanged) {
+                    changes += event
+                }
+            },
+            MockBukkit.createMockPlugin(),
+        )
+        return changes
+    }
+
+    @Test
     fun `unloading during the initial checkpoint aborts the profile change and attachment`() {
         val files = mutableMapOf("species/horse.yml" to SPECIES, "profiles/pet.yml" to PET)
         BehaviorRig(files).use { rig ->
             assertFalse(rig.load().failed)
             val body = rig.spawn("horse")
             val animal = checkNotNull(rig.binder.get(body))
+            val changes = rig.profileChanges()
             rig.modules +=
                 object : AnimalModule {
                     override val id = NamespacedId.of("unload")
@@ -159,6 +277,7 @@ class CoreControlTest {
                     }
                 }
             assertFalse(rig.binder.policies.change(animal, "pet"))
+            assertTrue(changes.isEmpty())
             assertNull(rig.binder.loaded(animal.id))
             assertNull(rig.behaviors.brain(body))
         }
