@@ -54,8 +54,10 @@ Use `*` for any installed version, an exact version, or a numeric comparison (`>
 Plugin names are case-insensitive. Missing, disabled, incompatible or cyclic dependencies skip the
 affected packs with `MA-CFG-040`. Check `/ma pack info sky` for the reason.
 
-On successful compilation MAnimals copies `.bbmodel` files to `plugins/BetterModel/models/sky/`
-and `.yml` files to `plugins/CraftEngine/resources/sky/configuration/`, keeping their subfolders.
+With BetterModel enabled, MAnimals copies `.bbmodel` files to `plugins/BetterModel/models/sky/`
+after successful compilation. Without it, MAnimals leaves that directory untouched. Omit
+`requires.bettermodel` if the pack also offers vanilla content that should remain available.
+CraftEngine `.yml` files go to `plugins/CraftEngine/resources/sky/configuration/`, keeping their subfolders.
 Existing files are preserved. Review and remove obsolete copies yourself before upgrading assets;
 reload the corresponding plugin and regenerate its resource pack as needed.
 

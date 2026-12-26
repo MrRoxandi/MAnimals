@@ -48,7 +48,6 @@ open class MAnimalsPlugin : JavaPlugin() {
     }
 
     override fun onEnable() {
-        // A server cannot enable the plugin without BetterModel; only the tests run without it.
         if (server.pluginManager.isPluginEnabled("BetterModel")) {
             val backend = BetterModelBackend { logger.warning(it) }
             backend.filterViewers(this) { viewer ->

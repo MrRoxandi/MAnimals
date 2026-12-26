@@ -53,7 +53,8 @@ Edit the files in `plugins/MAnimals/` and apply them with `/ma reload`.
 ## Requirements
 
 - Paper 1.21.4+ or 26.x, Java 25
-- [BetterModel](https://modrinth.com/plugin/bettermodel) 3.8.0+
+- The vanilla cat works with MAnimals alone. Custom models and carrier species such as the pigeon
+  need [BetterModel](https://modrinth.com/plugin/bettermodel) 3.8.0+, model files and a configured client pack.
 
 Optional: CustomCrops, MarriageMaster, WorldGuard, RealisticSeasons, CraftEngine (items and blocks), RoseLoot (loot tables), PlaceholderAPI, MiniPlaceholders.
 

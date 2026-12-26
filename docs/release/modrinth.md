@@ -16,7 +16,7 @@ the repository; paste it into the description of the project.
 
 ## Dependencies on the version page
 
-Required: BetterModel. Optional: CustomCrops, MarriageMaster, WorldGuard, RealisticSeasons, CraftEngine, RoseLoot, PlaceholderAPI and MiniPlaceholders.
+Optional: BetterModel (custom models and carriers), CustomCrops, MarriageMaster, WorldGuard, RealisticSeasons, CraftEngine, RoseLoot, PlaceholderAPI and MiniPlaceholders.
 
 
 Project pages: [Modrinth](https://modrinth.com/project/QY8XkTGC) and [Hangar](https://hangar.papermc.io/MrRoxandi/MAnimals).

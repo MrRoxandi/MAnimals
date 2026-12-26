@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
@@ -90,11 +91,16 @@ class ModelReadinessTest {
     @Test
     @Tag("MA-S01")
     fun `the cat needs no pack and the four pigeon assets follow their own breeds`() {
+        assertThrows(ClassNotFoundException::class.java) {
+            MAnimalsPlugin::class.java.classLoader.loadClass("kr.toxicity.model.api.BetterModel")
+        }
         val server = MockBukkit.mock(PetServer())
         try {
             val world = FarmWorld(server).also(server::addWorld)
             val plugin = MockBukkit.load(MAnimalsPlugin::class.java)
+            assertTrue(plugin.isEnabled)
             val core = plugin.core
+            assertNull(core.models)
             val player = server.addPlayer()
             val at = world.spawnLocation
             player.teleport(at)
@@ -103,7 +109,9 @@ class ModelReadinessTest {
             val readiness = core.modelReadiness()
             assertEquals(ModelStatus.VANILLA, readiness.check(cat, null, player.uniqueId))
             assertNotNull(core.spawner().spawn(cat, at))
+            assertEquals(ModelStatus.BACKEND_UNAVAILABLE, readiness.check(bird, "rock", player.uniqueId))
             assertNull(core.spawner().spawn(bird, at, "rock"))
+            assertFalse(world.entities.any { it is PigMock && it.isValid })
             val pack = UUID(1, 2)
             plugin.dataFolder.resolve("config.yml").writeText("model_readiness: { pack_id: '$pack' }")
             assertFalse(core.reload().failed)

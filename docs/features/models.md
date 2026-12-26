@@ -1,11 +1,12 @@
 # Models
 
-[BetterModel](https://github.com/toxicity188/BetterModel) 3.8.0 or newer draws the animals. Put the `.bbmodel` files
+The built-in cat and other vanilla bodies work without BetterModel or a custom pack.
+For custom models and carriers such as pigeons, install
+[BetterModel](https://github.com/toxicity188/BetterModel) 3.8.0 or newer. Put the `.bbmodel` files
 into `plugins/BetterModel/models/` and run `/bettermodel reload`; players need BetterModel's resource pack.
 
 ## Client pack
 
-BetterModel remains a required plugin. The built-in cat works without a custom client pack.
 For custom models, include the assets in one distributed pack. Set its actual UUID in
 `plugins/MAnimals/config.yml` and run `/ma reload`. Example:
 

@@ -28,7 +28,7 @@ Add [farm species](docs/configuration/species.md#optional-species) or enable
 [roleplay](docs/features/roleplay.md) when they fit your server.
 
 Under the hood the body of an animal stays a vanilla entity, so it plays nicely with the rest of
-your server. Models are drawn by [BetterModel](https://github.com/toxicity188/BetterModel), and every
+your server. [BetterModel](https://github.com/toxicity188/BetterModel) adds custom models. Every
 species, behaviour and recipe is plain YAML that you can change without touching code.
 
 ## Features
@@ -72,8 +72,9 @@ species, behaviour and recipe is plain YAML that you can change without touching
 ## Quick start
 
 1. Run Paper 1.21.4+ or 26.x with Java 25. Folia is [not enabled](docs/development/region-scheduling.md).
-2. With the server stopped, place [BetterModel](https://github.com/toxicity188/BetterModel) 3.8.0+ and
-   `MAnimals-0.2.0.jar` in `plugins/`. Follow the [model guide](docs/features/models.md) for custom visuals.
+2. With the server stopped, put the MAnimals JAR in `plugins/`. The vanilla cat needs no other plugin.
+   For custom models and carriers such as the pigeon, install BetterModel 3.8.0+ and
+   [configure the models and client pack](docs/features/models.md).
 3. Start the server. As an operator, run `/ma validate`, then `/ma spawn cat`. Look at the cat and run `/ma inspect`.
 4. Edit [configuration](docs/configuration/config.md) in `plugins/MAnimals/`. Run `/ma validate` before `/ma reload`.
 
