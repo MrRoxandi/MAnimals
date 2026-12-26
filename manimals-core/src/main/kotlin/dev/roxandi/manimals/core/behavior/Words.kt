@@ -9,6 +9,7 @@ import dev.roxandi.manimals.engine.behavior.BehaviorWord
 import dev.roxandi.manimals.engine.behavior.BehaviorWordRegistry
 import dev.roxandi.manimals.engine.behavior.BehaviorWords
 import dev.roxandi.manimals.engine.behavior.WordArgsBuilder
+import dev.roxandi.manimals.engine.behavior.WordsOf
 import dev.roxandi.manimals.engine.behavior.wordChoice
 import dev.roxandi.manimals.engine.behavior.wordList
 import dev.roxandi.manimals.engine.behavior.wordSchema
@@ -251,7 +252,9 @@ private class StateWords(
     private val states: Registry<BehaviorStateType>,
 ) : BehaviorWords {
     override fun find(id: String): BehaviorWord? =
-        stateId(id)?.takeIf { states.get(it) != null }?.let { BehaviorWord(id) }
+        stateId(id)?.let(states::get)?.let { state ->
+            word(id) { state.parameterChoices.forEach { (key, values) -> optional(key, WordsOf(values)) } }
+        }
 
     override val ids: Set<String> get() = states.all().map { it.id.toString() }.toSet()
 

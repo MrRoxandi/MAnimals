@@ -719,9 +719,25 @@ class BehaviorCompiler(
                 wrong(node.pos, "params is a map of values of a state with class")
                 return emptyMap()
             }
-            return map.entries
-                .mapNotNull { (name, entry) -> textOf(entry.value)?.let { name to it } }
-                .toMap()
+            val fields =
+                registries.states
+                    .find(classId)
+                    ?.args
+                    ?.fields
+                    .orEmpty()
+            return buildMap {
+                for ((name, entry) in map.entries) {
+                    val value = textOf(entry.value) ?: continue
+                    val choices = fields[name]?.type as? WordsOf
+                    if (fields.isNotEmpty() && name !in fields) {
+                        wrong(entry.key.pos, "unknown parameter ${shorten(name)} for $classId")
+                    } else if (choices != null && value !in choices.options) {
+                        val message = "$classId.$name expected one of ${choices.options}, got ${shorten(value)}"
+                        wrong(entry.value.pos, message)
+                    }
+                    put(name, value)
+                }
+            }
         }
 
         private fun initial(

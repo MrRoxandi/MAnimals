@@ -64,12 +64,15 @@ public enum class Lod {
 }
 
 /**
- * A unit of the plugin, built in exactly like an addon: a built-in module and a third-party one implement the same
- * interface. The core registers every module in `onLoad` and then calls [onLoad]; after that the type registries are
- * frozen. [onEnable], [onReload] and [onDisable] follow the plugin lifecycle. [onSimulate] receives both regular
- * turns and catch-up turns; check [SimulationTurn.catchUp] to distinguish them.
+ * A built-in or external capability. [AnimalAddon] submits external modules before content compilation.
+ * The host calls [onLoad] in dependency order and then freezes the registries. [onEnable], [onReload]
+ * and [onDisable] follow the owning plugin's lifecycle. [onSimulate] receives both regular turns and
+ * catch-up turns; check [SimulationTurn.catchUp] to distinguish them.
  */
 public interface AnimalModule {
+    /** Assigned by the host for external modules. Null for built-ins and older implementations. */
+    public val origin: ModuleOrigin? get() = null
+
     /** The id of the module, such as `manimals:needs` or `truffles:hunting`. */
     public val id: NamespacedId
 

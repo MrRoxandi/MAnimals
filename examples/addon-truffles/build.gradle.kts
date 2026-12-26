@@ -10,3 +10,9 @@ dependencies {
     testImplementation(libs.paper.api)
     testImplementation(libs.mockk)
 }
+
+tasks.processResources {
+    val props = mapOf("version" to project.version.toString())
+    inputs.properties(props)
+    filesMatching(listOf("paper-plugin.yml", "plugin.yml")) { expand(props) }
+}

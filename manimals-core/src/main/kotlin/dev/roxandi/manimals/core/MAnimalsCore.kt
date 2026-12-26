@@ -472,13 +472,22 @@ public class MAnimalsCore(
 
     /** Registers [modules], calls their `onLoad` in dependency order and freezes the registries. */
     public fun onLoad(modules: List<AnimalModule>) {
+        loadBuiltins(modules)
+        freeze()
+    }
+
+    /** Paper loads dependent plugins after this step. Their registrations close before the first content load. */
+    public fun loadBuiltins(modules: List<AnimalModule>) {
         registries.placeholders.register(placeholders)
         registries.placeholderProviders.register(UnknownPlaceholders)
         modules.forEach(this.modules::register)
         val ordered = this.modules.resolve(moduleFiles.disabled(modules))
         ordered.forEach { it.onLoad(registries) }
         this.modules.loaded(ordered)
-        this.modules.freeze()
+    }
+
+    private fun freeze() {
+        modules.freeze()
         registries.freeze()
     }
 
@@ -489,6 +498,7 @@ public class MAnimalsCore(
 
     /** A failed first load must not redirect persistent writes to the default SQLite file. */
     public fun onEnable() {
+        freeze()
         gameClock.advance(clockFile.load())
         clockLoaded = true
         val report = loader.reload()
