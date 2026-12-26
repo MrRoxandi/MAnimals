@@ -46,8 +46,12 @@ holds the owner, species, name and last position of every owned animal; the whis
 The list loads in the background on join or first lookup. `/animals` distinguishes a list that is still loading,
 an unavailable index and a successfully loaded empty list. Retry after a loading or availability message.
 Purchases, transfers and taming require a known count, including for offline buyers. If a database write fails,
-check the server log for the animal ID. The next index read retries the latest pending change for that animal.
-Pending retries are held in memory. When a body loads, its live owner and name refresh the index.
+check the server log for the animal ID. The writer saves the latest pending change per animal in
+`owner-index-pending/` in the plugin data folder. The next index read retries and verifies these changes,
+including after a restart. Keep this folder with the database when backing up the server.
+If a record is damaged, incomplete or belongs to a different database, the index stays unavailable.
+Stop the server and check the database configuration and recovery files against your backup before restarting.
+Deleting pending files can lose ownership changes. When a body loads, its live owner and name refresh the index.
 Unloading a chunk or failing to find a body keeps the record.
 
 ### Reading the list from an addon

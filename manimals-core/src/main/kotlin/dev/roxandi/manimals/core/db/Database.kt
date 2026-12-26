@@ -7,6 +7,7 @@ import org.jetbrains.exposed.v1.jdbc.transactions.TransactionManager
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.UUID
 import org.jetbrains.exposed.v1.jdbc.Database as ExposedDatabase
 
 /**
@@ -16,6 +17,7 @@ import org.jetbrains.exposed.v1.jdbc.Database as ExposedDatabase
 public class Database private constructor(
     private val source: HikariDataSource,
     public val writer: DbWriter,
+    internal val ownerRecovery: OwnerRecovery,
 ) : AutoCloseable {
     private val exposed = ExposedDatabase.connect(source)
 
@@ -68,7 +70,8 @@ public class Database private constructor(
                     }
                 source = HikariDataSource(config)
                 Migrator.migrate(source, migrations, appliedAt, log)
-                Database(source, DbWriter())
+                val target = UUID.nameUUIDFromBytes(config.jdbcUrl.toByteArray())
+                Database(source, DbWriter(), OwnerRecovery(folder.resolve("owner-index-pending"), target))
             } catch (e: Exception) {
                 log("MAnimals: the database is off: ${e.message}")
                 source?.closeQuietly()

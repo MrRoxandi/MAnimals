@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import java.nio.file.Files
 import java.nio.file.Path
 import java.sql.DriverManager
 import java.util.UUID
@@ -26,22 +27,158 @@ class SqlOwnerIndexTest {
         database?.close()
     }
 
-    private fun index(): SqlOwnerIndex {
-        val open = checkNotNull(Database.open(DatabaseSettings(), folder))
+    private fun index(settings: DatabaseSettings = DatabaseSettings()): SqlOwnerIndex {
+        val open = checkNotNull(Database.open(settings, folder))
         database = open
         return SqlOwnerIndex(open)
     }
 
     private val owner = UUID(0, 1)
 
+    private fun restart(): SqlOwnerIndex {
+        checkNotNull(database).close()
+        return index()
+    }
+
+    private fun failUpdates() {
+        checkNotNull(database).read {
+            exec("CREATE TRIGGER offline BEFORE UPDATE ON owners_index BEGIN SELECT RAISE(FAIL, 'offline'); END")
+        }
+    }
+
+    @Test
+    fun `restart refuses a false empty collection until a failed transfer and rename commit`() {
+        val index = index()
+        index.put(entry(1))
+        index.put(entry(2))
+        failUpdates()
+        val transfer = entry(1, since = 17).copy(owner = UUID(0, 2))
+        val renamed = entry(2, "Hazel").copy(world = null)
+        index.put(transfer)
+        index.position(renamed.copy(since = 300))
+        val reopened = restart()
+        assertTrue(runCatching { reopened.of(transfer.owner) }.isFailure)
+        assertFalse(reopened.available())
+        checkNotNull(database).read { exec("DROP TRIGGER offline") }
+        assertEquals(listOf(transfer), reopened.of(transfer.owner))
+        assertTrue(reopened.available())
+        assertEquals(listOf(renamed), restart().of(owner))
+    }
+
+    @Test
+    fun `a newer owner before the first read supersedes a pending transfer across restarts`() {
+        val index = index()
+        index.put(entry(1))
+        failUpdates()
+        index.put(entry(1).copy(owner = UUID(0, 2)))
+        val reopened = restart()
+        checkNotNull(database).read { exec("DROP TRIGGER offline") }
+        val newest = entry(1, "Newest", 55).copy(owner = UUID(0, 3))
+        reopened.put(newest)
+        assertEquals(newest, restart().get(newest.id))
+    }
+
+    @Test
+    fun `a later name update retains the pending transfer date after restart`() {
+        val index = index()
+        index.put(entry(1))
+        failUpdates()
+        val transfer = entry(1, since = 17).copy(owner = UUID(0, 2))
+        index.put(transfer)
+        index.position(transfer.copy(name = "Hazel", since = 99))
+        val reopened = restart()
+        checkNotNull(database).read { exec("DROP TRIGGER offline") }
+        assertEquals(transfer.copy(name = "Hazel"), reopened.get(transfer.id))
+    }
+
+    @Test
+    fun `a bind back to the original owner after a failed transfer starts a new ownership period`() {
+        val index = index()
+        index.put(entry(1))
+        failUpdates()
+        index.put(entry(1, since = 17).copy(owner = UUID(0, 2)))
+        val latest = entry(1, since = 99)
+        index.position(latest)
+        val reopened = restart()
+        checkNotNull(database).read { exec("DROP TRIGGER offline") }
+        assertEquals(latest, reopened.get(latest.id))
+    }
+
+    @Test
+    fun `a different database cannot consume pending changes`() {
+        val index = index()
+        index.put(entry(1))
+        failUpdates()
+        val transfer = entry(1).copy(owner = UUID(0, 2))
+        index.put(transfer)
+        checkNotNull(database).close()
+        val other = index(DatabaseSettings(file = "other.db"))
+        assertTrue(runCatching { other.of(transfer.owner) }.isFailure)
+        assertFalse(other.available())
+        val original = restart()
+        checkNotNull(database).read { exec("DROP TRIGGER offline") }
+        assertEquals(transfer, original.get(transfer.id))
+    }
+
+    @Test
+    fun `a silently ignored retry cannot confirm a transfer or discard its replacement`() {
+        val index = index()
+        index.put(entry(1))
+        failUpdates()
+        index.put(entry(1).copy(owner = UUID(0, 2)))
+        val retry = restart()
+        val latest = entry(1, "Last", 61).copy(owner = UUID(0, 3))
+        retry.put(latest)
+        checkNotNull(database).read {
+            exec("DROP TRIGGER offline")
+            exec("CREATE TRIGGER offline BEFORE UPDATE ON owners_index BEGIN SELECT RAISE(IGNORE); END")
+        }
+        assertTrue(runCatching { retry.of(latest.owner) }.isFailure)
+        assertFalse(retry.available())
+        val reopened = restart()
+        checkNotNull(database).read { exec("DROP TRIGGER offline") }
+        assertEquals(listOf(latest), reopened.of(latest.owner))
+    }
+
+    @Test
+    fun `a failed removal survives restart without dropping an unrelated owner row`() {
+        val index = index()
+        index.put(entry(1))
+        index.put(entry(2))
+        checkNotNull(database).read {
+            exec("CREATE TRIGGER offline BEFORE DELETE ON owners_index BEGIN SELECT RAISE(FAIL, 'offline'); END")
+        }
+        index.remove(entry(1).id)
+        val reopened = restart()
+        checkNotNull(database).read { exec("DROP TRIGGER offline") }
+        assertEquals(listOf(entry(2)), reopened.of(owner))
+    }
+
+    @Test
+    fun `damaged recovery data blocks reads and remains available for repair`() {
+        val index = index()
+        index.put(entry(1))
+        failUpdates()
+        index.put(entry(1).copy(owner = UUID(0, 2)))
+        checkNotNull(database).close()
+        val file = Files.walk(folder).use { paths -> paths.filter { it.toString().endsWith(".pending") }.findFirst() }
+        assertTrue(file.isPresent)
+        val bytes = Files.readAllBytes(file.get())
+        bytes[bytes.lastIndex] = (bytes.last() + 1).toByte()
+        Files.write(file.get(), bytes)
+        val reopened = index()
+        checkNotNull(database).read { exec("DROP TRIGGER offline") }
+        assertTrue(runCatching { reopened.of(owner) }.isFailure)
+        assertFalse(reopened.available())
+        assertTrue(Files.exists(file.get()))
+    }
+
     @Test
     fun `failed transfer is retried before a read and never replaces an even newer change`() {
         val index = index()
         val db = checkNotNull(database)
         index.put(entry(1))
-        db.read {
-            exec("CREATE TRIGGER offline BEFORE UPDATE ON owners_index BEGIN SELECT RAISE(FAIL, 'offline'); END")
-        }
+        failUpdates()
         val next = entry(1, since = 12).copy(owner = UUID(0, 3))
         index.put(next)
         db.read { exec("DROP TRIGGER offline") }

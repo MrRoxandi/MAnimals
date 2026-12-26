@@ -31,74 +31,80 @@ public class SqlOwnerIndex(
     private val database: Database,
     private val log: (String) -> Unit = {},
 ) : OwnerIndex {
-    // Writer-confined: retain only the latest authoritative change per animal until commit.
-    private val failed = mutableMapOf<UUID, JdbcTransaction.() -> Unit>()
+    private val recovery = database.ownerRecovery
+    private val failed = mutableMapOf<UUID, OwnerChange>()
+    private var recoveryFault: Throwable? = null
 
     @Volatile
-    private var unavailable = false
+    private var unavailable = true
+
+    init {
+        database.writer.submit {
+            runCatching { failed.putAll(recovery.load()) }
+                .onSuccess { unavailable = failed.isNotEmpty() }
+                .onFailure(::disable)
+        }
+    }
 
     override fun available(): Boolean = !unavailable && !database.writer.closed
 
-    private fun queue(
-        id: UUID,
-        change: JdbcTransaction.() -> Unit,
-    ) {
+    private fun disable(failure: Throwable) {
+        unavailable = true
+        recoveryFault = failure
+        log("MAnimals: owner index disabled; check owner-index-pending before restarting: $failure")
+    }
+
+    private fun queue(change: OwnerChange) {
         database.writer.submit {
-            runCatching { database.onWriter(change) }
-                .onSuccess { failed.remove(id) }
-                .onFailure {
-                    failed[id] = change
-                    unavailable = true
-                    log("MAnimals: owner index write failed for $id; will retry on read: ${it.message}")
-                }
+            if (recoveryFault != null) return@submit
+            runCatching { commit(change.after(failed[change.id])) }.onFailure(::disable)
         }
+    }
+
+    private fun commit(change: OwnerChange) {
+        val id = change.id
+        val replacing = id in failed
+        // A crash between SQL commit and cleanup must only ever replay the newer change.
+        if (replacing) recovery.save(change)
+        runCatching { database.onWriter { applyChange(change, verify = replacing) } }
+            .onSuccess {
+                if (replacing) clear(id)
+            }.onFailure {
+                unavailable = true
+                if (!replacing) recovery.save(change)
+                failed[id] = change
+                log("MAnimals: owner index write failed for $id; will retry on read: ${it.message}")
+            }
+    }
+
+    private fun clear(id: UUID) {
+        recovery.clear(id)
+        failed.remove(id)
     }
 
     private fun <T> read(query: JdbcTransaction.() -> T): T =
         database.writer.call {
+            check(recoveryFault == null) { "Owner index recovery failed: $recoveryFault" }
             val result =
                 database.onWriter {
-                    failed.values.forEach { it() }
+                    failed.values.forEach { applyChange(it, verify = true) }
                     query()
                 }
-            if (failed.isNotEmpty()) log("MAnimals: reconciled ${failed.size} owner index changes")
-            failed.clear()
+            if (failed.isNotEmpty()) {
+                val ids = failed.keys.toList()
+                ids.forEach(::clear)
+                log("MAnimals: reconciled ${ids.size} owner index changes")
+            }
             unavailable = false
             result
         }
 
-    override fun put(entry: OwnedAnimal) = write(entry, false)
+    override fun put(entry: OwnedAnimal) = queue(entry.change(false))
 
-    override fun position(entry: OwnedAnimal) = write(entry, true)
-
-    private fun write(
-        entry: OwnedAnimal,
-        preserveSince: Boolean,
-    ) {
-        queue(entry.id) {
-            val sameOwner =
-                preserveSince &&
-                    Owners
-                        .select(Owners.owner)
-                        .where { Owners.animal eq entry.id.toString() }
-                        .singleOrNull()
-                        ?.get(Owners.owner) == entry.owner.toString()
-            Owners.upsert(onUpdateExclude = if (sameOwner) listOf(Owners.sinceTick) else null) {
-                it[animal] = entry.id.toString()
-                it[owner] = entry.owner.toString()
-                it[sinceTick] = entry.since
-                it[species] = entry.species.value
-                it[name] = entry.name?.take(MAX_NAME)
-                it[world] = entry.world?.toString()
-                it[x] = entry.x
-                it[y] = entry.y
-                it[z] = entry.z
-            }
-        }
-    }
+    override fun position(entry: OwnedAnimal) = queue(entry.change(true))
 
     override fun remove(animal: UUID) {
-        queue(animal) { Owners.deleteWhere { Owners.animal eq animal.toString() } }
+        queue(OwnerChange(animal))
     }
 
     override fun of(owner: UUID): List<OwnedAnimal> =
@@ -118,19 +124,64 @@ public class SqlOwnerIndex(
                 .mapNotNull(::entry)
                 .firstOrNull()
         }
-
-    private fun entry(row: org.jetbrains.exposed.v1.core.ResultRow): OwnedAnimal? =
-        runCatching {
-            OwnedAnimal(
-                UUID.fromString(row[Owners.animal]),
-                UUID.fromString(row[Owners.owner]),
-                checkNotNull(NamespacedId.parse(row[Owners.species])),
-                row[Owners.name],
-                row[Owners.world]?.let(UUID::fromString),
-                row[Owners.x],
-                row[Owners.y],
-                row[Owners.z],
-                row[Owners.sinceTick],
-            )
-        }.getOrNull()
 }
+
+private fun OwnedAnimal.change(preserveSince: Boolean): OwnerChange {
+    val truncated = name?.take(MAX_NAME)
+    return OwnerChange(id, if (truncated == name) this else copy(name = truncated), preserveSince)
+}
+
+private fun OwnerChange.originalSince(): Long? {
+    val row = entry?.takeIf { preserveSince } ?: return null
+    return Owners
+        .select(Owners.owner, Owners.sinceTick)
+        .where { Owners.animal eq row.id.toString() }
+        .singleOrNull()
+        ?.takeIf { it[Owners.owner] == row.owner.toString() }
+        ?.get(Owners.sinceTick)
+}
+
+private fun applyChange(
+    change: OwnerChange,
+    verify: Boolean,
+) {
+    val id = change.id.toString()
+    val row = change.entry
+    val since = change.originalSince()
+    if (row == null) {
+        Owners.deleteWhere { Owners.animal eq id }
+    } else {
+        Owners.upsert(onUpdateExclude = if (since != null) listOf(Owners.sinceTick) else null) {
+            it[animal] = id
+            it[owner] = row.owner.toString()
+            it[sinceTick] = row.since
+            it[species] = row.species.value
+            it[name] = row.name
+            it[world] = row.world?.toString()
+            it[x] = row.x
+            it[y] = row.y
+            it[z] = row.z
+        }
+    }
+    if (verify) {
+        val actual = Owners.select(Owners.columns).where { Owners.animal eq id }.singleOrNull()
+        val stored = actual?.let { checkNotNull(entry(it)) }
+        val expected = if (since != null) row?.copy(since = since) else row
+        check(stored == expected) { "Unconfirmed owner index recovery for $id" }
+    }
+}
+
+private fun entry(row: org.jetbrains.exposed.v1.core.ResultRow): OwnedAnimal? =
+    runCatching {
+        OwnedAnimal(
+            UUID.fromString(row[Owners.animal]),
+            UUID.fromString(row[Owners.owner]),
+            checkNotNull(NamespacedId.parse(row[Owners.species])),
+            row[Owners.name],
+            row[Owners.world]?.let(UUID::fromString),
+            row[Owners.x],
+            row[Owners.y],
+            row[Owners.z],
+            row[Owners.sinceTick],
+        )
+    }.getOrNull()
