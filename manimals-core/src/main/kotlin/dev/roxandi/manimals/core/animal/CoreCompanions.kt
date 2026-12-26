@@ -710,6 +710,10 @@ internal class CoreCompanions(
         }.onFailure { log("Companion recovery snapshot failed for ${data.id}: $it") }.getOrNull()
 }
 
+// The bond is in PDC, but only SQL can distinguish an owned animal from a registered companion.
+internal fun Individual.awaitingCollection(service: CoreCompanions?): Boolean =
+    service?.ready != true && profile.id != "legacy" && NamespacedId.of("taming") in sections
+
 private fun Reply.fail(
     id: UUID,
     outcome: Code,

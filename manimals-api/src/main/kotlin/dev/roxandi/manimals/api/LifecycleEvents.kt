@@ -6,7 +6,7 @@ import org.bukkit.event.HandlerList
 import java.util.UUID
 
 /** Source of a new individual. Restoring an existing ID is never a spawn. */
-public enum class SpawnCause { API, COMMAND, OFFSPRING }
+public enum class SpawnCause { API, COMMAND, OFFSPRING, POPULATION, CONVERSION }
 
 /** Why a request did not produce an animal. */
 public enum class SpawnFailure { INVALID, VETO, DENIED, STALE, CANCELLED, ERROR }

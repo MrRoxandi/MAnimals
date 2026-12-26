@@ -1,0 +1,30 @@
+profile: ambient
+species: manimals:pigeon
+breeds: {rock: 8, fantail: 2}
+habitat:
+  world: city
+  conditions: ['!rain', day]
+  surfaces: [STONE, STONE_BRICKS]
+  anchors:
+    pigeon_roost_01: {x: 24, y: 65, z: 8, weight: 3}
+    fountain_edge: {x: 26, y: 65, z: 8, weight: 2}
+    east_1: {x: 28, y: 65, z: 8}
+    east_2: {x: 30, y: 65, z: 8}
+    east_3: {x: 32, y: 65, z: 8}
+    east_4: {x: 34, y: 65, z: 8}
+    west_1: {x: 24, y: 65, z: 12}
+    west_2: {x: 26, y: 65, z: 12}
+    west_3: {x: 28, y: 65, z: 12}
+    west_4: {x: 30, y: 65, z: 12}
+    west_5: {x: 32, y: 65, z: 12}
+    west_6: {x: 34, y: 65, z: 12}
+population:
+  target-per-area: 12
+  max-per-area: 18
+  max-per-world: 80
+  max-models-per-world: 80
+  group-size: 3..6
+  minimum-distance: 12
+  activation-radius: 48
+  deactivation-radius: 80
+  respawn-delay: 45s

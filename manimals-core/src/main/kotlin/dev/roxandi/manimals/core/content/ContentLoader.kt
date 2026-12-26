@@ -19,6 +19,8 @@ import dev.roxandi.manimals.core.db.dbSettings
 import dev.roxandi.manimals.core.feeding.FeedingSettings
 import dev.roxandi.manimals.core.feeding.feedingSettings
 import dev.roxandi.manimals.core.items.CoreItemProviders
+import dev.roxandi.manimals.core.population.Habitat
+import dev.roxandi.manimals.core.population.HabitatCompiler
 import dev.roxandi.manimals.core.simulation.SimulationSettings
 import dev.roxandi.manimals.core.simulation.simulationSettings
 import dev.roxandi.manimals.core.stations.StationSettings
@@ -113,6 +115,7 @@ public class CoreSnapshot(
     override val moduleSettings: MapNode? = null,
     public val profiles: Map<String, AnimalProfile> = emptyMap(),
     public val modelPackId: java.util.UUID? = null,
+    public val populations: Map<String, Habitat> = emptyMap(),
 ) : ContentSnapshot,
     dev.roxandi.manimals.engine.config.ModuleSettings {
     public companion object {
@@ -234,6 +237,13 @@ public class ContentLoader(
         val tags = TagResolver(items, diagnostics).resolve(tagFiles(merged))
         val species = withTemplates(compiler.compile(compilable, diagnostics), templates, parsed)
         val profiles = ProfileCompiler(modules, implementations, diagnostics).compile(compilable, species)
+        val populations =
+            HabitatCompiler(
+                species,
+                profiles,
+                diagnostics,
+                simulation.lod.simpleRadius,
+            ).compile(compilable)
         val cosmetics = loadCosmetics(compilable, diagnostics, dataRoot?.let(::CosmeticTuning))
         val names = ModelNames(diagnostics)
         species.values.forEach(names::validate)
@@ -280,6 +290,7 @@ public class ContentLoader(
                     devMode = devMode,
                     profiles = profiles,
                     modelPackId = packId,
+                    populations = populations,
                     moduleSettings =
                         settings?.let {
                             it.copy(
@@ -429,11 +440,11 @@ public class ContentLoader(
                     // The syntax error is reported already.
                 }
 
-                file.category == "profiles" -> {
+                file.category == "profiles" || file.category == "populations" -> {
                     diagnostics +=
                         Diagnostic(
                             DiagnosticCode.WRONG_VALUE,
-                            "a profile must be a mapping",
+                            "${file.category} files must be mappings",
                             SourcePos(file.path, 1, 1),
                         )
                 }
@@ -470,7 +481,7 @@ public class ContentLoader(
         val sink = DiagnosticSink()
         val tree = if (layers.size == 1) parsed.root else LayerStack.merge(layers, sink, GAME_VALUES, MergeRules())
         diagnostics += sink.diagnostics
-        val checked = category == "cosmetics" || category == "animations"
+        val checked = category == "cosmetics" || category == "animations" || category == "populations"
         return (if (checked) validate(tree, diagnostics, category) else tree) to false
     }
 

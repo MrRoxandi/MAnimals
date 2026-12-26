@@ -74,6 +74,9 @@ public interface MAnimals {
     /** Model and viewer checks. Older hosts provide no readiness evidence. */
     public fun modelReadiness(): ModelReadiness? = null
 
+    /** Ambient admission and inspection. Absent on older hosts. */
+    public fun populations(): Populations? = null
+
     /** The configured pet commands module, if enabled. */
     public fun pet(): Pet? = null
 

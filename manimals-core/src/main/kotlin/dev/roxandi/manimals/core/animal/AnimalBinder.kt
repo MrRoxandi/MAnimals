@@ -300,7 +300,15 @@ private class LiveAnimal(
 private fun LiveAnimal.active(policy: AnimalProfile = data.profile): Boolean =
     !finished && since != null && data.profile === policy
 
-private fun Mob.carriesItems(): Boolean {
+private fun LiveAnimal.readyForAdmission(
+    entity: Entity,
+    appearance: Appearance,
+): Boolean {
+    val drawn = body === entity && animator != null
+    return drawn && modelVersion === appearance.version && viewerVersion === appearance.access?.viewerVersion
+}
+
+internal fun Mob.carriesItems(): Boolean {
     // The saddle slot first appeared in 1.21.5. Older pigs and striders keep a separate saddle flag.
     if (this is Steerable && hasSaddle()) return true
     val inventoryItems = this is InventoryHolder && inventory.contents.any { it != null && !it.type.isAir }
@@ -329,6 +337,7 @@ private class Retirements(
     fun request(
         id: UUID,
         animal: LiveAnimal,
+        eligible: (Entity) -> Boolean,
     ): CompletionStage<RetirementResult> {
         val result = CompletableFuture<RetirementResult>()
         if (!animal.retirement.compareAndSet(null, result)) {
@@ -337,7 +346,9 @@ private class Retirements(
         if (animal.finished || !animal.materialized) {
             animal.cancelRetirement()
         } else {
-            runCatching { scheduler.runAsync { check(id, animal, result) } }.onFailure { animal.cancelRetirement() }
+            runCatching {
+                scheduler.runAsync { check(id, animal, result, eligible) }
+            }.onFailure { animal.cancelRetirement() }
         }
         return result.minimalCompletionStage()
     }
@@ -346,13 +357,15 @@ private class Retirements(
         id: UUID,
         animal: LiveAnimal,
         result: CompletableFuture<RetirementResult>,
+        eligible: (Entity) -> Boolean,
     ) {
         runCatching {
             if (recorded(id)) {
                 if (animal.retirement.compareAndSet(result, null)) result.complete(RetirementResult.PROTECTED)
             } else {
                 scheduler.runOnEntity(animal.body) {
-                    if (claim(id) { animal.retirement.compareAndSet(result, null) }) {
+                    val allowed = runCatching { eligible(animal.body) }.getOrDefault(false)
+                    if (allowed && claim(id) { animal.retirement.compareAndSet(result, null) }) {
                         runCatching { commit(animal) }.fold(result::complete, result::completeExceptionally)
                     } else if (animal.retirement.compareAndSet(result, null)) {
                         result.complete(RetirementResult.PROTECTED)
@@ -848,7 +861,7 @@ public class AnimalBinder(
     private val seasonOf: (Entity) -> String? = { null },
     private val nanos: NanoClock = SystemNanoClock(),
     private val enabled: (String) -> Boolean = { true },
-    private val storing: (UUID) -> Boolean = { false },
+    internal val storing: (UUID) -> Boolean = { false },
     profiles: () -> Map<String, AnimalProfile> = { mapOf("legacy" to AnimalProfile.LEGACY) },
     private val protectionTicks: () -> Long = { BehaviorSettings().threatMemory },
     recorded: (UUID) -> Boolean = { false },
@@ -945,8 +958,19 @@ public class AnimalBinder(
         byId[id]?.cancelRetirement(RetirementResult.PROTECTED)
     }
 
-    override fun retire(id: UUID): CompletionStage<RetirementResult> =
-        byId[id]?.let { retirements.request(id, it) } ?: CompletableFuture.completedStage(RetirementResult.UNAVAILABLE)
+    override fun retire(id: UUID): CompletionStage<RetirementResult> = retireIf(id) { true }
+
+    internal fun retireIf(
+        id: UUID,
+        eligible: (Entity) -> Boolean,
+    ): CompletionStage<RetirementResult> =
+        byId[id]?.let { retirements.request(id, it, eligible) }
+            ?: CompletableFuture.completedStage(RetirementResult.UNAVAILABLE)
+
+    internal fun activeBody(id: UUID): Entity? = owned(id)?.takeIf { it.active() }?.body
+
+    internal val backlog: Int get() = queue.backlog
+    internal val degraded: Boolean get() = queue.exhausted || lastMillis() >= simulation().budget.maxMillis
 
     @Suppress("ReturnCount")
     private fun retire(animal: LiveAnimal): RetirementResult {
@@ -1386,12 +1410,7 @@ public class AnimalBinder(
     internal fun readyForAdmission(
         animal: Animal,
         body: Entity,
-    ): Boolean {
-        val binding = owned(animal.id) ?: return false
-        val drawn = binding.body === body && binding.animator != null
-        return drawn && binding.modelVersion === appearance.version &&
-            binding.viewerVersion === appearance.access?.viewerVersion
-    }
+    ): Boolean = owned(animal.id)?.readyForAdmission(body, appearance) == true
 
     internal fun animatorOf(animal: Animal): Animator? =
         owned(animal.id)?.takeIf { it.modelVersion === appearance.version }?.animator
@@ -1506,10 +1525,6 @@ public class AnimalBinder(
         return true
     }
 }
-
-// The bond is in PDC, but only SQL can distinguish an owned animal from a registered companion.
-internal fun Individual.awaitingCollection(service: CoreCompanions?): Boolean =
-    service?.ready != true && profile.id != "legacy" && NamespacedId.of("taming") in sections
 
 private fun Individual.admitted(
     entity: Entity,

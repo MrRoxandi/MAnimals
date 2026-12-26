@@ -68,7 +68,7 @@ class IdResolverTest {
     @Test
     fun `the ids of the examples match their paths`() {
         Fixtures.all().filterKeys { !it.startsWith("packs/") }.forEach { (name, text) ->
-            IdResolver.resolve(name.substringAfter('/'), yaml(text, name), null, diagnostics)
+            IdResolver.resolve(name.removePrefix("optional/").substringAfter('/'), yaml(text, name), null, diagnostics)
         }
         assertEquals(emptyList<Diagnostic>(), diagnostics)
     }

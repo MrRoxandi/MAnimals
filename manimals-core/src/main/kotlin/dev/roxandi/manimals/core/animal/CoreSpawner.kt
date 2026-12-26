@@ -144,6 +144,18 @@ public class CoreSpawner(
         cause: SpawnCause = SpawnCause.API,
     ): SpawnedAnimal? = attempt(species, location, profile, breed, cause) { spec, id -> roll(id, spec, breed, genes) }
 
+    internal fun populate(
+        species: NamespacedId,
+        location: Location,
+        profile: String,
+        breed: String?,
+        native: Mob?,
+        valid: () -> Boolean,
+    ): SpawnedAnimal? {
+        val cause = if (native == null) SpawnCause.POPULATION else SpawnCause.CONVERSION
+        return attempt(species, location, profile, breed, cause, valid, native) { spec, id -> roll(id, spec, breed) }
+    }
+
     private fun bodyClass(body: BodySpec): Class<out Entity> =
         when (body) {
             is BodySpec.Vanilla -> checkNotNull(body.type.entityClass)
@@ -248,6 +260,7 @@ public class CoreSpawner(
         breed: String?,
         cause: SpawnCause,
         valid: () -> Boolean = { true },
+        native: Mob? = null,
         create: (CompiledSpecies, UUID) -> Individual?,
     ): SpawnedAnimal? {
         val location = destination.clone()
@@ -267,7 +280,7 @@ public class CoreSpawner(
         val result =
             try {
                 if (!AnimalSpawnRequest(spawn).callEvent()) return spawn.failed(SpawnFailure.VETO)
-                admit(spawn, location, valid, create)
+                admit(spawn, location, valid, native, create)
             } catch (failure: RuntimeException) {
                 spawn.failed(SpawnFailure.ERROR)
                 throw failure
@@ -281,6 +294,7 @@ public class CoreSpawner(
         spawn: AnimalSpawn,
         location: Location,
         valid: () -> Boolean,
+        native: Mob?,
         create: (CompiledSpecies, UUID) -> Individual?,
     ): SpawnedAnimal? {
         val spec =
@@ -295,9 +309,7 @@ public class CoreSpawner(
         if (spawn.cause == SpawnCause.OFFSPRING && !policy.allows("reproduction")) {
             return spawn.failed(SpawnFailure.DENIED, "reproduction disabled")
         }
-        if (profiles?.permits(policy, ProfileAction.SPAWN, location) == false ||
-            profiles?.permits(policy, ProfileAction.ENTER, location) == false
-        ) {
+        if (!permitted(policy, location)) {
             return spawn.failed(SpawnFailure.DENIED, "spawn denied at destination")
         }
         val individual = create(spec, spawn.id) ?: return spawn.failed(SpawnFailure.INVALID)
@@ -305,13 +317,41 @@ public class CoreSpawner(
         if (!current(spec, data, location)) {
             return spawn.failed(SpawnFailure.DENIED, "model unavailable for ${spec.id}")
         }
-        // An entity in an unloaded chunk is removed again; the spawn must make the chunk ready first.
-        location.chunk.load()
-        if (!current(spec, data, location) || !valid()) {
+        if (!ready(spawn.cause, spec, data, location) || !valid()) {
             return spawn.failed(SpawnFailure.STALE)
         }
-        return place(data, spec.body, bodyClass(spec.body), location) ?: spawn.failed(SpawnFailure.CANCELLED)
+        val result =
+            if (native == null) place(data, spec.body, bodyClass(spec.body), location) else convert(native, data)
+        return result ?: spawn.failed(SpawnFailure.CANCELLED)
     }
+
+    private fun ready(
+        cause: SpawnCause,
+        spec: CompiledSpecies,
+        data: Individual,
+        at: Location,
+    ): Boolean {
+        // Ambient admission never requests a chunk, even if a listener unloaded it.
+        if (cause == SpawnCause.POPULATION || cause == SpawnCause.CONVERSION) return at.isChunkLoaded
+        at.chunk.load()
+        return current(spec, data, at)
+    }
+
+    private fun convert(
+        native: Mob,
+        data: Individual,
+    ): SpawnedAnimal {
+        codec.write(native.persistentDataContainer, data)
+        native.removeWhenFarAway = false
+        onSpawned(native)
+        return SpawnedAnimal(data, native)
+    }
+
+    private fun permitted(
+        policy: AnimalProfile,
+        at: Location,
+    ) = profiles?.permits(policy, ProfileAction.SPAWN, at) != false &&
+        profiles?.permits(policy, ProfileAction.ENTER, at) != false
 
     private fun current(
         spec: CompiledSpecies,

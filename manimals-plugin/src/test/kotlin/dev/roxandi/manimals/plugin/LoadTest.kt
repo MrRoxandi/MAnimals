@@ -160,6 +160,14 @@ internal class FarmWorld(
                 org.bukkit.entity.Cat::class.java -> {
                     object : org.mockbukkit.mockbukkit.entity.CatMock(server, UUID.randomUUID()) {
                         override fun setRemoveWhenFarAway(remove: Boolean) = Unit
+
+                        override fun isLeashed() = false
+
+                        override fun getTrackedBy() = emptySet<org.bukkit.entity.Player>()
+
+                        override fun getWidth() = 0.6
+
+                        override fun getHeight() = 0.8
                     }
                 }
 

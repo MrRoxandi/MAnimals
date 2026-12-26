@@ -7,6 +7,7 @@ import org.bukkit.entity.Entity
 import org.bukkit.entity.Horse
 import org.bukkit.entity.LivingEntity
 import org.bukkit.entity.Pig
+import org.bukkit.entity.Player
 import org.bukkit.event.entity.CreatureSpawnEvent
 import org.bukkit.inventory.EquipmentSlot
 import org.mockbukkit.mockbukkit.ServerMock
@@ -22,6 +23,8 @@ import java.util.function.Consumer
 private class HorseBody(
     server: ServerMock,
 ) : HorseMock(server, UUID.randomUUID()) {
+    override fun getTrackedBy(): Set<Player> = emptySet()
+
     override fun isLeashed(): Boolean = false
 
     override fun canUseEquipmentSlot(slot: EquipmentSlot): Boolean = true

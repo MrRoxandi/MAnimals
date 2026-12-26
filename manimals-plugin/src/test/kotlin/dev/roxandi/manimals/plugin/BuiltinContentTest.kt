@@ -128,6 +128,33 @@ class BuiltinContentTest {
 
     @Test
     @Tag("validateContent")
+    fun `the optional square compiles with the shipped pigeon and stays opt in`() {
+        MockBukkit.mock()
+        try {
+            val plugin = MockBukkit.load(MAnimalsPlugin::class.java)
+            val populations = plugin.core.populations()
+            assertTrue(populations.list().isEmpty())
+            val examples = Fixtures.all()
+            for (file in listOf("profiles/ambient.yml", "populations/city_square.yml")) {
+                val destination = plugin.dataFolder.resolve(file)
+                destination.parentFile.mkdirs()
+                destination.writeText(examples.getValue("optional/$file"))
+            }
+            val report = plugin.core.reload()
+            assertTrue(!report.failed, report.diagnostics.toString())
+            val square = populations.list().single()
+            assertEquals("manimals:pigeon", square.species)
+            assertEquals(12, square.target)
+            assertEquals(18, square.maximum)
+            assertEquals(80, square.worldMaximum)
+            assertEquals(80, square.worldModelMaximum)
+        } finally {
+            MockBukkit.unmock()
+        }
+    }
+
+    @Test
+    @Tag("validateContent")
     fun `the built-in species load without a diagnostic`() {
         withContent(includeExamples = false) { snapshot ->
             val found = snapshot.diagnostics.map { "${it.code.id} ${it.pos.file}: ${it.message}" }

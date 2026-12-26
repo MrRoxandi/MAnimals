@@ -14,6 +14,7 @@ import dev.roxandi.manimals.api.Modules
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.Navigator
 import dev.roxandi.manimals.api.Pedigree
+import dev.roxandi.manimals.api.Populations
 import dev.roxandi.manimals.api.Spawner
 import dev.roxandi.manimals.api.Species
 import dev.roxandi.manimals.api.Texts
@@ -73,6 +74,7 @@ import dev.roxandi.manimals.core.module.ModuleRegistry
 import dev.roxandi.manimals.core.placeholder.CORE_ID
 import dev.roxandi.manimals.core.placeholder.CorePlaceholders
 import dev.roxandi.manimals.core.placeholder.UnknownPlaceholders
+import dev.roxandi.manimals.core.population.PopulationDirector
 import dev.roxandi.manimals.core.products.ProductDelivery
 import dev.roxandi.manimals.core.products.ProductListener
 import dev.roxandi.manimals.core.protection.ProtectionListener
@@ -345,6 +347,10 @@ public class MAnimalsCore(
             log,
         )
 
+    private val population = PopulationDirector(plugin.server, this, scheduler, binder, spawnerService, random, log)
+
+    override fun populations(): Populations = population
+
     /** Materialize a new copy only. A reconciled world body bypasses admission. */
     public fun spawnStored(
         body: Entity,
@@ -496,6 +502,7 @@ public class MAnimalsCore(
         }
         if (serverTicks % DEBUG_PERIOD == 0L) debug()
         if (serverTicks % CLOCK_SAVE_PERIOD == 0L) save()
+        population.tick()
     }
 
     /** The revision of the snapshot in use, or 0 before the first successful load. */
@@ -546,6 +553,7 @@ public class MAnimalsCore(
             binder.companionLifecycle = pets
             plugin.server.pluginManager.registerEvents(pets, plugin)
         }
+        population.enable(plugin, snapshot.populations)
         modules.all().forEach { it.onEnable(snapshot) }
         plugin.server.pluginManager.registerEvents(BodyListener(binder, deaths), plugin)
         if (moduleFiles.enabled("behavior") || moduleFiles.enabled("feeding")) {
@@ -598,6 +606,7 @@ public class MAnimalsCore(
         report.snapshot?.let { snapshot ->
             localizationValue = Localization.of(snapshot.files, log)
             access.configure(snapshot.modelPackId)
+            population.configure(snapshot.populations)
             binder.refresh()
             modules.all().forEach { it.onReload(snapshot) }
             devMode.configure(snapshot.devMode) { reload() }
@@ -622,6 +631,7 @@ public class MAnimalsCore(
     /** Stops the modules; the snapshot stays for whoever reads it while the plugin goes down. */
     public fun onDisable() {
         // A running calculation may finish, but the scheduler must discard its result.
+        population.disable()
         jobs.cancel()
         binder.companionLifecycle?.close()
         binder.companionLifecycle = null
@@ -822,14 +832,7 @@ public class MAnimalsCore(
         action: String,
         report: LoadReport,
     ) {
-        val revision = snapshot()?.revision ?: 0
-        val warnings = report.diagnostics.count { it.severity == Severity.WARNING }
-        if (report.failed) {
-            log("MAnimals: $action failed; content revision $revision stays")
-        } else {
-            val files = report.snapshot?.files?.size ?: 0
-            log("MAnimals: $action ok; content revision $revision, $files files, $warnings warnings")
-        }
+        log(report.summary(action, revision))
     }
 
     private companion object {
@@ -852,4 +855,14 @@ public class MAnimalsCore(
         // A crash loses at most a minute of game time.
         private const val CLOCK_SAVE_PERIOD = 1_200L
     }
+}
+
+private fun LoadReport.summary(
+    action: String,
+    revision: Long,
+): String {
+    if (failed) return "MAnimals: $action failed; content revision $revision stays"
+    val warnings = diagnostics.count { it.severity == Severity.WARNING }
+    val files = snapshot?.files?.size ?: 0
+    return "MAnimals: $action ok; content revision $revision, $files files, $warnings warnings"
 }

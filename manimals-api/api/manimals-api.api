@@ -1539,6 +1539,7 @@ public abstract interface class dev/roxandi/manimals/api/MAnimals {
 	public fun ownership ()Ldev/roxandi/manimals/api/Ownership;
 	public fun pedigree ()Ldev/roxandi/manimals/api/Pedigree;
 	public fun pet ()Ldev/roxandi/manimals/api/Pet;
+	public fun populations ()Ldev/roxandi/manimals/api/Populations;
 	public fun profiles ()Ldev/roxandi/manimals/api/AnimalProfiles;
 	public fun protection ()Ldev/roxandi/manimals/api/providers/ProtectionProvider;
 	public fun reproduction ()Ldev/roxandi/manimals/api/Reproduction;
@@ -1566,6 +1567,7 @@ public final class dev/roxandi/manimals/api/MAnimals$DefaultImpls {
 	public static fun ownership (Ldev/roxandi/manimals/api/MAnimals;)Ldev/roxandi/manimals/api/Ownership;
 	public static fun pedigree (Ldev/roxandi/manimals/api/MAnimals;)Ldev/roxandi/manimals/api/Pedigree;
 	public static fun pet (Ldev/roxandi/manimals/api/MAnimals;)Ldev/roxandi/manimals/api/Pet;
+	public static fun populations (Ldev/roxandi/manimals/api/MAnimals;)Ldev/roxandi/manimals/api/Populations;
 	public static fun profiles (Ldev/roxandi/manimals/api/MAnimals;)Ldev/roxandi/manimals/api/AnimalProfiles;
 	public static fun protection (Ldev/roxandi/manimals/api/MAnimals;)Ldev/roxandi/manimals/api/providers/ProtectionProvider;
 	public static fun reproduction (Ldev/roxandi/manimals/api/MAnimals;)Ldev/roxandi/manimals/api/Reproduction;
@@ -2000,6 +2002,92 @@ public final class dev/roxandi/manimals/api/PlaceholderService$DefaultImpls {
 	public static fun getPriority (Ldev/roxandi/manimals/api/PlaceholderService;)I
 }
 
+public final class dev/roxandi/manimals/api/PopulationAnchor {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;III)V
+	public final fun getName ()Ljava/lang/String;
+	public final fun getWorld ()Ljava/lang/String;
+	public final fun getX ()I
+	public final fun getY ()I
+	public final fun getZ ()I
+}
+
+public final class dev/roxandi/manimals/api/PopulationMetrics {
+	public fun <init> (JJJIZJJI)V
+	public final fun getAdmitted ()J
+	public final fun getBacklog ()I
+	public final fun getDegraded ()Z
+	public final fun getLastNanos ()J
+	public final fun getPending ()I
+	public final fun getRetired ()J
+	public final fun getSimulationNanos ()J
+	public final fun getSkipped ()J
+}
+
+public final class dev/roxandi/manimals/api/PopulationReason : java/lang/Enum {
+	public static final field AREA_FULL Ldev/roxandi/manimals/api/PopulationReason;
+	public static final field BACKEND_UNAVAILABLE Ldev/roxandi/manimals/api/PopulationReason;
+	public static final field CONDITIONS Ldev/roxandi/manimals/api/PopulationReason;
+	public static final field COOLDOWN Ldev/roxandi/manimals/api/PopulationReason;
+	public static final field DENIED Ldev/roxandi/manimals/api/PopulationReason;
+	public static final field MISSING_MODEL Ldev/roxandi/manimals/api/PopulationReason;
+	public static final field MODEL_LIMIT Ldev/roxandi/manimals/api/PopulationReason;
+	public static final field NO_VIEWER Ldev/roxandi/manimals/api/PopulationReason;
+	public static final field NO_WORLD Ldev/roxandi/manimals/api/PopulationReason;
+	public static final field OVER_BUDGET Ldev/roxandi/manimals/api/PopulationReason;
+	public static final field PROTECTED Ldev/roxandi/manimals/api/PopulationReason;
+	public static final field READY Ldev/roxandi/manimals/api/PopulationReason;
+	public static final field REJECTED Ldev/roxandi/manimals/api/PopulationReason;
+	public static final field RETIRED Ldev/roxandi/manimals/api/PopulationReason;
+	public static final field SPAWNED Ldev/roxandi/manimals/api/PopulationReason;
+	public static final field TOO_CLOSE Ldev/roxandi/manimals/api/PopulationReason;
+	public static final field UNAVAILABLE Ldev/roxandi/manimals/api/PopulationReason;
+	public static final field UNKNOWN_AREA Ldev/roxandi/manimals/api/PopulationReason;
+	public static final field UNLOADED Ldev/roxandi/manimals/api/PopulationReason;
+	public static final field UNSAFE Ldev/roxandi/manimals/api/PopulationReason;
+	public static final field VIEWER_UNCONFIRMED Ldev/roxandi/manimals/api/PopulationReason;
+	public static final field WORLD_FULL Ldev/roxandi/manimals/api/PopulationReason;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/roxandi/manimals/api/PopulationReason;
+	public static fun values ()[Ldev/roxandi/manimals/api/PopulationReason;
+}
+
+public final class dev/roxandi/manimals/api/PopulationResult {
+	public fun <init> (Ldev/roxandi/manimals/api/PopulationReason;Ljava/util/UUID;)V
+	public synthetic fun <init> (Ldev/roxandi/manimals/api/PopulationReason;Ljava/util/UUID;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getId ()Ljava/util/UUID;
+	public final fun getReason ()Ldev/roxandi/manimals/api/PopulationReason;
+}
+
+public final class dev/roxandi/manimals/api/PopulationView {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;IIIIIIIIIIJJLdev/roxandi/manimals/api/PopulationReason;)V
+	public final fun getActive ()I
+	public final fun getArea ()Ljava/lang/String;
+	public final fun getDormant ()I
+	public final fun getEvaluatedAt ()J
+	public final fun getMaximum ()I
+	public final fun getNextAttempt ()J
+	public final fun getObservers ()I
+	public final fun getReason ()Ldev/roxandi/manimals/api/PopulationReason;
+	public final fun getReserved ()I
+	public final fun getSpecies ()Ljava/lang/String;
+	public final fun getTarget ()I
+	public final fun getWorld ()Ljava/lang/String;
+	public final fun getWorldMaximum ()I
+	public final fun getWorldModelMaximum ()I
+	public final fun getWorldModels ()I
+	public final fun getWorldOccupied ()I
+}
+
+public abstract interface class dev/roxandi/manimals/api/Populations {
+	public abstract fun anchor (Ljava/util/UUID;)Ldev/roxandi/manimals/api/PopulationAnchor;
+	public abstract fun flock (Ljava/util/UUID;)Ljava/util/List;
+	public abstract fun inspect (Ljava/lang/String;)Ldev/roxandi/manimals/api/PopulationView;
+	public abstract fun list ()Ljava/util/List;
+	public abstract fun metrics ()Ldev/roxandi/manimals/api/PopulationMetrics;
+	public abstract fun preview (Ljava/lang/String;)Ldev/roxandi/manimals/api/PopulationReason;
+	public abstract fun spawnPopulation (Ljava/lang/String;)Ljava/util/concurrent/CompletionStage;
+}
+
 public final class dev/roxandi/manimals/api/ProductSpec {
 	public fun <init> (Ljava/lang/String;Ldev/roxandi/manimals/api/providers/ItemRef;Lkotlin/ranges/IntRange;Ljava/lang/Long;Ljava/lang/String;JLjava/lang/String;Z)V
 	public synthetic fun <init> (Ljava/lang/String;Ldev/roxandi/manimals/api/providers/ItemRef;Lkotlin/ranges/IntRange;Ljava/lang/Long;Ljava/lang/String;JLjava/lang/String;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -2358,7 +2446,9 @@ public abstract interface class dev/roxandi/manimals/api/Skins {
 public final class dev/roxandi/manimals/api/SpawnCause : java/lang/Enum {
 	public static final field API Ldev/roxandi/manimals/api/SpawnCause;
 	public static final field COMMAND Ldev/roxandi/manimals/api/SpawnCause;
+	public static final field CONVERSION Ldev/roxandi/manimals/api/SpawnCause;
 	public static final field OFFSPRING Ldev/roxandi/manimals/api/SpawnCause;
+	public static final field POPULATION Ldev/roxandi/manimals/api/SpawnCause;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Ldev/roxandi/manimals/api/SpawnCause;
 	public static fun values ()[Ldev/roxandi/manimals/api/SpawnCause;

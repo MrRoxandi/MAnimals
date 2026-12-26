@@ -41,6 +41,10 @@ public class TickQueue<K : Any>(
     @Volatile
     public var lastNanos: Long = 0
         private set
+    internal var backlog: Int = 0
+        private set
+    internal var exhausted: Boolean = false
+        private set
 
     /** A serve reports how long its work took, measured inside the task that ran it. */
     public fun record(nanos: Long) {
@@ -83,14 +87,17 @@ public class TickQueue<K : Any>(
             if (!isDue(entry, now, every(key))) continue
             if (entry.passed >= budget.maxSkip) due += key else rest += key
         }
+        exhausted = due.isNotEmpty()
         due += rest
+        backlog = 0
         var served = 0
         for (key in due) {
             val entry = entries[key] ?: continue
-            val overdue = entry.passed >= budget.maxSkip
+            val forced = entry.passed >= budget.maxSkip
             // A stopped clock or a pause before the first serve must not leave the tick without a turn.
-            if (!overdue && stops(start, served, budget, maxNanos)) {
+            if (!forced && stops(start, served, budget, maxNanos)) {
                 entry.passed++
+                backlog++
             } else {
                 serve(key)
                 served++
@@ -98,6 +105,7 @@ public class TickQueue<K : Any>(
             }
         }
         lastNanos = nanos() - start + earlier
+        exhausted = exhausted || backlog > 0 || served >= budget.maxAnimals
         // What the turns ran inside this tick teaches the average for the next one, without counting in the report.
         collect()
         return served

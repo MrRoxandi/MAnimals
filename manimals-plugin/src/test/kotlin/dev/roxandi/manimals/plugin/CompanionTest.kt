@@ -62,12 +62,41 @@ import org.mockbukkit.mockbukkit.ServerMock
 import org.mockbukkit.mockbukkit.entity.CatMock
 import org.mockbukkit.mockbukkit.entity.EntityMock
 import org.mockbukkit.mockbukkit.entity.PigMock
+import java.io.File
 import java.util.UUID
 import java.util.concurrent.CompletionStage
 
+private fun File.strayMarket(world: World) {
+    resolve("profiles").mkdirs()
+    resolve("profiles/stray.yml").writeText(
+        "lifecycle: ephemeral\ncapabilities: {behavior: true}\npolicies: {adoption: allow}",
+    )
+    resolve("populations").mkdirs()
+    resolve("populations/market.yml").writeText(
+        """
+        profile: stray
+        species: manimals:cat
+        habitat:
+          world: ${world.name}
+          anchors: {stall: {x: 24, y: 100, z: 8}}
+          surfaces: [STONE]
+        population:
+          target-per-area: 1
+          max-per-area: 1
+          max-per-world: 1
+          group-size: 1..1
+          activation-radius: 48
+          deactivation-radius: 80
+          respawn-delay: 2t
+        """.trimIndent(),
+    )
+    world.loadChunk(1, 0)
+    for (x in 22..26) for (z in 6..10) world.getBlockAt(x, 99, z).type = Material.STONE
+}
+
 @Tag("MA-S03")
-class CompanionTest {
-    private val server =
+internal abstract class CompanionFixture : CompanionBodies {
+    protected val server =
         MockBukkit.mock(
             object : ServerMock() {
                 override fun isOwnedByCurrentRegion(entity: Entity) = true
@@ -79,31 +108,14 @@ class CompanionTest {
                 ) = true
             },
         )
-    private val plugin = MockBukkit.createMockPlugin("MAnimals")
-    private val world = FarmWorld(server).also(server::addWorld)
-    private val player = server.addPlayer()
-    private val other = server.addPlayer()
-    private val cat = NamespacedId.of("cat")
-    private val codec = IndividualCodec()
+    protected var preventRemoval = false
+    protected val codec = IndividualCodec()
     private val images = mutableListOf<Individual>()
-    private var failSave = false
-    private lateinit var core: MAnimalsCore
-    private val pets get() = checkNotNull(core.companions())
-    private val binder get() = core.animals() as AnimalBinder
-    private val changes = mutableListOf<UUID>()
-    private var veto = false
-    private var requests = 0
-    private val spawned = mutableListOf<UUID>()
-    private val failures = mutableListOf<SpawnFailure>()
-    private var onRecall: () -> Unit = {}
-    private var onSpawn: () -> Unit = {}
-    private var onFailure: (UUID) -> Unit = {}
-    private var onPlacement: () -> Unit = {}
-    private var preventRemoval = false
-    private val pigeon = NamespacedId.of("pigeon")
-    private val pack = UUID(1, 2)
+    protected var failSave = false
+    protected var onPlacement: () -> Unit = {}
+    protected val pigeon = NamespacedId.of("pigeon")
 
-    private fun carrier(id: UUID = UUID.randomUUID()) =
+    protected fun carrier(id: UUID = UUID.randomUUID()) =
         object : PigMock(server, id) {
             override fun getWidth() = 0.6
 
@@ -120,7 +132,7 @@ class CompanionTest {
             }
         }
 
-    private fun body() =
+    protected fun body() =
         object : CatMock(server, UUID.randomUUID()) {
             override fun getWidth() = 0.6
 
@@ -130,6 +142,65 @@ class CompanionTest {
 
             override fun setRemoveWhenFarAway(remove: Boolean) = Unit
         }
+
+    override fun create(
+        at: Location,
+        type: Class<out Entity>,
+    ): Mob =
+        if (type == Pig::class.java) {
+            carrier().apply { location = at }
+        } else {
+            body().apply { location = at }
+        }
+
+    override fun save(body: Mob): ByteArray {
+        check(!failSave)
+        images += checkNotNull(codec.read(body.persistentDataContainer))
+        return byteArrayOf(images.lastIndex.toByte())
+    }
+
+    override fun load(
+        data: ByteArray,
+        at: Location,
+    ): Mob {
+        val image = images[data.single().toInt()]
+        val copy = create(at, if (image.species == pigeon) Pig::class.java else Cat::class.java)
+        if (image.species == pigeon) {
+            val flag = NamespacedKey("manimals", "carrier")
+            copy.persistentDataContainer.set(flag, PersistentDataType.BOOLEAN, true)
+        }
+        codec.write(copy.persistentDataContainer, image)
+        return copy
+    }
+
+    override fun place(
+        body: Mob,
+        at: Location,
+    ): Boolean {
+        val entity = body as EntityMock
+        entity.location = at
+        server.registerEntity(entity)
+        onPlacement()
+        return true
+    }
+
+    protected val plugin = MockBukkit.createMockPlugin("MAnimals")
+    protected val world = FarmWorld(server).also(server::addWorld)
+    protected val player = server.addPlayer()
+    protected val other = server.addPlayer()
+    protected val cat = NamespacedId.of("cat")
+    protected lateinit var core: MAnimalsCore
+    protected val pets get() = checkNotNull(core.companions())
+    protected val binder get() = core.animals() as AnimalBinder
+    protected val changes = mutableListOf<UUID>()
+    protected var veto = false
+    protected var requests = 0
+    protected val spawned = mutableListOf<UUID>()
+    protected val failures = mutableListOf<SpawnFailure>()
+    protected var onRecall: () -> Unit = {}
+    protected var onSpawn: () -> Unit = {}
+    protected var onFailure: (UUID) -> Unit = {}
+    protected val pack = UUID(1, 2)
 
     @BeforeEach
     fun start() {
@@ -173,51 +244,9 @@ class CompanionTest {
         enable()
     }
 
-    private fun enable() {
+    protected fun enable() {
         core = MAnimalsCore(plugin, goals = GoalController { _, _ -> }, effects = NoEffects)
-        core.companionBodies =
-            object : CompanionBodies {
-                override fun create(
-                    at: Location,
-                    type: Class<out Entity>,
-                ): Mob =
-                    if (type == Pig::class.java) {
-                        carrier().apply { location = at }
-                    } else {
-                        body().apply { location = at }
-                    }
-
-                override fun save(body: Mob): ByteArray {
-                    check(!failSave)
-                    images += checkNotNull(codec.read(body.persistentDataContainer))
-                    return byteArrayOf(images.lastIndex.toByte())
-                }
-
-                override fun load(
-                    data: ByteArray,
-                    at: Location,
-                ): Mob {
-                    val image = images[data.single().toInt()]
-                    val copy = create(at, if (image.species == pigeon) Pig::class.java else Cat::class.java)
-                    if (image.species == pigeon) {
-                        val flag = NamespacedKey("manimals", "carrier")
-                        copy.persistentDataContainer.set(flag, PersistentDataType.BOOLEAN, true)
-                    }
-                    codec.write(copy.persistentDataContainer, image)
-                    return copy
-                }
-
-                override fun place(
-                    body: Mob,
-                    at: Location,
-                ): Boolean {
-                    val entity = body as EntityMock
-                    entity.location = at
-                    server.registerEntity(entity)
-                    onPlacement()
-                    return true
-                }
-            }
+        core.companionBodies = this
         core.onLoad(
             BuiltinModules.modules(core, plugin.dataFolder.toPath()) + tamingModule(plugin, core) +
                 OwnershipModule(core, plugin) + petModule(plugin, core) + storageModule(plugin, core),
@@ -232,12 +261,12 @@ class CompanionTest {
         MockBukkit.unmock()
     }
 
-    private fun drain() {
+    protected fun drain() {
         checkNotNull(core.ownerIndex()).of(player.uniqueId)
         checkNotNull(MockBukkit.getMock()).scheduler.performOneTick()
     }
 
-    private fun <T> CompletionStage<T>.await(): T {
+    protected fun <T> CompletionStage<T>.await(): T {
         val result = toCompletableFuture()
         repeat(10) {
             if (result.isDone) return result.join()
@@ -246,12 +275,14 @@ class CompanionTest {
         error("companion request did not complete")
     }
 
-    private fun grant(key: String) = pets.grant(player, cat, "companion", key).await()
+    protected fun grant(key: String) = pets.grant(player, cat, "companion", key).await()
 
-    private fun collection() = (pets.getOwned(player.uniqueId).await() as CompanionRead.Ready).entries
+    protected fun collection() = (pets.getOwned(player.uniqueId).await() as CompanionRead.Ready).entries
 
-    private fun observation() = (core.ownership()?.ownedState(player.uniqueId) as OwnerRead.Ready).list.single()
+    protected fun observation() = (core.ownership()?.ownedState(player.uniqueId) as OwnerRead.Ready).list.single()
+}
 
+internal class CarrierCompanionTest : CompanionFixture() {
     private fun confirm(status: Status) = PlayerResourcePackStatusEvent(player, pack, status).callEvent()
 
     private fun grantBird(): UUID {
@@ -438,6 +469,38 @@ class CompanionTest {
         assertEquals(1, requests)
         assertEquals(listOf(id), spawned)
         assertTrue(failures.isEmpty())
+    }
+}
+
+internal class CompanionTest : CompanionFixture() {
+    @Test
+    fun `a stray keeps its slot until adoption commits and never retires during reservation`() {
+        plugin.dataFolder.strayMarket(world)
+        val report = core.reload()
+        assertFalse(report.failed, report.diagnostics.toString())
+        val area = core.populations()
+        val request = area.spawnPopulation("market").await()
+        val id = checkNotNull(request.id) { request.toString() }
+        val stray = checkNotNull(binder.loaded(id))
+        val source = checkNotNull(core.control().body(stray))
+        other.teleport(source.location.add(150.0, 0.0, 0.0))
+        player.teleport(source.location)
+        val cancelled = pets.adopt(player, id, "companion")
+        assertTrue(pets.managed(id))
+        player.teleport(other.location)
+        checkNotNull(MockBukkit.getMock()).scheduler.performOneTick()
+        assertEquals(0, area.metrics().pending)
+        assertEquals(CompanionOutcome.STALE, cancelled.await().outcome)
+        assertFalse(pets.managed(id))
+        assertEquals(1, area.inspect("market")?.worldOccupied)
+        player.teleport(source.location)
+        assertEquals(CompanionOutcome.OK, pets.adopt(player, id, "companion").await().outcome)
+        assertEquals(0, area.inspect("market")?.worldOccupied)
+        assertEquals(id, binder.get(source)?.id)
+        assertEquals(CompanionOutcome.OK, pets.dismiss(player, id).await().outcome)
+        player.teleport(Location(world, 8.5, 100.0, 8.5))
+        assertEquals(CompanionOutcome.OK, pets.activate(player, id).await().outcome)
+        assertEquals(stray.variant, checkNotNull(binder.loaded(id)).variant)
     }
 
     @Test
