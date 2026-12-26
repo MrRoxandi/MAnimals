@@ -28,7 +28,10 @@ import org.mockbukkit.mockbukkit.MockBukkit
 import org.mockbukkit.mockbukkit.ServerMock
 import org.mockbukkit.mockbukkit.plugin.PluginMock
 import java.nio.file.Path
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
 import kotlin.io.path.createDirectories
+import kotlin.io.path.deleteExisting
 import kotlin.io.path.exists
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
@@ -282,6 +285,36 @@ class MaCommandCoreTest {
         val animal = checkNotNull(core.animals().get(body))
         assertEquals("field", animal.profile.id)
         assertEquals("arab", animal.breed)
+    }
+
+    @Test
+    fun `scheduled spawn preserves its profile and rejects removal before the region tick`() {
+        val file = root.resolve("profiles").createDirectories().resolve("field.yml")
+        file.writeText("capabilities: {behavior: true}")
+        assertFalse(core.reload().failed)
+        val actions = CoreMaActions(core)
+        val at = Location(world, 2.0, 5.0, 3.0)
+        val sender = server.consoleSender
+        val scheduler = checkNotNull(MockBukkit.getMock()).scheduler
+
+        fun schedule() {
+            val reply =
+                CompletableFuture.supplyAsync {
+                    actions.spawn(NamespacedId.of("horse"), null, emptyMap(), "field", at, sender)
+                }
+            assertTrue("scheduled" in reply.get(5, TimeUnit.SECONDS).single())
+        }
+
+        schedule()
+        assertTrue(world.entities.none { it is Horse })
+        scheduler.performOneTick()
+        val horse = world.entities.filterIsInstance<Horse>().single()
+        assertEquals("field", checkNotNull(core.animals().get(horse)).profile.id)
+        schedule()
+        file.deleteExisting()
+        assertFalse(core.reload().failed)
+        scheduler.performOneTick()
+        assertEquals(listOf(horse), world.entities.filterIsInstance<Horse>())
     }
 
     @Test
