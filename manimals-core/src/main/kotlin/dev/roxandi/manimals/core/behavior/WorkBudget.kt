@@ -17,10 +17,21 @@ internal class WorkBudget(
     val pending get() = waiting.size + reserved.size
 
     @Synchronized
-    fun advance(now: Long) {
+    fun reservations(): List<UUID> = reserved.toList()
+
+    @Synchronized
+    fun advance(
+        now: Long,
+        priority: List<UUID> = emptyList(),
+    ) {
         if (now <= tick) return
         reserved.clear()
         if (now - tick == 1L) {
+            for (id in priority) {
+                if (reserved.size == limit) break
+                waiting.remove(id)
+                reserved += id
+            }
             val queue = waiting.iterator()
             while (queue.hasNext() && reserved.size < limit) {
                 reserved += queue.next()

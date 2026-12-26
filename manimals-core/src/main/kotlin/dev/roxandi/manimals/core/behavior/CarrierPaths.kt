@@ -50,10 +50,11 @@ internal class CarrierPaths(
             if (mode.airborne) mob.setGravity(true)
         }
         pushed.clear()
-        tick = now
-        steps.advance(now)
+        // A search reservation is usable only if the same animal can steer this tick.
         searches.advance(now)
+        steps.advance(now, searches.reservations())
         flocks.advance(now)
+        tick = now
     }
 
     fun forget(mob: Mob) {

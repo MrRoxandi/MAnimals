@@ -277,6 +277,20 @@ class BehaviorSensesTest {
     }
 
     @Test
+    fun `flee without a threat fails once on timeout instead of reporting arrival`() {
+        val behavior = horse("regions:\n  activity:\n    states:\n      escape:\n        goal: flee{r=6}")
+        val rig = rig("species/horse.yml" to behavior)
+        val body = rig.spawn("horse", 8.0, 8.0)
+        rig.run()
+        val brain = checkNotNull(rig.behaviors.brain(body))
+        repeat(100) { rig.effects.tickGoals() }
+        assertEquals(100, rig.effects.done.count { it.startsWith("walk") })
+        repeat(3) { rig.effects.tickGoals() }
+        assertEquals(listOf("no_path", "goal_failed"), brain.inbox.map { it.name })
+        assertEquals("halt", rig.effects.done.last())
+    }
+
+    @Test
     @Suppress("LongMethod")
     fun `goals walk, finish and fail`() {
         val rig =

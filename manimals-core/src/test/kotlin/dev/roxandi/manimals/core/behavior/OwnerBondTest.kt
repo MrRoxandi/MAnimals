@@ -1,6 +1,8 @@
 package dev.roxandi.manimals.core.behavior
 
 import com.destroystokyo.paper.event.entity.EntityAddToWorldEvent
+import dev.roxandi.manimals.api.BehaviorStatus
+import dev.roxandi.manimals.api.PathResult
 import dev.roxandi.manimals.api.PetCommandExecution
 import dev.roxandi.manimals.api.PetCommandResult
 import dev.roxandi.manimals.api.providers.ProtectionFlags
@@ -171,6 +173,32 @@ class OwnerBondTest {
     }
 
     @Test
+    fun `deferred turns do not consume owner follow patience`() {
+        val (rig, body) = following()
+        val brain = brain(rig, body)
+        val goal = checkNotNull(brain.goal)
+        val effects = mockk<PaperEffects>(relaxed = true)
+        val paths = mockk<CarrierPaths>()
+        every { effects.paths } returns paths
+        var deferred = true
+        every { paths.native(any(), any(), any(), any(), any()) } answers {
+            if (deferred) PathResult.Deferred else null
+        }
+        val targets = Targeters({ null }, { BehaviorSettings() })
+        val run = GoalRun(goal.run.call, brain, targets, effects, { 0L })
+        brain.goal = Movement(run, goal.path, goal.entered)
+        repeat(120) { rig.effects.tickGoals() }
+        assertEquals(BehaviorStatus.RUNNING, run.status)
+        assertTrue(brain.inbox.isEmpty())
+        deferred = false
+        repeat(100) { rig.effects.tickGoals() }
+        assertEquals(BehaviorStatus.RUNNING, run.status)
+        rig.effects.tickGoals()
+        assertEquals(BehaviorStatus.FAILED, run.status)
+        assertEquals(listOf("no_path", "owner_unreachable", "goal_failed"), brain.inbox.map { it.name })
+    }
+
+    @Test
     fun `blocked owner follow stops once after consecutive attempts without progress`() {
         val (rig, body, owner) = following()
         repeat(70) { rig.effects.tickGoals() }
@@ -180,7 +208,8 @@ class OwnerBondTest {
         owner.teleport(body.location.add(9.0, 0.0, 0.0))
         repeat(110) { rig.effects.tickGoals() }
         assertEquals("halt", rig.effects.done.last())
-        assertEquals(listOf("owner_unreachable", "goal_failed"), brain(rig, body).inbox.map { it.name })
+        val expected = listOf("no_path", "owner_unreachable", "goal_failed")
+        assertEquals(expected, brain(rig, body).inbox.map { it.name })
         rig.run()
         assertEquals("activity/stay", rig.state(body))
     }

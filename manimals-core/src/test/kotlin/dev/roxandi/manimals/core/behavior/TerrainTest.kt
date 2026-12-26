@@ -77,6 +77,23 @@ class TerrainTest {
     }
 
     @Test
+    fun `a full block climb between slab tops fits only with headroom`() {
+        val slab = block(Material.STONE_SLAB, BoundingBox(0.0, 0.0, 0.0, 1.0, 0.5, 1.0))
+        every { world.getBlockAt(0, 5, 0) } returns slab
+        every { world.getBlockAt(1, 5, 0) } returns rock
+        every { world.getBlockAt(1, 6, 0) } returns slab
+        val lower = start.copy(y = 5.5)
+        val upper = next.copy(y = 6.5)
+        assertEquals(upper, terrain().step(lower, next.copy(y = 5.5)))
+        assertEquals(lower, terrain().step(upper, start.copy(y = 6.5)))
+        every { world.getBlockAt(1, 8, 0) } returns rock
+        assertNull(terrain().step(lower, next))
+        every { world.getBlockAt(1, 8, 0) } returns air
+        every { world.getBlockAt(1, 6, 0) } returns rock
+        assertNull(terrain().step(lower, next))
+    }
+
+    @Test
     fun `closed door blocks the swept path even if both centres are clear`() {
         val door = block(Material.OAK_DOOR, BoundingBox(0.0, 0.0, 0.0, 0.1, 1.0, 1.0))
         every { world.getBlockAt(1, 5, 0) } returns door
