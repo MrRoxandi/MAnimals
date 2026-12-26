@@ -2,6 +2,74 @@
 
 ## [Unreleased]
 
+### Upgrading from 0.2.0
+
+- Stop the server and back up all worlds, the plugin folder and the database together.
+  Saving an existing animal upgrades its data from version 9 to 10 with the `legacy`
+  profile. Owners, inventories and variants carry over. The database gains a companion
+  collection and optional character IDs. Restore the complete backup to roll back.
+- Server files still replace bundled files at the same path. Compare your language,
+  profile and behavior files with the new defaults. Run `/ma doctor` and
+  `/ma validate --profile companion` to find missing translations and command handlers.
+  See the [upgrade guide](docs/administration/upgrade.md).
+- BetterModel is optional for vanilla animals. For [custom models](docs/features/models.md),
+  set `model_readiness.pack_id` to the UUID sent by your pack provider. Native animals
+  keep their vanilla appearance until every connected player confirms the pack.
+  Activating a carrier companion requires its owner's confirmation.
+- `/animals` distinguishes loading, database failure and an empty collection.
+  Failed ownership writes can be retried after restart. Keep `owner-index-pending/`
+  writable and back it up with the database.
+
+### Companions, wildlife and farming
+
+- Open `/animals collection` to adopt a cat, name it, give orders or try a temporary
+  coat. The menu supports English and Russian. With the GUI off, use `/animals starter`,
+  `/animals pets` and `/animals activate <id>`. [Companions](docs/features/companions.md)
+  keep their identity when dismissed. The starter profile pauses offline needs and
+  allows recovery after a cooldown.
+- Assign a [profile](docs/configuration/profiles.md) to give animals of the same
+  species different roles. Named profiles control feeding, damage, ownership, commands
+  and offline simulation. Removing a profile freezes its animals.
+- Set up [ambient populations](docs/configuration/populations.md) at named anchors.
+  Visitors share area and world limits. Adopting a stray keeps its animal ID and
+  frees its population slot. Automatic spawning and native spawn conversion are opt-in.
+- Animals can step around obstacles and birds can take off in a flock and land
+  at a safe roost. See the [movement examples](docs/features/behavior.md).
+- Use `/animals sethome <id>` and `/animals command <id> home` to send a pet to
+  its own safe spot. Configure [care gestures](docs/features/roleplay.md) per
+  profile and opt into local recall after a player teleports.
+- Bind new companions to an optional character. Existing animals keep their account
+  owners. Reissue a lost passport with blank paper to invalidate the old seal.
+
+### Changes to existing behavior
+
+- Pet commands require an awake animal with an owner and a matching behavior.
+  `/animals command <id>` lists available orders. A queued order can still fail.
+- Following stops if the owner disconnects, changes worlds or enters a blocked area.
+  The [whistle](docs/features/ownership.md) needs a loaded animal in the same world
+  and a safe landing beside you. The default range is 128 blocks and a successful
+  call starts a 200-tick cooldown.
+- One player must complete all the holds when [breaking in an animal](docs/features/taming.md).
+  Changing players or feeding the animal interrupts the sequence. Cancelling the last
+  hold starts a retry delay. Upgrading discards anonymous progress and keeps trust.
+- If an animal dies while its species is disabled, confirmed death releases its cargo
+  once and removes the animal from the owner's list. Cancelling the death preserves both.
+- Product timers and collection cooldowns survive unloading. Needs keep their values;
+  a new binding starts with fresh thresholds and no fractional damage carried over.
+
+### Packs and add-ons
+
+- `/ma docs export` lists behavior vocabulary and requirements. Strict packs reject
+  reserved behavior words. Existing packs receive warnings.
+- Register a module and a behavior state before content compilation from a separate
+  Paper add-on. See the [Java and Kotlin example](docs/api/README.md). Restart to
+  install or replace modules.
+- [Lifecycle callbacks](docs/api/lifecycle.md) distinguish unloading a body,
+  retiring temporary wildlife and confirmed death. Use `Pet.submit` to
+  [track an order](docs/features/pet-commands.md) and `AnimalPathEvent` to
+  observe blocked or deferred routes. Add-ons can veto a recall or read its result.
+- Shops can grant a pet with a unique payment key and retry the same grant safely.
+
 ## [0.2.0] - 2026-12-25
 
 - Switch individual mechanics and integrations in [modules/*.yaml](docs/configuration/modules.md).
