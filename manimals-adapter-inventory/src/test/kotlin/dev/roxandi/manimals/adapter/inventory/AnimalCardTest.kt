@@ -1,5 +1,6 @@
 package dev.roxandi.manimals.adapter.inventory
 
+import dev.roxandi.manimals.api.AccessGroupProvider
 import dev.roxandi.manimals.api.Animal
 import dev.roxandi.manimals.api.AnimalControl
 import dev.roxandi.manimals.api.Animals
@@ -18,11 +19,14 @@ import dev.roxandi.manimals.api.JournalKind
 import dev.roxandi.manimals.api.MAnimals
 import dev.roxandi.manimals.api.MovementClass
 import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.api.OwnedAnimal
+import dev.roxandi.manimals.api.Ownership
 import dev.roxandi.manimals.api.Parents
 import dev.roxandi.manimals.api.Pedigree
 import dev.roxandi.manimals.api.SkinProvider
 import dev.roxandi.manimals.api.Skins
 import dev.roxandi.manimals.api.Species
+import dev.roxandi.manimals.api.Taming
 import dev.roxandi.manimals.api.Texts
 import dev.roxandi.manimals.core.db.Database
 import dev.roxandi.manimals.core.db.DatabaseSettings
@@ -157,6 +161,27 @@ class AnimalCardTest {
         assertEquals(listOf("gui.card.journal.disease", "gui.card.journal.birth"), lines.map(CardLine::key))
         assertEquals("<red>", lines.first().values.getValue("detail"))
         assertEquals("—", journalLines(entries, diagnoses = false).first().values.getValue("detail"))
+    }
+
+    @Test
+    fun `legacy UUID cards accept the default unversioned observation and recheck the live owner`() {
+        val server = MockBukkit.mock()
+        val player = server.addPlayer()
+        val body = server.addPlayer()
+        player.isSneaking = true
+        val bond = LegacyBond(body.uniqueId, player.uniqueId)
+        val services = CardServices(bond = bond)
+        val later = ArrayDeque<() -> Unit>()
+        val card = AnimalCard(MockBukkit.createMockPlugin(), services, { it() }, { _, show -> later.add(show) }, {})
+        card.onLoad(CoreRegistries {})
+        card.clicked(PlayerInteractEntityEvent(player, body))
+        assertEquals(1, later.size)
+        later.removeFirst().invoke()
+        assertTrue(generateSequence(player::nextMessage).toList().isNotEmpty())
+        card.clicked(PlayerInteractEntityEvent(player, body))
+        bond.owner = UUID.randomUUID()
+        later.removeFirst().invoke()
+        assertNull(player.nextMessage())
     }
 
     @Test
@@ -499,21 +524,105 @@ private class CardSkins : Skins {
     override fun addProvider(provider: SkinProvider) = Unit
 }
 
+private class LegacyBond(
+    val id: UUID,
+    var owner: UUID,
+) : Ownership,
+    Taming {
+    override fun owner(animal: Animal) = owner
+
+    override fun owned(player: UUID) =
+        listOf(OwnedAnimal(id, owner, NamespacedId.of("horse"), null, null, 0.0, 0.0, 0.0, 1))
+            .filter { it.owner == player }
+
+    override fun can(
+        animal: Animal,
+        player: UUID,
+        right: String,
+    ) = error("unused")
+
+    override fun access(animal: Animal) = error("unused")
+
+    override fun grant(
+        animal: Animal,
+        player: UUID,
+        rights: Set<String>,
+    ) = error("unused")
+
+    override fun revoke(
+        animal: Animal,
+        player: UUID,
+    ) = error("unused")
+
+    override fun release(animal: Animal) = error("unused")
+
+    override fun rename(
+        animal: Animal,
+        name: String?,
+    ) = error("unused")
+
+    override fun limit(player: Player) = error("unused")
+
+    override fun addGroups(provider: AccessGroupProvider) = error("unused")
+
+    override fun summon(
+        animal: UUID,
+        player: Player,
+        done: (Boolean) -> Unit,
+    ) = error("unused")
+
+    override fun trust(animal: Animal) = error("unused")
+
+    override fun tame(
+        animal: Animal,
+        player: UUID,
+        method: String,
+        trust: Double,
+    ) = error("unused")
+
+    override fun capture(
+        animal: Animal,
+        player: Player,
+        base: Double,
+        healthShare: Double,
+    ) = error("unused")
+
+    override fun addTrust(
+        animal: Animal,
+        delta: Double,
+        reason: String,
+    ) = error("unused")
+
+    override fun abandon(
+        animal: Animal,
+        reason: String,
+    ) = error("unused")
+}
+
 private class CardServices(
     private val pedigree: Pedigree? = null,
     var settings: CardSettings = CardSettings(gui = false, chat = true),
     private val equipment: Cosmetics? = null,
     private val wardrobe: Skins? = null,
+    private val bond: LegacyBond? = null,
 ) : MAnimals {
+    override fun ownership() = bond
+
+    override fun taming() = bond
+
     override fun skins() = wardrobe
 
     override fun cosmetics() = equipment
 
     override fun animals(): Animals =
         object : Animals {
-            override fun get(entity: Entity): Animal =
+            override fun loaded(id: UUID): Animal? = bond?.takeIf { it.id == id }?.let { horse(id) }
+
+            override fun get(entity: Entity): Animal = horse(entity.uniqueId)
+
+            private fun horse(uuid: UUID): Animal =
                 object : Animal {
-                    override val id: UUID = entity.uniqueId
+                    override val id: UUID = uuid
                     override val species: NamespacedId = NamespacedId.of("horse")
                     override val genes: Map<String, Gene> = mapOf("speed" to Gene.Number(0.31))
                 }
