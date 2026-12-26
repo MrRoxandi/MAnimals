@@ -494,9 +494,11 @@ internal class GoalRun(
     }
 
     private fun goHome(place: Location): BehaviorStatus {
-        val here = brain.body.location
-        if (here.blockX == place.blockX && here.blockY == place.blockY && here.blockZ == place.blockZ) {
-            if (!homeCurrent(place)) return BehaviorStatus.FAILED
+        val destination = place.cell()
+        if (brain.body.location.cell() == destination) {
+            if (!current(place, brain.revision) || !brain.body.isValid || brain.body.location.cell() != destination) {
+                return BehaviorStatus.FAILED
+            }
             report(PathResult.Reached, place)
             return BehaviorStatus.DONE
         }

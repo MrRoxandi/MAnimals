@@ -757,12 +757,24 @@ class PlacementTest : PopulationFixture() {
             }
         assertEquals(2, animals.size)
         animals.first().customName(Component.text("protected"))
+
+        fun awaitRetirement() {
+            runBlocking {
+                withTimeout(5_000) {
+                    while (service.metrics().pending > 0) {
+                        delay(1)
+                        mock.scheduler.performOneTick()
+                    }
+                }
+            }
+        }
         player.teleport(location.clone().add(200.0, 0.0, 0.0))
         repeat(5) { core.runServerTick() }
         mock.scheduler.performTicks(1)
-        mock.scheduler.waitAsyncTasksFinished()
+        assertEquals(1, service.metrics().pending)
         player.teleport(location)
-        mock.scheduler.performTicks(2)
+        awaitRetirement()
+        assertTrue(animals.all { it.isValid })
         assertEquals(2, service.inspect("plaza")?.active)
         player.teleport(location.clone().add(200.0, 0.0, 0.0))
         repeat(10) {
@@ -770,14 +782,7 @@ class PlacementTest : PopulationFixture() {
             mock.scheduler.performTicks(2)
             mock.scheduler.waitAsyncTasksFinished()
         }
-        runBlocking {
-            withTimeout(5_000) {
-                while (service.metrics().pending > 0) {
-                    delay(1)
-                    mock.scheduler.performOneTick()
-                }
-            }
-        }
+        awaitRetirement()
         assertNotNull(core.animals().loaded(permanent.id))
         assertTrue(animals.first().isValid)
         val view = checkNotNull(service.inspect("plaza"))

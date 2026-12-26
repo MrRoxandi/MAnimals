@@ -213,6 +213,23 @@ class OwnerBondTest {
     }
 
     @Test
+    fun `moving a pet during home validation cannot complete the order`() {
+        var validate = {}
+        val (rig, body) =
+            goingHome {
+                validate()
+                true
+            }
+        body.teleport(org.bukkit.Location(rig.world, 7.5, 5.0, 0.5))
+        validate = { body.teleport(org.bukkit.Location(rig.world, 1.5, 5.0, 0.5)) }
+        rig.effects.tickGoals()
+        val events = brain(rig, body).inbox
+        assertEquals(1, body.location.blockX)
+        assertFalse(events.any { it.name == "goal_done" })
+        assertEquals(1, events.count { it.name == "goal_failed" })
+    }
+
+    @Test
     fun `a personal home goal loses its destination on the next step`() {
         val (rig, body) = goingHome { true }
         rig.homes = null

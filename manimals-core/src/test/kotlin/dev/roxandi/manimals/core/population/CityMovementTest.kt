@@ -5,6 +5,9 @@ import dev.roxandi.manimals.api.Navigator
 import dev.roxandi.manimals.api.PathResult
 import dev.roxandi.manimals.api.ProfileAction
 import dev.roxandi.manimals.testkit.FakeModelBackend
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.bukkit.Material
 import org.bukkit.entity.Pig
 import org.bukkit.event.EventHandler
@@ -66,13 +69,21 @@ class CityMovementTest : PopulationFixture() {
         return world.entities.filterIsInstance<Pig>().also { assertEquals(2, it.size, logs.toString()) }
     }
 
-    private fun advance(count: Int) {
-        repeat(count) {
-            core.runServerTick()
-            mock.scheduler.performOneTick()
-            mock.scheduler.waitAsyncTasksFinished()
+    private fun advance(count: Int) =
+        runBlocking {
+            withTimeout(5_000) {
+                repeat(count) {
+                    core.runServerTick()
+                    mock.scheduler.waitAsyncTasksFinished()
+                    mock.scheduler.performOneTick()
+                    // A completed worker can still have an entity callback queued for the next tick.
+                    while (world.entities.any { core.brainOf(it)?.deciding == true }) {
+                        delay(1)
+                        mock.scheduler.performOneTick()
+                    }
+                }
+            }
         }
-    }
 
     @Test
     fun `ground residents use their own anchor and give up once after recovery`() {
