@@ -2,6 +2,7 @@ package dev.roxandi.manimals.plugin
 
 import com.destroystokyo.paper.entity.ai.MobGoals
 import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.api.OwnerRead
 import dev.roxandi.manimals.core.MAnimalsCore
 import dev.roxandi.manimals.core.animal.AnimalBinder
 import dev.roxandi.manimals.core.animal.Individual
@@ -21,6 +22,7 @@ import org.mockbukkit.mockbukkit.MockBukkit
 import org.mockbukkit.mockbukkit.ServerMock
 import java.lang.reflect.Proxy
 import java.util.UUID
+import java.util.concurrent.TimeUnit
 
 // MockBukkit does not implement Paper's mob goal registry.
 private class PetServer : ServerMock() {
@@ -112,13 +114,16 @@ class MAnimalsPluginTest {
         try {
             val plugin = MockBukkit.load(MAnimalsPlugin::class.java)
             val pet = requireNotNull(plugin.core.pet())
+            val owner = UUID(2, 2)
+            val owned = requireNotNull(plugin.core.ownership()).getOwned(owner).toCompletableFuture()
+            server.scheduler.performOneTick()
+            assertInstanceOf(OwnerRead.Ready::class.java, owned.get(5, TimeUnit.SECONDS))
             val world = server.addSimpleWorld("farm")
             val body = world.spawnEntity(world.spawnLocation, EntityType.CAT)
             val binder = plugin.core.animals() as AnimalBinder
             val cat = Individual(UUID(1, 1), NamespacedId.of("cat"), null, 1, emptyMap())
             IndividualCodec().write(body.persistentDataContainer, cat)
             binder.bind(body)
-            val owner = UUID(2, 2)
             val taming = requireNotNull(plugin.core.taming())
             assertTrue(taming.tame(cat, owner, "feeding", 10.0))
             assertEquals(owner, taming.owner(cat))
