@@ -71,7 +71,7 @@ internal class CarrierAdmission(
         val ready = visible && result == ModelStatus.READY && current === policy
         if (body == null) return ready
         val present = ready && ownerReady() && body.isValid
-        val drawn = present && binder.bodyOf(data) === body && binder.trackerOf(data) != null
+        val drawn = present && binder.readyForAdmission(data, body)
         if (!drawn) {
             log("MAnimals: model_readiness ${data.species}: no current visible tracker")
             binder.release(body, DematerializationCause.REMOVE)

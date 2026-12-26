@@ -431,6 +431,43 @@ class CarrierAdmissionTest : SpawnerFixture() {
     }
 
     @Test
+    fun `swapping confirmed viewers during materialization rejects the stale carrier and allows a retry`() {
+        configureBird()
+        val first = mock.addPlayer()
+        val second = mock.addPlayer()
+        first.teleport(location)
+        second.teleport(location)
+        PlayerResourcePackStatusEvent(first, pack, Status.SUCCESSFULLY_LOADED).callEvent()
+        val successes = mutableListOf<UUID>()
+        mock.pluginManager.registerEvents(
+            object : Listener {
+                @EventHandler
+                fun after(event: AnimalMaterialized) {
+                    if (event.species != bird) return
+                    PlayerResourcePackStatusEvent(first, pack, Status.DISCARDED).callEvent()
+                    PlayerResourcePackStatusEvent(second, pack, Status.SUCCESSFULLY_LOADED).callEvent()
+                }
+
+                @EventHandler
+                fun spawned(event: AnimalSpawned) {
+                    successes += event.bodyId
+                }
+            },
+            plugin,
+        )
+        assertNull(core.spawner().spawn(bird, location))
+        assertTrue(successes.isEmpty())
+        assertEquals(0, core.trackedAnimals())
+        assertFalse(location.world.entities.any { it.type == EntityType.PIG && it.isValid })
+
+        val retry = checkNotNull(core.spawner().spawn(bird, location))
+        val body = checkNotNull((core.animals() as AnimalBinder).bodyOf(retry))
+        assertEquals(listOf(body.uniqueId), successes)
+        assertFalse(first.canSee(body))
+        assertTrue(second.canSee(body))
+    }
+
+    @Test
     fun `a fresh pack response after materialization cannot authorize the previous tracker`() {
         configureBird()
         val player = mock.addPlayer()

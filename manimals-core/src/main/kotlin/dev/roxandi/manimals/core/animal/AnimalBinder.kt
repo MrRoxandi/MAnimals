@@ -1353,6 +1353,17 @@ public class AnimalBinder(
 
     internal fun trackerOf(animal: Animal): ModelTracker? = animatorOf(animal)?.tracker
 
+    /** A new carrier cannot wait for the next visibility batch after a materialization listener. */
+    internal fun readyForAdmission(
+        animal: Animal,
+        body: Entity,
+    ): Boolean {
+        val binding = owned(animal.id) ?: return false
+        val drawn = binding.body === body && binding.animator != null
+        return drawn && binding.modelVersion === appearance.version &&
+            binding.viewerVersion === appearance.access?.viewerVersion
+    }
+
     internal fun animatorOf(animal: Animal): Animator? =
         owned(animal.id)?.takeIf { it.modelVersion === appearance.version }?.animator
 
