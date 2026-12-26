@@ -406,7 +406,11 @@ internal class GoalRun(
         }
         val place = point ?: somewhere(reach).also { it.y = altitude }
         point = place
-        if (distance(place) <= ARRIVED || ++ticks > PATIENCE) return BehaviorStatus.DONE
+        if (distance(place) <= ARRIVED) {
+            report(PathResult.Reached, place)
+            return BehaviorStatus.DONE
+        }
+        if (++ticks > PATIENCE) return noPath(place)
         walk(place)
         return BehaviorStatus.RUNNING
     }
@@ -442,8 +446,9 @@ internal class GoalRun(
         if (!brain.body.canTarget(target.at)) return followFailed()
         val distance = distance(target.at)
         if (distance > number("distance", brain.settings().followDistance)) {
-            if (targetsOwner && stalled(target.at, distance)) return followFailed()
+            if (targetsOwner && stalled(target.at, distance)) return noPath(target.at)
             walk(target.at)
+            if (targetsOwner && outcome != PathResult.Deferred) ticks++
         } else {
             point = null
             ticks = 0
@@ -469,7 +474,7 @@ internal class GoalRun(
             point = brain.body.location
             ticks = 0
         }
-        return ++ticks > PATIENCE
+        return ticks >= PATIENCE
     }
 
     private fun moveTo(): BehaviorStatus {
@@ -489,9 +494,11 @@ internal class GoalRun(
     }
 
     private fun goHome(place: Location): BehaviorStatus {
-        val here = brain.body.location
-        if (here.blockX == place.blockX && here.blockY == place.blockY && here.blockZ == place.blockZ) {
-            if (!homeCurrent(place)) return BehaviorStatus.FAILED
+        val destination = place.cell()
+        if (brain.body.location.cell() == destination) {
+            if (!current(place, brain.revision) || !brain.body.isValid || brain.body.location.cell() != destination) {
+                return BehaviorStatus.FAILED
+            }
             report(PathResult.Reached, place)
             return BehaviorStatus.DONE
         }
