@@ -228,6 +228,93 @@ class CarrierAdmissionTest : SpawnerFixture() {
         assertFalse(backend.journal.any { it.substringBefore(' ') in setOf("remove", "spawn", "stop") })
     }
 
+    private fun birdWithRefresh(refresh: (ModelTracker, (UUID) -> Boolean) -> Unit): Individual {
+        configureBird()
+        core.models =
+            object : ModelBackend by FakeModelBackend() {
+                override fun refreshViewers(
+                    tracker: ModelTracker,
+                    ready: (UUID) -> Boolean,
+                ) = refresh(tracker, ready)
+            }
+        val first = mock.addPlayer()
+        first.teleport(location)
+        PlayerResourcePackStatusEvent(first, pack, Status.SUCCESSFULLY_LOADED).callEvent()
+        return core.spawner().spawn(bird, location) as Individual
+    }
+
+    @Test
+    fun `viewer refresh retries a transient failure on the next visit without restarting the animator`() {
+        val second = mock.addPlayer()
+        val attempts = mutableListOf<ModelTracker>()
+        val animal =
+            birdWithRefresh { tracker, ready ->
+                assertTrue(ready(second.uniqueId))
+                attempts += tracker
+                if (attempts.size == 1) error("temporary failure")
+            }
+        val binder = core.animals() as AnimalBinder
+        val animator = checkNotNull(binder.animatorOf(animal))
+        val body = checkNotNull(binder.bodyOf(animal))
+        PlayerResourcePackStatusEvent(second, pack, Status.SUCCESSFULLY_LOADED).callEvent()
+        repeat(2) { core.runServerTick() }
+        assertEquals(1, attempts.size)
+        assertFalse(binder.readyForAdmission(animal, body))
+        repeat(2) { core.runServerTick() }
+        assertTrue(binder.readyForAdmission(animal, body))
+        repeat(6) { core.runServerTick() }
+        assertEquals(listOf(animator.tracker, animator.tracker), attempts)
+        assertSame(animator, binder.animatorOf(animal))
+    }
+
+    @Test
+    fun `viewer refresh caps repeated failures and starts fresh for a new generation`() {
+        val second = mock.addPlayer()
+        val attempts = mutableListOf<Boolean>()
+        val animal =
+            birdWithRefresh { _, ready ->
+                attempts += ready(second.uniqueId)
+                if (attempts.last()) error("persistent failure")
+            }
+        val binder = core.animals() as AnimalBinder
+        val body = checkNotNull(binder.bodyOf(animal))
+        val animator = checkNotNull(binder.animatorOf(animal))
+        PlayerResourcePackStatusEvent(second, pack, Status.SUCCESSFULLY_LOADED).callEvent()
+        repeat(20) { core.runServerTick() }
+        assertEquals(listOf(true, true, true), attempts)
+        assertEquals(1, logs.count { "persistent failure" in it })
+        assertFalse(binder.readyForAdmission(animal, body))
+        PlayerResourcePackStatusEvent(second, pack, Status.DISCARDED).callEvent()
+        repeat(4) { core.runServerTick() }
+        assertEquals(listOf(true, true, true, false), attempts)
+        assertFalse(second.canSee(body))
+        assertSame(animator, binder.animatorOf(animal))
+        assertTrue(binder.readyForAdmission(animal, body))
+    }
+
+    @Test
+    fun `viewer refresh drops stale retries on revocation and unload`() {
+        val second = mock.addPlayer()
+        val attempts = mutableListOf<Boolean>()
+        val animal =
+            birdWithRefresh { _, ready ->
+                attempts += ready(second.uniqueId)
+                if (attempts.size == 2) PlayerResourcePackStatusEvent(second, pack, Status.DISCARDED).callEvent()
+                error("failed refresh")
+            }
+        val binder = core.animals() as AnimalBinder
+        val body = checkNotNull(binder.bodyOf(animal))
+        PlayerResourcePackStatusEvent(second, pack, Status.SUCCESSFULLY_LOADED).callEvent()
+        repeat(6) { core.runServerTick() }
+        assertEquals(listOf(true, true, false), attempts)
+        assertFalse(second.canSee(body))
+        assertFalse(binder.readyForAdmission(animal, body))
+        binder.release(body)
+        repeat(8) { core.runServerTick() }
+        assertEquals(3, attempts.size)
+        assertNull(binder.trackerOf(animal))
+    }
+
     @Test
     fun `a join and confirmation within one batch retry the missed viewer on the same vanilla tracker`() {
         root.resolve("species/horse.yml").writeText(HORSE_FILE + "\nmodel: {stages: {adult: {model: test_quadruped}}}")
