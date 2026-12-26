@@ -168,9 +168,13 @@ public class OwnershipModule(
     ): Boolean {
         if (!control.allows(animal, "ownership")) return false
         val owner = services.taming()?.owner(animal)
-        return allowed(owner, state(animal) ?: OwnershipState(), player, right) { id, member ->
-            groups.any { member in it.members(id) }
-        }
+        if (owner == null) return true
+        val actor = services.identities()?.session(player)
+        val granted =
+            allowed(owner, state(animal) ?: OwnershipState(), player, right) { id, member ->
+                groups.any { member in it.members(id) }
+            }
+        return granted && actor?.allows(animal.id, right) != false
     }
 
     override fun access(animal: Animal): Map<UUID, Set<String>> = state(animal)?.access.orEmpty()
@@ -242,8 +246,9 @@ public class OwnershipModule(
         done: (Boolean) -> Unit,
     ) {
         val revision = reads.revision(animal) ?: reads.revision(animal, player.uniqueId)
+        val actor = services.identities()?.session(player.uniqueId)
         onEntity(player) {
-            done(tryRecall(animal, player) { it == revision } == RecallResult.RECALLED)
+            done(actor?.current() != false && tryRecall(animal, player) { it == revision } == RecallResult.RECALLED)
         }
     }
 

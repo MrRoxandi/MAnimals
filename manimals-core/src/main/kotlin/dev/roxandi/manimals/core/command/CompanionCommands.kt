@@ -1,8 +1,8 @@
 package dev.roxandi.manimals.core.command
 
+import dev.roxandi.manimals.api.ActorSession
 import dev.roxandi.manimals.api.CompanionRead
 import dev.roxandi.manimals.api.CompanionResult
-import dev.roxandi.manimals.api.Companions
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.RecallResult
 import dev.roxandi.manimals.core.MAnimalsCore
@@ -52,27 +52,31 @@ internal class CompanionCommands(
         val species = NamespacedId.parse(if (':' in name) name else "manimals:$name") ?: return "pets.usage"
         val key = args.getOrNull(3) ?: return "pets.usage"
         val profile = args.getOrNull(4) ?: DEFAULT_PROFILE
+        val actor = (sender as? Player)?.let { pets.identities.session(it.uniqueId) }
         val stage =
             pets.grantIf(target, species, profile, "admin:$key") {
                 val current = sender !is Player || (sender.isOnline && server.getPlayer(sender.uniqueId) === sender)
-                current && sender.hasPermission("manimals.admin.grant")
+                current && sender.hasPermission("manimals.admin.grant") && actor?.current() != false
             }
-        report(sender, stage)
+        report(sender, actor, stage)
         return null
     }
 
     private fun list(
-        pets: Companions,
+        pets: CoreCompanions,
         player: Player,
     ): String? {
-        pets.getOwned(player.uniqueId).thenAccept { result ->
+        val actor = pets.identities.session(player.uniqueId)
+        actor.companions().thenAccept { result ->
             deliver(player) {
+                if (!actor.current() || !player.hasPermission("manimals.animals")) return@deliver
                 if (result !is CompanionRead.Ready) {
                     send(player, "animals.unavailable")
                 } else if (result.entries.isEmpty()) {
                     send(player, "pets.empty")
                 } else {
                     result.entries.forEach {
+                        if (!actor.allows(it)) return@forEach
                         send(
                             player,
                             "pets.line",
@@ -94,13 +98,14 @@ internal class CompanionCommands(
         action: String,
         args: List<String>,
     ): String? {
+        val actor = pets.identities.session(player.uniqueId)
         if (action == "starter") {
             if (!player.hasPermission("manimals.starter")) return "ownership.denied"
             val stage =
                 pets.grantIf(player, NamespacedId.of("cat"), DEFAULT_PROFILE, "starter:${player.uniqueId}") {
                     player.hasPermission("manimals.starter")
                 }
-            report(player, stage)
+            report(player, actor, stage)
             return null
         }
         val raw = args.getOrNull(1)?.takeIf { it.length == ID_LENGTH } ?: return "pets.usage"
@@ -128,16 +133,18 @@ internal class CompanionCommands(
                     pets.transfer(player, id, target)
                 }
             }
-        report(player, result)
+        report(player, actor, result)
         return null
     }
 
     private fun report(
         sender: CommandSender,
+        actor: ActorSession?,
         stage: CompletionStage<CompanionResult>,
     ) {
         stage.thenAccept { result ->
             deliver(sender) {
+                if (actor?.current() == false) return@deliver
                 val recall = result.recall
                 val key =
                     when (recall) {

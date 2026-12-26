@@ -26,6 +26,8 @@ internal data class PetRow(
     val revision: Long = 1,
     val ready: Long = 0,
     val state: PetState = PetState.DISMISSED,
+    val character: UUID? = null,
+    val buyerCharacter: UUID? = character.takeIf { key != null },
 )
 
 /** Metadata and native snapshots have separate reads. All calls run inside the single writer's transaction. */
@@ -39,6 +41,8 @@ internal class SqlCompanions(
     private val variant = varchar("variant", 128).nullable()
     private val key = varchar("grant_key", 128).nullable()
     private val buyer = varchar("buyer", 36).nullable()
+    private val character = varchar("owner_character", 36).nullable()
+    private val buyerCharacter = varchar("buyer_character", 36).nullable()
     private val body = varchar("body", 36).nullable()
     private val revision = long("revision")
     private val ready = long("ready_at")
@@ -93,6 +97,8 @@ internal class SqlCompanions(
         statement[variant] = next.variant
         statement[key] = next.key
         statement[buyer] = next.buyer?.toString()
+        statement[character] = next.character?.toString()
+        statement[buyerCharacter] = next.buyerCharacter?.toString()
         statement[body] = next.body?.toString()
         statement[revision] = next.revision
         statement[ready] = next.ready
@@ -113,5 +119,7 @@ internal class SqlCompanions(
             r[revision],
             r[ready],
             PetState.valueOf(r[status]),
+            r[character]?.let(UUID::fromString),
+            r[buyerCharacter]?.let(UUID::fromString),
         )
 }

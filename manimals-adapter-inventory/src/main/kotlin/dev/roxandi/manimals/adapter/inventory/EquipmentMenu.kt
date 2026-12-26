@@ -21,6 +21,7 @@ internal class EquipmentMenu(
     private val services: MAnimals,
     private val entity: UUID,
     title: Component,
+    private val data: CardData,
 ) : InventoryHolder {
     private val view = Bukkit.createInventory(this, SLOTS_PER_ROW * 6, title)
     private var slots = emptyList<String>()
@@ -31,9 +32,9 @@ internal class EquipmentMenu(
         val body = Bukkit.getEntity(entity) ?: return null
         val accessible = services.card().gui && Bukkit.isOwnedByCurrentRegion(body) && body.world == player.world
         return body
-            .takeIf { accessible }
+            .takeIf { accessible && data.current(services, player) }
             ?.let { services.animals().get(it) }
-            ?.takeIf { it.profile.allows("card") && it.profile.allows("cosmetics") }
+            ?.takeIf { it.id == data.id && it.profile.allows("card") && it.profile.allows("cosmetics") }
     }
 
     fun open(player: Player) {

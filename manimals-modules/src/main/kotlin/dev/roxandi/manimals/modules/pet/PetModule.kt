@@ -1,6 +1,7 @@
 package dev.roxandi.manimals.modules.pet
 
 import dev.roxandi.manimals.api.AccessRights
+import dev.roxandi.manimals.api.ActorSession
 import dev.roxandi.manimals.api.Animal
 import dev.roxandi.manimals.api.AnimalModule
 import dev.roxandi.manimals.api.ContentSnapshot
@@ -46,7 +47,12 @@ public class PetModule(
     @Volatile
     private var active = false
 
-    private val pending = ConcurrentHashMap<UUID, List<String>>()
+    private class Notice(
+        val name: String,
+        val actor: ActorSession?,
+    )
+
+    private val pending = ConcurrentHashMap<UUID, List<Notice>>()
 
     override fun onEnable(snapshot: ContentSnapshot) {
         readRules(snapshot)
@@ -115,12 +121,13 @@ public class PetModule(
     ): PetCommandResult {
         val current = live(animal) ?: return PetCommandResult.Rejected(PetCommandFailure.UNAVAILABLE)
         val owner = services.taming()?.owner(current)
+        val actor = services.identities()?.session(player)
         val settings = settings(current)
         val personal = personalHome(current, name)
         val home = if (personal) services.homes()?.destination(current.id, player) else null
 
         return when {
-            owner == null || !manages(current, player) -> {
+            owner == null || !manages(current, player) || actor?.current() == false -> {
                 PetCommandResult.Rejected(PetCommandFailure.DENIED)
             }
 
@@ -139,7 +146,7 @@ public class PetModule(
             else -> {
                 services.control().enqueuePetCommandFrom(current, name, player) {
                     (home == null || services.homes()?.destination(current.id, player) == home) &&
-                        valid(current, owner, player, name)
+                        valid(current, owner, player, name) && actor?.current() != false
                 }
             }
         }
@@ -169,7 +176,8 @@ public class PetModule(
     ) {
         val index = services.ownerIndex() ?: return
         // A quick reconnect must not dispatch its join before the previous leave.
-        if (pending.compute(owner) { _, events -> events.orEmpty() + event }?.size != 1) return
+        val notice = Notice(event, services.identities()?.session(owner))
+        if (pending.compute(owner) { _, events -> events.orEmpty() + notice }?.size != 1) return
         runAsync {
             if (!active) return@runAsync
             val entries =
@@ -184,7 +192,7 @@ public class PetModule(
                     if (!active) return@onAnimal
                     val pet = services.animals().loaded(entry.id) ?: return@onAnimal
                     if (!pet.profile.allows("pet") || services.taming()?.owner(pet) != owner) return@onAnimal
-                    events.forEach { services.control().emit(pet, it) }
+                    events.forEach { if (it.actor?.allows(entry.id) != false) services.control().emit(pet, it.name) }
                 }
             }
         }

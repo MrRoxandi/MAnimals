@@ -76,6 +76,7 @@ internal class PetHomes(
             val live = services.animals().loaded(id) ?: return false
             val body = control.body(live) ?: return false
             val profile = live.profile
+            val actor = services.identities()?.session(player.uniqueId)
             val revision = revision(player, id) ?: return false
             if (!allowed(live, player, body)) return false
             val here = player.location
@@ -83,7 +84,7 @@ internal class PetHomes(
 
             fun current() =
                 live.profile === profile && allowed(live, player, body) && revision(player, id) == revision &&
-                    here == player.location && source == body.location
+                    here == player.location && source == body.location && actor?.allows(id) != false
             if (!permitted(live, player, body, home, ::current)) return false
             return commit(live, state(live) ?: return false)
         } finally {

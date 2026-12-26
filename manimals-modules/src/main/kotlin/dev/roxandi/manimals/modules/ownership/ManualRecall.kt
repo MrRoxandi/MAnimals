@@ -115,6 +115,7 @@ internal class ManualRecall(
     ) {
         private val owner = record.entry.owner
         private val profile = animal.profile
+        private val actor = services.identities()?.session(player.uniqueId)
 
         fun execute(): RecallResult {
             checkAccess()?.let { return it }
@@ -165,7 +166,11 @@ internal class ManualRecall(
                 return RecallResult.UNAVAILABLE
             }
             if (!player.available()) return RecallResult.UNAVAILABLE
-            if (player.server.getPlayer(player.uniqueId) !== player) return RecallResult.STALE
+            if (player.server.getPlayer(player.uniqueId) !== player ||
+                actor?.current() == false
+            ) {
+                return RecallResult.STALE
+            }
             if (!body.isValid || body.isDead || !current()) return RecallResult.STALE
             return checkPolicy()
         }

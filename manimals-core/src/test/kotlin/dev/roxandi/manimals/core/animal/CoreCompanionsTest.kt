@@ -6,6 +6,7 @@ import dev.roxandi.manimals.api.AnimalRecallEvent
 import dev.roxandi.manimals.api.AnimalSpawnRequest
 import dev.roxandi.manimals.api.AnimalSpawned
 import dev.roxandi.manimals.api.AnimalTameEvent
+import dev.roxandi.manimals.api.CharacterIdentity
 import dev.roxandi.manimals.api.CompanionOutcome
 import dev.roxandi.manimals.api.CompanionOwnership
 import dev.roxandi.manimals.api.CompanionRead
@@ -684,6 +685,10 @@ class CoreCompanionsTest {
 
     @Test
     fun `failure after placement quarantines the purchase without duplicating it`() {
+        val identities = checkNotNull(core.identities())
+        val role = CharacterIdentity(UUID.randomUUID(), UUID.randomUUID())
+        var current = role
+        identities.register { current }
         val id = grant("sale").id
         spawned = {
             database().read {
@@ -692,6 +697,14 @@ class CoreCompanionsTest {
         }
         assertEquals(CompanionOutcome.UNCERTAIN, activate(id))
         assertEquals(CompanionStatus.PENDING, status())
+
+        fun visible() = (identities.session(player.uniqueId).companions().await() as CompanionRead.Ready).entries
+        assertEquals(CompanionStatus.PENDING, visible().single().status)
+        current = CharacterIdentity(UUID.randomUUID(), UUID.randomUUID())
+        assertTrue(visible().isEmpty())
+        assertEquals(CompanionStatus.PENDING, status())
+        assertEquals(CompanionOutcome.DENIED, activate(id))
+        current = role.copy(session = UUID.randomUUID())
         assertEquals(CompanionOutcome.UNCERTAIN, grant("sale").outcome)
         assertEquals(CompanionOutcome.UNCERTAIN, activate(id))
         assertEquals(id, binder.loaded(id)?.id)

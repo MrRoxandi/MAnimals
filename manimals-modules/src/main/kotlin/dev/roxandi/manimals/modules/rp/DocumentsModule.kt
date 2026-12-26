@@ -157,20 +157,46 @@ public class DocumentsModule(
         item: ItemStack,
     ): Boolean {
         if (item.amount != 1 || !services.control().allows(animal, "rp-documents")) return false
+        val actor = services.identities()?.session(player.uniqueId)
+        if (actor?.allows(animal.id) == false || services.companions()?.changing(animal.id) == true) return false
+        val token = item.itemMeta.persistentDataContainer.get(PassportData.seal, PersistentDataType.STRING)
+        if (!redeem(animal, player, token) || actor?.allows(animal.id) == false) return false
+        return issue(animal, player, item, token == null)
+    }
+
+    private fun redeem(
+        animal: Animal,
+        player: Player,
+        token: String?,
+    ): Boolean {
         val taming = services.taming() ?: return false
         val owner = taming.owner(animal) ?: return false
         val data = read(animal) ?: return false
-        val meta = item.itemMeta
-        val seal = meta.persistentDataContainer
-        val token = seal.get(PassportData.seal, PersistentDataType.STRING)
         if (token != null && !validSeal(data, owner, animal, token)) return false
         if (player.uniqueId != owner) {
             if (token == null || services.ownership() == null) return false
             if (!taming.transfer(animal, owner, player.uniqueId)) return false
         }
+        return taming.owner(animal) == player.uniqueId
+    }
+
+    private fun issue(
+        animal: Animal,
+        player: Player,
+        item: ItemStack,
+        blank: Boolean,
+    ): Boolean {
         val current = read(animal) ?: return false
-        val issued = current.copy(brand = player.uniqueId, serial = java.util.UUID.randomUUID())
+        val entries =
+            if (blank && current.serial != null) {
+                (current.entries + "${services.gameTick()}: passport reissued").takeLast(HISTORY)
+            } else {
+                current.entries
+            }
+        val issued = current.copy(brand = player.uniqueId, serial = java.util.UUID.randomUUID(), entries = entries)
         if (!services.control().writeData(animal, PassportData, issued)) return false
+        val meta = item.itemMeta
+        val seal = meta.persistentDataContainer
         seal.set(PassportData.seal, PersistentDataType.STRING, "${animal.id}:${issued.serial}")
         meta.displayName(Component.text("Passport · ${animal.species}"))
         meta.lore((listOf("${animal.id}", "Brand: ${issued.brand}") + issued.entries).map { Component.text(it) })

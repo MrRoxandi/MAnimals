@@ -1,5 +1,6 @@
 package dev.roxandi.manimals.adapter.inventory
 
+import dev.roxandi.manimals.api.ActorSession
 import dev.roxandi.manimals.api.Animal
 import dev.roxandi.manimals.api.AnimalModule
 import dev.roxandi.manimals.api.AnimalProfile
@@ -87,7 +88,11 @@ public class AnimalCard(
         val deliberate = event.hand == EquipmentSlot.HAND && player.isSneaking
         if (!enabled || !deliberate || !cardItem) return
         val animal = services.animals().get(event.rightClicked)?.takeIf { it.profile.allows("card") } ?: return
-        request(player, animal.id, card(animal, player, item, event.rightClicked.uniqueId))
+        val actor = services.identities()?.session(player.uniqueId)
+        if (actor?.allows(animal.id) != false) {
+            val data = card(animal, player, item, event.rightClicked.uniqueId)
+            request(player, animal.id, data.copy(actor = actor))
+        }
     }
 
     private fun card(
@@ -197,7 +202,7 @@ public class AnimalCard(
         data: CardData,
     ) {
         if (!pending.remove(viewer, token) || !player.isOnline) return
-        if (!data.current(services)) return
+        if (!data.current(services, player)) return
         val settings = services.card()
         if (settings.gui && HOME in layouts) {
             val frame =
@@ -227,9 +232,17 @@ internal data class CardData(
     val entity: UUID? = null,
     val profile: AnimalProfile = AnimalProfile.LEGACY,
     val id: UUID? = null,
+    val actor: ActorSession? = null,
 ) {
-    fun current(services: MAnimals): Boolean =
-        id == null || services.profiles() == null || services.animals().loaded(id)?.profile === profile
+    fun current(
+        services: MAnimals,
+        player: Player,
+    ): Boolean {
+        if (id == null) return true
+        val valid = actor == null || (actor.account == player.uniqueId && actor.allows(id))
+        return valid && services.companions()?.changing(id) != true &&
+            (services.profiles() == null || services.animals().loaded(id)?.profile === profile)
+    }
 
     fun visible(section: String): Boolean =
         when (section) {

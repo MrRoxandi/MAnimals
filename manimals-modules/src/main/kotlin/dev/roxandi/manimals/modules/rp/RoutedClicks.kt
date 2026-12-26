@@ -1,6 +1,7 @@
 package dev.roxandi.manimals.modules.rp
 
 import dev.roxandi.manimals.api.AccessRights
+import dev.roxandi.manimals.api.ActorSession
 import dev.roxandi.manimals.api.Animal
 import dev.roxandi.manimals.api.AnimalInteractionEvent
 import dev.roxandi.manimals.api.InteractionDefinition
@@ -41,6 +42,7 @@ internal class RoutedClicks(
         if (definitions.isEmpty() || event.hand != EquipmentSlot.HAND) return false
         val animal = services.animals().get(event.rightClicked) ?: return false
         val player = event.player
+        val actor = services.identities()?.session(player.uniqueId)
         val route = match(animal, player) ?: return false
         // Bukkit sends a targeted packet before the ordinary click. Handle only the appropriate one.
         if (event is PlayerInteractAtEntityEvent && route.zone == null) return true
@@ -52,7 +54,7 @@ internal class RoutedClicks(
             val failure =
                 when {
                     zone == null -> "rp.zone"
-                    !Request(event.rightClicked, player, animal, route).admit(zone) -> "rp.denied"
+                    !Request(event.rightClicked, player, animal, route, actor).admit(zone) -> "rp.denied"
                     !apply(animal, player, player.inventory.itemInMainHand, zone, route) -> "rp.unavailable"
                     else -> return true
                 }
@@ -105,6 +107,7 @@ internal class RoutedClicks(
         private val player: Player,
         private val animal: Animal,
         private val route: InteractionDefinition?,
+        private val actor: ActorSession? = services.identities()?.session(player.uniqueId),
     ) {
         private val profile = animal.profile
         private val owner = services.taming()?.owner(animal)
@@ -143,7 +146,7 @@ internal class RoutedClicks(
             services.profiles()?.permits(profile, ProfileAction.ENTER, at) != false &&
                 services.protection()?.allowed(ProtectionFlags.PET_ENTER, at, player) != false &&
                 services.ownership()?.can(animal, player.uniqueId, right) == true &&
-                matches() && current() && acting()
+                matches() && current() && acting() && actor?.current() != false
 
         fun admit(zone: String = "body"): Boolean {
             if (!current() || !acting() || !allowed()) return false

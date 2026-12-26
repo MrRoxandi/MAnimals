@@ -17,6 +17,15 @@ public final class dev/roxandi/manimals/api/AccessRights {
 	public final fun getALL ()Ljava/util/Set;
 }
 
+public abstract interface class dev/roxandi/manimals/api/ActorSession {
+	public abstract fun allows (Ldev/roxandi/manimals/api/CompanionEntry;)Z
+	public abstract fun allows (Ljava/util/UUID;)Z
+	public abstract fun allows (Ljava/util/UUID;Ljava/lang/String;)Z
+	public abstract fun companions ()Ljava/util/concurrent/CompletionStage;
+	public abstract fun current ()Z
+	public abstract fun getAccount ()Ljava/util/UUID;
+}
+
 public final class dev/roxandi/manimals/api/AgingSpec {
 	public fun <init> ()V
 	public fun <init> (DDDLjava/lang/Long;)V
@@ -734,6 +743,19 @@ public final class dev/roxandi/manimals/api/Cell {
 	public final fun getX ()I
 	public final fun getY ()I
 	public final fun getZ ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/roxandi/manimals/api/CharacterIdentity {
+	public fun <init> (Ljava/util/UUID;Ljava/util/UUID;)V
+	public final fun component1 ()Ljava/util/UUID;
+	public final fun component2 ()Ljava/util/UUID;
+	public final fun copy (Ljava/util/UUID;Ljava/util/UUID;)Ldev/roxandi/manimals/api/CharacterIdentity;
+	public static synthetic fun copy$default (Ldev/roxandi/manimals/api/CharacterIdentity;Ljava/util/UUID;Ljava/util/UUID;ILjava/lang/Object;)Ldev/roxandi/manimals/api/CharacterIdentity;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCharacter ()Ljava/util/UUID;
+	public final fun getSession ()Ljava/util/UUID;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -1505,6 +1527,20 @@ public final class dev/roxandi/manimals/api/Homes$DefaultImpls {
 	public static synthetic fun set$default (Ldev/roxandi/manimals/api/Homes;Ljava/util/UUID;Lorg/bukkit/entity/Player;Ljava/lang/String;ILjava/lang/Object;)Z
 }
 
+public abstract interface class dev/roxandi/manimals/api/Identities {
+	public abstract fun register (Ldev/roxandi/manimals/api/IdentityProvider;)Ljava/lang/AutoCloseable;
+	public abstract fun session (Ljava/util/UUID;)Ldev/roxandi/manimals/api/ActorSession;
+}
+
+public abstract interface class dev/roxandi/manimals/api/IdentityProvider {
+	public abstract fun current (Ljava/util/UUID;)Ldev/roxandi/manimals/api/CharacterIdentity;
+	public fun custody (Ldev/roxandi/manimals/api/CharacterIdentity;Ljava/util/UUID;Ljava/util/UUID;Ljava/lang/String;)Z
+}
+
+public final class dev/roxandi/manimals/api/IdentityProvider$DefaultImpls {
+	public static fun custody (Ldev/roxandi/manimals/api/IdentityProvider;Ldev/roxandi/manimals/api/CharacterIdentity;Ljava/util/UUID;Ljava/util/UUID;Ljava/lang/String;)Z
+}
+
 public final class dev/roxandi/manimals/api/Imprint {
 	public fun <init> (Ljava/util/UUID;DZ)V
 	public final fun component1 ()Ljava/util/UUID;
@@ -1616,6 +1652,7 @@ public abstract interface class dev/roxandi/manimals/api/MAnimals {
 	public fun gameTick ()J
 	public fun genetics ()Ldev/roxandi/manimals/api/Genetics;
 	public fun homes ()Ldev/roxandi/manimals/api/Homes;
+	public fun identities ()Ldev/roxandi/manimals/api/Identities;
 	public fun lifeJournal ()Ldev/roxandi/manimals/api/LifeJournal;
 	public fun modelReadiness ()Ldev/roxandi/manimals/api/ModelReadiness;
 	public fun models ()Ldev/roxandi/manimals/api/providers/ModelBackend;
@@ -1647,6 +1684,7 @@ public final class dev/roxandi/manimals/api/MAnimals$DefaultImpls {
 	public static fun gameTick (Ldev/roxandi/manimals/api/MAnimals;)J
 	public static fun genetics (Ldev/roxandi/manimals/api/MAnimals;)Ldev/roxandi/manimals/api/Genetics;
 	public static fun homes (Ldev/roxandi/manimals/api/MAnimals;)Ldev/roxandi/manimals/api/Homes;
+	public static fun identities (Ldev/roxandi/manimals/api/MAnimals;)Ldev/roxandi/manimals/api/Identities;
 	public static fun lifeJournal (Ldev/roxandi/manimals/api/MAnimals;)Ldev/roxandi/manimals/api/LifeJournal;
 	public static fun modelReadiness (Ldev/roxandi/manimals/api/MAnimals;)Ldev/roxandi/manimals/api/ModelReadiness;
 	public static fun models (Ldev/roxandi/manimals/api/MAnimals;)Ldev/roxandi/manimals/api/providers/ModelBackend;

@@ -24,6 +24,7 @@ public object Migrator {
             Migration(3, "stored_animals", "db/V3__stored_animals.sql"),
             Migration(4, "pending_release", "db/V4__pending_release.sql"),
             companions,
+            Migration(6, "character_identity", "db/V6__character_identity.sql"),
         )
 
     /**
@@ -89,12 +90,12 @@ public object Migrator {
                 for (sql in statements(script)) {
                     val ddl =
                         when {
-                            dialect == "PostgreSQL" -> sql.replace("data BLOB", "data BYTEA")
+                            dialect == "PostgreSQL" && "data BLOB" in sql -> sql.replace("data BLOB", "data BYTEA")
 
                             maria && migration == companions -> sql.replace("data BLOB", "data LONGBLOB")
 
                             // MariaDB implicitly commits each ALTER, even if a later statement fails.
-                            maria -> sql.replace("ADD COLUMN ", "ADD COLUMN IF NOT EXISTS ")
+                            maria || dialect == "PostgreSQL" -> sql.replace("ADD COLUMN ", "ADD COLUMN IF NOT EXISTS ")
 
                             else -> sql
                         }
