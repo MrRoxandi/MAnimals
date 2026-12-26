@@ -113,9 +113,10 @@ again before use. The assignment ID changes even on reassignment to the same blo
 The vanilla companion cat rolls tabby or red. Use `/animals skin <id>` to list
 unlocks, `/animals skin <id> calico` or `black` to select one and `none` for
 the original coat. With the default interaction settings, right-click your cat
-with a lead in the main hand. Remove the lead before recall or dismissal.
+with a lead in the main hand.
 If RP interactions are active for the profile, use its leash gesture instead.
-An ordinary click cannot bypass a sneak-only route.
+When your cat is leashed to you, right-click it with an empty main hand to
+remove the lead. Do this before recall or dismissal.
 
 The optional [collar](../examples/optional/cosmetics/cat_collar.yml),
 [winter coat](../examples/optional/cosmetics/cat_coat.yml) and

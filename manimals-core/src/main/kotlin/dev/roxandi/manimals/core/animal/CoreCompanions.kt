@@ -106,19 +106,27 @@ internal class CoreCompanions(
 
     fun nativeLead(
         animal: Individual,
+        body: Entity,
         player: Player,
     ): Boolean {
         val row = ledger.rows[animal.id] ?: return false
         val actor = identities.session(player.uniqueId)
-        val body = binder.activeBody(animal.id) ?: return false
-        val owner = row.owner == player.uniqueId && row.body == body.uniqueId && player.current()
+        val at = body.location
         val policy = animal.profile
-        return owner && policy.allows("pet") && !policy.allows("rp-interactions") &&
-            core.profiles().permits(policy, ProfileAction.CHANGE, body.location) &&
+        return player.canHandle(row, body) && policy.allows("pet") &&
+            core.profiles().permits(policy, ProfileAction.CHANGE, at) &&
             core.ownership()?.can(animal, player.uniqueId, AccessRights.MANAGE) == true &&
             core.taming()?.owner(animal) == player.uniqueId && binder.current(animal) === policy &&
-            ledger.rows[animal.id] == row && !changing(animal.id) && actor.allows(animal.id)
+            ledger.rows[animal.id] == row && !changing(animal.id) && actor.allows(animal.id) &&
+            player.canHandle(row, body) && body.location == at
     }
+
+    private fun Player.canHandle(
+        row: PetRow,
+        body: Entity,
+    ): Boolean =
+        row.owner == uniqueId && row.body == body.uniqueId && current() &&
+            binder.activeBody(row.id) === body && body.isValid && !body.isDead && body.world == world
 
     override fun reserved(owner: UUID): Int = ledger.pending.values.count { it.newSlot && it.next.owner == owner }
 
