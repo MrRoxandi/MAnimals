@@ -84,6 +84,7 @@ class GrowthModelTest {
                 }
             }
         val tracker = object : ModelTracker {}
+        backend.refreshViewers(tracker) { error("no viewer support") }
         backend.setTextures(tracker, NamespacedId.of("pinto"))
         backend.playAnimation(tracker, "idle")
         assertEquals(AnimationMode.LOOP, played)

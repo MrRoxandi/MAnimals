@@ -136,6 +136,7 @@ internal class ContentPacks(
     val files = mutableListOf<ContentFile>()
     private val assets = mutableListOf<PackAsset>()
     private val models = mutableMapOf<String, String>()
+    private var installModels = false
     private val patches = mutableListOf<PackPatch>()
 
     private fun validName(id: String) = safeName(id) && id == id.lowercase() && id !in setOf("manimals", ".disabled")
@@ -159,7 +160,7 @@ internal class ContentPacks(
         if (change != null && change.first !in packs) invalid("unknown pack ${change.first}")
         if (packs.isNotEmpty()) resolve(packs.values.sortedBy { it.info.id }, plugins().mapKeys { it.key.lowercase() })
         val pluginsFolder = root.toAbsolutePath().parent.parent
-        if (models.isNotEmpty()) checkInstalledModels(pluginsFolder.resolve("BetterModel"))
+        if (installModels && models.isNotEmpty()) checkInstalledModels(pluginsFolder.resolve("BetterModel"))
     }
 
     private fun checkInstalledModels(plugin: Path) {
@@ -177,6 +178,7 @@ internal class ContentPacks(
         packs: List<Pack>,
         plugins: Map<String, String>,
     ) {
+        installModels = "bettermodel" in plugins
         val active = mutableMapOf<String, String>()
 
         fun reason(pack: Pack) = missing(pack.plugins, plugins) ?: missing(pack.dependencies, active)
@@ -243,7 +245,7 @@ internal class ContentPacks(
                     val previous = models.putIfAbsent(name.lowercase(), "$id/$relative")
                     if (previous != null) invalid("duplicate model name: $previous, $id/$relative")
                     if (name != name.lowercase() || name == ".bbmodel") invalid("invalid model name: $name")
-                    assets += PackAsset("BetterModel/models/$id/$relative", bytes)
+                    if (installModels) assets += PackAsset("BetterModel/models/$id/$relative", bytes)
                 }
 
                 plugin == "craftengine" && relative.endsWith(".yml") -> {

@@ -1,11 +1,12 @@
 # Models
 
-[BetterModel](https://github.com/toxicity188/BetterModel) 3.8.0 or newer draws the animals. Put the `.bbmodel` files
+The built-in cat and other vanilla bodies work without BetterModel or a custom pack.
+For custom models and carriers such as pigeons, install
+[BetterModel](https://github.com/toxicity188/BetterModel) 3.8.0 or newer. Put the `.bbmodel` files
 into `plugins/BetterModel/models/` and run `/bettermodel reload`; players need BetterModel's resource pack.
 
 ## Client pack
 
-BetterModel remains a required plugin. The built-in cat works without a custom client pack.
 For custom models, include the assets in one distributed pack. Set its actual UUID in
 `plugins/MAnimals/config.yml` and run `/ma reload`. Example:
 
@@ -28,10 +29,20 @@ release leaves the stored animal available for retry. `/ma validate` lists
 `model_readiness` for model references; check the server log for the refusal reason.
 After a failed BetterModel reload, fix the assets and reload BetterModel successfully.
 
-Existing carriers retain their data and stay hidden from unconfirmed viewers.
-Vanilla mobs fall back to their native appearance. Paper applies viewer and backend
-changes in batches, visiting at most `simulation.budget.max_animals` bodies every two
-server ticks. On a busy server it can take several batches to update all models.
+Keep at least one visible bone with textured cubes outside `part#` and `scar#`
+groups. Those groups and their children start hidden and cannot supply the entire body.
+
+Existing carriers retain their data when BetterModel or the pack is unavailable.
+Only confirmed viewers see a carrier. Changes to that list preserve its tracker and animation.
+
+For vanilla bodies, everyone sees the native mob while **any online player** has
+an unknown, pending, declined or failed pack status. BetterModel can hide the native
+mob even when it skips a player's custom display. MAnimals therefore removes the
+custom tracker until all online players have confirmed the pack again.
+
+Paper applies viewer and backend changes in batches, visiting at most
+`simulation.budget.max_animals` bodies every two server ticks. On a busy server
+it can take several batches to switch appearances.
 
 ## Which model an animal wears
 

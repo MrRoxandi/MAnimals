@@ -14,6 +14,7 @@ import org.bukkit.entity.Entity
 import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
 import org.bukkit.event.Listener
+import org.bukkit.event.player.PlayerJoinEvent
 import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.event.player.PlayerResourcePackStatusEvent
 import org.bukkit.event.player.PlayerResourcePackStatusEvent.Status
@@ -32,6 +33,7 @@ internal class ModelAccess(
         val pack: UUID? = null,
         val players: Map<UUID, ModelStatus> = emptyMap(),
         val version: Any = Any(),
+        val viewerVersion: Any = Any(),
     ) {
         val hasViewer = players.containsValue(ModelStatus.READY)
 
@@ -59,7 +61,16 @@ internal class ModelAccess(
     val version: Any get() = state.version
     override val packId: UUID? get() = state.pack
     val backend: ModelBackend? get() = state.backend
+    val viewerVersion: Any get() = state.viewerVersion
     val hasViewer: Boolean get() = state.hasViewer
+
+    // BetterModel registers a native hide policy even when a viewer's model spawn is cancelled.
+    val allReady: Boolean
+        get() {
+            val current = state
+            return current.hasViewer &&
+                plugin.server.onlinePlayers.all { current.players[it.uniqueId] == ModelStatus.READY }
+        }
 
     @Volatile
     var cleanup: ModelBackend? = null
@@ -91,17 +102,20 @@ internal class ModelAccess(
         val previous = pack(id)
         if (previous == status) return
         val changed = previous == ModelStatus.READY || status == ModelStatus.READY
-        state = state.copy(players = state.players + (id to status), version = if (changed) Any() else version)
+        val next = if (changed) Any() else viewerVersion
+        state = state.copy(players = state.players + (id to status), viewerVersion = next)
+    }
+
+    @Synchronized
+    @EventHandler
+    fun join(event: PlayerJoinEvent) {
+        if (hasViewer && pack(event.player.uniqueId) != ModelStatus.READY) state = state.copy(viewerVersion = Any())
     }
 
     @Synchronized
     @EventHandler
     fun quit(event: PlayerQuitEvent) {
-        val id = event.player.uniqueId
-        if (id in state.players) {
-            val next = if (pack(id) == ModelStatus.READY) Any() else version
-            state = state.copy(players = state.players - id, version = next)
-        }
+        state = state.copy(players = state.players - event.player.uniqueId, viewerVersion = Any())
     }
 
     override fun pack(viewer: UUID): ModelStatus {
@@ -138,19 +152,13 @@ internal class ModelAccess(
         looks: List<Look>,
     ): ModelStatus {
         val before = state
-        val issue = looks.firstNotNullOfOrNull(::missing)
+        val issue = looks.firstNotNullOfOrNull(before.backend::missing)
         val result = issue ?: pack(viewer)
         return when {
             before !== state || species.get(spec.id) !== spec -> ModelStatus.STALE
-            result != ModelStatus.READY && spec.body is BodySpec.Vanilla -> ModelStatus.VANILLA
+            spec.body is BodySpec.Vanilla && (result != ModelStatus.READY || !allReady) -> ModelStatus.VANILLA
             else -> result
         }
-    }
-
-    fun missing(look: Look): ModelStatus? {
-        val models = backend
-        return models.assetIssue(look.model)
-            ?: look.textures?.let { models.assetIssue(it, ModelStatus.MISSING_TEXTURES) }
     }
 
     fun admit(
@@ -162,7 +170,7 @@ internal class ModelAccess(
             return ModelStatus.INVALID_SPECIES_OR_BREED
         }
         val before = state
-        val result = missing(spec.currentLook(data)) ?: before.nearby(location, radius())
+        val result = before.backend.missing(spec.currentLook(data)) ?: before.nearby(location, radius())
         return if (before === state && species.get(data.species) === spec) result else ModelStatus.STALE
     }
 
@@ -181,6 +189,11 @@ internal class ModelAccess(
         }
     }
 }
+
+internal fun ModelAccess.canDraw(body: Entity): Boolean = if (body.isCarrier) hasViewer else allReady
+
+internal fun ModelBackend?.missing(look: Look): ModelStatus? =
+    assetIssue(look.model) ?: look.textures?.let { assetIssue(it, ModelStatus.MISSING_TEXTURES) }
 
 @Suppress("TooGenericExceptionCaught")
 internal fun ModelBackend?.assetIssue(

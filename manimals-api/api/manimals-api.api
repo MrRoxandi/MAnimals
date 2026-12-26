@@ -2704,6 +2704,7 @@ public abstract interface class dev/roxandi/manimals/api/providers/ModelBackend 
 	public abstract fun listBones-fLK5JxI (Ljava/lang/String;)Ljava/util/Set;
 	public abstract fun playAnimation (Ldev/roxandi/manimals/api/providers/ModelTracker;Ljava/lang/String;Ldev/roxandi/manimals/api/providers/AnimationMode;)V
 	public static synthetic fun playAnimation$default (Ldev/roxandi/manimals/api/providers/ModelBackend;Ldev/roxandi/manimals/api/providers/ModelTracker;Ljava/lang/String;Ldev/roxandi/manimals/api/providers/AnimationMode;ILjava/lang/Object;)V
+	public fun refreshViewers (Ldev/roxandi/manimals/api/providers/ModelTracker;Lkotlin/jvm/functions/Function1;)V
 	public abstract fun removeTracker (Lorg/bukkit/entity/Entity;)V
 	public abstract fun setPartVisible (Ldev/roxandi/manimals/api/providers/ModelTracker;Ljava/lang/String;Z)V
 	public fun setScale (Ldev/roxandi/manimals/api/providers/ModelTracker;D)V
@@ -2718,6 +2719,7 @@ public final class dev/roxandi/manimals/api/providers/ModelBackend$DefaultImpls 
 	public static fun channel (Ldev/roxandi/manimals/api/providers/ModelBackend;Ldev/roxandi/manimals/api/providers/ModelTracker;Ljava/lang/String;Ldev/roxandi/manimals/api/providers/ModelClip;)V
 	public static fun hasModel-fLK5JxI (Ldev/roxandi/manimals/api/providers/ModelBackend;Ljava/lang/String;)Z
 	public static synthetic fun playAnimation$default (Ldev/roxandi/manimals/api/providers/ModelBackend;Ldev/roxandi/manimals/api/providers/ModelTracker;Ljava/lang/String;Ldev/roxandi/manimals/api/providers/AnimationMode;ILjava/lang/Object;)V
+	public static fun refreshViewers (Ldev/roxandi/manimals/api/providers/ModelBackend;Ldev/roxandi/manimals/api/providers/ModelTracker;Lkotlin/jvm/functions/Function1;)V
 	public static fun setScale (Ldev/roxandi/manimals/api/providers/ModelBackend;Ldev/roxandi/manimals/api/providers/ModelTracker;D)V
 	public static fun setTextures-GmxT6Rc (Ldev/roxandi/manimals/api/providers/ModelBackend;Ldev/roxandi/manimals/api/providers/ModelTracker;Ljava/lang/String;)V
 	public static fun tilt (Ldev/roxandi/manimals/api/providers/ModelBackend;Ldev/roxandi/manimals/api/providers/ModelTracker;DD)V

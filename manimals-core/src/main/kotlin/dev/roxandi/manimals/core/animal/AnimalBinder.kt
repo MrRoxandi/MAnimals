@@ -225,6 +225,7 @@ private class LiveAnimal(
     }
 
     var modelVersion: Any? = null
+    var viewerVersion: Any? = null
 
     fun draw(
         spec: CompiledSpecies,
@@ -234,12 +235,16 @@ private class LiveAnimal(
         visible: Boolean,
     ) {
         modelVersion = appearance.version
+        viewerVersion = null
         if (!visible) {
             appearance.strip(body)
             return
         }
         val look = look(spec, active)
+        val access = appearance.access
+        val audience = access?.viewerVersion
         animator = appearance.draw(body, spec, look, data.seed, tick)
+        if (animator != null || (look.model != null && access?.canDraw(body) == false)) viewerVersion = audience
         if (active.profile.allows("animation")) {
             profile =
                 appearance.profile(body, spec, look, animator, data.seed, tick) { event ->
@@ -745,10 +750,29 @@ private class ModelUpdates(
     }
 
     private fun animate(animal: LiveAnimal) {
-        if (animal.modelVersion !== appearance.version) redraw(animal)
+        if (animal.modelVersion !== appearance.version) redraw(animal) else updateViewers(animal)
         if (!animal.active() || animal.modelVersion !== appearance.version) return
         if (enabled() && animal.data.profile.allows("animation")) {
             animal.profile?.tick(clock.tick) ?: animal.animator?.tick(clock.tick)
+        }
+    }
+
+    private fun updateViewers(animal: LiveAnimal) {
+        val access = appearance.access ?: return
+        if (animal.viewerVersion == null || animal.viewerVersion === access.viewerVersion) return
+        animal.viewerVersion = access.viewerVersion
+        val body = animal.body
+        val carrier = body.isCarrier
+        val tracker = animal.animator?.tracker
+        if (tracker == null) {
+            if (access.canDraw(body)) redraw(animal)
+        } else if (carrier || access.allReady) {
+            if (carrier) access.show(body, true)
+            if (animal.active() && animal.animator?.tracker === tracker && animal.modelVersion === access.version) {
+                appearance.refreshViewers(tracker)
+            }
+        } else {
+            redraw(animal)
         }
     }
 

@@ -1,8 +1,10 @@
 package dev.roxandi.manimals.core.animal
 
 import dev.roxandi.manimals.api.CompiledSpecies
+import dev.roxandi.manimals.api.ModelStatus
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.providers.ModelBackend
+import dev.roxandi.manimals.api.providers.ModelTracker
 import dev.roxandi.manimals.engine.model.AnimationPlayer
 import dev.roxandi.manimals.engine.model.AnimationResolver
 import dev.roxandi.manimals.engine.model.AnimationSettings
@@ -63,7 +65,7 @@ public class Appearance(
         val before = version
         val models = backend()
         val gate = access
-        val unavailable = gate != null && (!gate.hasViewer || gate.missing(look) != null)
+        val unavailable = gate != null && (!gate.canDraw(body) || models.missing(look) != null)
         if (models == null || unavailable) {
             strip(body)
             return null
@@ -115,6 +117,17 @@ public class Appearance(
         } else {
             strip(body)
             null
+        }
+    }
+
+    @Suppress("TooGenericExceptionCaught")
+    internal fun refreshViewers(tracker: ModelTracker) {
+        val gate = access ?: return
+        val models = gate.backend ?: return
+        try {
+            models.refreshViewers(tracker) { gate.backend === models && gate.pack(it) == ModelStatus.READY }
+        } catch (failure: RuntimeException) {
+            log("MAnimals: cannot refresh model viewers: ${failure.message}")
         }
     }
 

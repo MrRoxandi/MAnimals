@@ -14,7 +14,7 @@ standalone Paper plugin with a Java entry point and a Kotlin module. Run with Ja
 The [build script](../../examples/addon-truffles/build.gradle.kts) uses `compileOnly` for Paper
 and `:manimals-api`. The host supplies both at runtime. Keep core, built-in modules and adapters
 off the add-on classpath. Install the shaded MAnimals jar and the jar from
-`examples/addon-truffles/build/libs/` alongside BetterModel, then restart the server.
+`examples/addon-truffles/build/libs/` in `plugins/`, then restart the server.
 
 ## Choosing an integration
 
