@@ -196,6 +196,66 @@ class CarrierAdmissionTest : SpawnerFixture() {
     }
 
     @Test
+    fun `validation locates each effective breed and variant asset even when overridden names coincide`() {
+        configureBird()
+        // The inline pale texture "absent" is overridden. Only the breed's model still uses that name.
+        root.resolve("breeds/drake").createDirectories().resolve("silver.yml").writeText(
+            """
+            model:
+              stages:
+                adult:
+                  model: absent
+            variants:
+              pale:
+                model: pale_base
+                stages: { adult: { model: gray_base } }
+            """.trimIndent(),
+        )
+        val variants = root.resolve("variants/drake").createDirectories()
+        variants.resolve("gray.yml").writeText("weight: 2\nmodel: gray_base")
+        variants.resolve("silver").createDirectories().resolve("pale.yml").writeText(
+            """
+            weight: 3
+            textures: pale_coat
+            stages:
+              adult:
+                model: pale_adult
+            """.trimIndent(),
+        )
+        val report = core.validate()
+        assertFalse(report.failed, report.diagnostics.toString())
+
+        fun checkAsset(
+            name: String,
+            status: ModelStatus,
+            source: String,
+        ) {
+            val line = report.matrix.single { "model_readiness manimals:$name:" in it }
+            assertTrue("$status" in line && "($source)" in line, line)
+        }
+        checkAsset("absent", ModelStatus.MISSING_MODEL, "breeds/drake/silver.yml:4:14")
+        checkAsset("pale_base", ModelStatus.MISSING_MODEL, "breeds/drake/silver.yml:7:12")
+        checkAsset("gray_base", ModelStatus.MISSING_MODEL, "variants/drake/gray.yml:2:8")
+        checkAsset("pale_coat", ModelStatus.MISSING_TEXTURES, "variants/drake/silver/pale.yml:2:11")
+        checkAsset("pale_adult", ModelStatus.MISSING_MODEL, "variants/drake/silver/pale.yml:5:12")
+    }
+
+    @Test
+    fun `equal invalid model ids in separate variants retain both source positions`() {
+        configureBird()
+        val variants = root.resolve("variants/drake").createDirectories()
+        variants.resolve("pale.yml").writeText("model: invalid.bbmodel")
+        val silver = variants.resolve("silver").createDirectories()
+        silver.resolve("pale.yml").writeText("weight: 2\nmodel: invalid.bbmodel")
+
+        val errors = core.validate().diagnostics.filter { it.message == "invalid model id: invalid.bbmodel" }
+        assertEquals(
+            listOf("variants/drake/pale.yml:1:8", "variants/drake/silver/pale.yml:2:8"),
+            errors.map { it.pos.toString() }.sorted(),
+        )
+    }
+
+    @Test
     fun `changing viewers updates the carrier in place without restarting its animation`() {
         configureBird()
         val first = mock.addPlayer()

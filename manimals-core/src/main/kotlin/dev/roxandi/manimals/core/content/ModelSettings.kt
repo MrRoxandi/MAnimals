@@ -1,9 +1,11 @@
 package dev.roxandi.manimals.core.content
 
+import dev.roxandi.manimals.api.CompiledSkin
 import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.Cosmetic
 import dev.roxandi.manimals.api.CosmeticRender
 import dev.roxandi.manimals.api.ModelStatus
+import dev.roxandi.manimals.api.StageAppearance
 import dev.roxandi.manimals.api.providers.ModelBackend
 import dev.roxandi.manimals.core.animal.assetIssue
 import dev.roxandi.manimals.core.animal.modelId
@@ -84,35 +86,54 @@ internal class ModelNames(
         }
     }
 
-    private fun MapNode.assetPositions(result: MutableMap<String, SourcePos>) {
-        for ((key, entry) in entries) {
-            val value = entry.value
-            if (value is MapNode) value.assetPositions(result)
-            if (value is ScalarNode && (key == "model" || key == "textures")) {
-                result.putIfAbsent(value.value, value.pos)
-            }
-        }
+    private fun List<MapNode>.child(key: String) = mapNotNull { it[key] as? MapNode }
+
+    // Separate files override inline fields individually, so each asset needs its own lookup.
+    private fun List<MapNode>.stage(
+        model: String?,
+        textures: String?,
+        fallback: SourcePos,
+    ) {
+        record(model, firstNotNullOfOrNull { it["model"]?.pos } ?: fallback)
+        record(textures, firstNotNullOfOrNull { it["textures"]?.pos } ?: fallback, ModelStatus.MISSING_TEXTURES)
     }
 
     fun validate(spec: CompiledSpecies) {
-        val path = "species/${spec.id.contentId}"
+        val id = spec.id.contentId
+        val path = "species/$id"
         val tree = files[path]
         val pos = tree?.get("model")?.pos ?: tree?.pos ?: SourcePos("$path.yml", 1, 1)
-        val positions = mutableMapOf<String, SourcePos>()
-        tree?.assetPositions(positions)
-        val breeds = spec.breeds.values
-        val skins = spec.skins.values + spec.variants.values + breeds.flatMap { it.variants.values }
-        val stages = breeds.flatMap { it.stages.values } + skins.flatMap { it.stages.values }
 
-        fun stage(
-            model: String?,
-            textures: String?,
-        ) {
-            record(model, positions[model] ?: pos)
-            record(textures, positions[textures] ?: pos, ModelStatus.MISSING_TEXTURES)
+        fun List<MapNode>.looks(stages: Map<String, StageAppearance>) {
+            for ((name, look) in stages) {
+                val sources = if (name == "*") this else child("stages").child(name)
+                sources.stage(look.model, look.textures, pos)
+            }
         }
-        spec.stages.forEach { stage(it.model, it.textures) }
-        stages.forEach { stage(it.model, it.textures) }
+
+        fun List<MapNode>.variants(
+            folder: String,
+            variants: Map<String, CompiledSkin>,
+        ) {
+            for ((name, variant) in variants) {
+                val sources = listOfNotNull(files["variants/$folder/$name"]) + child("variants").child(name)
+                sources.looks(variant.stages)
+            }
+        }
+
+        val species = listOfNotNull(tree)
+        val stages = species.child("model").child("stages")
+        spec.stages.forEach { stages.child(it.name).stage(it.model, it.textures, pos) }
+        val breeds =
+            spec.breeds.keys.associateWith { name ->
+                listOfNotNull(files["breeds/$id/$name"]) + species.child("breeds").child(name)
+            }
+        spec.breeds.forEach { (name, breed) -> breeds.getValue(name).child("model").looks(breed.stages) }
+        val available = species.child("skins").child("available")
+        spec.skins.forEach { (name, skin) -> available.child(name).looks(skin.stages) }
+        species.variants(id, spec.variants)
+        spec.breeds.forEach { (name, breed) -> breeds.getValue(name).variants("$id/$name", breed.variants) }
+        val skins = spec.skins.values + spec.variants.values + spec.breeds.values.flatMap { it.variants.values }
         skins.forEach { skin -> skin.cosmetics.values.forEach { render(it, pos) } }
     }
 
