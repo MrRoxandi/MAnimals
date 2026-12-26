@@ -27,6 +27,47 @@ private const val SPECIES =
 class CoreControlTest {
     @Test
     @Tag("R-TAME-06")
+    fun `skipped action conditions and empty chance branches leave commands ignored`() {
+        val custom =
+            SPECIES + """
+      triggers:
+        - on: command{name=sit}
+          do:
+            - { mechanic: sound, s: quiet, if: "false" }
+        - on: command{name=stay}
+          do:
+            - chance: 0
+              do: ["sound{s=never}"]
+        - on: command{name=guard}
+          do:
+            - if: "false"
+              then: ["sound{s=never}"]
+              else: ["sound{s=bark}"]
+            - sound{s=after}
+            """
+        BehaviorRig(mutableMapOf("species/horse.yml" to custom)).use { rig ->
+            rig.load()
+            val body = rig.spawn("horse")
+            val animal = checkNotNull(rig.binder.get(body))
+            val control = CoreControl(rig.binder, rig.behaviors)
+            val results =
+                listOf("sit", "stay", "guard").map { name ->
+                    val ticket = control.enqueuePetCommand(animal, name) { true } as PetCommandResult.Accepted
+                    rig.run()
+                    ticket.execution
+                }
+            val ignored = PetCommandExecution.FAILED_IGNORED
+            assertEquals(listOf(ignored, ignored, PetCommandExecution.EXECUTED), results)
+            val sounds =
+                rig.effects.done
+                    .filter { it.startsWith("sound ") }
+                    .map { it.split(' ')[1] }
+            assertEquals(listOf("bark", "after"), sounds)
+        }
+    }
+
+    @Test
+    @Tag("R-TAME-06")
     fun `a command keeps its inbox position and a blocked reaction reports failure`() {
         val custom =
             SPECIES + """

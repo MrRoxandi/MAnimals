@@ -34,8 +34,16 @@ interrupts:
   - on: command{name=stay} -> ^rest
 ```
 
-An unrelated `signal{name=stay}` does not enable `stay`. The five names above are the
-player commands. Other events remain available through `AnimalControl.emit`.
+For commands queued through `Pet`, regions get a turn in declaration order. The first
+region that takes a matching transition consumes the command. If none does, top-level
+triggers get a turn in declaration order. The first trigger that runs or schedules an
+action consumes the command and finishes its action list. A false condition with no
+fallback or an empty chance branch lets the next trigger try. If every handler skips
+the command, the ticket reports `FAILED_IGNORED`.
+
+Ordinary events sent through `AnimalControl.emit`, including raw `command` events,
+still broadcast to all regions. An unrelated `signal{name=stay}` does not enable `stay`.
+The five names above are the player commands.
 The `pet` template also reacts to `owner_join` with excitement; `owner_leave` is sent when
 the owner goes away. Behaviors can use `trust`, `owner_online`, `owner_near(r)` and `@owner`.
 
