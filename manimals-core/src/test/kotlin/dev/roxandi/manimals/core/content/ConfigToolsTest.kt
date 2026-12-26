@@ -114,7 +114,8 @@ class ConfigToolsTest {
             "owner_near" to "requires_module",
             "crop" to "requires_provider",
             "mount" to "requires_module",
-            "throw_rider" to "supported",
+            "throw_rider" to "requires_module: riding",
+            "home" to "requires_module: stations (legacy), ownership (named profiles)",
         )) {
             assertTrue(reference.lines().any { "`$word(" in it && status in it }, word)
         }

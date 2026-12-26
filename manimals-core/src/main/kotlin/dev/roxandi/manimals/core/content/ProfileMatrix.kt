@@ -46,7 +46,7 @@ private fun handlers(
     behavior: CompiledBehavior?,
     tree: MapNode?,
 ): String {
-    val events = behavior?.events().orEmpty().filter { it.name == "command" }
+    val events = behavior?.events(includeEmptyReactions = false).orEmpty().filter { it.name == "command" }
     val supported = PetCommands.ALL.filter { name -> events.any { it.args["name"] == null || it.args["name"] == name } }
     val source = tree?.get("behavior")?.pos ?: tree?.pos
     return "$species ($source): command handlers=$supported unhandled=${PetCommands.ALL - supported.toSet()}"

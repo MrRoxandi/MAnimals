@@ -106,6 +106,8 @@ class EventAdmissionTest {
                       - on: command{name=guard} -> sitting
                         chance: 0
                 triggers:
+                  - on: command{name=home}
+                    do: []
                   - on: command{name=follow}
                     do:
                       - sound{s=whistle}
@@ -123,6 +125,9 @@ class EventAdmissionTest {
             test.runtime.tick(listOf(receipt.event), receipt = receipt)
             return receipt.handled
         }
+        assertTrue(test.behavior.events().any { it.name == "command" && it.args["name"] == "home" })
+        val handlers = test.behavior.events(includeEmptyReactions = false).filter { it.name == "command" }
+        assertEquals(setOf("guard", "sit", "stay", "follow"), handlers.map { it.args["name"] }.toSet())
         assertFalse(test.runtime.handles(command("home")))
         assertFalse(test.runtime.handles(command("stay")))
         assertTrue(run("follow"))

@@ -89,6 +89,17 @@ class MaCommandCoreTest {
     }
 
     @Test
+    fun `profile coverage ignores empty command reactions but keeps transitions and nonempty reactions`() {
+        val behavior =
+            SPECIES.replace("petted -> walk", "command{name=follow} -> walk") +
+                "\n  triggers: [{on: command, do: []}, {on: 'command{name=sit}', do: [stop]}]"
+        root.resolve("species/horse.yml").writeText(behavior)
+        val lines = MaCommands(core, server).handle(server.consoleSender, "validate --profile legacy")
+        val coverage = lines.single { "manimals:horse" in it && "command handlers=" in it }
+        assertTrue("handlers=[follow, sit] unhandled=[stay, home, guard]" in coverage, coverage)
+    }
+
+    @Test
     fun `reserved words warn at legacy sources but reject a strict pack and retain the revision`() {
         val text = SPECIES.replace("- on: petted -> walk", "- { on: birth, do: [ 'damage @rider' ], to: walk }")
         val file = root.resolve("species/horse.yml")

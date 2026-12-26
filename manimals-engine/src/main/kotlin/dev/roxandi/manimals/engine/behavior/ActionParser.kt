@@ -403,10 +403,6 @@ internal class ActionParser(
         callAt: SourcePos,
     ): Map<String, Any> {
         if (words.reserved(word.id)) reserved(word.id, callAt)
-        if (words === registries.goals || (words === registries.mechanics && word.id == "goal")) {
-            val target = args.firstOrNull { it.name == "target" }?.value as? ScalarNode
-            if (target != null && registries.targeters.reserved(target.value)) reserved("@${target.value}", target.pos)
-        }
         val result = LinkedHashMap<String, Any>()
         val handled = HashSet<String>()
         args.forEach { arg ->
@@ -420,9 +416,14 @@ internal class ActionParser(
                         arg.keyAt,
                         closest(arg.name, word.args.fields.keys)?.let { "did you mean \"$it\"?" },
                     )
-            } else {
-                value(arg.value, field.type)?.let { result[arg.name] = it }
+                return@forEach
             }
+            val checked = value(arg.value, field.type) ?: return@forEach
+            if (arg.name == "target" && (words === registries.goals || words === registries.mechanics)) {
+                val name = (checked as? String)?.removePrefix("@")
+                if (name != null && registries.targeters.reserved(name)) reserved("@$name", arg.value.pos)
+            }
+            result[arg.name] = checked
         }
         word.args.fields.forEach { (name, field) ->
             if (field.required && name !in handled) missing(callAt, name)
