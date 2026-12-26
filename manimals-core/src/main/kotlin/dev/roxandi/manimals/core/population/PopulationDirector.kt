@@ -2,6 +2,7 @@ package dev.roxandi.manimals.core.population
 
 import dev.roxandi.manimals.api.AnimalLifecycle
 import dev.roxandi.manimals.api.BodySpec
+import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.MAnimals
 import dev.roxandi.manimals.api.PopulationAnchor
 import dev.roxandi.manimals.api.PopulationMetrics
@@ -15,6 +16,7 @@ import dev.roxandi.manimals.core.animal.CoreSpawner
 import dev.roxandi.manimals.core.scheduler.AnimalScheduler
 import dev.roxandi.manimals.core.time.SystemNanoClock
 import dev.roxandi.manimals.engine.random.RandomSource
+import org.bukkit.Location
 import org.bukkit.Server
 import org.bukkit.World
 import org.bukkit.entity.Entity
@@ -34,6 +36,13 @@ private const val MAX_RETRIES = 3
 private const val NANOS_PER_MILLI = 1_000_000
 private const val MAX_PROBES = 4
 
+private fun CompiledSpecies.needsModel() =
+    body is BodySpec.Carrier || stages.any { it.model != null } || variants.isNotEmpty() ||
+        skins.isNotEmpty() || breeds.values.any { it.stages.isNotEmpty() || it.variants.isNotEmpty() }
+
+private fun PopulationAnchor.matches(at: Location) =
+    world == at.world.name && x == at.blockX && y == at.blockY && z == at.blockZ
+
 private class Area(
     val habitat: Habitat,
 ) {
@@ -42,11 +51,7 @@ private class Area(
     var evaluated = 0L
     var group = 0
     var leader: UUID? = null
-    val model =
-        with(habitat.species) {
-            body is BodySpec.Carrier || stages.any { it.model != null } || variants.isNotEmpty() ||
-                skins.isNotEmpty() || breeds.values.any { it.stages.isNotEmpty() || it.variants.isNotEmpty() }
-        }
+    val model = habitat.species.needsModel()
 
     fun pause(now: Long) {
         group = 0
@@ -75,7 +80,7 @@ internal class PopulationDirector(
     private val clock = SystemNanoClock()
     private val now get() = services.gameTick()
     private var areas = emptyMap<String, Area>()
-    private var conversions = emptyMap<Triple<String, EntityType, CreatureSpawnEvent.SpawnReason>, String>()
+    private var conversions = emptyMap<Triple<String, EntityType, CreatureSpawnEvent.SpawnReason>, Habitat>()
     private val order = ArrayDeque<Area>()
     private val requests = linkedMapOf<String, Request>()
     private var outstanding = 0
@@ -86,6 +91,7 @@ internal class PopulationDirector(
     private var busy = false
     private var reservation: Area? = null
     private val slots = PopulationSlots(server, binder) { id -> areas[id]?.pause(now) }
+    private val wakeups = slots.wakeups
 
     fun enable(
         plugin: Plugin,
@@ -94,11 +100,14 @@ internal class PopulationDirector(
         configure(definitions)
         if (scheduler.independentRegions) return
         server.worlds.forEach(slots::restore)
+        binder.wakeups = wakeups
         server.pluginManager.registerEvents(slots, plugin)
         server.pluginManager.registerEvents(this, plugin)
     }
 
     fun disable() {
+        binder.wakeups = null
+        wakeups.clear()
         configure(emptyMap())
         HandlerList.unregisterAll(this)
         HandlerList.unregisterAll(slots)
@@ -112,14 +121,14 @@ internal class PopulationDirector(
                     buildMap {
                         for (area in definitions.values) {
                             val type = (area.species.body as? BodySpec.Vanilla)?.type ?: continue
-                            for (reason in area.convert) put(Triple(area.world, type, reason), area.id)
+                            for (reason in area.convert) put(Triple(area.world, type, reason), area)
                         }
                     }
                 order.clear()
                 order.addAll(areas.values)
                 requests.values.toList().also { requests.clear() }
             }
-        slots.configureModels(areas.filterValues { it.model }.keys)
+        slots.configureModels(services.species().all().associate { it.id to it.needsModel() })
         cancelled.forEach { it.result.complete(PopulationResult(PopulationReason.UNAVAILABLE)) }
     }
 
@@ -150,8 +159,11 @@ internal class PopulationDirector(
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     fun conversion(event: CreatureSpawnEvent) {
         if (scheduler.independentRegions || conversions.isEmpty() || event.entity !is Mob) return
-        val area = conversions[Triple(event.location.world.name, event.entityType, event.spawnReason)] ?: return
-        synchronized(requests) { requests.putIfAbsent(area, Request(event)) }
+        val at = event.location
+        val area = conversions[Triple(at.world.name, event.entityType, event.spawnReason)] ?: return
+        if (area.anchors.keys.any { it.matches(at) }) {
+            synchronized(requests) { requests.putIfAbsent(area.id, Request(event)) }
+        }
     }
 
     override fun list(): List<PopulationView> = java.util.List.copyOf(areas.keys.mapNotNull(::inspect))
@@ -193,7 +205,7 @@ internal class PopulationDirector(
             admitted,
             retired,
             skipped,
-            synchronized(requests) { requests.size } + outstanding,
+            synchronized(requests) { requests.size } + outstanding + wakeups.size,
             binder.degraded,
             nanos,
             (binder.lastMillis() * NANOS_PER_MILLI).toLong(),
@@ -217,7 +229,8 @@ internal class PopulationDirector(
     }
 
     fun tick() {
-        if (scheduler.independentRegions || order.isEmpty() || busy) return
+        val idle = order.isEmpty() && wakeups.size == 0
+        if (scheduler.independentRegions || busy || idle) return
         val start = clock.nanos()
         busy = true
         try {
@@ -225,22 +238,30 @@ internal class PopulationDirector(
                 runCatching { slots.next()?.let(::considerRetirement) }
                     .onFailure { log("MAnimals: population retirement unavailable: ${it.message}") }
             }
-            val state = order.removeFirst().also(order::addLast)
-            val request = synchronized(requests) { requests.remove(state.habitat.id) }
-            val result =
-                runCatching { evaluate(state, request?.conversion, false) }.getOrElse {
-                    log("MAnimals: population ${state.habitat.id}: ${it.message}")
-                    state.pause(now)
-                    PopulationResult(PopulationReason.UNAVAILABLE)
-                }
-            state.reason = result.reason
-            state.evaluated = now
-            if (result.reason == PopulationReason.OVER_BUDGET) skipped++
-            request?.result?.complete(result)
+            if (wakeups.size > 0 && !binder.degraded) {
+                runCatching { wakeups.runOne() }.onFailure { log("MAnimals: population restore failed: $it") }
+            } else if (order.isNotEmpty()) {
+                serveArea()
+            }
         } finally {
             busy = false
             nanos = clock.nanos() - start
         }
+    }
+
+    private fun serveArea() {
+        val state = order.removeFirst().also(order::addLast)
+        val request = synchronized(requests) { requests.remove(state.habitat.id) }
+        val result =
+            runCatching { evaluate(state, request?.conversion, false) }.getOrElse {
+                log("MAnimals: population ${state.habitat.id}: ${it.message}")
+                state.pause(now)
+                PopulationResult(PopulationReason.UNAVAILABLE)
+            }
+        state.reason = result.reason
+        state.evaluated = now
+        if (result.reason == PopulationReason.OVER_BUDGET) skipped++
+        request?.result?.complete(result)
     }
 
     private fun capacity(state: Area): PopulationReason? {
@@ -329,9 +350,7 @@ internal class PopulationDirector(
         return area.anchors
             .filterKeys { anchor ->
                 val at = anchor.at(world)
-                val matches =
-                    here == null ||
-                        (here.world == world && here.toVector().toBlockVector() == at.toVector().toBlockVector())
+                val matches = here == null || anchor.matches(here)
                 matches && players.any { it.near(at, area.viewerRadius) }
             }.toMutableMap()
     }
@@ -375,7 +394,17 @@ internal class PopulationDirector(
                 val source = conversion?.spawnReason?.name ?: "POPULATION"
                 val group = state.leader ?: id.also { state.leader = it }
                 slots.admit(
-                    Slot(id, body.uniqueId, area.world, area.id, plan.anchor.name, state.model, source, group),
+                    Slot(
+                        id,
+                        body.uniqueId,
+                        area.world,
+                        area.id,
+                        plan.anchor.name,
+                        state.model,
+                        source,
+                        group,
+                        area.species.id,
+                    ),
                     plan.at.world,
                 )
             }
@@ -384,7 +413,8 @@ internal class PopulationDirector(
                 return PopulationResult(PopulationReason.REJECTED)
             }
             admitted++
-            if (--state.group == 0) state.pause(now)
+            // A listener can release another slot and end the group during placement.
+            if (state.group > 0 && --state.group == 0) state.pause(now)
             return PopulationResult(PopulationReason.SPAWNED, id)
         } finally {
             reservation = null

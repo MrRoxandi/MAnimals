@@ -714,6 +714,11 @@ internal class CoreCompanions(
 internal fun Individual.awaitingCollection(service: CoreCompanions?): Boolean =
     service?.ready != true && profile.id != "legacy" && NamespacedId.of("taming") in sections
 
+internal fun Individual.admitted(
+    entity: Entity,
+    service: CoreCompanions?,
+): Boolean = service?.accepts(this, entity) ?: !awaitingCollection(null)
+
 private fun Reply.fail(
     id: UUID,
     outcome: Code,

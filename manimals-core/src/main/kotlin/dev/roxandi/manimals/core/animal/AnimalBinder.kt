@@ -579,6 +579,27 @@ private fun BodyLifecycle.dismiss(animal: LiveAnimal) {
     check(!body.isValid)
 }
 
+private fun BodyLifecycle.refresh(
+    animal: LiveAnimal,
+    reader: AnimalReader,
+    wakeups: ResidentWakeups?,
+    apply: (LiveAnimal) -> Unit,
+) {
+    fun resume() {
+        if (animal.finished || live[animal.body.uniqueId] !== animal) return
+        val previous = animal.data.profile.takeIf { animal.since != null }
+        apply(animal)
+        val profile = animal.data.profile
+        val changed = previous?.allows("ownership") != profile.allows("ownership")
+        // A reload inside the destination checkpoint leaves ownership notification to the change.
+        if (changed && animal.active() && animal.profileTarget != profile.id) ownership()?.bound(animal.data)
+        materialize(animal, MaterializationCause.THAW)
+    }
+
+    if (animal.since == null && reader.defer(wakeups, animal.body, reader.resolve(animal.data), ::resume)) return
+    resume()
+}
+
 /** Resolve the current content on the region thread, including after callbacks. */
 private class ActiveProfiles(
     private val reader: AnimalReader,
@@ -723,6 +744,36 @@ private class AnimalReader(
         id: String,
         species: NamespacedId,
     ): AnimalProfile? = profiles()[id]?.takeIf { it.species.isEmpty() || species in it.species }
+
+    // Frozen bodies can hold only the profile ID read from disk.
+    fun resolve(data: Individual): Individual {
+        val policy = profile(data.profile.id, data.species) ?: return data
+        return if (data.profile === policy) data else data.copy(profile = policy)
+    }
+
+    fun defer(
+        wakeups: ResidentWakeups?,
+        body: Entity,
+        data: Individual,
+        resume: () -> Unit,
+    ): Boolean =
+        data.profile.lifecycle == AnimalLifecycle.EPHEMERAL &&
+            !incompatible(data, data.profile) && wakeups?.defer(body, data.id, resume) == true
+
+    fun binding(
+        entity: Entity,
+        expected: UUID?,
+        companions: CoreCompanions?,
+        wakeups: ResidentWakeups?,
+        resume: (UUID) -> Unit,
+    ): Individual? {
+        val raw =
+            read(entity)?.takeIf { (expected == null || it.id == expected) && it.admitted(entity, companions) }
+                ?: return null
+        val data = resolve(raw)
+        val id = data.id
+        return data.takeUnless { expected == null && defer(wakeups, entity, data) { resume(id) } }
+    }
 
     fun spec(data: Individual): CompiledSpecies? {
         val id = data.species
@@ -877,6 +928,7 @@ public class AnimalBinder(
     private val changes = lifecycle.changes
 
     private val reader = AnimalReader(species, codec, log, profiles)
+    internal var wakeups: ResidentWakeups? = null
     private val retirements = Retirements(scheduler, recorded, claimRetirement, ::retire)
     private val active = ActiveProfiles(reader, species, ::owned, storing, lifecycle, clock, ::apply)
     internal val policies: AnimalProfiles get() = active
@@ -936,9 +988,8 @@ public class AnimalBinder(
     }
 
     private fun Individual.view(spec: CompiledSpecies): Individual {
-        val effective = reader.profile(profile.id, species) ?: profile
-        val data = if (effective === profile) this else copy(profile = effective)
-        return data.within(spec).activeData { enabled(it) && effective.allows(it) }
+        val data = reader.resolve(this)
+        return data.within(spec).activeData { enabled(it) && data.profile.allows(it) }
     }
 
     /** How many animals are kept in memory; a test uses it to see that a cancelled spawn is not kept. */
@@ -1019,8 +1070,8 @@ public class AnimalBinder(
 
     /** Tells the modules that the animal of [entity] died, so that they drop what they keep for it. */
     public fun forget(entity: Entity) {
-        val animal = find(entity) ?: return
-        finishDeath(entity, animal.data.id) {}
+        val id = find(entity)?.data?.id ?: wakeups?.pendingId(entity) ?: return
+        finishDeath(entity, id) { wakeups?.forgotten(id, entity) }
     }
 
     internal fun finishDeath(
@@ -1030,6 +1081,7 @@ public class AnimalBinder(
     ) {
         val animal = find(entity) ?: bindForDeath(entity, id) ?: return
         if (animal.finished || animal.data.id != id || byId[id] !== animal) return
+        wakeups?.cancel(entity)
         // Claim before calling listeners: they may trigger another death, and still need access to module data.
         animal.finished = true
         animal.death = true
@@ -1058,6 +1110,7 @@ public class AnimalBinder(
         entity: Entity,
         cause: DematerializationCause,
     ) {
+        wakeups?.cancel(entity)
         val animal = find(entity) ?: return
         checkpoint(animal)
         if (animal.finished) return
@@ -1066,6 +1119,7 @@ public class AnimalBinder(
 
     /** Folia grants the shutdown thread ownership after region ticks halt. A live plugin disable may not. */
     public fun releaseAll() {
+        wakeups?.clear()
         live.forEach { (id, animal) ->
             if (scheduler.owns(animal.body)) {
                 lifecycle.closing(id, "release") { release(animal.body, DematerializationCause.SHUTDOWN) }
@@ -1092,17 +1146,7 @@ public class AnimalBinder(
     /** Applies the new content to the loaded animals: species that left freeze them, returned ones wake them. */
     public fun refresh() {
         live.values.forEach { animal ->
-            onBody(animal) {
-                val previous = animal.data.profile.takeIf { animal.since != null }
-                apply(animal)
-                val profile = animal.data.profile
-                val changed = previous?.allows("ownership") != profile.allows("ownership")
-                // A reload inside the destination checkpoint leaves ownership notification to the change.
-                if (changed && animal.active() && animal.profileTarget != profile.id) {
-                    lifecycle.ownership()?.bound(animal.data)
-                }
-                lifecycle.materialize(animal, MaterializationCause.THAW)
-            }
+            onBody(animal) { lifecycle.refresh(animal, reader, wakeups, ::apply) }
         }
     }
 
@@ -1340,10 +1384,11 @@ public class AnimalBinder(
         byId[id]?.takeIf { !scheduler.independentRegions || scheduler.owns(it.body) }
 
     @Suppress("ReturnCount")
-    private fun track(entity: Entity): LiveAnimal? {
-        val raw = reader.read(entity) ?: return null
-        if (!raw.admitted(entity, companionLifecycle)) return null
-        val data = raw.copy(profile = reader.profile(raw.profile.id, raw.species) ?: raw.profile)
+    private fun track(
+        entity: Entity,
+        expected: UUID? = null,
+    ): LiveAnimal? {
+        val data = reader.binding(entity, expected, companionLifecycle, wakeups) { track(entity, it) } ?: return null
         val animal = lifecycle.register(LiveAnimal(entity, data, clock.tick, serverTick)) ?: return null
         changes.add(entity.uniqueId)
         val events = catchUp(animal)
@@ -1351,7 +1396,7 @@ public class AnimalBinder(
             apply(it)
             if (it.active()) lifecycle.ownership()?.bound(it.data)
             it.brain?.inbox?.addAll(events)
-            val cause = if (raw.seenAt == null) MaterializationCause.SPAWN else MaterializationCause.RESTORE
+            val cause = if (data.seenAt == null) MaterializationCause.SPAWN else MaterializationCause.RESTORE
             lifecycle.materialize(it, cause)
         }
     }
@@ -1525,11 +1570,6 @@ public class AnimalBinder(
         return true
     }
 }
-
-private fun Individual.admitted(
-    entity: Entity,
-    service: CoreCompanions?,
-): Boolean = service?.accepts(this, entity) ?: !awaitingCollection(null)
 
 // R-SIM-03: a sleeping animal gets its needs and mood once in a while, and no decisions.
 private fun skipsTurn(
