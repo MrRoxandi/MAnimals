@@ -1,6 +1,8 @@
 package dev.roxandi.manimals.core.animal
 
+import dev.roxandi.manimals.api.Animal
 import dev.roxandi.manimals.api.AnimalDeathEvent
+import dev.roxandi.manimals.api.AnimalModule
 import dev.roxandi.manimals.api.BodySpec
 import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.DeathCauses
@@ -109,6 +111,7 @@ class DeathHandlerTest {
     private val clock = VirtualClock(1_000)
     private val codec = IndividualCodec()
     private val fired = mutableListOf<AnimalDeathEvent>()
+    private val modules = mutableListOf<AnimalModule>()
 
     private lateinit var mock: ServerMock
     private lateinit var location: Location
@@ -130,6 +133,7 @@ class DeathHandlerTest {
                 flushPeriod = { 600 },
                 log = {},
                 appearance = Appearance({ FakeModelBackend() }, log = {}),
+                modules = { modules },
             )
         spawner = CoreSpawner(service, codec, SeededRandom(1), log = {})
     }
@@ -164,6 +168,120 @@ class DeathHandlerTest {
         body: LivingEntity,
         damager: Entity,
     ) = EntityDamageByEntityEvent(damager, body, EntityDamageEvent.DamageCause.ENTITY_ATTACK, 1.0)
+
+    @Test
+    @Tag("R-HLTH-04")
+    fun `frozen death can be cancelled after preparation and retried without the species`() {
+        content[HORSE] = species(DropTable(listOf(DropSpec(BEEF))))
+        val body = spawn()
+        val animal = checkNotNull(binder.get(body))
+        content.clear()
+        binder.refresh()
+        val listener = BodyListener(binder, handler())
+        val cancelled = death(body)
+        listener.died(cancelled)
+        cancelled.isCancelled = true
+        listener.finalized(cancelled)
+        assertTrue(fired.isEmpty())
+        assertEquals(animal.id, codec.read(body.persistentDataContainer)?.id)
+        assertEquals(body, binder.bodyOf(animal))
+        assertNull(binder.get(body))
+        assertNull(binder.loaded(animal.id))
+
+        val retry = death(body)
+        listener.died(retry)
+        assertTrue(fired.isEmpty())
+        listener.finalized(retry)
+        assertEquals(animal.id, fired.single().animal.id)
+        assertEquals(listOf(Material.LEATHER), retry.drops.map { it.type })
+        assertEquals(3, retry.droppedExp)
+        assertNull(binder.bodyOf(animal))
+    }
+
+    @Test
+    fun `a nested or repeated death cannot publish twice or rebind a dead animal`() {
+        val body = spawn()
+        val animal = checkNotNull(binder.get(body))
+        val deaths =
+            DeathHandler(binder, service, CoreItemProviders(), { emptyList() }) {
+                fired += it
+                if (fired.size == 1) death(body).callEvent()
+            }
+        mock.pluginManager.registerEvents(BodyListener(binder, deaths), MockBukkit.createMockPlugin())
+        val event = death(body)
+        repeat(2) { event.callEvent() }
+        binder.release(body)
+        death(body).callEvent()
+        assertEquals(listOf(animal.id), fired.map { it.animal.id })
+        assertNull(binder.get(body))
+        assertNull(binder.loaded(animal.id))
+        assertEquals(0, binder.tracked())
+    }
+
+    @Test
+    fun `a frozen carrier with only persisted data still has a death and no pig drops`() {
+        content[HORSE] = species().copy(body = BodySpec.Carrier(1.0, 1.0))
+        val body = spawn()
+        val animal = checkNotNull(binder.get(body))
+        binder.release(body)
+        content.clear()
+        mock.pluginManager.registerEvents(BodyListener(binder, handler()), MockBukkit.createMockPlugin())
+        val event = death(body)
+        event.callEvent()
+        assertTrue(event.drops.isEmpty())
+        assertEquals(0, event.droppedExp)
+        assertEquals(animal.id, fired.single().animal.id)
+        assertNull(binder.bodyOf(animal))
+    }
+
+    @Test
+    fun `a broken forget hook cannot prevent later modules from cleaning up`() {
+        val body = spawn()
+        val animal = checkNotNull(binder.get(body))
+        val forgotten = mutableListOf<Animal>()
+        modules +=
+            object : AnimalModule {
+                override val id = NamespacedId.of("broken")
+
+                override fun onForget(animal: Animal) = error("broken hook")
+            }
+        modules +=
+            object : AnimalModule {
+                override val id = NamespacedId.of("probe")
+
+                override fun onForget(animal: Animal) {
+                    forgotten += animal
+                }
+            }
+        val listener = BodyListener(binder, handler())
+        val event = death(body)
+        listener.died(event)
+        listener.finalized(event)
+        assertEquals(listOf(animal.id), forgotten.map { it.id })
+        assertNull(binder.bodyOf(animal))
+    }
+
+    @Test
+    fun `a later highest listener can reinstate a frozen death`() {
+        val plugin = MockBukkit.createMockPlugin()
+        mock.pluginManager.registerEvents(BodyListener(binder, handler()), plugin)
+        mock.pluginManager.registerEvents(
+            object : org.bukkit.event.Listener {
+                @org.bukkit.event.EventHandler(priority = org.bukkit.event.EventPriority.HIGHEST)
+                fun reinstate(event: EntityDeathEvent) {
+                    event.isCancelled = false
+                }
+            },
+            plugin,
+        )
+        val body = spawn()
+        val animal = checkNotNull(binder.get(body))
+        content.clear()
+        binder.refresh()
+        death(body).apply { isCancelled = true }.callEvent()
+        assertEquals(animal.id, fired.single().animal.id)
+        assertNull(binder.bodyOf(animal))
+    }
 
     @Test
     fun `a later highest listener can still prevent death cleanup`() {
@@ -201,6 +319,7 @@ class DeathHandlerTest {
     @Tag("R-HLTH-04")
     fun `a player kill is published once with its cause, killer and place`() {
         val body = spawn()
+        val animal = checkNotNull(binder.get(body))
         val player = mock.addPlayer()
         body.setLastDamageCause(hit(body, player))
 
@@ -211,7 +330,7 @@ class DeathHandlerTest {
         assertEquals(DeathCauses.PLAYER, published.cause)
         assertEquals(player, published.killer)
         assertEquals(body.location, published.location)
-        assertEquals(checkNotNull(binder.get(body)).id, published.animal.id)
+        assertEquals(animal.id, published.animal.id)
     }
 
     @Test

@@ -42,21 +42,24 @@ internal class DeathHandler(
 ) {
     /** Prepare mutable event drops now, but defer world changes until cancellation has been decided. */
     fun prepare(event: EntityDeathEvent): (() -> Unit)? {
-        val animal = animals.get(event.entity)
-        val spec = animal?.let { species.get(it.species) }
-        if (animal == null || spec == null) return null
+        val body = event.entity
+        val data = animals.deathData(body) ?: return null
+        val spec = species.get(data.species)
+        val animal = spec?.let(data::within) ?: data
         val cause = animal.deathCause ?: deathCause(event)
         val killer = killerOf(event)
-        val where = event.entity.location
-        prepareDrops(event, spec, animal.weight, cause, animal.seed)
-        val table = spec.deathLoot
+        val where = body.location
+        if (spec != null && !event.isCancelled) prepareDrops(event, spec, animal.weight, cause, animal.seed)
+        val table = spec?.deathLoot?.takeUnless { event.isCancelled }
         val provider = table?.let { ref -> loot().firstOrNull { it.namespace == ref.provider } }
         val fallback = if (provider == null) emptyList() else event.drops.toList().also { event.drops.clear() }
         return {
-            fire(AnimalDeathEvent(animal, cause, killer, where))
-            if (provider != null) {
-                val context = LootContext(animal, spec, animal.breed, animal.weight, cause, killer, event.entity, where)
-                if (!provider.drop(table.id, context)) fallback.forEach { where.world.dropItemNaturally(where, it) }
+            animals.finishDeath(body, animal.id) {
+                fire(AnimalDeathEvent(animal, cause, killer, where))
+                if (provider != null) {
+                    val context = LootContext(animal, spec, animal.breed, animal.weight, cause, killer, body, where)
+                    if (!provider.drop(table.id, context)) fallback.forEach { where.world.dropItemNaturally(where, it) }
+                }
             }
         }
     }

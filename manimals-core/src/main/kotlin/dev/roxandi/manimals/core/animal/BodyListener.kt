@@ -60,13 +60,11 @@ internal class BodyListener(
 
     private val pending = java.util.concurrent.ConcurrentHashMap<EntityDeathEvent, () -> Unit>()
 
-    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    // A later HIGHEST listener may reverse cancellation. Prepare cleanup either way, leaving cancelled drops alone.
+    @EventHandler(priority = EventPriority.HIGHEST)
     public fun died(event: EntityDeathEvent) {
-        deaths?.prepare(event)?.let {
-            pending[event] = it
-            return
-        }
-        if (!event.entity.isCarrier) return
+        deaths?.prepare(event)?.let { pending[event] = it }
+        if (event.isCancelled || !event.entity.isCarrier) return
         event.drops.clear()
         event.droppedExp = 0
     }
@@ -74,11 +72,6 @@ internal class BodyListener(
     @EventHandler(priority = EventPriority.MONITOR)
     public fun finalized(event: EntityDeathEvent) {
         val finish = pending.remove(event) ?: return
-        if (event.isCancelled) return
-        try {
-            finish()
-        } finally {
-            binder.forget(event.entity)
-        }
+        if (!event.isCancelled) finish()
     }
 }
