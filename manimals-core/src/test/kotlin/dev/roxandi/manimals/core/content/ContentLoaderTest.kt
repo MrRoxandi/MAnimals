@@ -60,6 +60,73 @@ class ContentLoaderTest {
     )?.value
 
     @Test
+    fun `ambiguous gestures and malformed interactions keep the published routes`() {
+        val route = "{profile: legacy, gesture: sneak, item: minecraft:brush, action: brush}"
+        var config = "rp: {interactions: [$route]}"
+        val loader = loader(config = { config })
+        val previous = checkNotNull(loader.reload().snapshot)
+        for (invalid in listOf(
+            "$route, $route",
+            route.replace("legacy", "unknown"),
+            route.replace("sneak", "offhand"),
+            route.replace("minecraft:brush", "brush"),
+            route.replace("brush}", "shoe}"),
+            route.replace("}", ", cooldown_ticks: -1}"),
+            route.replace("}", ", permision: op}"),
+        )) {
+            config = "rp: {interactions: [$invalid]}"
+            assertTrue(loader.reload().failed, invalid)
+            assertTrue(loader.snapshot() === previous)
+        }
+    }
+
+    @Test
+    fun `routes and travel publish together and malformed routes preserve manual control`() {
+        var config =
+            """
+            whistle: {on_travel: true}
+            rp:
+              interactions:
+                - profile: legacy
+                  gesture: click
+                  item: minecraft:book
+                  action: inspect
+                  permission: clinic.staff
+                  emote: clinic.inspect
+                  zone: neck
+                  cooldown_ticks: 0
+            """.trimIndent()
+        val loader = loader(config = { config })
+        val snapshot = checkNotNull(loader.reload().snapshot)
+        assertTrue(snapshot.recallOnTravel)
+        val route = snapshot.interactions.single()
+        assertEquals("clinic.staff", route.permission)
+        assertEquals("neck", route.zone)
+        assertEquals("clinic.inspect", route.emote)
+        assertEquals(0L, route.cooldownTicks)
+        val good = config
+        for (invalid in listOf(
+            "rp: {interactions: {}}",
+            "rp: {interactions: [1]}",
+            "whistle: {on_travel: automatic}",
+            good.replace("minecraft:book", "minecraft:air"),
+            good.replace("minecraft:book", "minecraft:unknown"),
+            good.replace("minecraft:book", "missing:item"),
+            good.replace("clinic.staff", "[clinic.staff]"),
+            good.replace("clinic.staff", "not a node"),
+            good.replace("cooldown_ticks: 0", "cooldown_ticks: 9999999999"),
+        )) {
+            config = invalid
+            assertTrue(loader.reload().failed, invalid)
+            assertTrue(loader.snapshot() === snapshot)
+        }
+        config = "whistle: {on_travel: false}"
+        val manual = checkNotNull(loader.reload().snapshot)
+        assertFalse(manual.recallOnTravel)
+        assertTrue(manual.interactions.isEmpty())
+    }
+
+    @Test
     fun `a partial profile reload never replaces the valid snapshot`() {
         file("profiles/chosen.yml", "capabilities: {behavior: true}")
         val loader = loader()

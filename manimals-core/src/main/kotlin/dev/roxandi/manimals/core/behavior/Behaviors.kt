@@ -57,6 +57,7 @@ public class Behaviors(
     /** The owner and the trust of an animal (R-TAME-06); null for a wild one. */
     private val bond: (Entity) -> Bond? = { null },
     private val herd: () -> Herd? = { null },
+    private val homes: () -> dev.roxandi.manimals.api.Homes? = { null },
     private val log: (String) -> Unit,
 ) {
     private val brains = ConcurrentHashMap<UUID, Brain>()
@@ -87,6 +88,7 @@ public class Behaviors(
             protection,
             { bond(it.body)?.owner },
             { herdMember(it) },
+            homes,
         ) { tags().ofEntity(it) }
     private val flocks = Flocks(::brain, targeters, scheduler, clock) { current(it) }
     private val applier =
@@ -166,6 +168,7 @@ public class Behaviors(
         flocks.remove(brain)
         brain.revision++
         brain.finishCommand(PetCommandExecution.FAILED_STALE)
+        if (brain.homeOrder != null) effects.halt(brain.body)
         brain.coded.keys
             .toList()
             .forEach { applier.leave(brain, it) }
@@ -181,6 +184,7 @@ public class Behaviors(
         if (awake) flocks.index(brain) else flocks.remove(brain)
         brain.revision++
         if (!awake) {
+            brain.homeOrder = null
             brain.finishCommand(PetCommandExecution.FAILED_STALE)
             applier.interruptFollow(brain)
             effects.halt(brain.body)

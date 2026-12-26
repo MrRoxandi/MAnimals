@@ -40,6 +40,7 @@ import org.bukkit.event.player.PlayerChangedWorldEvent
 import org.bukkit.event.player.PlayerInteractAtEntityEvent
 import org.bukkit.event.player.PlayerInteractEntityEvent
 import org.bukkit.event.player.PlayerQuitEvent
+import org.bukkit.event.player.PlayerTeleportEvent
 import org.bukkit.inventory.InventoryHolder
 import org.bukkit.plugin.Plugin
 import java.util.UUID
@@ -83,6 +84,8 @@ internal class CoreCompanions(
     override fun managed(animal: UUID): Boolean = ledger.rows.containsKey(animal) || ledger.pending.containsKey(animal)
 
     fun busy(id: UUID): Boolean = ledger.pending.containsKey(id)
+
+    override fun changing(id: UUID): Boolean = dismissing(id) || busy(id) || ledger.rows[id]?.state == PetState.PENDING
 
     fun dismissing(id: UUID): Boolean =
         checking[id] == true ||
@@ -200,7 +203,7 @@ internal class CoreCompanions(
                 }
 
                 record.status == OwnerStatus.ACTIVE -> {
-                    CompanionStatus.ACTIVE
+                    if (atHome(row)) CompanionStatus.AT_HOME else CompanionStatus.ACTIVE
                 }
 
                 record.status == OwnerStatus.UNLOADED -> {
@@ -212,6 +215,16 @@ internal class CoreCompanions(
                 }
             }
         return CompanionEntry(row.id, row.owner, row.species, row.profile, status, row.revision, row.ready, row.variant)
+    }
+
+    private fun atHome(row: PetRow): Boolean {
+        if (core.scheduler.independentRegions || ledger.rows[row.id] != row) return false
+        val home = core.homes()?.destination(row.id, row.owner) ?: return false
+        val live = binder.loaded(row.id) ?: return false
+        val body = binder.bodyOf(live) ?: return false
+        val at = body.location
+        return body.uniqueId == row.body && live.profile.id == row.profile && home.world == at.world.uid &&
+            home.x == at.blockX && home.y == at.blockY && home.z == at.blockZ
     }
 
     private fun records(owner: UUID): List<OwnerRecord>? =
@@ -637,6 +650,34 @@ internal class CoreCompanions(
     @EventHandler
     fun travel(event: PlayerChangedWorldEvent) {
         departures(event.player, false)
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    fun traveled(event: PlayerTeleportEvent) {
+        val player = event.player
+        val to = event.to.clone()
+        val snapshot = core.snapshot()
+        if (snapshot?.recallOnTravel != true || event.from.world != to.world || core.scheduler.independentRegions) {
+            return
+        }
+        records(player.uniqueId).orEmpty().filter { it.status == OwnerStatus.ACTIVE }.forEach {
+            followTravel(player, to, it.entry.id)
+        }
+    }
+
+    private fun followTravel(
+        player: Player,
+        to: Location,
+        id: UUID,
+    ) {
+        val row = ledger.rows[id] ?: return
+        val binding = binder.binding(id) ?: return
+        val revision = core.revision
+        if (row.owner != player.uniqueId || row.state != PetState.ACTIVE || changing(id)) return
+        core.scheduler.runOnEntityLater(player, 1) {
+            if (core.revision != revision || !player.current() || player.location != to) return@runOnEntityLater
+            if (ledger.rows[id] === row && binder.binding(id) === binding && !changing(id)) recall(player, id)
+        }
     }
 
     private fun departures(

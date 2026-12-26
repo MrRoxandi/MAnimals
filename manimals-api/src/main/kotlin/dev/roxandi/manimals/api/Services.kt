@@ -47,6 +47,9 @@ public interface MAnimals {
     /** The configured ownership module, if enabled. */
     public fun ownership(): Ownership? = null
 
+    /** Individual home assignments if the ownership implementation supports them. */
+    public fun homes(): Homes? = ownership() as? Homes
+
     /** Durable companion collections, if configured. */
     public fun companions(): Companions? = null
 

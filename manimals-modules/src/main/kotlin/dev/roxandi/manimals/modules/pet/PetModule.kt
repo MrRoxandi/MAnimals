@@ -9,6 +9,7 @@ import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.Pet
 import dev.roxandi.manimals.api.PetCommandFailure
 import dev.roxandi.manimals.api.PetCommandResult
+import dev.roxandi.manimals.api.PetCommands
 import dev.roxandi.manimals.modules.pet.config.petRules
 import dev.roxandi.manimals.modules.pet.domain.PetRules
 import dev.roxandi.manimals.modules.pet.domain.allowed
@@ -82,18 +83,24 @@ public class PetModule(
         player: UUID,
     ): Set<String> = commands(animal, player)
 
+    @Suppress("ReturnCount")
     private fun commands(
         animal: Animal,
         player: UUID?,
     ): Set<String> {
-        val current =
-            live(animal)?.takeIf {
-                services.taming()?.owner(it) != null && (player == null || manages(it, player))
-            } ?: return emptySet()
+        val current = live(animal) ?: return emptySet()
+        val owner = services.taming()?.owner(current) ?: return emptySet()
+        if (player != null && !manages(current, player)) return emptySet()
         return available(settings(current), trust(current)).filterTo(linkedSetOf()) {
-            services.control().handlesPetCommand(current, it)
+            services.control().handlesPetCommand(current, it) &&
+                (!personalHome(current, it) || services.homes()?.destination(current.id, player ?: owner) != null)
         }
     }
+
+    private fun personalHome(
+        animal: Animal,
+        name: String,
+    ) = name == PetCommands.HOME && animal.profile.id != "legacy"
 
     override fun command(
         animal: Animal,
@@ -109,19 +116,44 @@ public class PetModule(
         val current = live(animal) ?: return PetCommandResult.Rejected(PetCommandFailure.UNAVAILABLE)
         val owner = services.taming()?.owner(current)
         val settings = settings(current)
+        val personal = personalHome(current, name)
+        val home = if (personal) services.homes()?.destination(current.id, player) else null
 
-        fun valid(): Boolean {
-            val latest = live(current) ?: return false
-            return latest.profile === current.profile && services.taming()?.owner(latest) == owner &&
-                manages(latest, player) &&
-                allowed(settings(latest), name, trust(latest))
-        }
         return when {
-            owner == null || !manages(current, player) -> PetCommandResult.Rejected(PetCommandFailure.DENIED)
-            name !in settings.thresholds -> PetCommandResult.Rejected(PetCommandFailure.UNKNOWN)
-            !allowed(settings, name, trust(current)) -> PetCommandResult.Rejected(PetCommandFailure.LOW_TRUST)
-            else -> services.control().enqueuePetCommandFrom(current, name, player, ::valid)
+            owner == null || !manages(current, player) -> {
+                PetCommandResult.Rejected(PetCommandFailure.DENIED)
+            }
+
+            name !in settings.thresholds -> {
+                PetCommandResult.Rejected(PetCommandFailure.UNKNOWN)
+            }
+
+            !allowed(settings, name, trust(current)) -> {
+                PetCommandResult.Rejected(PetCommandFailure.LOW_TRUST)
+            }
+
+            personal && home == null -> {
+                PetCommandResult.Rejected(PetCommandFailure.UNAVAILABLE)
+            }
+
+            else -> {
+                services.control().enqueuePetCommandFrom(current, name, player) {
+                    (home == null || services.homes()?.destination(current.id, player) == home) &&
+                        valid(current, owner, player, name)
+                }
+            }
         }
+    }
+
+    private fun valid(
+        current: Animal,
+        owner: UUID,
+        player: UUID,
+        name: String,
+    ): Boolean {
+        val latest = live(current) ?: return false
+        return latest.profile === current.profile && services.taming()?.owner(latest) == owner &&
+            manages(latest, player) && allowed(settings(latest), name, trust(latest))
     }
 
     @EventHandler

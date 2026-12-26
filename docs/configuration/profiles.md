@@ -20,7 +20,7 @@ To customize it or install another example, copy the desired files into `plugins
 
 | Example | Behavior |
 | --- | --- |
-| [companion.yml](profiles/companion.yml) | Persistent, safe, owner-prioritized. Starting trust 10 suffices for follow, stay, sit and the whistle where supported. |
+| [companion.yml](profiles/companion.yml) | Persistent, safe, owner-prioritized. Starting trust 10 suffices for follow, stay, sit, home and the whistle where supported. Optional [gestures](../features/roleplay.md) require enabled modules. |
 | [ambient.yml](profiles/ambient.yml) | Ephemeral, harmless, visual forage, reduced detail, no taming or card. |
 | [farm.yml](profiles/farm.yml) | Persistent, full forage, needs, genetics, breeding, products and normal damage where the species supports them. |
 

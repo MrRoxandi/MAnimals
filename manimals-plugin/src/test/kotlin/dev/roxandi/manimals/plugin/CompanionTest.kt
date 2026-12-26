@@ -1,6 +1,8 @@
 package dev.roxandi.manimals.plugin
 
+import dev.roxandi.manimals.api.AnimalInteractionEvent
 import dev.roxandi.manimals.api.AnimalMaterialized
+import dev.roxandi.manimals.api.AnimalMemory
 import dev.roxandi.manimals.api.AnimalProfileChanged
 import dev.roxandi.manimals.api.AnimalRecallEvent
 import dev.roxandi.manimals.api.AnimalSpawnFailed
@@ -45,6 +47,8 @@ import org.bukkit.event.Listener
 import org.bukkit.event.player.PlayerInteractEntityEvent
 import org.bukkit.event.player.PlayerResourcePackStatusEvent
 import org.bukkit.event.player.PlayerResourcePackStatusEvent.Status
+import org.bukkit.event.player.PlayerTeleportEvent
+import org.bukkit.inventory.EquipmentSlot
 import org.bukkit.inventory.ItemStack
 import org.bukkit.permissions.Permission
 import org.bukkit.permissions.PermissionDefault
@@ -260,7 +264,8 @@ internal abstract class CompanionFixture : CompanionBodies {
         core.companionBodies = this
         core.onLoad(
             BuiltinModules.modules(core, plugin.dataFolder.toPath()) + tamingModule(plugin, core) +
-                OwnershipModule(core, plugin) + petModule(plugin, core) + storageModule(plugin, core),
+                OwnershipModule(core, plugin) + petModule(plugin, core) + storageModule(plugin, core) +
+                rpModules(plugin, core),
         )
         core.onEnable()
         if (core.ownerIndex() != null) drain()
@@ -291,6 +296,196 @@ internal abstract class CompanionFixture : CompanionBodies {
     protected fun collection() = (pets.getOwned(player.uniqueId).await() as CompanionRead.Ready).entries
 
     protected fun observation() = (core.ownership()?.ownedState(player.uniqueId) as OwnerRead.Ready).list.single()
+}
+
+internal class CompanionInteractionTest : CompanionFixture() {
+    @Test
+    fun `travel recall is opt in local and vetoable`() {
+        val id = grant("travel").id
+        assertEquals(CompanionOutcome.OK, pets.activate(player, id).await().outcome)
+        val body = checkNotNull(core.control().body(checkNotNull(binder.loaded(id))))
+        val initial = body.location
+        val from = player.location
+        world.getBlockAt(12, 99, 10).type = Material.STONE
+        player.teleport(Location(world, 12.5, 100.0, 8.5))
+        drain()
+        assertEquals(initial, body.location)
+        plugin.dataFolder.resolve("config.yml").writeText("whistle: {on_travel: true}")
+        assertFalse(core.reload().failed)
+        var calls = 0
+        onRecall = { calls++ }
+        veto = true
+        PlayerTeleportEvent(player, from, player.location).callEvent()
+        drain()
+        assertEquals(1, calls)
+        assertEquals(initial, body.location)
+        veto = false
+        PlayerTeleportEvent(player, from, player.location).callEvent()
+        drain()
+        assertEquals(2, calls)
+        assertEquals(12.5, body.location.x)
+        PlayerTeleportEvent(player, from, player.location).callEvent()
+        drain()
+        assertEquals(2, calls)
+    }
+
+    private fun routes() {
+        core.onDisable()
+        val files = plugin.dataFolder.resolve("modules").apply { mkdirs() }
+        files.resolve("rp-memory.yaml").writeText("enabled: true")
+        files.resolve("rp-interactions.yaml").writeText(
+            """
+            enabled: true
+            rp:
+              interactions:
+                - profile: companion
+                  gesture: sneak
+                  item: minecraft:salmon
+                  permission: cat.pet
+                  action: pet
+                  cooldown_ticks: 50
+                - {profile: companion, gesture: click, item: minecraft:salmon, action: feed}
+                - {profile: companion, gesture: click, item: minecraft:brush, action: brush, zone: neck}
+            """.trimIndent(),
+        )
+        enable()
+    }
+
+    @Test
+    fun `recheck permission item and actor after a veto callback before spending the cooldown`() {
+        routes()
+        val id = grant("veto").id
+        assertEquals(CompanionOutcome.OK, pets.activate(player, id).await().outcome)
+        val live = checkNotNull(binder.loaded(id))
+        val body = checkNotNull(core.control().body(live))
+        val inventory = player.inventory
+        val access = player.addAttachment(plugin)
+        player.isSneaking = true
+        inventory.setItemInMainHand(ItemStack(Material.SALMON, 2))
+        access.setPermission("cat.pet", true)
+        var veto: (AnimalInteractionEvent) -> Unit = { it.isCancelled = true }
+        server.pluginManager.registerEvents(
+            object : Listener {
+                @EventHandler
+                fun before(event: AnimalInteractionEvent) = veto(event)
+            },
+            plugin,
+        )
+
+        fun click() = assertFalse(PlayerInteractEntityEvent(player, body).callEvent())
+        click()
+        veto = { access.setPermission("cat.pet", false) }
+        click()
+        access.setPermission("cat.pet", true)
+        veto = { inventory.setItemInMainHand(ItemStack(Material.BRUSH)) }
+        click()
+        player.isSneaking = false
+        veto = { error("missing hit zone") }
+        click()
+        assertEquals(10.0, core.taming()?.trust(live))
+        inventory.setItemInMainHand(ItemStack(Material.SALMON, 2))
+        veto = {}
+        click()
+        assertEquals(1, inventory.itemInMainHand.amount)
+        assertEquals(12.0, core.taming()?.trust(live))
+        val memory = core.modules().get(NamespacedId.of("rp-memory")) as AnimalMemory
+        assertEquals(0.05, memory.attitude(live, player.uniqueId))
+    }
+
+    @Test
+    fun `an explicit main hand route owns the food click even when denied or cooling down`() {
+        routes()
+        val id = grant("hands").id
+        assertEquals(CompanionOutcome.OK, pets.activate(player, id).await().outcome)
+        val live = checkNotNull(binder.loaded(id))
+        val body = checkNotNull(core.control().body(live))
+        val taming = checkNotNull(core.taming())
+        val inventory = player.inventory
+        inventory.setItemInMainHand(ItemStack(Material.SALMON, 3))
+        inventory.setItemInOffHand(ItemStack(Material.BRUSH))
+        player.isSneaking = true
+        assertFalse(PlayerInteractEntityEvent(player, body).callEvent())
+        assertEquals(3, inventory.itemInMainHand.amount)
+        player.addAttachment(plugin, "cat.pet", true)
+        assertFalse(PlayerInteractEntityEvent(player, body, EquipmentSlot.OFF_HAND).callEvent())
+        assertEquals(10.0, taming.trust(live))
+        repeat(2) { assertFalse(PlayerInteractEntityEvent(player, body).callEvent()) }
+        assertEquals(11.0, taming.trust(live))
+        assertEquals(3, inventory.itemInMainHand.amount)
+        player.isSneaking = false
+        assertFalse(PlayerInteractEntityEvent(player, body).callEvent())
+        assertEquals(3, inventory.itemInMainHand.amount)
+        assertEquals(Material.BRUSH, inventory.itemInOffHand.type)
+    }
+
+    @Test
+    fun `starter home is private safe and survives only same owner restoration`() {
+        val id = grant("home").id
+        assertEquals(CompanionOutcome.OK, pets.activate(player, id).await().outcome)
+        val live = checkNotNull(binder.loaded(id))
+        val homes = checkNotNull(core.homes())
+        val pet = checkNotNull(core.pet())
+        assertFalse("home" in pet.available(live, player.uniqueId))
+        val body = checkNotNull(core.control().body(live))
+        player.teleport(body.location)
+        assertFalse(homes.set(id, other))
+        assertTrue(homes.set(id, player))
+        assertTrue("home" in pet.available(live, player.uniqueId))
+        assertEquals(CompanionStatus.AT_HOME, collection().single().status)
+        assertEquals(CompanionOutcome.ACTIVE_LIMIT, pets.activate(player, grant("second").id).await().outcome)
+        assertNull(homes.destination(id, other.uniqueId))
+        assertFalse(homes.clear(id, other))
+        val original = checkNotNull(homes.destination(id, player.uniqueId))
+        player.teleport(Location(world, 9.5, 100.0, 10.5))
+        val floor = world.getBlockAt(9, 99, 10)
+        floor.type = Material.STONE
+        assertTrue(homes.set(id, player))
+        assertEquals(CompanionStatus.ACTIVE, collection().first { it.id == id }.status)
+        val adjacent = checkNotNull(homes.destination(id, player.uniqueId))
+        assertEquals(original.x + 1, adjacent.x)
+        floor.type = Material.AIR
+        assertNull(homes.destination(id, player.uniqueId))
+        assertFalse(pet.command(live, player.uniqueId, "home"))
+        floor.type = Material.STONE
+        core.profiles().restrict { _, action, at -> action != ProfileAction.ENTER || at.blockX != 9 }.use {
+            assertNull(homes.destination(id, player.uniqueId))
+            assertFalse(homes.set(id, player))
+        }
+        assertTrue(pet.command(live, player.uniqueId, "home"))
+        assertEquals(CompanionOutcome.OK, pets.dismiss(player, id).await().outcome)
+        assertNull(homes.destination(id, player.uniqueId))
+        assertFalse(homes.clear(id, player))
+        player.teleport(Location(world, 8.5, 100.0, 8.5))
+        assertEquals(CompanionOutcome.OK, pets.activate(player, id).await().outcome)
+        assertEquals(adjacent, homes.destination(id, player.uniqueId))
+        assertTrue(homes.clear(id, player))
+        assertNull(homes.destination(id, player.uniqueId))
+        world.getBlockAt(8, 99, 8).type = Material.STONE
+        assertTrue(homes.set(id, player))
+        assertEquals(CompanionOutcome.OK, pets.transfer(player, id, other).await().outcome)
+        assertNull(homes.destination(id, other.uniqueId))
+        assertEquals(CompanionOutcome.OK, pets.transfer(other, id, player).await().outcome)
+        assertNull(homes.destination(id, player.uniqueId))
+    }
+
+    @Test
+    fun `a restriction revoking permission cannot commit a home or expose a destination`() {
+        val id = grant("revoked").id
+        assertEquals(CompanionOutcome.OK, pets.activate(player, id).await().outcome)
+        val homes = checkNotNull(core.homes())
+        player.teleport(Location(world, 8.5, 100.0, 10.5))
+        assertTrue(homes.set(id, player))
+        val permissions = player.addAttachment(plugin)
+        core.profiles().restrict { _, _, _ ->
+            permissions.setPermission("manimals.animals", false)
+            true
+        }
+        assertFalse(homes.set(id, player))
+        permissions.setPermission("manimals.animals", true)
+        assertNull(homes.destination(id, player.uniqueId))
+        permissions.setPermission("manimals.animals", true)
+        assertFalse(homes.clear(id, player))
+    }
 }
 
 internal class CarrierCompanionTest : CompanionFixture() {
@@ -497,8 +692,11 @@ internal class CompanionTest : CompanionFixture() {
         val source = checkNotNull(core.control().body(stray))
         other.teleport(source.location.add(150.0, 0.0, 0.0))
         player.teleport(source.location)
+        val homes = checkNotNull(core.homes())
+        assertFalse(homes.set(id, player))
         val cancelled = pets.adopt(player, id, "companion")
         assertTrue(pets.managed(id))
+        assertFalse(homes.set(id, player))
         player.teleport(other.location)
         checkNotNull(MockBukkit.getMock()).scheduler.performOneTick()
         assertEquals(0, area.metrics().pending)
@@ -511,10 +709,15 @@ internal class CompanionTest : CompanionFixture() {
         assertEquals(CompanionOutcome.OK, pets.adopt(player, id, "companion").await().outcome)
         assertEquals(0, area.inspect("market")?.worldOccupied)
         assertEquals(id, binder.get(source)?.id)
+        assertTrue(homes.set(id, player))
+        val market = checkNotNull(homes.destination(id, player.uniqueId))
+        assertEquals(CompanionStatus.AT_HOME, collection().single().status)
         assertEquals(CompanionOutcome.OK, pets.dismiss(player, id).await().outcome)
         player.teleport(Location(world, 8.5, 100.0, 8.5))
         assertEquals(CompanionOutcome.OK, pets.activate(player, id).await().outcome)
         assertEquals("patch", checkNotNull(binder.loaded(id)).variant)
+        assertEquals(market, homes.destination(id, player.uniqueId))
+        assertEquals(CompanionStatus.ACTIVE, collection().single().status)
     }
 
     @Test
@@ -627,7 +830,13 @@ internal class CompanionTest : CompanionFixture() {
         assertFalse(core.reload().failed)
         val id = grant("sold").id
         assertEquals(CompanionOutcome.OK, pets.activate(player, id).await().outcome)
-        binder.forget(checkNotNull(core.control().body(checkNotNull(binder.loaded(id)))))
+        val body = checkNotNull(core.control().body(checkNotNull(binder.loaded(id))))
+        player.teleport(body.location)
+        val homes = checkNotNull(core.homes())
+        assertTrue(homes.set(id, player))
+        binder.forget(body)
+        assertNull(homes.destination(id, player.uniqueId))
+        assertFalse(homes.set(id, player))
         assertEquals(CompanionStatus.DECEASED, collection().single().status)
         assertTrue(checkNotNull(core.ownership()).owned(player.uniqueId).isEmpty())
     }

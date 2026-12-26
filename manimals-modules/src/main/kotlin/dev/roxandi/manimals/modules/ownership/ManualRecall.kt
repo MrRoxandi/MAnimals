@@ -120,15 +120,29 @@ internal class ManualRecall(
             checkAccess()?.let { return it }
             val source = body.location
             val here = player.location
+            checkPlaces(source, here)?.let { return it }
             val spec = services.species().get(animal.species) ?: return RecallResult.UNAVAILABLE
             val landing = Landing(body, spec, player, services.protection(), ::permitted)
             val at = landing.find(here) ?: return landing.failure
             val event = AnimalRecallEvent(animal, owner, player.uniqueId, at.world.uid, at.x, at.y, at.z)
             if (!event.callEvent()) return RecallResult.CANCELLED
+            return land(source, here, at, spec)
+        }
+
+        private fun land(
+            source: Location,
+            here: Location,
+            at: Location,
+            spec: CompiledSpecies,
+        ): RecallResult {
             checkAccess()?.let { return it }
             if (source != body.location || here != player.location) return RecallResult.STALE
+            checkPlaces(source, here)?.let { return it }
             val checked = Landing(body, spec, player, services.protection(), ::permitted)
             if (!checked.safe(at)) return checked.failure
+            // Landing invokes protection callbacks, which can change the actor or the bond.
+            checkAccess()?.let { return it }
+            if (source != body.location || here != player.location || !at.available(player)) return RecallResult.STALE
             // A queued teleport could outlive the bond, the destination or the checked chunk.
             if (!body.teleport(at)) return RecallResult.FAILED
             if (!current() || body.location.toVector() != at.toVector() || body.world != at.world) {
@@ -172,7 +186,7 @@ internal class ManualRecall(
             if (body.isInsideVehicle || body.passengers.isNotEmpty() || body.isLeashed) return RecallResult.BUSY
             if (player.isInsideVehicle) return RecallResult.BUSY
             if (services.gameTick() < (cooldown[animal.id] ?: Long.MIN_VALUE)) return RecallResult.COOLDOWN
-            return checkPlaces(body.location, player.location)
+            return null
         }
 
         private fun permitted(at: Location): Boolean {
@@ -208,7 +222,7 @@ private const val MAX_SIZE = 16.0
 
 private fun Player.available(): Boolean = isOnline && isValid && !isDead
 
-private fun Location.available(player: Player): Boolean =
+internal fun Location.available(player: Player): Boolean =
     x.isFinite() && y.isFinite() && z.isFinite() && y >= world.minHeight && y < world.maxHeight &&
         world.worldBorder.isInside(this) &&
         player.server.isOwnedByCurrentRegion(world, blockX shr CHUNK_SHIFT, blockZ shr CHUNK_SHIFT) &&
@@ -221,7 +235,7 @@ private fun ProtectionProvider.permits(
 
 /** Four block-centred sites beside the caller. Check every column of the larger of body and carrier. */
 @Suppress("ReturnCount")
-private class Landing(
+internal class Landing(
     body: Mob,
     spec: CompiledSpecies,
     private val player: Player,
@@ -272,6 +286,7 @@ private class Landing(
                     failure = RecallResult.REGION_DENIED
                     return false
                 }
+                if (!at.available(player)) return false
                 val type = world.getBlockAt(at.blockX, y, at.blockZ).type
                 if (aquatic) type == Material.WATER else type.isAir
             }

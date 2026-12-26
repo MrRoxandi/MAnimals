@@ -7,6 +7,8 @@ import dev.roxandi.manimals.api.AnimalProfile
 import dev.roxandi.manimals.api.Animals
 import dev.roxandi.manimals.api.CardSettings
 import dev.roxandi.manimals.api.ContentSnapshot
+import dev.roxandi.manimals.api.HomeAnchor
+import dev.roxandi.manimals.api.Homes
 import dev.roxandi.manimals.api.MAnimals
 import dev.roxandi.manimals.api.ModuleDataCodec
 import dev.roxandi.manimals.api.NamespacedId
@@ -63,6 +65,9 @@ private class Rig :
     var manage = true
     var owner: UUID = UUID(5, 5)
     val pony = Pony(UUID(1, 1))
+    var homes: Homes? = null
+
+    override fun homes() = homes
 
     init {
         server.registerEntity(HorseMock(server, UUID(2, 1)).apply { location = Location(world, 0.0, 100.0, 0.0) })
@@ -252,6 +257,51 @@ class PetModuleTest {
             },
         )
         return module
+    }
+
+    @Test
+    fun `home requires current owner and a replacement at the same place invalidates a queued order`() {
+        val rig = Rig()
+        val module = module(rig)
+        val pet = rig.pony
+        pet.profile = AnimalProfile("companion", setOf("pet"), commandTrust = mapOf("home" to 10.0))
+        rig.trust = 10.0
+        assertFalse("home" in module.available(pet))
+        assertFalse(module.command(pet, rig.owner, "home"))
+        var home = HomeAnchor(pet.id, rig.owner, rig.world.uid, 5, 65, 8)
+        rig.homes =
+            object : Homes {
+                override fun destination(
+                    animal: UUID,
+                    actor: UUID,
+                ) = home.takeIf {
+                    it.animal == animal &&
+                        it.owner == actor
+                }
+
+                override fun set(
+                    animal: UUID,
+                    player: Player,
+                    region: String?,
+                ) = error("unused")
+
+                override fun clear(
+                    animal: UUID,
+                    player: Player,
+                ) = error("unused")
+            }
+        val manager = UUID(2, 1)
+        assertFalse("home" in module.available(pet, manager))
+        assertFalse(module.command(pet, manager, "home"))
+        assertTrue("home" in module.available(pet))
+        assertTrue("home" in module.available(pet, rig.owner))
+        assertTrue(module.command(pet, rig.owner, "home"))
+        assertTrue(rig.validOrder())
+        home = home.copy(assignment = UUID(3, 5))
+        assertFalse(rig.validOrder())
+        assertTrue(module.command(pet, rig.owner, "home"))
+        rig.homes = null
+        assertFalse(rig.validOrder())
     }
 
     @Test

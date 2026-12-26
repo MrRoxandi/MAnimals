@@ -6,6 +6,8 @@ import dev.roxandi.manimals.api.Animal
 import dev.roxandi.manimals.api.AnimalControl
 import dev.roxandi.manimals.api.Animals
 import dev.roxandi.manimals.api.CardSettings
+import dev.roxandi.manimals.api.HomeAnchor
+import dev.roxandi.manimals.api.Homes
 import dev.roxandi.manimals.api.MAnimals
 import dev.roxandi.manimals.api.Modules
 import dev.roxandi.manimals.api.NamespacedId
@@ -41,7 +43,24 @@ private class OwnedPet : Animal {
 
 private class FakeOwnership(
     val entries: MutableList<OwnedAnimal>,
-) : Ownership {
+) : Ownership,
+    Homes {
+    override fun set(
+        animal: UUID,
+        player: Player,
+        region: String?,
+    ) = works.also { calls += "set $animal" }
+
+    override fun clear(
+        animal: UUID,
+        player: Player,
+    ) = works.also { calls += "clear $animal" }
+
+    override fun destination(
+        animal: UUID,
+        actor: UUID,
+    ): HomeAnchor? = null
+
     val calls = mutableListOf<String>()
     var works = true
     var recallResult = RecallResult.UNAVAILABLE
@@ -207,6 +226,18 @@ class AnimalsCommandTest {
             command.handle(player, listOf(sub, "1", "add", player.name))
         }
         assertTrue(ownership.calls.isEmpty())
+    }
+
+    @Test
+    fun `home actions resolve an owned id and require a loaded body`() {
+        val ownership = FakeOwnership(mutableListOf(entry("Bella")))
+        val (command, player) = setup(ownership)
+        command.handle(player, listOf("sethome", PET_ID.toString()))
+        command.handle(player, listOf("unsethome", "1"))
+        command.handle(player, listOf("sethome", "other"))
+        player.server.getEntity(BODY_ID)?.remove()
+        command.handle(player, listOf("sethome", "1"))
+        assertEquals(listOf("set $PET_ID", "clear $PET_ID"), ownership.calls)
     }
 
     @Test

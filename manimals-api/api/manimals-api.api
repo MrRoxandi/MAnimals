@@ -288,6 +288,20 @@ public final class dev/roxandi/manimals/api/AnimalInputEvent$Companion {
 	public final fun getHandlerList ()Lorg/bukkit/event/HandlerList;
 }
 
+public final class dev/roxandi/manimals/api/AnimalInteractionEvent : dev/roxandi/manimals/api/AnimalPreEvent {
+	public static final field Companion Ldev/roxandi/manimals/api/AnimalInteractionEvent$Companion;
+	public fun <init> (Ldev/roxandi/manimals/api/Animal;Ljava/util/UUID;Ldev/roxandi/manimals/api/InteractionDefinition;Ljava/lang/String;)V
+	public final fun getActor ()Ljava/util/UUID;
+	public final fun getDefinition ()Ldev/roxandi/manimals/api/InteractionDefinition;
+	public static final fun getHandlerList ()Lorg/bukkit/event/HandlerList;
+	public fun getHandlers ()Lorg/bukkit/event/HandlerList;
+	public final fun getZone ()Ljava/lang/String;
+}
+
+public final class dev/roxandi/manimals/api/AnimalInteractionEvent$Companion {
+	public final fun getHandlerList ()Lorg/bukkit/event/HandlerList;
+}
+
 public final class dev/roxandi/manimals/api/AnimalLifecycle : java/lang/Enum {
 	public static final field EPHEMERAL Ldev/roxandi/manimals/api/AnimalLifecycle;
 	public static final field PERSISTENT Ldev/roxandi/manimals/api/AnimalLifecycle;
@@ -833,6 +847,7 @@ public final class dev/roxandi/manimals/api/CompanionStatus : java/lang/Enum {
 public abstract interface class dev/roxandi/manimals/api/Companions {
 	public abstract fun activate (Lorg/bukkit/entity/Player;Ljava/util/UUID;)Ljava/util/concurrent/CompletionStage;
 	public abstract fun adopt (Lorg/bukkit/entity/Player;Ljava/util/UUID;Ljava/lang/String;)Ljava/util/concurrent/CompletionStage;
+	public fun changing (Ljava/util/UUID;)Z
 	public abstract fun dismiss (Lorg/bukkit/entity/Player;Ljava/util/UUID;)Ljava/util/concurrent/CompletionStage;
 	public abstract fun getOwned (Ljava/util/UUID;)Ljava/util/concurrent/CompletionStage;
 	public fun grant (Lorg/bukkit/entity/Player;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/util/concurrent/CompletionStage;
@@ -845,6 +860,7 @@ public abstract interface class dev/roxandi/manimals/api/Companions {
 }
 
 public final class dev/roxandi/manimals/api/Companions$DefaultImpls {
+	public static fun changing (Ldev/roxandi/manimals/api/Companions;Ljava/util/UUID;)Z
 	public static fun grant (Ldev/roxandi/manimals/api/Companions;Lorg/bukkit/entity/Player;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/util/concurrent/CompletionStage;
 	public static fun reserved (Ldev/roxandi/manimals/api/Companions;Ljava/util/UUID;Ljava/util/UUID;)Z
 }
@@ -1002,7 +1018,12 @@ public final class dev/roxandi/manimals/api/ContagionSpec {
 }
 
 public abstract interface class dev/roxandi/manimals/api/ContentSnapshot {
+	public fun getInteractions ()Ljava/util/List;
 	public abstract fun getRevision ()J
+}
+
+public final class dev/roxandi/manimals/api/ContentSnapshot$DefaultImpls {
+	public static fun getInteractions (Ldev/roxandi/manimals/api/ContentSnapshot;)Ljava/util/List;
 }
 
 public final class dev/roxandi/manimals/api/ControllerResolveEvent : dev/roxandi/manimals/api/AnimalPostEvent {
@@ -1432,6 +1453,43 @@ public abstract interface class dev/roxandi/manimals/api/Herd {
 	public abstract fun leader (Ljava/util/Collection;)Ldev/roxandi/manimals/api/Animal;
 }
 
+public final class dev/roxandi/manimals/api/HomeAnchor {
+	public fun <init> (Ljava/util/UUID;Ljava/util/UUID;Ljava/util/UUID;IIILjava/lang/String;Ljava/util/UUID;)V
+	public synthetic fun <init> (Ljava/util/UUID;Ljava/util/UUID;Ljava/util/UUID;IIILjava/lang/String;Ljava/util/UUID;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/util/UUID;
+	public final fun component2 ()Ljava/util/UUID;
+	public final fun component3 ()Ljava/util/UUID;
+	public final fun component4 ()I
+	public final fun component5 ()I
+	public final fun component6 ()I
+	public final fun component7 ()Ljava/lang/String;
+	public final fun component8 ()Ljava/util/UUID;
+	public final fun copy (Ljava/util/UUID;Ljava/util/UUID;Ljava/util/UUID;IIILjava/lang/String;Ljava/util/UUID;)Ldev/roxandi/manimals/api/HomeAnchor;
+	public static synthetic fun copy$default (Ldev/roxandi/manimals/api/HomeAnchor;Ljava/util/UUID;Ljava/util/UUID;Ljava/util/UUID;IIILjava/lang/String;Ljava/util/UUID;ILjava/lang/Object;)Ldev/roxandi/manimals/api/HomeAnchor;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAnimal ()Ljava/util/UUID;
+	public final fun getAssignment ()Ljava/util/UUID;
+	public final fun getOwner ()Ljava/util/UUID;
+	public final fun getRegion ()Ljava/lang/String;
+	public final fun getWorld ()Ljava/util/UUID;
+	public final fun getX ()I
+	public final fun getY ()I
+	public final fun getZ ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class dev/roxandi/manimals/api/Homes {
+	public abstract fun clear (Ljava/util/UUID;Lorg/bukkit/entity/Player;)Z
+	public abstract fun destination (Ljava/util/UUID;Ljava/util/UUID;)Ldev/roxandi/manimals/api/HomeAnchor;
+	public abstract fun set (Ljava/util/UUID;Lorg/bukkit/entity/Player;Ljava/lang/String;)Z
+	public static synthetic fun set$default (Ldev/roxandi/manimals/api/Homes;Ljava/util/UUID;Lorg/bukkit/entity/Player;Ljava/lang/String;ILjava/lang/Object;)Z
+}
+
+public final class dev/roxandi/manimals/api/Homes$DefaultImpls {
+	public static synthetic fun set$default (Ldev/roxandi/manimals/api/Homes;Ljava/util/UUID;Lorg/bukkit/entity/Player;Ljava/lang/String;ILjava/lang/Object;)Z
+}
+
 public final class dev/roxandi/manimals/api/Imprint {
 	public fun <init> (Ljava/util/UUID;DZ)V
 	public final fun component1 ()Ljava/util/UUID;
@@ -1470,6 +1528,18 @@ public final class dev/roxandi/manimals/api/IncubationSpec {
 	public final fun getWarmth ()Ljava/util/Set;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/roxandi/manimals/api/InteractionDefinition {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ldev/roxandi/manimals/api/providers/ItemRef;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;Ljava/lang/String;)V
+	public final fun getAction ()Ljava/lang/String;
+	public final fun getCooldownTicks ()Ljava/lang/Long;
+	public final fun getEmote ()Ljava/lang/String;
+	public final fun getGesture ()Ljava/lang/String;
+	public final fun getItem ()Ldev/roxandi/manimals/api/providers/ItemRef;
+	public final fun getPermission ()Ljava/lang/String;
+	public final fun getProfile ()Ljava/lang/String;
+	public final fun getZone ()Ljava/lang/String;
 }
 
 public final class dev/roxandi/manimals/api/JournalEntry {
@@ -1530,6 +1600,7 @@ public abstract interface class dev/roxandi/manimals/api/MAnimals {
 	public fun cosmetics ()Ldev/roxandi/manimals/api/Cosmetics;
 	public fun gameTick ()J
 	public fun genetics ()Ldev/roxandi/manimals/api/Genetics;
+	public fun homes ()Ldev/roxandi/manimals/api/Homes;
 	public fun lifeJournal ()Ldev/roxandi/manimals/api/LifeJournal;
 	public fun modelReadiness ()Ldev/roxandi/manimals/api/ModelReadiness;
 	public fun models ()Ldev/roxandi/manimals/api/providers/ModelBackend;
@@ -1559,6 +1630,7 @@ public final class dev/roxandi/manimals/api/MAnimals$DefaultImpls {
 	public static fun cosmetics (Ldev/roxandi/manimals/api/MAnimals;)Ldev/roxandi/manimals/api/Cosmetics;
 	public static fun gameTick (Ldev/roxandi/manimals/api/MAnimals;)J
 	public static fun genetics (Ldev/roxandi/manimals/api/MAnimals;)Ldev/roxandi/manimals/api/Genetics;
+	public static fun homes (Ldev/roxandi/manimals/api/MAnimals;)Ldev/roxandi/manimals/api/Homes;
 	public static fun lifeJournal (Ldev/roxandi/manimals/api/MAnimals;)Ldev/roxandi/manimals/api/LifeJournal;
 	public static fun modelReadiness (Ldev/roxandi/manimals/api/MAnimals;)Ldev/roxandi/manimals/api/ModelReadiness;
 	public static fun models (Ldev/roxandi/manimals/api/MAnimals;)Ldev/roxandi/manimals/api/providers/ModelBackend;

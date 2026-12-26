@@ -67,7 +67,11 @@ public data class CompanionResult(
  * reschedule world access and check the session again. A grant is a trusted shop/admin operation.
  * The key is unique server-wide and must identify one purchase, including retries.
  */
+@Suppress("TooManyFunctions")
 public interface Companions {
+    /** True during a lifecycle reservation or dismissal check. Defer player mutations while true. */
+    public fun changing(id: UUID): Boolean = false
+
     public fun getOwned(owner: UUID): CompletionStage<CompanionRead>
 
     /** Java shop entry point. Supply a qualified species ID such as `manimals:cat`. */

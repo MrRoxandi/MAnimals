@@ -198,6 +198,7 @@ private class Rig :
     override fun profiles() = policy
 
     var movement = MovementClass.GROUND
+    var areas = emptySet<String>()
 
     fun landing(player: Player) {
         world.loadChunk(0, 0)
@@ -209,7 +210,7 @@ private class Rig :
         object : ProtectionProvider {
             override val id = NamespacedId.of("test")
 
-            override fun regions(location: Location) = emptySet<String>()
+            override fun regions(location: Location) = areas
 
             override fun allowed(
                 flag: String,
@@ -230,6 +231,9 @@ private class Rig :
     }
 
     var reservation: Reservation? = null
+    var homesOwner: OwnershipModule? = null
+
+    override fun ownership() = homesOwner
 
     override fun companions() = reservation
 
@@ -1062,7 +1066,156 @@ class OwnershipModuleTest : OwnershipFixture() {
     }
 }
 
+class OwnershipHomeTest : OwnershipFixture() {
+    @Test
+    fun `a region assignment is bound to the exact animal world and active owner record`() {
+        val rig = Rig()
+        val owner = rig.server.addPlayer().also(rig::landing)
+        val homes = module(rig)
+        rig.homesOwner = homes
+        val pony = rig.add(1)
+        val id = pony.id
+        val actor = owner.uniqueId
+        val other = rig.add(2)
+        assertTrue(rig.taming.tame(pony, actor, "feeding", 100.0))
+        assertTrue(rig.taming.tame(other, actor, "feeding", 100.0))
+        pony.profile = AnimalProfile("pet", setOf("pet", "ownership", "taming"))
+        other.profile = pony.profile
+        owner.teleport(Location(rig.world, 8.5, 100.0, 10.5))
+        rig.areas = setOf("yard")
+        assertFalse(homes.set(id, owner, "yard"))
+        rig.policy = RegionPolicy { _, _, _ -> true }
+        assertTrue(homes.set(id, owner, "yard"))
+        val saved = rig.data.getValue(id) as OwnershipState
+        val home = checkNotNull(saved.home)
+        assertEquals(home, homes.destination(id, actor))
+        rig.data[other.id] = saved
+        assertNull(homes.destination(other.id, actor))
+        rig.data[id] = saved.copy(home = home.copy(world = UUID(8, 8)))
+        assertNull(homes.destination(id, actor))
+        rig.data[id] = saved.copy(home = home.copy(owner = UUID(7, 7)))
+        assertNull(homes.destination(id, actor))
+        rig.data[id] = saved
+        rig.areas = emptySet()
+        assertNull(homes.destination(id, actor))
+        rig.areas = setOf("yard")
+        rig.regions.local = false
+        assertNull(homes.destination(id, actor))
+        rig.regions.local = true
+        rig.reservation = Reservation()
+        assertNull(homes.destination(id, actor))
+        rig.reservation?.pending = false
+        assertEquals(home, homes.destination(id, actor))
+        homes.detached(id, OwnerStatus.UNLOADED)
+        assertNull(homes.destination(id, actor))
+        rig.animals.remove(id)
+        assertNull(homes.destination(id, actor))
+        assertFalse(homes.clear(id, owner))
+    }
+
+    @Test
+    fun `late changes to the actor bond or location cannot commit an assignment`() {
+        val rig = Rig()
+        val owner = rig.server.addPlayer().also(rig::landing)
+        val homes = module(rig)
+        rig.homesOwner = homes
+        val pony = rig.add(1)
+        val id = pony.id
+        val actor = owner.uniqueId
+        assertTrue(rig.taming.tame(pony, actor, "feeding", 100.0))
+        pony.profile = AnimalProfile("pet", setOf("pet", "ownership", "taming"))
+        val here = Location(rig.world, 8.5, 100.0, 10.5)
+        owner.teleport(here)
+        val access = owner.addAttachment(MockBukkit.createMockPlugin())
+        var callback: () -> Unit = { access.setPermission("manimals.animals", false) }
+        rig.policy =
+            RegionPolicy { _, _, _ ->
+                callback()
+                true
+            }
+        assertFalse(homes.set(id, owner))
+        access.setPermission("manimals.animals", true)
+        callback = { owner.teleport(here.clone().add(1.0, 0.0, 0.0)) }
+        assertFalse(homes.set(id, owner))
+        owner.teleport(here)
+        callback = { rig.taming.owners[id] = UUID(8, 9) }
+        assertFalse(homes.set(id, owner))
+        rig.taming.owners[id] = actor
+        callback = { homes.detached(id, OwnerStatus.UNLOADED) }
+        assertFalse(homes.set(id, owner))
+        assertNull((rig.data[id] as OwnershipState).home)
+    }
+
+    @Test
+    fun `home resolution checks footprint region permission and current profile`() {
+        val rig = Rig()
+        val owner = rig.server.addPlayer().also(rig::landing)
+        val other = rig.server.addPlayer()
+        val homes = module(rig)
+        rig.homesOwner = homes
+        rig.policy = RegionPolicy { _, _, _ -> true }
+        val pony = rig.add(1)
+        val id = pony.id
+        assertFalse(homes.set(id, owner))
+        assertTrue(rig.taming.tame(pony, owner.uniqueId, "feeding", 100.0))
+        owner.teleport(Location(rig.world, 8.5, 100.0, 10.5))
+        assertFalse(homes.set(id, owner))
+        val profile = AnimalProfile("pet", setOf("pet", "ownership", "taming"))
+        pony.profile = profile
+        assertFalse(homes.set(id, owner, ""))
+        assertFalse(homes.set(id, owner, "missing"))
+        assertFalse(homes.set(id, other))
+        assertTrue(homes.set(id, owner))
+        val home = checkNotNull(homes.destination(id, owner.uniqueId))
+        assertEquals(10, home.z)
+        assertNull(homes.destination(id, other.uniqueId))
+        rig.deniedAtHead = ProtectionFlags.PET_ENTER
+        assertNull(homes.destination(id, owner.uniqueId))
+        rig.deniedAtHead = null
+        rig.deniedZ = 0
+        assertFalse(homes.clear(id, owner))
+        rig.deniedZ = null
+        pony.profile = AnimalProfile("farm", setOf("taming", "ownership"))
+        assertNull(homes.destination(id, owner.uniqueId))
+        pony.profile = profile
+        rig.policy =
+            RegionPolicy { _, _, _ ->
+                assertFalse(homes.clear(id, owner))
+                true
+            }
+        assertEquals(home, homes.destination(id, owner.uniqueId))
+        rig.world.getBlockAt(9, 99, 11).type = Material.AIR
+        assertNull(homes.destination(id, owner.uniqueId))
+        assertTrue(homes.clear(id, owner))
+        assertFalse(homes.clear(id, owner))
+        assertNull(homes.destination(id, owner.uniqueId))
+    }
+}
+
 class OwnershipRecallTest : OwnershipFixture() {
+    @Test
+    fun `a last landing veto callback revoking permission prevents travel`() {
+        val rig = Rig()
+        val owner = rig.server.addPlayer().also(rig::landing)
+        val module = module(rig)
+        val pony = rig.add(1)
+        assertTrue(rig.taming.tame(pony, owner.uniqueId, "feeding", 100.0))
+        val start = rig.body(pony)?.location
+        val access = owner.addAttachment(MockBukkit.createMockPlugin())
+        var checked = 0
+        rig.policy =
+            RegionPolicy { _, action, at ->
+                val landing = at.blockZ == 10 && at.blockX == 8 && at.blockY == 100
+                if (action == ProfileAction.ENTER && landing) {
+                    if (++checked == 2) access.setPermission("manimals.animals", false)
+                }
+                true
+            }
+        module.recall(pony.id, owner) { assertEquals(RecallResult.DENIED, it) }
+        assertEquals(2, checked)
+        assertEquals(start, rig.body(pony)?.location)
+    }
+
     @Test
     fun `profile restrictions at source destination and landing veto recall without cooldown`() {
         val rig = Rig()

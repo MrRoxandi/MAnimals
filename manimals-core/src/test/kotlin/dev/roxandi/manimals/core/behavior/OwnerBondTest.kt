@@ -1,6 +1,8 @@
 package dev.roxandi.manimals.core.behavior
 
 import com.destroystokyo.paper.event.entity.EntityAddToWorldEvent
+import dev.roxandi.manimals.api.HomeAnchor
+import dev.roxandi.manimals.api.Homes
 import dev.roxandi.manimals.api.PetCommandExecution
 import dev.roxandi.manimals.api.PetCommandResult
 import dev.roxandi.manimals.api.providers.ProtectionFlags
@@ -103,6 +105,75 @@ class OwnerBondTest {
         val movement = rig.effects.done.last()
         assertTrue(movement.startsWith("walk"))
         rig.effects.done.clear()
+    }
+
+    private fun goingHome(valid: () -> Boolean): Pair<BehaviorRig, Mob> {
+        val graph =
+            """
+            regions:
+              activity:
+                initial: stay
+                states:
+                  stay: {goal: stop}
+                  going: {goal: 'move_to{target=home}'}
+                interrupts:
+                  - on: command{name=home} -> ^going
+            """
+        val files =
+            mutableMapOf(
+                "species/cow.yml" to horse(graph),
+                "profiles/pet.yml" to "capabilities: {behavior: true, pet: true, ownership: true, taming: true}",
+            )
+        val rig = BehaviorRig(files).also { this.rig = it }
+        assertFalse(rig.load().failed, rig.logs.toString())
+        val body = rig.spawn("cow", 0.5, 0.5)
+        assertTrue(rig.binder.policies.change(checkNotNull(rig.binder.get(body)), "pet"))
+        val animal = checkNotNull(rig.binder.get(body))
+        val owner = rig.mock.addPlayer().uniqueId
+        rig.bond = { Bond(owner, 10.0) }
+        val homes = mockk<Homes>()
+        rig.homes = homes
+        every { homes.destination(animal.id, owner) } returns HomeAnchor(animal.id, owner, rig.world.uid, 7, 5, 0)
+        val command = rig.control().enqueuePetCommand(animal, "home", valid)
+        assertTrue(command is PetCommandResult.Accepted)
+        rig.run()
+        rig.effects.tickGoals()
+        assertEquals("walk 7 0 1.0", rig.effects.done.last())
+        return rig to body
+    }
+
+    @Test
+    fun `home arrival requires the assigned block and releases the order`() {
+        val (rig, body) = goingHome { true }
+        body.teleport(org.bukkit.Location(rig.world, 6.5, 5.0, 0.5))
+        rig.effects.tickGoals()
+        assertEquals("walk 7 0 1.0", rig.effects.done.last())
+        body.teleport(org.bukkit.Location(rig.world, 7.5, 5.0, 0.5))
+        rig.effects.tickGoals()
+        assertTrue(brain(rig, body).inbox.any { it.name == "goal_done" })
+        assertEquals(null, brain(rig, body).homeOrder)
+    }
+
+    @Test
+    fun `a personal home goal loses its destination on the next step`() {
+        val (rig, body) = goingHome { true }
+        rig.homes = null
+        rig.effects.tickGoals()
+        assertEquals("halt", rig.effects.done.last())
+        assertTrue(brain(rig, body).inbox.any { it.name == "goal_failed" })
+    }
+
+    @Test
+    fun `a final movement restriction revoking the order must prevent the next step`() {
+        var valid = true
+        val (rig, body) = goingHome { valid }
+        brain(rig, body).permits = { _, _ ->
+            valid = false
+            true
+        }
+        rig.effects.tickGoals()
+        assertEquals("halt", rig.effects.done.last())
+        assertTrue(brain(rig, body).inbox.any { it.name == "goal_failed" })
     }
 
     @Test

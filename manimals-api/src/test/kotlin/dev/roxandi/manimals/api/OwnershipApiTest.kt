@@ -1,5 +1,6 @@
 package dev.roxandi.manimals.api
 
+import dev.roxandi.manimals.api.providers.ItemRef
 import dev.roxandi.manimals.api.providers.ProtectionFlags
 import io.mockk.mockk
 import org.bukkit.entity.Player
@@ -24,6 +25,53 @@ class OwnershipApiTest {
 
     private val entry =
         OwnedAnimal(UUID(1, 1), UUID(2, 2), NamespacedId.of("horse"), "Bella", UUID(3, 3), 1.0, 2.0, 3.0, 4)
+
+    @Test
+    fun `a home identifies one assignment even at identical coordinates`() {
+        val world = checkNotNull(entry.world)
+        val home = HomeAnchor(entry.id, entry.owner, world, -1, 55, 2)
+        assertEquals(entry.id, home.animal)
+        assertEquals(entry.owner, home.owner)
+        assertEquals(world, home.world)
+        assertEquals(listOf(-1, 55, 2), listOf(home.x, home.y, home.z))
+        assertNull(home.region)
+        assertEquals(home.assignment, home.copy().assignment)
+        assertEquals(home, home.copy())
+        assertNotEquals(home, HomeAnchor(entry.id, entry.owner, world, -1, 55, 2))
+        assertNotEquals(home, home.copy(owner = UUID(6, 6)))
+        assertNotEquals(home, home.copy(region = "stable"))
+    }
+
+    @Test
+    fun `a clinic can identify and veto a configured care request`() {
+        val animal =
+            object : Animal {
+                override val id = entry.id
+                override val species = entry.species
+            }
+        val item = ItemRef("minecraft", "brush")
+        val route = InteractionDefinition("town", "sneak", item, "brush", "clinic.care", "head", 25, "rp.brush")
+        val event = AnimalInteractionEvent(animal, entry.owner, route, "head")
+        assertSame(AnimalInteractionEvent.getHandlerList(), event.handlers)
+        assertSame(route, event.definition)
+        assertEquals(entry.owner, event.actor)
+        assertEquals("head", event.zone)
+        assertEquals("head", route.zone)
+        assertEquals("town", route.profile)
+        assertEquals("sneak", route.gesture)
+        assertEquals("clinic.care", route.permission)
+        assertEquals("brush", route.action)
+        assertEquals(item, route.item)
+        assertEquals("rp.brush", route.emote)
+        assertEquals(25L, route.cooldownTicks)
+        event.isCancelled = true
+        assertTrue(event.isCancelled)
+        val legacy =
+            object : ContentSnapshot {
+                override val revision = 1L
+            }
+        assertTrue(legacy.interactions.isEmpty())
+    }
 
     @Test
     fun `safe recall fails closed exactly once even when legacy summon succeeds`() {

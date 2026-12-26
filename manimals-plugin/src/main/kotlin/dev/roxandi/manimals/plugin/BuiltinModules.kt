@@ -61,7 +61,13 @@ internal fun rpModules(
         RpCleanupModule(core, plugin),
         DocumentsModule(core, plugin, core::onAnimal, core.scheduler::runOnEntity),
         MemoryModule(core, plugin, scarsEnabled = core.moduleFiles.enabled("scars")),
-        InteractionModule(core, plugin, ::nearbyEntities, enabled = core.moduleFiles::enabled),
+        InteractionModule(
+            core,
+            plugin,
+            ::nearbyEntities,
+            enabled = core.moduleFiles::enabled,
+            feed = core::feedFromHand,
+        ),
     )
 
 internal fun ridingModule(

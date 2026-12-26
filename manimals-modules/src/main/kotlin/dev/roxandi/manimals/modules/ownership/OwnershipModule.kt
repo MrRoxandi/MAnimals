@@ -12,6 +12,7 @@ import dev.roxandi.manimals.api.BondReasons
 import dev.roxandi.manimals.api.CompanionOwnership
 import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.ContentSnapshot
+import dev.roxandi.manimals.api.Homes
 import dev.roxandi.manimals.api.MAnimals
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.OwnedAnimal
@@ -77,6 +78,7 @@ public class OwnershipModule(
 ) : AnimalModule,
     Ownership,
     CompanionOwnership,
+    Homes by PetHomes(services, plugin),
     OwnershipLifecycle,
     Listener {
     override val id: NamespacedId = NamespacedId.of("ownership")

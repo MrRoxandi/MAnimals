@@ -10,7 +10,7 @@ in its current behavior. Only players with `manage` access can give commands.
 | `follow` | 20 | follows its owner |
 | `stay` | 20 | stands still |
 | `sit` | 20 | sits |
-| `home` | 50 | tries to walk to a home station |
+| `home` | 50 | walks to the nearest stall on `legacy`; otherwise the owner needs a [personal home](companions.md#home-and-travel) (starter trust 10) |
 | `guard` | 50 | stays still; [working dogs](workers.md) can also bark |
 
 **Queued** means the next behavior decision will consider the command. Each animal takes

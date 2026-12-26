@@ -64,6 +64,10 @@ internal class GoalRun(
 
     private val speed = number("speed", 1.0)
     private val targetsOwner = fixed?.owner != null || (fixed == null && call.targetsOwner())
+    private val homeCommand =
+        fixed == null && brain.animal.profile.id != "legacy" &&
+            (call.args["target"] as? String)?.removePrefix("@") == "home"
+    private val targetsHome = fixed?.home != null || homeCommand
     private val expectedOwner = fixed?.owner ?: brain.world?.owner
     private var ownerEntityId: Int? = null
 
@@ -94,7 +98,10 @@ internal class GoalRun(
                 "look_at" -> lookAt()
                 else -> stop()
             }
-        if (status != BehaviorStatus.RUNNING) effects.halt(brain.body)
+        if (status != BehaviorStatus.RUNNING) {
+            if (homeCommand) brain.homeOrder = null
+            effects.halt(brain.body)
+        }
         return status
     }
 
@@ -108,6 +115,10 @@ internal class GoalRun(
             if (owner != null && owner.owner == expectedOwner) return owner
             brain.inbox += BehaviorEvent("owner_unreachable")
             return null
+        }
+        if (targetsHome) {
+            val home = targeters.find(brain, "home", emptyMap(), now()).firstOrNull() ?: return null
+            return home.takeIf { if (fixed != null) fixed.home == home.home else brain.homeOrder != null }
         }
         // A target of a mechanic is followed where it goes.
         if (fixed != null) {
@@ -126,14 +137,20 @@ internal class GoalRun(
         return if (here.world == to.world) here.distance(to) else Double.MAX_VALUE
     }
 
-    private fun walk(to: Location) {
-        if (!brain.permits(ProfileAction.ENTER, to) ||
-            (brain.species.movement == MovementClass.FLYING && !brain.permits(ProfileAction.FLIGHT, to))
-        ) {
+    private fun mayWalk(to: Location): Boolean =
+        brain.permits(ProfileAction.ENTER, to) &&
+            (brain.species.movement != MovementClass.FLYING || brain.permits(ProfileAction.FLIGHT, to))
+
+    // A region listener may replace the assignment or revoke the order during the movement check.
+    private fun homeCurrent(): Boolean = if (homeCommand) brain.homeOrder?.invoke() == true else target("home") != null
+
+    private fun walk(to: Location): Boolean {
+        if (!mayWalk(to) || (targetsHome && !homeCurrent())) {
             effects.halt(brain.body)
-            return
+            return false
         }
         effects.walk(brain.body, to, speed)
+        return true
     }
 
     private fun wander(): BehaviorStatus {
@@ -393,11 +410,21 @@ internal class GoalRun(
         // The place is taken once: an animal sent to a block goes to that block.
         val place = point ?: target("self")?.takeIf { it.entity != brain.body }?.at ?: return BehaviorStatus.FAILED
         if (!brain.body.canTarget(place)) return BehaviorStatus.FAILED
+        if (targetsHome) return goHome(place)
         if (!targetsOwner) point = place
         if (distance(place) <= number("distance", ARRIVED)) return BehaviorStatus.DONE
         if (++ticks > PATIENCE) return BehaviorStatus.FAILED
         walk(place)
         return BehaviorStatus.RUNNING
+    }
+
+    private fun goHome(place: Location): BehaviorStatus {
+        val here = brain.body.location
+        if (here.blockX == place.blockX && here.blockY == place.blockY && here.blockZ == place.blockZ) {
+            return if (homeCurrent()) BehaviorStatus.DONE else BehaviorStatus.FAILED
+        }
+        if (++ticks > PATIENCE) return BehaviorStatus.FAILED
+        return if (walk(place)) BehaviorStatus.RUNNING else BehaviorStatus.FAILED
     }
 
     private fun lookAt(): BehaviorStatus {
