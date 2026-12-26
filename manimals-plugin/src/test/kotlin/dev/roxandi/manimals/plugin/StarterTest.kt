@@ -174,6 +174,52 @@ internal class StarterTest : CompanionFixture() {
     }
 
     @Test
+    fun `region veto applies to UUID orders and the pet service`() {
+        val id = grant("restricted").id
+        assertEquals(CompanionOutcome.OK, pets.activate(player, id).await().outcome)
+        val animal = checkNotNull(binder.loaded(id))
+        val pet = checkNotNull(core.pet())
+        assertTrue("play" in pet.available(animal, player.uniqueId))
+        core.profiles().restrict { _, action, _ -> action != ProfileAction.CHANGE }.use {
+            for (order in listOf("play", "follow", "sit", "stay", "pet")) {
+                val reply = run("command", id.toString(), order)
+                assertFalse("Queued" in reply, reply)
+            }
+            assertFalse(pet.command(animal, player.uniqueId, "play"))
+            assertTrue(pet.available(animal, player.uniqueId).isEmpty())
+        }
+        assertTrue("Queued" in run("command", id.toString(), "play"))
+    }
+
+    @Test
+    fun `a loaded coat expires without profile simulation`() = loadedTrial(false)
+
+    @Test
+    fun `a loaded coat expires while owner simulation is paused`() = loadedTrial(true)
+
+    private fun loadedTrial(pause: Boolean) {
+        val file = plugin.dataFolder.resolve("profiles/companion.yml")
+        file.parentFile.mkdirs()
+        val original = checkNotNull(javaClass.getResource("/content/profiles/companion.yml")).readText()
+        val profile = original.replace("simulation: true", "simulation: $pause")
+        file.writeText(profile.replace("departure: dismiss", "departure: stay"))
+        assertFalse(core.reload().failed)
+        val id = grant("loaded").id
+        assertEquals(CompanionOutcome.OK, pets.activate(player, id).await().outcome)
+        val animal = checkNotNull(binder.loaded(id))
+        assertEquals(pause, animal.profile.allows("simulation"))
+        val skins = checkNotNull(core.skins())
+        val deadline = core.gameTick() + 3
+        assertTrue(skins.grantUntil(animal, "black", deadline))
+        assertEquals(null, skins.set(animal, player, "black"))
+        assertEquals("black", binder.loaded(id)?.skin)
+        if (pause) assertTrue(player.disconnect())
+        checkNotNull(MockBukkit.getMock()).scheduler.performTicks(250)
+        assertTrue(core.gameTick() >= deadline)
+        assertEquals(null, checkNotNull(binder.loaded(id)).skin)
+    }
+
+    @Test
     fun `menu sends one pet order and expires a timed coat while dismissed`() {
         val id = grant("trial").id
         assertEquals(CompanionOutcome.OK, pets.activate(player, id).await().outcome)
@@ -215,6 +261,7 @@ internal class StarterTest : CompanionFixture() {
         player.isSneaking = true
         player.inventory.setItemInMainHand(ItemStack(Material.AIR))
         PlayerInteractEntityEvent(player, body).callEvent()
+        player.isSneaking = false
         repeat(3) { drain() }
         click(32)
         repeat(2) { drain() }
@@ -229,7 +276,10 @@ internal class StarterTest : CompanionFixture() {
         val deny = player.addAttachment(plugin, "manimals.animals", false)
         repeat(2) { drain() }
         assertEquals(null, binder.loaded(id)?.skin)
+        click(1)
         player.removeAttachment(deny)
+        repeat(2) { drain() }
+        assertEquals(null, binder.loaded(id)?.skin)
         click(1)
         repeat(2) { drain() }
         assertEquals("black", binder.loaded(id)?.skin)

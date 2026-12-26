@@ -331,9 +331,10 @@ internal class CompanionInteractionTest : CompanionFixture() {
         drain()
         assertEquals(2, calls)
     }
+}
 
-    private fun routes() {
-        core.onDisable()
+internal class CompanionGestureTest : CompanionFixture() {
+    override fun startCore() {
         val files = plugin.dataFolder.resolve("modules").apply { mkdirs() }
         files.resolve("rp-memory.yaml").writeText("enabled: true")
         files.resolve("rp-interactions.yaml").writeText(
@@ -349,14 +350,44 @@ internal class CompanionInteractionTest : CompanionFixture() {
                   cooldown_ticks: 50
                 - {profile: companion, gesture: click, item: minecraft:salmon, action: feed}
                 - {profile: companion, gesture: click, item: minecraft:brush, action: brush, zone: neck}
+                - {profile: companion, gesture: sneak, item: minecraft:lead, action: leash, permission: cat.leash}
             """.trimIndent(),
         )
         enable()
     }
 
     @Test
+    fun `a sneak leash route blocks native lead clicks even with permission`() {
+        val id = grant("leash").id
+        assertEquals(CompanionOutcome.OK, pets.activate(player, id).await().outcome)
+        val body = checkNotNull(core.control().body(checkNotNull(binder.loaded(id))))
+        var attempts = 0
+        server.pluginManager.registerEvents(
+            object : Listener {
+                @EventHandler
+                fun before(event: AnimalInteractionEvent) {
+                    attempts++
+                    event.isCancelled = true
+                }
+            },
+            plugin,
+        )
+        player.inventory.setItemInMainHand(ItemStack(Material.LEAD))
+        assertFalse(PlayerInteractEntityEvent(player, body).callEvent())
+        player.isSneaking = true
+        assertFalse(PlayerInteractEntityEvent(player, body).callEvent())
+        assertEquals(0, attempts)
+        player.addAttachment(plugin, "cat.leash", true)
+        assertFalse(PlayerInteractEntityEvent(player, body).callEvent())
+        assertEquals(1, attempts)
+        player.isSneaking = false
+        assertFalse(PlayerInteractEntityEvent(player, body).callEvent())
+        assertEquals(1, attempts)
+        assertEquals(1, player.inventory.itemInMainHand.amount)
+    }
+
+    @Test
     fun `recheck permission item and actor after a veto callback before spending the cooldown`() {
-        routes()
         val id = grant("veto").id
         assertEquals(CompanionOutcome.OK, pets.activate(player, id).await().outcome)
         val live = checkNotNull(binder.loaded(id))
@@ -397,7 +428,6 @@ internal class CompanionInteractionTest : CompanionFixture() {
 
     @Test
     fun `an explicit main hand route owns the food click even when denied or cooling down`() {
-        routes()
         val id = grant("hands").id
         assertEquals(CompanionOutcome.OK, pets.activate(player, id).await().outcome)
         val live = checkNotNull(binder.loaded(id))
@@ -420,7 +450,9 @@ internal class CompanionInteractionTest : CompanionFixture() {
         assertEquals(3, inventory.itemInMainHand.amount)
         assertEquals(Material.BRUSH, inventory.itemInOffHand.type)
     }
+}
 
+internal class CompanionHomeTest : CompanionFixture() {
     @Test
     fun `starter home is private safe and survives only same owner restoration`() {
         val id = grant("home").id

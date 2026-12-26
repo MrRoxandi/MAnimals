@@ -18,7 +18,9 @@ import dev.roxandi.manimals.api.Ownership
 import dev.roxandi.manimals.api.PetCommandFailure
 import dev.roxandi.manimals.api.PetCommandResult
 import dev.roxandi.manimals.api.PetCommands
+import dev.roxandi.manimals.api.ProfileAction
 import dev.roxandi.manimals.api.Taming
+import dev.roxandi.manimals.modules.shared.RegionPolicy
 import net.kyori.adventure.text.Component
 import org.bukkit.Location
 import org.bukkit.entity.Entity
@@ -55,7 +57,13 @@ private class Rig :
     Ownership,
     Taming,
     OwnerIndex {
-    val server = MockBukkit.mock()
+    var local = true
+    val server =
+        MockBukkit.mock(
+            object : org.mockbukkit.mockbukkit.ServerMock() {
+                override fun isOwnedByCurrentRegion(entity: Entity) = local
+            },
+        )
     val world = server.addSimpleWorld("farm")
     val emitted = mutableListOf<Pair<UUID, String>>()
     val orders = mutableListOf<Map<String, Any>>()
@@ -66,6 +74,9 @@ private class Rig :
     var owner: UUID = UUID(5, 5)
     val pony = Pony(UUID(1, 1))
     var homes: Homes? = null
+    var policy: RegionPolicy? = RegionPolicy { _, _, _ -> true }
+
+    override fun profiles() = policy
 
     override fun homes() = homes
 
@@ -142,7 +153,7 @@ private class Rig :
         cause: String,
     ) = Unit
 
-    override fun body(animal: Animal): Mob? = null
+    override fun body(animal: Animal): Mob? = server.getEntity(UUID(2, 1)) as? Mob
 
     override fun <T : Any> readData(
         animal: Animal,
@@ -257,6 +268,29 @@ class PetModuleTest {
             },
         )
         return module
+    }
+
+    @Test
+    fun `region restrictions apply to a manager at admission and dispatch`() {
+        val rig = Rig()
+        val module = module(rig)
+        val manager = UUID(3, 3)
+        rig.pony.profile = AnimalProfile("companion", setOf("pet"))
+        var allowed = true
+        rig.policy = RegionPolicy { _, action, at -> allowed && action == ProfileAction.CHANGE && at.blockY == 100 }
+        assertTrue(module.command(rig.pony, manager, "follow"))
+        assertTrue(rig.validOrder())
+        allowed = false
+        assertFalse(rig.validOrder())
+        assertFalse(module.command(rig.pony, manager, "follow"))
+        assertTrue(module.available(rig.pony, manager).isEmpty())
+        allowed = true
+        rig.local = false
+        assertFalse(rig.validOrder())
+        rig.local = true
+        rig.server.getEntity(UUID(2, 1))?.remove()
+        assertFalse(rig.validOrder())
+        assertEquals(1, rig.orders.size)
     }
 
     @Test

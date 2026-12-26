@@ -57,6 +57,9 @@ public interface Skins {
         expiresAtTick: Long,
     ): Boolean = false
 
+    /** Check the selected coat on the body's owning thread when simulation is paused or disabled. */
+    public fun expireTrials(animal: Animal) {}
+
     /** Adds a source of player skins. */
     public fun addProvider(provider: SkinProvider)
 }

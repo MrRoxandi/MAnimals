@@ -315,7 +315,10 @@ class AnimalCardTest {
             server.local = false
             later.removeFirst().invoke()
             assertNull(skins.selected)
+            click(player, 1)
             server.local = true
+            while (later.isNotEmpty()) later.removeFirst().invoke()
+            assertNull(skins.selected)
             click(player, 1)
             later.removeFirst().invoke()
             assertEquals("pinto", skins.selected)
@@ -372,7 +375,10 @@ class AnimalCardTest {
             server.local = false
             later.removeFirst().invoke()
             assertTrue(items.wearing)
+            click(player, 0)
             server.local = true
+            while (later.isNotEmpty()) later.removeFirst().invoke()
+            assertTrue(items.wearing)
             click(player, 0)
             later.removeFirst().invoke()
             assertFalse(items.wearing)
