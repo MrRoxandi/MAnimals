@@ -79,6 +79,7 @@ private class LiveAnimal(
     var data: Individual,
     var simulatedAt: Long,
     var flushedAt: Long,
+    var protectedUntil: Long = Long.MIN_VALUE,
 ) {
     /** The tick from which the loaded time is not yet in [data]; null while the animal is frozen. */
     var since: Long? = null
@@ -114,7 +115,6 @@ private class LiveAnimal(
     var death = false
     var saving: NamespacedId? = null
     var profileTarget: String? = null
-    var protectedUntil = Long.MIN_VALUE
     val retirement = AtomicReference<CompletableFuture<RetirementResult>?>()
     var turnFailed = false
 
@@ -483,6 +483,7 @@ private class BodyLifecycle(
     ) = animal.inOrder {
         if (animal.finished || animal.materialized || animal.since == null) return@inOrder
         animal.materialized = true
+        changes.add(animal.body.uniqueId)
         val data = animal.data
         AnimalMaterialized(data.id, animal.body.uniqueId, data.species, data.profile.id, cause).callEvent()
         for (module in modules()) {
@@ -497,6 +498,7 @@ private class BodyLifecycle(
     ) {
         if (!animal.materialized) return
         animal.materialized = false
+        if (cause == DematerializationCause.FREEZE) changes.add(animal.body.uniqueId)
         animal.cancelRetirement()
         val data = animal.data
         modules().forEach { module ->
@@ -565,7 +567,7 @@ private fun BodyLifecycle.refresh(
         materialize(animal, MaterializationCause.THAW)
     }
 
-    if (animal.since == null && reader.defer(wakeups, animal.body, reader.resolve(animal.data), ::resume)) return
+    if (animal.since == null && reader.defer(wakeups, animal.body, reader.resolve(animal.data)) { resume() }) return
     resume()
 }
 
@@ -684,7 +686,7 @@ private class AnimalReader(
         wakeups: ResidentWakeups?,
         body: Entity,
         data: Individual,
-        resume: () -> Unit,
+        resume: (Long) -> Unit,
     ): Boolean =
         data.profile.lifecycle == AnimalLifecycle.EPHEMERAL &&
             !incompatible(data, data.profile) && wakeups?.defer(body, data.id, resume) == true
@@ -693,12 +695,12 @@ private class AnimalReader(
         entity: Entity,
         expected: UUID?,
         wakeups: ResidentWakeups?,
-        resume: (UUID) -> Unit,
+        resume: (UUID, Long) -> Unit,
     ): Individual? {
         val raw = read(entity)?.takeIf { expected == null || it.id == expected } ?: return null
         val data = resolve(raw)
         val id = data.id
-        return data.takeUnless { expected == null && defer(wakeups, entity, data) { resume(id) } }
+        return data.takeUnless { expected == null && defer(wakeups, entity, data) { resume(id, it) } }
     }
 
     fun spec(data: Individual): CompiledSpecies? {
@@ -907,8 +909,10 @@ public class AnimalBinder(
     }
 
     internal fun protect(entity: Entity) {
-        val animal = find(entity) ?: return
-        animal.protectedUntil = serverTick + protectionTicks().coerceAtLeast(1)
+        val animal = find(entity)
+        if (animal == null && wakeups?.pendingId(entity) == null) return
+        val until = serverTick + protectionTicks().coerceAtLeast(1)
+        if (animal != null) animal.protectedUntil = until else wakeups?.protect(entity, until)
     }
 
     internal fun recorded(id: UUID) {
@@ -1113,7 +1117,7 @@ public class AnimalBinder(
         while (true) {
             val id = changes.poll() ?: break
             queue.remove(id)
-            if (live.containsKey(id)) queue.add(id)
+            if (live[id]?.materialized == true) queue.add(id)
         }
     }
 
@@ -1305,10 +1309,10 @@ public class AnimalBinder(
     private fun track(
         entity: Entity,
         expected: UUID? = null,
+        protectedUntil: Long = Long.MIN_VALUE,
     ): LiveAnimal? {
-        val data = reader.binding(entity, expected, wakeups) { track(entity, it) } ?: return null
-        val animal = lifecycle.register(LiveAnimal(entity, data, clock.tick, serverTick)) ?: return null
-        changes.add(entity.uniqueId)
+        val data = reader.binding(entity, expected, wakeups) { id, until -> track(entity, id, until) } ?: return null
+        val animal = lifecycle.register(LiveAnimal(entity, data, clock.tick, serverTick, protectedUntil)) ?: return null
         val events = catchUp(animal)
         return animal.takeUnless { it.finished }?.also {
             apply(it)

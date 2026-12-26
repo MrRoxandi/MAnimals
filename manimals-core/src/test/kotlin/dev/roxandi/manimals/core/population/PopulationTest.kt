@@ -21,6 +21,7 @@ import org.bukkit.event.EventHandler
 import org.bukkit.event.Listener
 import org.bukkit.event.entity.CreatureSpawnEvent
 import org.bukkit.event.entity.EntityDeathEvent
+import org.bukkit.event.player.PlayerInteractEntityEvent
 import org.bukkit.event.player.PlayerResourcePackStatusEvent
 import org.bukkit.event.player.PlayerResourcePackStatusEvent.Status
 import org.bukkit.persistence.PersistentDataType
@@ -276,8 +277,49 @@ class PopulationTest : PopulationFixture() {
         repeat(3) { core.runServerTick() }
         assertEquals(0, service.inspect("plaza")?.active)
         assertEquals(2, service.metrics().pending)
-        budget(64)
+        budget(1)
         core.runServerTick()
+        assertEquals(1, service.inspect("plaza")?.active)
+        assertEquals(0, binder.lastServed)
+        assertEquals(0, service.metrics().backlog)
+        core.runServerTick()
+        assertEquals(1, binder.lastServed)
+        assertEquals(1, service.metrics().pending)
+    }
+
+    @Test
+    fun `interacting during a queued restore protects the resident after the player leaves`() {
+        configure(yaml.replace("target-per-area: 2", "target-per-area: 1"))
+        floor()
+        val player = mock.addPlayer()
+        player.teleport(location)
+        core.runServerTick()
+        val body = world.entities.filterIsInstance<Horse>().single()
+        val binder = core.animals() as AnimalBinder
+        val id = checkNotNull(binder.get(body)).id
+        binder.release(body)
+        budget(0)
+        binder.bind(body)
+        player.teleport(body.location)
+        PlayerInteractEntityEvent(player, body).callEvent()
+        repeat(3) {
+            assertEquals(id, binder.get(body)?.id)
+            binder.bind(body)
+            core.runServerTick()
+        }
+        assertEquals(1, service.metrics().pending)
+        player.teleport(location.clone().add(200.0, 0.0, 0.0))
+        budget(1)
+        core.runServerTick()
+        assertEquals(id, binder.loaded(id)?.id)
+        core.runServerTick()
+        assertEquals(1, service.metrics().pending)
+        mock.scheduler.performTicks(1)
+        mock.scheduler.waitAsyncTasksFinished()
+        mock.scheduler.performTicks(2)
+        assertEquals(0, service.metrics().pending)
+        assertTrue(body.isValid)
+        assertEquals(id, binder.loaded(id)?.id)
         assertEquals(1, service.inspect("plaza")?.active)
     }
 
