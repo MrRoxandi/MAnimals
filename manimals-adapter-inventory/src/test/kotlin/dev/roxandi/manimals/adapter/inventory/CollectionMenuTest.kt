@@ -73,6 +73,7 @@ class CollectionMenuTest {
     private var session = true
     private var busy = false
     private var gui = true
+    private var orders = setOf("pet", "play")
     private var owner = player.uniqueId
     private val animal =
         object : Animal {
@@ -156,7 +157,7 @@ class CollectionMenuTest {
                 }
 
                 "pet" -> {
-                    stub<Pet> { setOf("pet", "play") }
+                    stub<Pet> { orders }
                 }
 
                 "species" -> {
@@ -319,9 +320,15 @@ class CollectionMenuTest {
         click(18)
         drain()
         assertTrue(deliver())
+        val first = deliver
+        orders = emptySet()
+        click(19)
+        drain()
+        assertNull(view.getItem(19))
+        assertTrue(first())
         click(27)
         drain()
-        assertFalse(deliver())
+        assertFalse(first())
     }
 
     @Test

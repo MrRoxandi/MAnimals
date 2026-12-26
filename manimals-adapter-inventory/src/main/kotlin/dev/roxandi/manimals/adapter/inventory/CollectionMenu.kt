@@ -77,8 +77,8 @@ internal class CollectionMenu(
             player.openInventory.topInventory == view && services.card().gui &&
             services.companions() === pets && actor.current()
 
-    private fun reset() {
-        token = Any()
+    private fun reset(newPage: Boolean = true) {
+        if (newPage) token = Any()
         guard = { true }
         actions.clear()
         view.clear()
@@ -189,8 +189,9 @@ internal class CollectionMenu(
     private fun details(
         entry: CompanionEntry,
         selected: OwnerRecord?,
+        newPage: Boolean = true,
     ) {
-        reset()
+        reset(newPage)
         button(27, Material.ARROW, "gui.card.previous") { refresh() }
         if (!actor.allows(entry) || selected != record(entry)) {
             button(13, Material.BARRIER, "pets.stale")
@@ -267,7 +268,7 @@ internal class CollectionMenu(
         val available = services.pet()?.available(animal, actor.account).orEmpty()
         available.take(9).forEachIndexed { index, order ->
             action(18 + index, Material.PAPER, order) {
-                details(entry, selected)
+                details(entry, selected, newPage = false)
                 val request = token
                 val commands = services.pet()?.available(animal, actor.account).orEmpty()
                 if (order in commands && valid()) {
