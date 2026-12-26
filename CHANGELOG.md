@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.3.0]
+
 ### Upgrading from 0.2.0
 
 - Stop the server and back up all worlds, the plugin folder and the database together.
@@ -29,7 +31,9 @@
   allows recovery after a cooldown.
 - Assign a [profile](docs/configuration/profiles.md) to give animals of the same
   species different roles. Named profiles control feeding, damage, ownership, commands
-  and offline simulation. Removing a profile freezes its animals.
+  and offline simulation. Removing a profile freezes its animals. With the optional
+  [farm example](docs/features/farm.md) installed, use `/ma spawn cow holstein --profile farm`
+  to create a dairy cow. Omitting `--profile` keeps the `legacy` default.
 - Set up [ambient populations](docs/configuration/populations.md) at named anchors.
   Visitors share area and world limits. Adopting a stray keeps its animal ID and
   frees its population slot. Automatic spawning and native spawn conversion are opt-in.
