@@ -21,6 +21,7 @@ public object Migrator {
             Migration(2, "owners_position", "db/V2__owners_position.sql"),
             Migration(3, "stored_animals", "db/V3__stored_animals.sql"),
             Migration(4, "pending_release", "db/V4__pending_release.sql"),
+            Migration(5, "companions", "db/V5__companions.sql"),
         )
 
     /**

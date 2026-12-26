@@ -23,6 +23,8 @@ import dev.roxandi.manimals.core.animal.ANIMATION_PERIOD
 import dev.roxandi.manimals.core.animal.AnimalBinder
 import dev.roxandi.manimals.core.animal.Appearance
 import dev.roxandi.manimals.core.animal.BodyListener
+import dev.roxandi.manimals.core.animal.CompanionBodies
+import dev.roxandi.manimals.core.animal.CoreCompanions
 import dev.roxandi.manimals.core.animal.CoreControl
 import dev.roxandi.manimals.core.animal.CoreSpawner
 import dev.roxandi.manimals.core.animal.DeathHandler
@@ -230,6 +232,7 @@ public class MAnimalsCore(
     private var pedigreeValue: Pedigree? = null
     private var ownerIndexValue: dev.roxandi.manimals.api.OwnerIndex? = null
     private var storedValue: dev.roxandi.manimals.api.StoredAnimals? = null
+    public var companionBodies: CompanionBodies = object : CompanionBodies {}
 
     /** R-STN-01…03: the stations of the world by chunk, their inventories being read on the thread of the animal. */
     private val stations: Stations =
@@ -515,6 +518,11 @@ public class MAnimalsCore(
         localizationValue = Localization.of(snapshot.files, log)
         openDatabase(snapshot.db)
         modules.all().forEach { it.onEnable(snapshot) }
+        databaseValue?.let { db ->
+            val pets = CoreCompanions(this, binder, spawnerService, db, plugin, log)
+            binder.companionLifecycle = pets
+            plugin.server.pluginManager.registerEvents(pets, plugin)
+        }
         plugin.server.pluginManager.registerEvents(BodyListener(binder, deaths), plugin)
         if (moduleFiles.enabled("behavior") || moduleFiles.enabled("feeding")) {
             val food = feeding.takeIf { moduleFiles.enabled("feeding") }
@@ -590,6 +598,8 @@ public class MAnimalsCore(
     public fun onDisable() {
         // A running calculation may finish, but the scheduler must discard its result.
         jobs.cancel()
+        binder.companionLifecycle?.close()
+        binder.companionLifecycle = null
         binder.releaseAll()
         if (clockLoaded) clockFile.save(gameClock.tick)
         debugTags.removeAll()
@@ -627,6 +637,10 @@ public class MAnimalsCore(
     }
 
     public override fun animals(): Animals = binder
+
+    internal val companionService: CoreCompanions? get() = binder.companionLifecycle
+
+    override fun companions(): dev.roxandi.manimals.api.Companions? = companionService
 
     public override fun profiles(): dev.roxandi.manimals.api.AnimalProfiles = binder.policies
 

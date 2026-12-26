@@ -16,12 +16,13 @@ public class MaCommands(
 ) {
     private val command = MaCommand(CoreMaActions(core), server, { core.localization })
     private val animals = AnimalsCommand(core, server, store) { core.localization }
+    private val companions = CompanionCommands(core, server)
 
     /** The lines of `/animals` for [sender]. */
     public fun animals(
         sender: CommandSender,
         args: List<String>,
-    ): List<String> = animals.handle(sender, args)
+    ): List<String> = companions.handle(sender, args) ?: animals.handle(sender, args)
 
     public fun handle(
         sender: CommandSender,

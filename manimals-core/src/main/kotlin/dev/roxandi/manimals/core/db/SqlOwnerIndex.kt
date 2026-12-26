@@ -133,6 +133,15 @@ private fun OwnedAnimal.change(preserveSince: Boolean): OwnerChange {
     return OwnerChange(id, if (truncated == name) this else copy(name = truncated), preserveSince)
 }
 
+/** Call inside the same writer transaction as the companion reservation. */
+internal fun indexedOwner(id: UUID): UUID? =
+    Owners
+        .select(Owners.owner)
+        .where {
+            Owners.animal eq id.toString()
+        }.singleOrNull()
+        ?.let { UUID.fromString(it[Owners.owner]) }
+
 private fun OwnerChange.originalSince(): Long? {
     val row = entry?.takeIf { preserveSince } ?: return null
     return Owners
@@ -143,7 +152,7 @@ private fun OwnerChange.originalSince(): Long? {
         ?.get(Owners.sinceTick)
 }
 
-private fun applyChange(
+internal fun applyChange(
     change: OwnerChange,
     verify: Boolean,
 ) {

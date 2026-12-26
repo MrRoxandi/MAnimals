@@ -129,6 +129,10 @@ private class Rig :
     var policy: RegionPolicy? = null
     var restored: AnimalProfile? = null
 
+    var reservation: dev.roxandi.manimals.modules.shared.Reservation? = null
+
+    override fun companions() = reservation
+
     override fun profiles() = policy
 
     override fun get(entity: Entity): Animal? =
@@ -306,7 +310,15 @@ class StorageModuleTest {
     fun `a frozen or denied release rolls back the claim and can be retried once`() {
         val rig = Rig()
         val module = module(rig)
-        val item = checkNotNull(module.store(rig.add(1), rig.server.addPlayer()))
+        val reservation =
+            dev.roxandi.manimals.modules.shared
+                .Reservation()
+        rig.reservation = reservation
+        val pony = rig.add(1)
+        val player = rig.server.addPlayer()
+        assertNull(module.store(pony, player))
+        reservation.pending = false
+        val item = checkNotNull(module.store(pony, player))
         val token = checkNotNull(module.token(item))
         val at = rig.world.spawnLocation
         var denied: ProfileAction? = null
@@ -327,6 +339,9 @@ class StorageModuleTest {
         rig.restored = AnimalProfile("quiet")
         refused()
         rig.restored = AnimalProfile("farm", setOf("storage"))
+        reservation.pending = true
+        refused()
+        reservation.pending = false
         denied = ProfileAction.SPAWN
         refused()
         denied = ProfileAction.ENTER

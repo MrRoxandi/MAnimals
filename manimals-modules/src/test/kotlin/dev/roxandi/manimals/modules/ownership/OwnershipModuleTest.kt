@@ -228,6 +228,10 @@ private class Rig :
         return Pony(id).also { animals[id] = it to body }
     }
 
+    var reservation: dev.roxandi.manimals.modules.shared.Reservation? = null
+
+    override fun companions() = reservation
+
     override fun gameTick() = now
 
     override fun animals(): Animals = this
@@ -372,6 +376,80 @@ abstract class OwnershipFixture {
 }
 
 class OwnershipIndexTest : OwnershipFixture() {
+    @Test
+    fun `adoption occupies the last slot once and recovery retains the index`() {
+        val rig = Rig()
+        val module = module(rig, "limits: { default: 1 }")
+        val owner = rig.server.addPlayer().uniqueId
+        val pony = rig.add(1)
+        val reservation =
+            dev.roxandi.manimals.modules.shared
+                .Reservation()
+        rig.reservation = reservation
+        pony.profile = AnimalProfile("street")
+        assertFalse(module.canImprint(owner))
+        assertFalse(AnimalTameEvent(pony, owner, "adopt").callEvent())
+        pony.profile = AnimalProfile(pony.profile, false, null, true)
+        assertFalse(AnimalTameEvent(pony, owner, "feeding").callEvent())
+        assertTrue(AnimalTameEvent(pony, owner, "adopt").callEvent())
+        pony.profile = AnimalProfile.LEGACY
+        assertTrue(rig.taming.tame(pony, owner, "transfer", 10.0))
+        module.onForget(pony)
+        assertEquals(owner, rig.index.get(pony.id)?.owner)
+        reservation.pending = false
+        module.onForget(pony)
+        assertNull(rig.index.get(pony.id))
+    }
+
+    @Test
+    fun `inactive collection updates and activation use the same local whistle footprint`() {
+        val rig = Rig()
+        val module = module(rig)
+        val player = rig.server.addPlayer().also(rig::landing)
+        val pony = rig.add(1)
+        val body = checkNotNull(rig.body(pony))
+        val row = OwnedAnimal(pony.id, player.uniqueId, HORSE, null, null, 0.0, 0.0, 0.0, 5)
+        module.inactive(row)
+        assertEquals(OwnerStatus.STORED, (module.ownedState(player.uniqueId) as OwnerRead.Ready).list.single().status)
+        assertNull(module.landing(player, body, pony))
+        for (blocked in listOf(ProfileAction.RECALL, ProfileAction.ENTER, ProfileAction.SPAWN)) {
+            rig.policy = RegionPolicy { _, action, _ -> action != blocked }
+            assertNull(module.landing(player, body, pony))
+            rig.policy = RegionPolicy { _, action, at -> action != blocked || at.blockY != 101 }
+            assertNull(module.landing(player, body, pony))
+        }
+        rig.policy = RegionPolicy { _, _, _ -> true }
+        rig.denied = true
+        assertNull(module.landing(player, body, pony))
+        rig.denied = false
+        rig.regions.foreignChunkX = 0
+        assertNull(module.landing(player, body, pony))
+        rig.regions.foreignChunkX = null
+        assertEquals(10.5, module.landing(player, body, pony)?.z)
+        assertTrue(player.disconnect())
+        assertNull(module.landing(player, body, pony))
+    }
+
+    @Test
+    fun `queued summon keeps a newer unload observation`() {
+        val rig = Rig()
+        val tasks = ArrayDeque<() -> Unit>()
+        val module = module(rig, onEntity = { _, task -> tasks.addLast(task) })
+        val player = rig.server.addPlayer()
+        val pony = rig.add(1)
+        assertTrue(rig.taming.tame(pony, player.uniqueId, "feeding", 90.0))
+        val results = mutableListOf<Boolean>()
+        module.summon(pony.id, player) { results += it }
+        module.detached(pony.id, OwnerStatus.UNLOADED)
+        rig.animals.remove(pony.id)
+        tasks.single()()
+        assertEquals(listOf(false), results)
+        assertEquals(OwnerStatus.UNLOADED, (module.ownedState(player.uniqueId) as OwnerRead.Ready).list.single().status)
+        module.summon(pony.id, player) { results += it }
+        tasks.last()()
+        assertEquals(OwnerStatus.UNKNOWN, (module.ownedState(player.uniqueId) as OwnerRead.Ready).list.single().status)
+    }
+
     @Test
     fun `dormant ownership ignores events and mutations without erasing the index or grants`() {
         val rig = Rig()

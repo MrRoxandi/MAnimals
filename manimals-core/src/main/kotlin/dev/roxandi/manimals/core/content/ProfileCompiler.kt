@@ -29,6 +29,9 @@ private val POLICIES =
         "command-trust",
         "start-trust",
         "max-active-per-owner",
+        "departure",
+        "recovery-ticks",
+        "adoption",
     )
 private val ID = Regex("([a-z0-9_.-]+:)?[a-z0-9_./-]+")
 private const val MAX_TRUST = 100.0
@@ -148,21 +151,29 @@ internal class ProfileCompiler(
         checkKeys(commands, PetCommands.ALL.toSet())
         val recall = option(policy?.get("summon"), "disabled", "same-world-safe")
         validate(root, requested, lifecycle, policy, recall)
-        return AnimalProfile(
-            id,
-            requested.intersect(enabled),
-            lifecycle,
-            damage = choice(policy?.get("damage"), DamagePolicy.NORMAL),
-            forage = choice(policy?.get("forage"), ForagePolicy.VISUAL_FORAGE),
-            lod = choice(policy?.get("lod"), LodPolicy.DISTANCE),
-            pauseOffline = option(policy?.get("offline-simulation"), "simulate", "paused"),
-            allowRecall = recall && "ownership" in enabled,
-            whistleTrust = policy?.get("whistle-trust")?.let(::trust),
-            commandTrust = commands?.entries.orEmpty().mapValues { trust(it.value.value) },
-            startTrust = policy?.get("start-trust")?.let(::trust),
-            maxActivePerOwner = policy?.get("max-active-per-owner")?.let(::limit),
-            species = root["species"]?.let { references(it, species) }.orEmpty(),
-        )
+        val base =
+            AnimalProfile(
+                id,
+                requested.intersect(enabled),
+                lifecycle,
+                damage = choice(policy?.get("damage"), DamagePolicy.NORMAL),
+                forage = choice(policy?.get("forage"), ForagePolicy.VISUAL_FORAGE),
+                lod = choice(policy?.get("lod"), LodPolicy.DISTANCE),
+                pauseOffline = option(policy?.get("offline-simulation"), "simulate", "paused"),
+                allowRecall = recall && "ownership" in enabled,
+                whistleTrust = policy?.get("whistle-trust")?.let(::trust),
+                commandTrust = commands?.entries.orEmpty().mapValues { trust(it.value.value) },
+                startTrust = policy?.get("start-trust")?.let(::trust),
+                maxActivePerOwner = policy?.get("max-active-per-owner")?.let(::limit),
+                species = root["species"]?.let { references(it, species) }.orEmpty(),
+            )
+        val dismiss = option(policy?.get("departure"), "stay", "dismiss")
+        val recovery = policy?.get("recovery-ticks")?.let(::limit)
+        val companion = "pet" in requested && base.maxActivePerOwner != null
+        if ((dismiss || recovery != null) && !companion) {
+            error(root, "departure and recovery require pet and max-active-per-owner")
+        }
+        return AnimalProfile(base, dismiss, recovery, option(policy?.get("adoption"), "deny", "allow"))
     }
 
     private fun validate(

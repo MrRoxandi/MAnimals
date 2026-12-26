@@ -69,6 +69,9 @@ class ContentLoaderTest {
             "capabilities: {pet: true}",
             "capabilities: {needs: 1}",
             "capabilities: {}\npolicies: {damage: unchecked}",
+            "capabilities: {}\npolicies: {adoption: automatic}",
+            "capabilities: {}\npolicies: {departure: dismiss}",
+            "capabilities: {}\npolicies: {recovery-ticks: 30}",
             "capabilities: {}\npolicies: {whistle-trust: 101}",
             "extends: chosen\ncapabilities: {}",
             "capabilities: {}\nspecies: [missing]",
@@ -155,6 +158,8 @@ class ContentLoaderTest {
             "command-trust: {jump: 1}",
             "command-trust: 0",
             "max-active-per-owner: 0",
+            "departure: invalid",
+            "recovery-ticks: 0",
             "max-active-per-owner: 1.5",
             "max-active-per-owner: []",
         )) {

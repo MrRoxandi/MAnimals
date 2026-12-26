@@ -111,6 +111,10 @@ private class Rig(
     val state get() = data as? TamingState
     val animal = Pet()
 
+    var reservation: dev.roxandi.manimals.modules.shared.Reservation? = null
+
+    override fun companions() = reservation
+
     override fun gameTick() = now
 
     override fun species(): Species = this
@@ -239,6 +243,26 @@ private class Bond : Listener {
 }
 
 class TamingModuleTest {
+    @Test
+    fun `companion reservation excludes concurrent legacy bond writes`() {
+        val rig = Rig(setOf(TamingMethods.FEEDING))
+        val (module, _) = module(rig)
+        val owner = UUID(1, 2)
+        val reservation =
+            dev.roxandi.manimals.modules.shared
+                .Reservation()
+        rig.reservation = reservation
+        assertFalse(module.tame(rig.animal, owner, TamingMethods.FEEDING, 30.0))
+        reservation.pending = false
+        assertTrue(module.tame(rig.animal, owner, TamingMethods.FEEDING, 30.0))
+        reservation.pending = true
+        assertFalse(module.transfer(rig.animal, owner, UUID(2, 1)))
+        assertFalse(module.abandon(rig.animal))
+        assertEquals(owner, module.owner(rig.animal))
+        reservation.pending = false
+        assertTrue(module.abandon(rig.animal))
+    }
+
     @Test
     @Tag("R-RP-05")
     fun `taming and transfer recheck policy after listeners and preserve a dormant bond`() {

@@ -1,0 +1,637 @@
+package dev.roxandi.manimals.core.animal
+
+import dev.roxandi.manimals.api.AnimalOwnershipTransfer
+import dev.roxandi.manimals.api.AnimalProfile
+import dev.roxandi.manimals.api.AnimalRecallEvent
+import dev.roxandi.manimals.api.AnimalTameEvent
+import dev.roxandi.manimals.api.CompanionEntry
+import dev.roxandi.manimals.api.CompanionOwnership
+import dev.roxandi.manimals.api.CompanionRead
+import dev.roxandi.manimals.api.CompanionResult
+import dev.roxandi.manimals.api.CompanionStatus
+import dev.roxandi.manimals.api.Companions
+import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.api.OwnedAnimal
+import dev.roxandi.manimals.api.OwnerRead
+import dev.roxandi.manimals.api.OwnerRecord
+import dev.roxandi.manimals.api.OwnerStatus
+import dev.roxandi.manimals.api.OwnershipChanged
+import dev.roxandi.manimals.api.OwnershipLifecycle
+import dev.roxandi.manimals.api.ProfileAction
+import dev.roxandi.manimals.api.RecallResult
+import dev.roxandi.manimals.api.providers.ProtectionFlags
+import dev.roxandi.manimals.core.MAnimalsCore
+import dev.roxandi.manimals.core.db.Database
+import dev.roxandi.manimals.core.db.OwnerChange
+import dev.roxandi.manimals.core.db.PetRow
+import dev.roxandi.manimals.core.db.PetState
+import dev.roxandi.manimals.core.db.applyChange
+import org.bukkit.Location
+import org.bukkit.entity.Entity
+import org.bukkit.entity.Mob
+import org.bukkit.entity.Player
+import org.bukkit.entity.Tameable
+import org.bukkit.event.EventHandler
+import org.bukkit.event.EventPriority
+import org.bukkit.event.HandlerList
+import org.bukkit.event.Listener
+import org.bukkit.event.player.PlayerChangedWorldEvent
+import org.bukkit.event.player.PlayerQuitEvent
+import org.bukkit.inventory.InventoryHolder
+import org.bukkit.plugin.Plugin
+import java.util.UUID
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CompletionStage
+import dev.roxandi.manimals.api.CompanionOutcome as Code
+
+private val PURCHASE = Regex("[a-z0-9._:/-]{1,128}")
+private const val REACH_SQUARED = 36.0
+private typealias Reply = CompletableFuture<CompanionResult>
+
+/** Paper serializes local admission. No Bukkit handles enter the writer's transaction. */
+@Suppress("TooManyFunctions", "ReturnCount")
+internal class CoreCompanions(
+    private val core: MAnimalsCore,
+    private val binder: AnimalBinder,
+    private val spawner: CoreSpawner,
+    database: Database,
+    private val plugin: Plugin,
+    private val log: (String) -> Unit,
+) : Companions,
+    Listener {
+    private val ledger = CompanionLedger(core, database, log)
+    private val codec = IndividualCodec()
+    private val bodies = core.companionBodies
+    private val ownership get() = core.ownership() as? CompanionOwnership
+    private val checking = mutableSetOf<UUID>()
+
+    fun close() {
+        HandlerList.unregisterAll(this)
+        ledger.close()
+    }
+
+    override fun managed(animal: UUID): Boolean = ledger.rows.containsKey(animal) || ledger.pending.containsKey(animal)
+
+    fun busy(id: UUID): Boolean = ledger.pending.containsKey(id)
+
+    override fun reserved(owner: UUID): Int = ledger.pending.values.count { it.newSlot && it.next.owner == owner }
+
+    fun accepts(
+        data: Individual,
+        entity: Entity,
+    ): Boolean {
+        // A preloaded owned body can arrive before the writer has read the collection.
+        if (!ledger.ready && data.profile.id != "legacy" && NamespacedId.of("taming") in data.sections) {
+            ledger.loaded.thenAccept { ready ->
+                if (ready && !ledger.closed) {
+                    core.scheduler.runOnEntity(entity) {
+                        if (!ledger.closed && entity.isValid) binder.bind(entity)
+                    }
+                }
+            }
+            return false
+        }
+        val change = ledger.pending[data.id]
+        val row = change?.next?.takeIf { it.body != null } ?: ledger.rows[data.id] ?: return true
+        if (row.body != entity.uniqueId || !row.state.occupies() || row.profile != data.profile.id) return false
+        val bond = Assignment(core, row.owner, row.owner, data.profile)
+        return runCatching { bond.apply(data, entity as Mob) != null }.getOrDefault(false)
+    }
+
+    override fun getOwned(owner: UUID): CompletionStage<CompanionRead> {
+        val result = CompletableFuture<CompanionRead>()
+        val stage = ledger.watch(result, CompanionRead.Unavailable)
+        val reads = core.ownership()?.getOwned(owner)
+        if (reads == null || !ledger.ready) {
+            result.complete(CompanionRead.Unavailable)
+        } else {
+            reads.whenComplete { read, failure ->
+                if (failure != null || read !is OwnerRead.Ready) {
+                    result.complete(CompanionRead.Unavailable)
+                } else {
+                    ledger.sql({ ledger.table.owned(owner) }) { reply ->
+                        val current = records(owner)
+                        val rows = reply.getOrNull()
+                        result.complete(
+                            if (rows == null || current == null) {
+                                CompanionRead.Unavailable
+                            } else {
+                                CompanionRead.Ready(rows.map { entry(it, current.find { r -> r.entry.id == it.id }) })
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        return stage
+    }
+
+    private fun entry(
+        row: PetRow,
+        record: OwnerRecord?,
+    ): CompanionEntry {
+        val status =
+            when {
+                busy(row.id) || row.state == PetState.PENDING || ledger.rows[row.id]?.state == PetState.PENDING -> {
+                    CompanionStatus.PENDING
+                }
+
+                row.state == PetState.DECEASED -> {
+                    CompanionStatus.DECEASED
+                }
+
+                record == null -> {
+                    CompanionStatus.UNKNOWN
+                }
+
+                row.state == PetState.RECOVERING && row.ready > core.gameTick() -> {
+                    CompanionStatus.RECOVERING
+                }
+
+                row.state != PetState.ACTIVE -> {
+                    CompanionStatus.DISMISSED
+                }
+
+                record.status == OwnerStatus.ACTIVE -> {
+                    CompanionStatus.ACTIVE
+                }
+
+                record.status == OwnerStatus.UNLOADED -> {
+                    CompanionStatus.UNLOADED
+                }
+
+                else -> {
+                    CompanionStatus.UNKNOWN
+                }
+            }
+        return CompanionEntry(row.id, row.owner, row.species, row.profile, status, row.revision, row.ready, row.variant)
+    }
+
+    private fun records(owner: UUID): List<OwnerRecord>? =
+        (core.ownership()?.ownedState(owner) as? OwnerRead.Ready)?.list
+
+    private fun Player.current(): Boolean =
+        core.scheduler.owns(this) && isOnline && isValid && !isDead && server.getPlayer(uniqueId) === this &&
+            hasPermission("manimals.animals")
+
+    private fun profile(row: PetRow): AnimalProfile? =
+        core.profiles().resolve(row.profile, row.species)?.takeIf {
+            it.maxActivePerOwner != null && it.allows("pet") && it.allows("ownership") && it.allows("taming")
+        }
+
+    private fun request(
+        id: UUID,
+        run: (Reply) -> Unit,
+    ): CompletionStage<CompanionResult> {
+        val result = Reply()
+        val stage = ledger.watch(result, CompanionResult(Code.UNCERTAIN, id))
+        val unavailable = ledger.closed || !ledger.ready || ownership == null
+        if (unavailable || core.scheduler.independentRegions || core.ownerIndex()?.available() != true) {
+            result.fail(id, Code.UNAVAILABLE)
+        } else if (ledger.rows[id]?.state == PetState.PENDING) {
+            result.fail(id, Code.UNCERTAIN)
+        } else if (ledger.pending.containsKey(id) || !checking.add(id)) {
+            result.fail(id, Code.BUSY)
+        } else {
+            try {
+                result.guarded(id) { run(result) }
+            } finally {
+                checking.remove(id)
+            }
+        }
+        return stage
+    }
+
+    private fun Reply.guarded(
+        id: UUID,
+        run: () -> Unit,
+    ) {
+        runCatching(run).onFailure {
+            log("Cannot prepare companion $id: $it")
+            fail(id, Code.UNAVAILABLE)
+        }
+    }
+
+    private fun quota(
+        player: Player,
+        policy: AnimalProfile,
+        newSlot: Boolean,
+        activate: Boolean,
+    ): Code? {
+        if (!player.current()) return Code.DENIED
+        val owner = player.uniqueId
+        val entries = records(owner) ?: return Code.UNAVAILABLE
+        if (newSlot && entries.size + reserved(owner) >= checkNotNull(core.ownership()).limit(player)) {
+            return Code.COLLECTION_LIMIT
+        }
+        if (activate && ledger.occupied(owner) >= checkNotNull(policy.maxActivePerOwner)) return Code.ACTIVE_LIMIT
+        return null
+    }
+
+    override fun grant(
+        player: Player,
+        species: NamespacedId,
+        profile: String,
+        key: String,
+    ): CompletionStage<CompanionResult> = grantIf(player, species, profile, key) { true }
+
+    fun grantIf(
+        player: Player,
+        species: NamespacedId,
+        profile: String,
+        key: String,
+        authorized: () -> Boolean,
+    ): CompletionStage<CompanionResult> {
+        val id = UUID.randomUUID()
+        return request(id) { reply ->
+            if (!PURCHASE.matches(key) || !player.current()) return@request reply.fail(id, Code.DENIED)
+            val row = PetRow(id, player.uniqueId, species, profile, key = key)
+            ledger.rows.values
+                .find { it.key == key }
+                ?.let { return@request reply.fail(it.id, it.replay(row)) }
+            if (ledger.pending.values.any { it.next.key == key }) return@request reply.fail(id, Code.BUSY)
+            val policy = profile(row)?.takeIf { it.allowRecall } ?: return@request reply.fail(id, Code.DENIED)
+            quota(player, policy, true, false)?.let { return@request reply.fail(id, it) }
+            val spec = checkNotNull(core.species().get(species))
+            val assign = Assignment(core, null, row.owner, policy)
+            val (data, body) = checkNotNull(spawner.prepare(spec, player.location, bodies, id, assign::apply))
+            val entry = OwnedAnimal(id, row.owner, species, null, null, 0.0, 0.0, 0.0, core.gameTick())
+            val change =
+                PetChange(null, row.copy(variant = data.variant), true, bodies.save(body), entry, {
+                    ownership?.inactive(entry)
+                    OwnershipChanged(id, null, row.owner).callEvent()
+                }) {
+                    if (!authorized()) return@PetChange Code.DENIED
+                    if (player.current() && profile(row) === policy && fits(player)) Code.OK else Code.STALE
+                }
+            ledger.reserve(change, reply)
+        }
+    }
+
+    private fun fits(player: Player): Boolean {
+        val count = records(player.uniqueId)?.size ?: return false
+        return count + reserved(player.uniqueId) <= checkNotNull(core.ownership()).limit(player)
+    }
+
+    override fun activate(
+        player: Player,
+        animal: UUID,
+    ): CompletionStage<CompanionResult> =
+        request(animal) { reply ->
+            val row = ledger.rows[animal]
+            if (row == null || row.owner != player.uniqueId) return@request reply.fail(animal, Code.DENIED)
+            if (binder.binding(animal) != null) return@request reply.fail(animal, Code.BUSY)
+            if (row.state.occupies()) return@request reply.fail(animal, Code.UNLOADED)
+            if (row.state == PetState.DECEASED) return@request reply.fail(animal, Code.DENIED)
+            if (core.gameTick() < row.ready) return@request reply.fail(animal, Code.COOLDOWN)
+            val policy = profile(row)?.takeIf { it.allowRecall } ?: return@request reply.fail(animal, Code.DENIED)
+            val record =
+                records(row.owner)?.find { it.entry.id == animal }
+                    ?: return@request reply.fail(animal, Code.UNAVAILABLE)
+            val attempt = Activation(player, row, policy, record)
+            attempt.invalid()?.let { return@request reply.fail(animal, it) }
+            ledger.sql({ checkNotNull(ledger.table.data(animal)) }) { read ->
+                reply.guarded(animal) { attempt.start(read.getOrThrow(), reply) }
+            }
+        }
+
+    private inner class Activation(
+        val player: Player,
+        val row: PetRow,
+        val policy: AnimalProfile,
+        val record: OwnerRecord,
+    ) {
+        val id = row.id
+        val origin = player.location
+
+        fun invalid(reserved: Boolean = false): Code? {
+            if (!player.current() || player.location != origin || profile(row) !== policy) return Code.STALE
+            if (ledger.rows[id] !== row || binder.binding(id) != null ||
+                core.ownerIndex()?.available() != true
+            ) {
+                return Code.STALE
+            }
+            if (records(row.owner)?.find { it.entry.id == id }?.revision != record.revision) return Code.STALE
+            if (!reserved && ledger.pending.containsKey(id)) return Code.BUSY
+            return if (reserved) null else quota(player, policy, false, true)
+        }
+
+        fun start(
+            bytes: ByteArray,
+            reply: Reply,
+        ) {
+            invalid()?.let { return reply.fail(id, it) }
+            val body = bodies.load(bytes, origin)
+            val data = checkNotNull(codec.read(body.persistentDataContainer))
+            check(
+                data.id == id && data.profile.id == row.profile && data.species == row.species &&
+                    data.variant == row.variant,
+            )
+            val animal = data.copy(profile = policy)
+            checkNotNull(Assignment(core, row.owner, row.owner, policy).apply(animal, body))
+            val at = ownership?.landing(player, body, animal) ?: return reply.fail(id, Code.UNSAFE)
+            val next = row.copy(state = PetState.ACTIVE, body = body.uniqueId, revision = row.revision + 1, ready = 0)
+            invalid()?.let { return reply.fail(id, it) }
+            ledger.reserve(PetChange(row, next, false) { place(animal, body, at) }, reply)
+        }
+
+        fun place(
+            data: Individual,
+            body: Mob,
+            at: Location,
+        ): Code {
+            fun safe(): Boolean = ownership?.landing(player, body, data) == at && invalid(true) == null
+            if (invalid(true) != null || !safe()) return Code.STALE
+            val event = AnimalRecallEvent(data, row.owner, row.owner, at.world.uid, at.x, at.y, at.z)
+            if (!event.callEvent()) return Code.CANCELLED
+            if (!safe()) return Code.STALE
+            if (!spawner.activate(data, body, at, bodies, ::safe)) return Code.CANCELLED
+            val live = binder.loaded(id) ?: return Code.UNCERTAIN
+            return if (binder.bodyOf(live) === body && body.isValid && core.taming()?.owner(live) == row.owner) {
+                Code.OK
+            } else {
+                Code.UNCERTAIN
+            }
+        }
+    }
+
+    override fun recall(
+        player: Player,
+        animal: UUID,
+    ): CompletionStage<CompanionResult> =
+        request(animal) { reply ->
+            val row = ledger.rows[animal]
+            if (row == null || row.owner != player.uniqueId ||
+                !player.current()
+            ) {
+                return@request reply.fail(animal, Code.DENIED)
+            }
+            if (row.state != PetState.ACTIVE) return@request reply.fail(animal, Code.UNLOADED)
+            checkNotNull(core.ownership()).recall(animal, player) {
+                reply.complete(CompanionResult(if (it == RecallResult.RECALLED) Code.OK else Code.DENIED, animal, it))
+            }
+        }
+
+    override fun adopt(
+        player: Player,
+        animal: UUID,
+        profile: String,
+    ): CompletionStage<CompanionResult> = request(animal) { reply -> assign(player, animal, player, profile, reply) }
+
+    override fun transfer(
+        player: Player,
+        animal: UUID,
+        recipient: Player,
+    ): CompletionStage<CompanionResult> = request(animal) { reply -> assign(player, animal, recipient, null, reply) }
+
+    @Suppress("CyclomaticComplexMethod", "LongMethod")
+    private fun assign(
+        player: Player,
+        id: UUID,
+        recipient: Player,
+        target: String?,
+        reply: Reply,
+    ) {
+        val old = ledger.rows[id]
+        val adoption = target != null
+        if (adoption != (old == null) || !player.current()) return reply.fail(id, Code.DENIED)
+        val animal = binder.loaded(id) ?: return reply.fail(id, Code.UNLOADED)
+        val body = checkNotNull(binder.bodyOf(animal))
+        val binding = binder.binding(id)
+        val owner = core.taming()?.owner(animal)
+        val recipientId = recipient.uniqueId
+        val previous = records(player.uniqueId)?.find { it.entry.id == id }
+        val adoptable = animal.profile.allowAdoption && adoption && (body as? Tameable)?.isTamed != true
+        if (owner == null && !adoptable) {
+            return reply.fail(id, Code.DENIED)
+        }
+        if (owner != null &&
+            (owner != player.uniqueId || previous?.status != OwnerStatus.ACTIVE)
+        ) {
+            return reply.fail(id, Code.DENIED)
+        }
+        if (old != null && !old.matches(owner, recipientId, body)) {
+            return reply.fail(id, Code.DENIED)
+        }
+        val base = old ?: PetRow(id, recipientId, animal.species, checkNotNull(target), animal.variant)
+        val next =
+            base.copy(
+                owner = recipientId,
+                body = body.uniqueId,
+                revision = base.revision + 1,
+                state = PetState.ACTIVE,
+            )
+        val policy = profile(next)?.takeIf { it.allowRecall } ?: return reply.fail(id, Code.DENIED)
+        val newSlot = owner != recipientId
+
+        fun valid(): Boolean =
+            core.profiles().permits(animal.profile, ProfileAction.CHANGE, body.location) &&
+                core.protection()?.allowed(ProtectionFlags.PET_ENTER, body.location, recipient) != false &&
+                player.current() && recipient.current() && !core.isStoring(id) && body.free() &&
+                body.world == player.world && body.location.distanceSquared(player.location) <= REACH_SQUARED &&
+                binder.binding(id) === binding && binder.current(animal) === animal.profile &&
+                profile(next) === policy && core.ownerIndex()?.available() == true &&
+                (!adoptable || (body as? Tameable)?.isTamed != true) &&
+                core.taming()?.owner(animal) == owner && (!newSlot || fits(recipient)) &&
+                records(player.uniqueId)?.find { it.entry.id == id }?.revision == previous?.revision
+        if (!valid()) return reply.fail(id, Code.STALE)
+        // A location veto can synchronously claim the last slot for another animal.
+        quota(recipient, policy, newSlot, true)?.let { return reply.fail(id, it) }
+        val edit = Assignment(core, owner, recipientId, policy)
+        val change =
+            PetChange(old, next, newSlot, confirmed = {
+                if (newSlot) OwnershipChanged(id, owner, recipientId).callEvent()
+            }) {
+                if (!valid()) return@PetChange Code.STALE
+                if (newSlot &&
+                    !AnimalTameEvent(animal, recipientId, if (adoption) "adopt" else "transfer").callEvent()
+                ) {
+                    return@PetChange Code.CANCELLED
+                }
+                if (!valid()) return@PetChange Code.STALE
+                val changed =
+                    binder.assign(animal, policy.id) {
+                        if (!valid()) return@assign null
+                        edit.apply(it, body)?.also { ledger.pending[id]?.assigned = true }
+                    }
+                if (!changed) return@PetChange Code.STALE
+                if (!adoption && binder.binding(id) === binding) {
+                    val current = binder.loaded(id)
+                    if (current != null && current.profile === policy && core.taming()?.owner(current) == recipientId) {
+                        AnimalOwnershipTransfer(current, checkNotNull(owner), recipientId).callEvent()
+                    }
+                }
+                Code.OK
+            }
+        ledger.reserve(change, reply)
+    }
+
+    override fun dismiss(
+        player: Player,
+        animal: UUID,
+    ): CompletionStage<CompanionResult> = request(animal) { reply -> dismiss(player, animal, false, reply) }
+
+    private fun dismiss(
+        player: Player,
+        id: UUID,
+        departure: Boolean,
+        reply: Reply,
+    ) {
+        val row = ledger.rows[id]
+        if (row == null || row.owner != player.uniqueId ||
+            row.state != PetState.ACTIVE
+        ) {
+            return reply.fail(id, Code.DENIED)
+        }
+        val live = binder.loaded(id) ?: return reply.fail(id, Code.UNLOADED)
+        val body = checkNotNull(binder.bodyOf(live))
+        if (!departure && !player.current()) return reply.fail(id, Code.DENIED)
+        val attempt = Dismissal(row, live, body)
+        if (!attempt.allowed()) return reply.fail(id, Code.DENIED)
+        binder.save(body)
+        val revision = records(row.owner)?.find { it.entry.id == id }?.revision
+        val saved = binder.individualOf(live) ?: return reply.fail(id, Code.STALE)
+        if (!attempt.allowed()) return reply.fail(id, Code.STALE)
+        val bytes = bodies.save(body)
+        val next = row.copy(body = null, state = PetState.DISMISSED, revision = row.revision + 1)
+        ledger.reserve(
+            PetChange(row, next, false, bytes) {
+                val valid = if (departure) departed(player) else attempt.current(player, revision)
+                if (!valid || !attempt.allowed() || binder.individualOf(live) !== saved) return@PetChange Code.STALE
+                binder.dismiss(body)
+                Code.OK
+            },
+            reply,
+        )
+    }
+
+    private inner class Dismissal(
+        val row: PetRow,
+        val live: Individual,
+        val body: Mob,
+    ) {
+        val binding = binder.binding(row.id)
+        val cargo = (body as? InventoryHolder)?.inventory?.contents?.map { it?.clone() }
+        val health = body.health
+
+        fun allowed(): Boolean =
+            core.profiles().permits(live.profile, ProfileAction.CHANGE, body.location) &&
+                body.free() && !core.isStoring(row.id) && binder.binding(row.id) === binding &&
+                profile(row) === live.profile && core.taming()?.owner(live) == row.owner &&
+                cargo == (body as? InventoryHolder)?.inventory?.contents?.asList() && body.health == health
+
+        fun current(
+            player: Player,
+            revision: Long?,
+        ): Boolean =
+            player.current() && revision != null &&
+                records(row.owner)?.find { it.entry.id == row.id }?.revision == revision
+    }
+
+    private fun departed(player: Player): Boolean {
+        val online = plugin.server.getPlayer(player.uniqueId)
+        return online == null || (online === player && !player.isOnline)
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST)
+    fun leaving(event: PlayerQuitEvent) {
+        departures(event.player, true)
+    }
+
+    @EventHandler
+    fun travel(event: PlayerChangedWorldEvent) {
+        departures(event.player, false)
+    }
+
+    private fun departures(
+        player: Player,
+        quit: Boolean,
+    ) {
+        ledger.rows.values.filter { it.owner == player.uniqueId && it.state == PetState.ACTIVE }.forEach { row ->
+            if (profile(row)?.dismissOnDeparture == true) {
+                request(row.id) { dismiss(player, row.id, quit, it) }.thenAccept {
+                    if (it.outcome != Code.OK) log("Companion ${row.id} remained reserved: ${it.outcome}")
+                }
+            }
+        }
+    }
+
+    fun death(
+        data: Individual,
+        entity: Entity,
+    ) {
+        val id = data.id
+        val interrupted = ledger.pending.remove(id)
+        val row = if (interrupted?.assigned == true) interrupted.next else ledger.rows[id]
+        if (row == null) {
+            // A death before promotion still belongs to the source animal's ordinary cleanup.
+            interrupted?.let(ledger::rollback)
+            return
+        }
+        val bodyId = entity.uniqueId
+        val cooldown = profile(row)?.recoveryTicks
+        val bytes = cooldown?.let { recovery(data, entity.location) }
+        val status =
+            when {
+                cooldown == null -> PetState.DECEASED
+                bytes == null -> PetState.PENDING
+                else -> PetState.RECOVERING
+            }
+        val next =
+            row.copy(
+                body = null,
+                revision = row.revision + 2,
+                ready = core.gameTick() + (cooldown ?: 0),
+                state = status,
+            )
+        ledger.rows[id] = next.copy(state = PetState.PENDING)
+        val entry = records(row.owner)?.find { it.entry.id == id }?.entry
+        ledger.sql({
+            val current = checkNotNull(ledger.table.get(id))
+            check(current.body == bodyId || current.state == PetState.PENDING)
+            check(ledger.table.replace(current, next, bytes))
+            if (cooldown == null) applyChange(OwnerChange(id), true)
+        }) { written ->
+            written
+                .onSuccess {
+                    ledger.rows[id] = next
+                    if (cooldown == null) (core.ownership() as? OwnershipLifecycle)?.detached(id, OwnerStatus.DECEASED)
+                    if (entry != null && bytes != null) ownership?.inactive(entry)
+                }.onFailure {
+                    log("Companion death unconfirmed for $id: $it")
+                }
+        }
+    }
+
+    private fun recovery(
+        data: Individual,
+        at: Location,
+    ): ByteArray? =
+        runCatching {
+            val copy = spawner.emptyBody(checkNotNull(core.species().get(data.species)), at, bodies)
+            codec.write(copy.persistentDataContainer, data.copy(deathCause = null, seenAt = core.gameTick()))
+            bodies.save(copy)
+        }.onFailure { log("Companion recovery snapshot failed for ${data.id}: $it") }.getOrNull()
+}
+
+private fun Reply.fail(
+    id: UUID,
+    outcome: Code,
+) {
+    complete(CompanionResult(outcome, id))
+}
+
+private fun Mob.free() = isValid && !isDead && !isLeashed && !isInsideVehicle && passengers.isEmpty()
+
+private fun PetRow.matches(
+    previous: UUID?,
+    recipient: UUID,
+    mob: Mob,
+) = owner == previous && owner != recipient && body == mob.uniqueId
+
+private fun PetRow.replay(request: PetRow): Code =
+    when {
+        buyer != request.owner || species != request.species || profile != request.profile -> Code.CONFLICT
+        state == PetState.PENDING -> Code.UNCERTAIN
+        else -> Code.REPLAYED
+    }

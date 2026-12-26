@@ -8,6 +8,10 @@ the console always has every permission.
 The arguments are plain text after `/ma`; a quoted piece stays together. A command that cannot do what it was asked
 says why instead of doing something else.
 
+To grant a [companion](../features/companions.md), use
+`/animals grant <player> <species> <key> [profile]` with `manimals.animals` and
+`manimals.admin.grant`. The player must be online. Use the same key to retry a grant.
+
 ## Inspection and content
 
 ```text

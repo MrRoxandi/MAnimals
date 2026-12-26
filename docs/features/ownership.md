@@ -14,6 +14,10 @@ Addons can supply other groups through `Ownership.addGroups`.
 
 ## Commands
 
+For a [companion](companions.md), use `/animals pets` for its UUID and status.
+Use `dismiss` to put it away and `transfer` to give it to another player.
+Companions cannot be released into the wild or put into storage saddles.
+
 | Command | What it does |
 |---------|--------------|
 | `/animals` | Lists your animals with number, name and last known place. |

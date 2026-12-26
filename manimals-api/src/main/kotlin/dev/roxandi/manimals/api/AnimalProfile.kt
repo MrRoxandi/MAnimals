@@ -40,6 +40,36 @@ public class AnimalProfile(
     public val capabilities: Set<String> = java.util.Set.copyOf(capabilities)
     public val commandTrust: Map<String, Double> = java.util.Map.copyOf(commandTrust)
 
+    /** Optional lifecycle rules. An absent recovery period means terminal death. */
+    public var dismissOnDeparture: Boolean = false
+        private set
+    public var recoveryTicks: Int? = null
+        private set
+    public var allowAdoption: Boolean = false
+        private set
+
+    /** Copy an existing profile with explicit companion rules, preserving the original constructor ABI. */
+    public constructor(base: AnimalProfile, dismissOnDeparture: Boolean, recoveryTicks: Int?, allowAdoption: Boolean) :
+        this(
+            base.id,
+            base.capabilities,
+            base.lifecycle,
+            base.damage,
+            base.forage,
+            base.lod,
+            base.pauseOffline,
+            base.allowRecall,
+            base.whistleTrust,
+            base.commandTrust,
+            base.startTrust,
+            base.maxActivePerOwner,
+            base.species,
+        ) {
+        this.dismissOnDeparture = dismissOnDeparture
+        this.recoveryTicks = recoveryTicks
+        this.allowAdoption = allowAdoption
+    }
+
     /** Legacy implementations and test doubles inherit the server's ordinary dispatch. */
     public fun allows(name: String): Boolean = this === LEGACY || name.removePrefix("manimals:") in capabilities
 

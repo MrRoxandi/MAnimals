@@ -486,10 +486,9 @@ private class BodyLifecycle(
 
     fun commitProfile(
         animal: LiveAnimal,
-        profile: AnimalProfile,
+        committed: Individual,
     ) {
         // The source checkpoint is complete. Persist the destination before any callback can unload the body.
-        val committed = animal.data.copy(profile = profile)
         codec.write(animal.body.persistentDataContainer, committed)
         animal.data = committed
     }
@@ -526,6 +525,22 @@ private class BodyLifecycle(
     }
 }
 
+private fun BodyLifecycle.dismiss(animal: LiveAnimal) {
+    val body = animal.body
+    animal.finished = true
+    try {
+        body.remove()
+    } finally {
+        if (body.isValid) {
+            animal.finished = false
+        } else {
+            body.clearIndividual()
+            release(animal, DematerializationCause.REMOVE)
+        }
+    }
+    check(!body.isValid)
+}
+
 /** Resolve the current content on the region thread, including after callbacks. */
 private class ActiveProfiles(
     private val reader: AnimalReader,
@@ -536,6 +551,7 @@ private class ActiveProfiles(
     private val clock: GameClock,
     private val apply: (LiveAnimal) -> Unit,
 ) : AnimalProfiles {
+    var managed: (UUID) -> Boolean = { false }
     private val restrictions = CopyOnWriteArrayList<RegionRestriction>()
 
     fun clear() = restrictions.clear()
@@ -563,34 +579,55 @@ private class ActiveProfiles(
         return data.profile.takeIf { reader.profile(it.id, data.species) === it }
     }
 
-    @Suppress("ReturnCount")
     override fun change(
         animal: Animal,
         id: String,
+    ): Boolean = !managed(animal.id) && change(animal, id, null)
+
+    private fun permitted(
+        next: AnimalProfile,
+        live: LiveAnimal,
+    ): Boolean {
+        val here = live.body.location
+        return permits(next, ProfileAction.CHANGE, here) && permits(next, ProfileAction.ENTER, here)
+    }
+
+    @Suppress("ReturnCount")
+    fun change(
+        animal: Animal,
+        id: String,
+        assign: ((Individual) -> Individual?)?,
     ): Boolean {
         val live = owned(animal.id) ?: return false
         if (live.profileTarget != null) return false
         val before = current(animal) ?: return false
         val next = resolve(id, live.data.species) ?: return false
-        if (before !== animal.profile || before.id == id || !live.canChange(next)) return false
+        if (before !== animal.profile || !live.canChange(next)) return false
+        if (before.id == id && assign == null) return false
         // Restrictions, checkpoints and stale command listeners can all call change synchronously.
         live.profileTarget = next.id
         try {
-            val here = live.body.location
-            if (!permits(next, ProfileAction.CHANGE, here) || !permits(next, ProfileAction.ENTER, here)) return false
-            if (current(animal) !== before || storing(animal.id) || !live.canChange(next)) return false
-            if (!transition(live, next)) return false
+            if (!permitted(next, live)) return false
+            if (!stillCurrent(animal, live, next)) return false
+            if (!transition(live, next, assign)) return false
         } finally {
             live.profileTarget = null
         }
-        AnimalProfileChanged(animal.id, before, live.data.profile).callEvent()
+        if (before.id != id) AnimalProfileChanged(animal.id, before, live.data.profile).callEvent()
         return true
     }
+
+    private fun stillCurrent(
+        animal: Animal,
+        live: LiveAnimal,
+        next: AnimalProfile,
+    ): Boolean = current(animal) === animal.profile && !storing(animal.id) && live.canChange(next)
 
     @Suppress("ReturnCount")
     private fun transition(
         live: LiveAnimal,
         next: AnimalProfile,
+        assign: ((Individual) -> Individual?)?,
     ): Boolean {
         val before = live.data.profile
 
@@ -605,7 +642,13 @@ private class ActiveProfiles(
         if (!valid()) return false
         live.detach(lifecycle.behaviors)
         if (!valid() || live.brain != null) return false
-        lifecycle.commitProfile(live, next)
+        val destination = live.data.copy(profile = next)
+        val committed = if (assign == null) destination else assign(destination)
+        if (committed == null || !valid()) {
+            if (valid()) apply(live)
+            return false
+        }
+        lifecycle.commitProfile(live, committed)
         live.simulatedAt = clock.tick
         apply(live)
         lifecycle.save(live, clock.tick)
@@ -719,6 +762,22 @@ public class AnimalBinder(
     private val active = ActiveProfiles(reader, species, ::owned, storing, lifecycle, clock, ::apply)
     internal val policies: AnimalProfiles get() = active
 
+    internal var companionLifecycle: CoreCompanions? = null
+        set(value) {
+            field = value
+            active.managed = { value?.managed(it) == true }
+        }
+
+    internal fun binding(id: UUID): Any? = owned(id)?.takeIf { it.active() }
+
+    internal fun assign(
+        animal: Animal,
+        profile: String,
+        edit: (Individual) -> Individual?,
+    ): Boolean = active.change(animal, profile, edit)
+
+    internal fun dismiss(body: Mob) = lifecycle.dismiss(checkNotNull(find(body)))
+
     internal fun current(animal: Animal): AnimalProfile? = active.current(animal)
 
     internal fun canHarm(body: Entity): Boolean {
@@ -743,7 +802,10 @@ public class AnimalBinder(
         if (scheduler.independentRegions && !scheduler.owns(entity)) return null
         // An entity that is not in the world is read, but not kept.
         val animal = find(entity) ?: if (entity.isValid) track(entity) else null
-        val data = animal?.at(clock.tick) ?: reader.read(entity)
+        val data =
+            animal?.at(clock.tick) ?: reader.read(entity)?.takeUnless {
+                entity.isValid && companionLifecycle?.managed(it.id) == true
+            }
         return data?.let { reader.spec(it)?.let { spec -> data.view(spec) } }
     }
 
@@ -785,6 +847,7 @@ public class AnimalBinder(
         if (owned(data.id) !== animal || current(data) == null || reader.spec(data) == null) {
             return RetirementResult.UNAVAILABLE
         }
+        if (companionLifecycle?.managed(data.id) == true) return RetirementResult.PROTECTED
         if (!animal.materialized || storing(data.id) || animal.protected(serverTick)) return RetirementResult.PROTECTED
         lifecycle.retire(animal)
         return RetirementResult.RETIRED
@@ -842,6 +905,7 @@ public class AnimalBinder(
         try {
             publish()
         } finally {
+            lifecycle.closing(id, "record companion death") { companionLifecycle?.death(animal.at(clock.tick), entity) }
             lifecycle.death(animal, clock.tick)
         }
     }
@@ -850,7 +914,9 @@ public class AnimalBinder(
         entity: Entity,
         id: UUID,
     ): LiveAnimal? {
-        val data = reader.read(entity)?.takeIf { it.id == id } ?: return null
+        val data =
+            reader.read(entity)?.takeIf { it.id == id && companionLifecycle?.accepts(it, entity) != false }
+                ?: return null
         return lifecycle.register(LiveAnimal(entity, data, clock.tick, serverTick))
     }
 
@@ -988,7 +1054,7 @@ public class AnimalBinder(
         flush: Boolean,
     ) {
         // Defer simulation until the storage write completes. The next turn covers the elapsed time.
-        if (animal.since == null || storing(animal.data.id)) return
+        if (animal.since == null || storing(animal.data.id) || companionLifecycle?.busy(animal.data.id) == true) return
         // The scheduler runs this task later than think, so the queue learns the cost from here.
         val started = nanos.nanos()
         try {
@@ -1065,17 +1131,6 @@ public class AnimalBinder(
     ): String? =
         if (enabled("growth") && animal.data.profile.allows("growth")) animal.grow(spec, clock.tick, elapsed) else null
 
-    // R-SIM-03: a sleeping animal gets its needs and mood once in a while, and no decisions.
-    private fun skipsTurn(
-        animal: LiveAnimal,
-        lod: Lod,
-        now: Long,
-        settings: SimulationSettings,
-    ): Boolean {
-        val worked = animal.worked
-        return lod == Lod.SLEEPING && worked != null && now - worked < settings.lod.sleepingEvery
-    }
-
     private fun paused(
         animal: LiveAnimal,
         owner: UUID? = if (animal.data.profile.pauseOffline) ownerOf(animal) else null,
@@ -1105,11 +1160,6 @@ public class AnimalBinder(
         }
         return !animal.finished
     }
-
-    private fun stageChange(
-        from: String,
-        stage: String?,
-    ) = BehaviorEvent(STAGE_CHANGE, mapOf("from" to from, "stage" to stage.orEmpty()))
 
     internal fun emit(
         animal: Animal,
@@ -1167,6 +1217,7 @@ public class AnimalBinder(
     @Suppress("ReturnCount")
     private fun track(entity: Entity): LiveAnimal? {
         val raw = reader.read(entity) ?: return null
+        if (companionLifecycle?.accepts(raw, entity) == false) return null
         val data = raw.copy(profile = reader.profile(raw.profile.id, raw.species) ?: raw.profile)
         val animal = lifecycle.register(LiveAnimal(entity, data, clock.tick, serverTick)) ?: return null
         changes.add(entity.uniqueId)
@@ -1352,3 +1403,19 @@ public class AnimalBinder(
         return true
     }
 }
+
+// R-SIM-03: a sleeping animal gets its needs and mood once in a while, and no decisions.
+private fun skipsTurn(
+    animal: LiveAnimal,
+    lod: Lod,
+    now: Long,
+    settings: SimulationSettings,
+): Boolean {
+    val worked = animal.worked
+    return lod == Lod.SLEEPING && worked != null && now - worked < settings.lod.sleepingEvery
+}
+
+private fun stageChange(
+    from: String,
+    stage: String?,
+) = BehaviorEvent(STAGE_CHANGE, mapOf("from" to from, "stage" to stage.orEmpty()))

@@ -9,6 +9,7 @@ import dev.roxandi.manimals.api.AnimalModule
 import dev.roxandi.manimals.api.AnimalOwnershipTransfer
 import dev.roxandi.manimals.api.AnimalTameEvent
 import dev.roxandi.manimals.api.BondReasons
+import dev.roxandi.manimals.api.CompanionOwnership
 import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.ContentSnapshot
 import dev.roxandi.manimals.api.MAnimals
@@ -75,6 +76,7 @@ public class OwnershipModule(
     },
 ) : AnimalModule,
     Ownership,
+    CompanionOwnership,
     OwnershipLifecycle,
     Listener {
     override val id: NamespacedId = NamespacedId.of("ownership")
@@ -120,6 +122,10 @@ public class OwnershipModule(
     override fun onForget(animal: Animal) {
         hatchlings.remove(animal.id)
         flushed.remove(animal.id)
+        if (services.companions()?.managed(animal.id) == true) {
+            reads.detached(animal.id, OwnerStatus.UNKNOWN)
+            return
+        }
         services.ownerIndex()?.remove(animal.id)
         reads.detached(animal.id, OwnerStatus.DECEASED)
     }
@@ -233,7 +239,7 @@ public class OwnershipModule(
         player: Player,
         done: (Boolean) -> Unit,
     ) {
-        val revision = reads.revision(animal)
+        val revision = reads.revision(animal) ?: reads.revision(animal, player.uniqueId)
         onEntity(player) {
             done(tryRecall(animal, player) { it == revision } == RecallResult.RECALLED)
         }
@@ -245,6 +251,17 @@ public class OwnershipModule(
         done: (RecallResult) -> Unit,
     ) {
         done(tryRecall(animal, player) { true })
+    }
+
+    override fun landing(
+        player: Player,
+        body: org.bukkit.entity.Mob,
+        animal: Animal,
+    ): Location? = recalls.landing(player, body, animal)
+
+    override fun inactive(entry: OwnedAnimal) {
+        reads.put(entry, false)
+        reads.detached(entry.id, OwnerStatus.STORED)
     }
 
     @Suppress("TooGenericExceptionCaught")
@@ -278,7 +295,8 @@ public class OwnershipModule(
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public fun taming(event: AnimalTameEvent) {
-        if (!control.allows(event.animal, "ownership")) {
+        val reserved = services.companions()?.managed(event.animal.id) == true
+        if (!allowedTaming(event, reserved)) {
             event.isCancelled = true
             return
         }
@@ -294,6 +312,22 @@ public class OwnershipModule(
             player?.let { say(it, "animals.failed", emptyMap()) }
             return
         }
+        checkLimit(event, player, if (reserved) count - 1 else count)
+    }
+
+    private fun allowedTaming(
+        event: AnimalTameEvent,
+        reserved: Boolean,
+    ): Boolean {
+        val adoption = reserved && event.method == "adopt" && event.animal.profile.allowAdoption
+        return adoption || control.allows(event.animal, "ownership")
+    }
+
+    private fun checkLimit(
+        event: AnimalTameEvent,
+        player: Player?,
+        count: Int,
+    ) {
         val limit = player?.let(::limit) ?: rules.defaultLimit
         val body = control.body(event.animal)
         val reason =
@@ -461,7 +495,7 @@ public class OwnershipModule(
     private fun owner(animal: Animal): UUID? = services.taming()?.owner(animal)
 
     private fun countOf(owner: UUID): Int? {
-        val pending = hatchlings.values.count { it == owner }
+        val pending = hatchlings.values.count { it == owner } + (services.companions()?.reserved(owner) ?: 0)
         return (ownedState(owner) as? OwnerRead.Ready)?.list?.size?.plus(pending)
     }
 

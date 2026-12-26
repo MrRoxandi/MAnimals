@@ -15,7 +15,8 @@ with the animal. Old spawn calls also select `legacy`. It keeps the server's
 existing mechanics and thresholds. The `modules` list in species YAML remains
 metadata; an unknown reference can produce a warning.
 
-Copy the desired files into `plugins/MAnimals/profiles/`:
+The [starter cat](../features/companions.md) uses the bundled `companion` profile.
+To customize it or install another example, copy the desired files into `plugins/MAnimals/profiles/`:
 
 | Example | Behavior |
 | --- | --- |
@@ -59,13 +60,23 @@ so vanilla interactions cannot bypass the selected mechanics.
 | `policies.command-trust` | Map of `follow`, `stay`, `sit`, `home`, `guard` to thresholds, 0–100. Unspecified commands retain server settings. A live handler is required. |
 | `policies.summon` | `disabled` by default for named profiles. `same-world-safe` allows manual recall of a loaded body subject to access, trust, range, cooldown, landing checks and vetoes. |
 | `policies.whistle-trust` | Recall threshold, 0–100. Defaults to the server's whistle setting. |
-| `policies.max-active-per-owner` | Positive limit exposed to collection admission. This setting alone does not reserve a slot or change the ownership limit. |
+| `policies.max-active-per-owner` | Positive cap applied to all active companions of this owner when admitting an animal under this profile. Unloaded bodies and pending activations reserve a slot. The ordinary ownership limit counts the whole collection separately. |
+| `policies.departure` | `stay` by default. `dismiss` attempts to save and remove the loaded companion when the player quits or changes worlds. A failed dismissal keeps the slot reserved. |
+| `policies.recovery-ticks` | Positive game ticks before a dead companion can be activated again. Omit for permanent death. Changing this value never revives a deceased entry. |
+| `policies.adoption` | `deny` by default. Set `allow` on the **source** profile to permit adoption of a nearby unowned animal, including an ephemeral stray. |
+
+Collection destinations require a persistent profile with `behavior`, `pet`, `taming`,
+`ownership`, `max-active-per-owner` and `summon: same-world-safe`. The bundled profile
+sets the active cap to one, dismisses on departure and uses 1200 recovery ticks.
+Enabling adoption on a stray does not give it a permanent owner until adoption succeeds.
 
 ## Addons
 
 On the location thread use `services.spawner().spawnProfile(species, at, "companion")`.
 The result is nullable. Newborns and fertile eggs carry the dam's profile ID;
 an incompatible offspring species cannot spawn under that profile.
+Spawning a profile alone creates no collection entry. Use `services.companions()`
+for grants, adoption and transfers. Managed animals reject generic profile changes.
 
 On the animal thread fetch `services.animals().loaded(id)` immediately before
 `services.profiles()?.change(animal, "companion")`. Authorize the actor first.

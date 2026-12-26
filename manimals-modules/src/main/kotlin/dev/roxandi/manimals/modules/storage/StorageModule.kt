@@ -125,6 +125,7 @@ public class StorageModule(
 
         fun allowed(): Boolean =
             plugin.server.isOwnedByCurrentRegion(body) && plugin.server.isOwnedByCurrentRegion(player) &&
+                services.companions()?.managed(animal.id) != true &&
                 policy?.allows("storage") == true && services.control().profile(animal) === policy &&
                 body.isValid && player.isOnline && services.control().body(animal) === body &&
                 services.ownership()?.can(animal, player.uniqueId, AccessRights.MANAGE) == true
@@ -275,7 +276,9 @@ public class StorageModule(
     ): Boolean {
         val policies = services.profiles() ?: return true
         // The core can read the stored PDC before the body is added to the world.
-        val profile = services.animals().get(body)?.profile ?: return false
+        val animal = services.animals().get(body) ?: return false
+        if (services.companions()?.managed(animal.id) == true) return false
+        val profile = animal.profile
         return profile.allows("storage") && policies.permits(profile, ProfileAction.SPAWN, at) &&
             policies.permits(profile, ProfileAction.ENTER, at)
     }

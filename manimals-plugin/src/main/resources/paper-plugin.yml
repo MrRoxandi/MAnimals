@@ -36,6 +36,12 @@ dependencies:
       load: BEFORE
       required: false
 permissions:
+  manimals.starter:
+    description: Claim one starter cat with /animals starter
+    default: true
+  manimals.admin.grant:
+    description: Grant a companion to an online player
+    default: op
   manimals.animals:
     description: List and manage your own animals with /animals
     default: true
@@ -74,6 +80,7 @@ permissions:
     default: op
     children:
       manimals.admin.reload: true
+      manimals.admin.grant: true
       manimals.admin.validate: true
       manimals.admin.cosmetic: true
       manimals.admin.pack: true

@@ -47,7 +47,7 @@ internal class ManualRecall(
         if (!pending.add(id)) return RecallResult.BUSY
         try {
             val rules = settings() ?: return RecallResult.UNAVAILABLE
-            val animal = services.animals().loaded(id) ?: return missing(player, id)
+            val animal = services.animals().loaded(id) ?: return missing(player, id, acceptsRevision)
             if (animal.id != id) return RecallResult.STALE
             val body = services.control().body(animal) ?: return RecallResult.UNAVAILABLE
             if (!body.server.isOwnedByCurrentRegion(body)) return RecallResult.UNAVAILABLE
@@ -77,12 +77,33 @@ internal class ManualRecall(
     private fun missing(
         player: Player,
         id: UUID,
+        acceptsRevision: (Long) -> Boolean,
     ): RecallResult {
         val record = record(player.uniqueId, id) ?: return RecallResult.UNAVAILABLE
+        if (!acceptsRevision(record.revision)) return RecallResult.STALE
         if (record.status != OwnerStatus.STORED && reads.revision(id, player.uniqueId) == record.revision) {
             reads.detached(id, OwnerStatus.UNKNOWN)
         }
         return RecallResult.UNAVAILABLE
+    }
+
+    fun landing(
+        player: Player,
+        body: Mob,
+        animal: Animal,
+    ): Location? {
+        val here = player.location
+        val policy = services.profiles() ?: return null
+        val spec = services.species().get(animal.species) ?: return null
+        val guard = services.protection()
+
+        fun allowed(at: Location): Boolean =
+            policy.permits(animal.profile, ProfileAction.RECALL, at) &&
+                policy.permits(animal.profile, ProfileAction.ENTER, at) &&
+                policy.permits(animal.profile, ProfileAction.SPAWN, at)
+        if (!player.available() || player.isInsideVehicle || !here.available(player)) return null
+        if (!allowed(here) || guard?.permits(here, player) == false) return null
+        return Landing(body, spec, player, guard, ::allowed).find(here)
     }
 
     private inner class Request(

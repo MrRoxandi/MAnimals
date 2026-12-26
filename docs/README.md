@@ -30,6 +30,7 @@ Start with the [installation steps](../README.md#quick-start), then check the
 - [Animal memory, gestures and scars](features/roleplay.md)
 - [Professions, pack animals and working dogs](features/workers.md)
 - [Owners, access and limits](features/ownership.md)
+- [Starter cat, companion collection and shop grants](features/companions.md)
 - [Keeping an animal in an item](features/storage.md)
 - [Commands to a tame animal](features/pet-commands.md)
 - [Cosmetics](features/cosmetics.md)

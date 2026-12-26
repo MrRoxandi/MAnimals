@@ -1,6 +1,6 @@
 package dev.roxandi.manimals.modules.ownership
 
-import dev.roxandi.manimals.api.ModuleDataCodec
+import dev.roxandi.manimals.api.CompanionSection
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.modules.ownership.domain.OwnershipState
 import org.bukkit.NamespacedKey
@@ -8,9 +8,17 @@ import org.bukkit.persistence.PersistentDataContainer
 import org.bukkit.persistence.PersistentDataType
 import java.util.UUID
 
-internal object OwnershipData : ModuleDataCodec<OwnershipState> {
+internal object OwnershipData : CompanionSection<OwnershipState> {
     override val id = NamespacedId.of("ownership")
     override val version = 1
+
+    override fun assign(
+        value: OwnershipState?,
+        previous: UUID?,
+        owner: UUID,
+        trust: Double,
+        tick: Long,
+    ): OwnershipState = if (previous == owner && value != null) value else OwnershipState(name = value?.name)
 
     override fun encode(
         value: OwnershipState,

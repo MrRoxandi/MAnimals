@@ -99,6 +99,7 @@ public class TamingModule(
         previous: UUID,
         owner: UUID,
     ): Boolean {
+        if (services.companions()?.managed(animal.id) == true) return false
         val profile = control.profile(animal) ?: return false
         if (!profile.allows("ownership") || previous == owner || owner(animal) != previous) return false
         if (!AnimalTameEvent(animal, owner, "transfer").callEvent()) return false
@@ -169,6 +170,7 @@ public class TamingModule(
         animal: Animal,
         reason: String,
     ): Boolean {
+        if (services.companions()?.managed(animal.id) == true) return false
         val current = state(animal)?.takeIf { it.owner != null } ?: return false
         if (!control.writeData(animal, TamingData, TamingState(lastCheck = services.gameTick(), imprintDone = true))) {
             return false
@@ -243,7 +245,12 @@ public class TamingModule(
     private fun wild(
         animal: Animal,
         method: String,
-    ): TamingState? = if (allows(animal, method)) state(animal)?.takeIf { it.owner == null } else null
+    ): TamingState? =
+        if (allows(animal, method) && services.companions()?.managed(animal.id) != true) {
+            state(animal)?.takeIf { it.owner == null }
+        } else {
+            null
+        }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public fun struck(event: EntityDamageEvent) {

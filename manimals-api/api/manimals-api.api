@@ -392,19 +392,23 @@ public abstract class dev/roxandi/manimals/api/AnimalPreEvent : dev/roxandi/mani
 
 public final class dev/roxandi/manimals/api/AnimalProfile {
 	public static final field Companion Ldev/roxandi/manimals/api/AnimalProfile$Companion;
+	public fun <init> (Ldev/roxandi/manimals/api/AnimalProfile;ZLjava/lang/Integer;Z)V
 	public fun <init> (Ljava/lang/String;Ljava/util/Set;Ldev/roxandi/manimals/api/AnimalLifecycle;Ldev/roxandi/manimals/api/DamagePolicy;Ldev/roxandi/manimals/api/ForagePolicy;Ldev/roxandi/manimals/api/LodPolicy;ZZLjava/lang/Double;Ljava/util/Map;Ljava/lang/Double;Ljava/lang/Integer;Ljava/util/Set;)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/util/Set;Ldev/roxandi/manimals/api/AnimalLifecycle;Ldev/roxandi/manimals/api/DamagePolicy;Ldev/roxandi/manimals/api/ForagePolicy;Ldev/roxandi/manimals/api/LodPolicy;ZZLjava/lang/Double;Ljava/util/Map;Ljava/lang/Double;Ljava/lang/Integer;Ljava/util/Set;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun allows (Ljava/lang/String;)Z
+	public final fun getAllowAdoption ()Z
 	public final fun getAllowRecall ()Z
 	public final fun getCapabilities ()Ljava/util/Set;
 	public final fun getCommandTrust ()Ljava/util/Map;
 	public final fun getDamage ()Ldev/roxandi/manimals/api/DamagePolicy;
+	public final fun getDismissOnDeparture ()Z
 	public final fun getForage ()Ldev/roxandi/manimals/api/ForagePolicy;
 	public final fun getId ()Ljava/lang/String;
 	public final fun getLifecycle ()Ldev/roxandi/manimals/api/AnimalLifecycle;
 	public final fun getLod ()Ldev/roxandi/manimals/api/LodPolicy;
 	public final fun getMaxActivePerOwner ()Ljava/lang/Integer;
 	public final fun getPauseOffline ()Z
+	public final fun getRecoveryTicks ()Ljava/lang/Integer;
 	public final fun getSpecies ()Ljava/util/Set;
 	public final fun getStartTrust ()Ljava/lang/Double;
 	public final fun getWhistleTrust ()Ljava/lang/Double;
@@ -721,6 +725,126 @@ public final class dev/roxandi/manimals/api/ClipMarker {
 	public final fun getTick ()I
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/roxandi/manimals/api/CompanionEntry {
+	public synthetic fun <init> (Ljava/util/UUID;Ljava/util/UUID;Ljava/lang/String;Ljava/lang/String;Ldev/roxandi/manimals/api/CompanionStatus;JJLjava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/util/UUID;
+	public final fun component2 ()Ljava/util/UUID;
+	public final fun component3-bbE76sw ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ldev/roxandi/manimals/api/CompanionStatus;
+	public final fun component6 ()J
+	public final fun component7 ()J
+	public final fun component8 ()Ljava/lang/String;
+	public final fun copy-xO5zG2w (Ljava/util/UUID;Ljava/util/UUID;Ljava/lang/String;Ljava/lang/String;Ldev/roxandi/manimals/api/CompanionStatus;JJLjava/lang/String;)Ldev/roxandi/manimals/api/CompanionEntry;
+	public static synthetic fun copy-xO5zG2w$default (Ldev/roxandi/manimals/api/CompanionEntry;Ljava/util/UUID;Ljava/util/UUID;Ljava/lang/String;Ljava/lang/String;Ldev/roxandi/manimals/api/CompanionStatus;JJLjava/lang/String;ILjava/lang/Object;)Ldev/roxandi/manimals/api/CompanionEntry;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getId ()Ljava/util/UUID;
+	public final fun getOwner ()Ljava/util/UUID;
+	public final fun getProfile ()Ljava/lang/String;
+	public final fun getReadyAtTick ()J
+	public final fun getRevision ()J
+	public final fun getSpeciesId ()Ljava/lang/String;
+	public final fun getStatus ()Ldev/roxandi/manimals/api/CompanionStatus;
+	public final fun getVariant ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/roxandi/manimals/api/CompanionOutcome : java/lang/Enum {
+	public static final field ACTIVE_LIMIT Ldev/roxandi/manimals/api/CompanionOutcome;
+	public static final field BUSY Ldev/roxandi/manimals/api/CompanionOutcome;
+	public static final field CANCELLED Ldev/roxandi/manimals/api/CompanionOutcome;
+	public static final field COLLECTION_LIMIT Ldev/roxandi/manimals/api/CompanionOutcome;
+	public static final field CONFLICT Ldev/roxandi/manimals/api/CompanionOutcome;
+	public static final field COOLDOWN Ldev/roxandi/manimals/api/CompanionOutcome;
+	public static final field DENIED Ldev/roxandi/manimals/api/CompanionOutcome;
+	public static final field OK Ldev/roxandi/manimals/api/CompanionOutcome;
+	public static final field REPLAYED Ldev/roxandi/manimals/api/CompanionOutcome;
+	public static final field STALE Ldev/roxandi/manimals/api/CompanionOutcome;
+	public static final field UNAVAILABLE Ldev/roxandi/manimals/api/CompanionOutcome;
+	public static final field UNCERTAIN Ldev/roxandi/manimals/api/CompanionOutcome;
+	public static final field UNLOADED Ldev/roxandi/manimals/api/CompanionOutcome;
+	public static final field UNSAFE Ldev/roxandi/manimals/api/CompanionOutcome;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/roxandi/manimals/api/CompanionOutcome;
+	public static fun values ()[Ldev/roxandi/manimals/api/CompanionOutcome;
+}
+
+public abstract interface class dev/roxandi/manimals/api/CompanionOwnership {
+	public abstract fun inactive (Ldev/roxandi/manimals/api/OwnedAnimal;)V
+	public abstract fun landing (Lorg/bukkit/entity/Player;Lorg/bukkit/entity/Mob;Ldev/roxandi/manimals/api/Animal;)Lorg/bukkit/Location;
+}
+
+public abstract interface class dev/roxandi/manimals/api/CompanionRead {
+}
+
+public final class dev/roxandi/manimals/api/CompanionRead$Ready : dev/roxandi/manimals/api/CompanionRead {
+	public fun <init> (Ljava/util/List;)V
+	public final fun getEntries ()Ljava/util/List;
+}
+
+public final class dev/roxandi/manimals/api/CompanionRead$Unavailable : dev/roxandi/manimals/api/CompanionRead {
+	public static final field INSTANCE Ldev/roxandi/manimals/api/CompanionRead$Unavailable;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/roxandi/manimals/api/CompanionResult {
+	public fun <init> (Ldev/roxandi/manimals/api/CompanionOutcome;Ljava/util/UUID;Ldev/roxandi/manimals/api/RecallResult;)V
+	public synthetic fun <init> (Ldev/roxandi/manimals/api/CompanionOutcome;Ljava/util/UUID;Ldev/roxandi/manimals/api/RecallResult;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ldev/roxandi/manimals/api/CompanionOutcome;
+	public final fun component2 ()Ljava/util/UUID;
+	public final fun component3 ()Ldev/roxandi/manimals/api/RecallResult;
+	public final fun copy (Ldev/roxandi/manimals/api/CompanionOutcome;Ljava/util/UUID;Ldev/roxandi/manimals/api/RecallResult;)Ldev/roxandi/manimals/api/CompanionResult;
+	public static synthetic fun copy$default (Ldev/roxandi/manimals/api/CompanionResult;Ldev/roxandi/manimals/api/CompanionOutcome;Ljava/util/UUID;Ldev/roxandi/manimals/api/RecallResult;ILjava/lang/Object;)Ldev/roxandi/manimals/api/CompanionResult;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getId ()Ljava/util/UUID;
+	public final fun getOutcome ()Ldev/roxandi/manimals/api/CompanionOutcome;
+	public final fun getRecall ()Ldev/roxandi/manimals/api/RecallResult;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class dev/roxandi/manimals/api/CompanionSection : dev/roxandi/manimals/api/ModuleDataCodec {
+	public abstract fun assign (Ljava/lang/Object;Ljava/util/UUID;Ljava/util/UUID;DJ)Ljava/lang/Object;
+}
+
+public final class dev/roxandi/manimals/api/CompanionSection$DefaultImpls {
+	public static fun getPriority (Ldev/roxandi/manimals/api/CompanionSection;)I
+}
+
+public final class dev/roxandi/manimals/api/CompanionStatus : java/lang/Enum {
+	public static final field ACTIVE Ldev/roxandi/manimals/api/CompanionStatus;
+	public static final field AT_HOME Ldev/roxandi/manimals/api/CompanionStatus;
+	public static final field DECEASED Ldev/roxandi/manimals/api/CompanionStatus;
+	public static final field DISMISSED Ldev/roxandi/manimals/api/CompanionStatus;
+	public static final field PENDING Ldev/roxandi/manimals/api/CompanionStatus;
+	public static final field RECOVERING Ldev/roxandi/manimals/api/CompanionStatus;
+	public static final field UNKNOWN Ldev/roxandi/manimals/api/CompanionStatus;
+	public static final field UNLOADED Ldev/roxandi/manimals/api/CompanionStatus;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/roxandi/manimals/api/CompanionStatus;
+	public static fun values ()[Ldev/roxandi/manimals/api/CompanionStatus;
+}
+
+public abstract interface class dev/roxandi/manimals/api/Companions {
+	public abstract fun activate (Lorg/bukkit/entity/Player;Ljava/util/UUID;)Ljava/util/concurrent/CompletionStage;
+	public abstract fun adopt (Lorg/bukkit/entity/Player;Ljava/util/UUID;Ljava/lang/String;)Ljava/util/concurrent/CompletionStage;
+	public abstract fun dismiss (Lorg/bukkit/entity/Player;Ljava/util/UUID;)Ljava/util/concurrent/CompletionStage;
+	public abstract fun getOwned (Ljava/util/UUID;)Ljava/util/concurrent/CompletionStage;
+	public fun grant (Lorg/bukkit/entity/Player;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/util/concurrent/CompletionStage;
+	public abstract fun grant-MUPRBG8 (Lorg/bukkit/entity/Player;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/util/concurrent/CompletionStage;
+	public abstract fun managed (Ljava/util/UUID;)Z
+	public abstract fun recall (Lorg/bukkit/entity/Player;Ljava/util/UUID;)Ljava/util/concurrent/CompletionStage;
+	public abstract fun reserved (Ljava/util/UUID;)I
+	public abstract fun transfer (Lorg/bukkit/entity/Player;Ljava/util/UUID;Lorg/bukkit/entity/Player;)Ljava/util/concurrent/CompletionStage;
+}
+
+public final class dev/roxandi/manimals/api/Companions$DefaultImpls {
+	public static fun grant (Ldev/roxandi/manimals/api/Companions;Lorg/bukkit/entity/Player;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/util/concurrent/CompletionStage;
 }
 
 public final class dev/roxandi/manimals/api/CompiledBreed {
@@ -1398,6 +1522,7 @@ public final class dev/roxandi/manimals/api/LodPolicy : java/lang/Enum {
 public abstract interface class dev/roxandi/manimals/api/MAnimals {
 	public abstract fun animals ()Ldev/roxandi/manimals/api/Animals;
 	public abstract fun card ()Ldev/roxandi/manimals/api/CardSettings;
+	public fun companions ()Ldev/roxandi/manimals/api/Companions;
 	public abstract fun control ()Ldev/roxandi/manimals/api/AnimalControl;
 	public fun cosmeticCatalog ()Ljava/util/Map;
 	public fun cosmetics ()Ldev/roxandi/manimals/api/Cosmetics;
@@ -1425,6 +1550,7 @@ public abstract interface class dev/roxandi/manimals/api/MAnimals {
 }
 
 public final class dev/roxandi/manimals/api/MAnimals$DefaultImpls {
+	public static fun companions (Ldev/roxandi/manimals/api/MAnimals;)Ldev/roxandi/manimals/api/Companions;
 	public static fun cosmeticCatalog (Ldev/roxandi/manimals/api/MAnimals;)Ljava/util/Map;
 	public static fun cosmetics (Ldev/roxandi/manimals/api/MAnimals;)Ldev/roxandi/manimals/api/Cosmetics;
 	public static fun gameTick (Ldev/roxandi/manimals/api/MAnimals;)J
@@ -1699,6 +1825,20 @@ public final class dev/roxandi/manimals/api/Ownership$DefaultImpls {
 	public static fun ownedState (Ldev/roxandi/manimals/api/Ownership;Ljava/util/UUID;)Ldev/roxandi/manimals/api/OwnerRead;
 	public static fun recall (Ldev/roxandi/manimals/api/Ownership;Ljava/util/UUID;Lorg/bukkit/entity/Player;Lkotlin/jvm/functions/Function1;)V
 	public static synthetic fun summon$default (Ldev/roxandi/manimals/api/Ownership;Ljava/util/UUID;Lorg/bukkit/entity/Player;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
+}
+
+public final class dev/roxandi/manimals/api/OwnershipChanged : org/bukkit/event/Event {
+	public static final field Companion Ldev/roxandi/manimals/api/OwnershipChanged$Companion;
+	public fun <init> (Ljava/util/UUID;Ljava/util/UUID;Ljava/util/UUID;)V
+	public static final fun getHandlerList ()Lorg/bukkit/event/HandlerList;
+	public fun getHandlers ()Lorg/bukkit/event/HandlerList;
+	public final fun getId ()Ljava/util/UUID;
+	public final fun getOwner ()Ljava/util/UUID;
+	public final fun getPrevious ()Ljava/util/UUID;
+}
+
+public final class dev/roxandi/manimals/api/OwnershipChanged$Companion {
+	public final fun getHandlerList ()Lorg/bukkit/event/HandlerList;
 }
 
 public abstract interface class dev/roxandi/manimals/api/OwnershipLifecycle {

@@ -57,7 +57,9 @@ class ServerDatabaseTest {
     }
 
     private fun verify(settings: DatabaseSettings) {
+        checkNotNull(Database.open(settings, folder, migrations = Migrator.ALL.take(4))).use(::snapshot)
         val database = checkNotNull(Database.open(settings, folder))
+        verifyCompanions(database)
         snapshot(database)
         val pedigree = SqlPedigree(database)
         val s = UUID.randomUUID()

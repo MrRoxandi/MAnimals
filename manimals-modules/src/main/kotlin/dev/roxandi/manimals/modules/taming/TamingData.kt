@@ -1,6 +1,6 @@
 package dev.roxandi.manimals.modules.taming
 
-import dev.roxandi.manimals.api.ModuleDataCodec
+import dev.roxandi.manimals.api.CompanionSection
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.modules.taming.domain.TamingState
 import org.bukkit.NamespacedKey
@@ -8,9 +8,26 @@ import org.bukkit.persistence.PersistentDataContainer
 import org.bukkit.persistence.PersistentDataType
 import java.util.UUID
 
-internal object TamingData : ModuleDataCodec<TamingState> {
+internal object TamingData : CompanionSection<TamingState> {
     override val id = NamespacedId.of("taming")
     override val version = 1
+
+    override fun assign(
+        value: TamingState?,
+        previous: UUID?,
+        owner: UUID,
+        trust: Double,
+        tick: Long,
+    ): TamingState? {
+        if (value?.owner != previous) return null
+        return (value ?: TamingState()).copy(
+            owner = owner,
+            trust = if (previous == null) trust else checkNotNull(value).trust,
+            lastCheck = tick,
+            absentSince = -1,
+            imprintDone = true,
+        )
+    }
 
     override fun encode(
         value: TamingState,

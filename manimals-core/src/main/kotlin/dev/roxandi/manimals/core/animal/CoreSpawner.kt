@@ -149,6 +149,75 @@ public class CoreSpawner(
             is BodySpec.Carrier -> CARRIER_TYPE
         }
 
+    internal fun prepare(
+        spec: CompiledSpecies,
+        at: Location,
+        bodies: CompanionBodies,
+        id: UUID,
+        assign: (Individual, Mob) -> Individual?,
+    ): Pair<Individual, Mob>? {
+        val body = emptyBody(spec, at, bodies)
+        val data = assign(roll(id, spec, null).coloured(spec), body) ?: return null
+        codec.write(body.persistentDataContainer, data)
+        return data to body
+    }
+
+    internal fun emptyBody(
+        spec: CompiledSpecies,
+        at: Location,
+        bodies: CompanionBodies,
+    ): Mob =
+        bodies.create(at, bodyClass(spec.body)).apply {
+            removeWhenFarAway = false
+            (spec.body as? BodySpec.Carrier)?.let { dressCarrier(this, it) }
+        }
+
+    /** A new grant has no checkpoint yet. Dismissed and recovering animals are restores. */
+    @Suppress("ReturnCount", "TooGenericExceptionCaught")
+    internal fun activate(
+        data: Individual,
+        body: Mob,
+        at: Location,
+        bodies: CompanionBodies,
+        valid: () -> Boolean,
+    ): Boolean {
+        val request =
+            AnimalSpawn(
+                data.id,
+                data.species,
+                data.profile.id,
+                data.breed,
+                SpawnCause.API,
+                at.world.uid,
+                at.x,
+                at.y,
+                at.z,
+            ).takeIf { data.seenAt == null }
+
+        fun denied(reason: SpawnFailure): Boolean {
+            request?.failed(reason)
+            return false
+        }
+        try {
+            if (request != null && !AnimalSpawnRequest(request).callEvent()) return denied(SpawnFailure.VETO)
+            val spec = species.get(data.species) ?: return denied(SpawnFailure.INVALID)
+            if (!bodyClass(
+                    spec.body,
+                ).isInstance(body) || profiles?.resolve(data.profile.id, spec.id) !== data.profile ||
+                !valid()
+            ) {
+                return denied(SpawnFailure.STALE)
+            }
+            if (!bodies.place(body, at)) return denied(SpawnFailure.CANCELLED)
+            if (body.isValid) onSpawned(body)
+        } catch (failure: RuntimeException) {
+            request?.failed(SpawnFailure.ERROR)
+            throw failure
+        }
+        if (request != null) AnimalSpawned(request, body.uniqueId).callEvent()
+        return true
+    }
+
     @Suppress("ReturnCount", "LongParameterList", "TooGenericExceptionCaught")
     private fun attempt(
         species: NamespacedId,

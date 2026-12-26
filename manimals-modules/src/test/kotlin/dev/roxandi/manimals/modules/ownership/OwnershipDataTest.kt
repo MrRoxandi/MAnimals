@@ -10,6 +10,16 @@ import org.mockbukkit.mockbukkit.entity.HorseMock
 import java.util.UUID
 
 class OwnershipDataTest {
+    @Test
+    fun `promotion retains owner grants and transfer clears only access`() {
+        val owner = UUID(1, 2)
+        val next = UUID(2, 1)
+        val state = OwnershipState(mapOf(next to setOf("feed")), "Milo")
+        assertEquals(OwnershipState(), OwnershipData.assign(null, null, owner, 10.0, 0))
+        assertEquals(state, OwnershipData.assign(state, owner, owner, 10.0, 0))
+        assertEquals(OwnershipState(name = "Milo"), OwnershipData.assign(state, owner, next, 10.0, 0))
+    }
+
     @AfterEach
     fun stop() {
         MockBukkit.unmock()

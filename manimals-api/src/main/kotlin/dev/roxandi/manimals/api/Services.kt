@@ -47,6 +47,9 @@ public interface MAnimals {
     /** The configured ownership module, if enabled. */
     public fun ownership(): Ownership? = null
 
+    /** Durable companion collections, if configured. */
+    public fun companions(): Companions? = null
+
     /** The stored index of owned animals; null when the database is off. */
     public fun ownerIndex(): OwnerIndex? = null
 

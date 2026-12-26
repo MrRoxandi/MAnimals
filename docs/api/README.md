@@ -25,6 +25,9 @@ off the add-on classpath. Install the shaded MAnimals jar and the jar from
   When `api.profiles()` is available, `AnimalProfiles.restrict` installs a synchronous veto.
   Close its handle on disable. Check `permits(profile, action, location)` on the location's
   owning thread before acting. A location check cannot grant a missing capability.
+  For [companion grants and adoption](../features/companions.md#shops-and-population-addons),
+  use `api.companions()`. Java callers can pass a qualified string such as `"manimals:cat"`
+  to `grant` and read `CompanionEntry.getSpeciesId()`.
 - **Content packs:** use YAML to combine existing types and behaviors. A pack that references
   a compiled state needs the plugin providing it installed at startup.
 - **Compiled modules:** implement `AnimalAddon` on the main plugin class to supply a new
