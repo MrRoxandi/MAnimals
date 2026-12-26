@@ -8,6 +8,8 @@ import dev.roxandi.manimals.api.ContentSnapshot
 import dev.roxandi.manimals.api.GuiTab
 import dev.roxandi.manimals.api.MAnimals
 import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.api.OwnerRead
+import dev.roxandi.manimals.api.OwnerStatus
 import dev.roxandi.manimals.api.Registries
 import me.devnatan.inventoryframework.ViewFrame
 import net.kyori.adventure.text.Component
@@ -90,8 +92,9 @@ public class AnimalCard(
         val animal = services.animals().get(event.rightClicked)?.takeIf { it.profile.allows("card") } ?: return
         val actor = services.identities()?.session(player.uniqueId)
         if (actor?.allows(animal.id) != false) {
-            val data = card(animal, player, item, event.rightClicked.uniqueId)
-            request(player, animal.id, data.copy(actor = actor))
+            card(animal, player, item, event.rightClicked.uniqueId)?.let { data ->
+                request(player, animal.id, data.copy(actor = actor))
+            }
         }
     }
 
@@ -100,13 +103,18 @@ public class AnimalCard(
         player: Player,
         item: Material,
         entity: UUID,
-    ): CardData {
-        val exact = item == Material.SPYGLASS || player.hasPermission(BREEDER)
+    ): CardData? {
+        val owner = services.taming()?.owner(animal)
+        val revision = owner?.let { services.ownerRevision(it, animal.id) ?: return null }
+        val permissions = mutableSetOf<String>()
+        if (item != Material.SPYGLASS && player.hasPermission(BREEDER)) permissions += BREEDER
+        if (player.hasPermission(VET)) permissions += VET
+        val exact = item == Material.SPYGLASS || BREEDER in permissions
         val species = services.species().get(animal.species)
         val skins = services.skins()?.takeIf { animal.profile.allows("skins") }?.available(animal, player)
         val lines =
             mapOf(
-                "state" to stateLines(animal, player),
+                "state" to stateLines(animal, player, permissions),
                 "skins" to
                     skins
                         ?.let { ids ->
@@ -120,7 +128,7 @@ public class AnimalCard(
                 "genes" to geneLines(animal.genes, species?.genes.orEmpty(), animal.traits, exact),
             )
         val name = species?.name?.let { services.texts().line(it, player) } ?: animal.species.path
-        return CardData(name, lines, entity, animal.profile, animal.id)
+        return CardData(name, lines, entity, animal.profile, animal.id, permissions, owner, revision)
     }
 
     @EventHandler
@@ -131,6 +139,7 @@ public class AnimalCard(
     private fun stateLines(
         animal: Animal,
         player: Player,
+        permissions: MutableSet<String>,
     ): List<CardLine> =
         registries.guiTabs
             .all()
@@ -143,6 +152,7 @@ public class AnimalCard(
                 }
             }.sortedWith(compareBy<GuiTab> { it.slot }.thenBy { it.id.value })
             .flatMap { tab ->
+                tab.permission?.let(permissions::add)
                 val values = tab.values(animal)
                 listOf(CardLine(tab.title)) + tab.lines.map { CardLine(it, values) }
             }
@@ -154,7 +164,7 @@ public class AnimalCard(
     ) {
         val token = Any()
         val viewer = player.uniqueId
-        val diagnoses = player.hasPermission("manimals.vet")
+        val diagnoses = VET in data.permissions
         pending[viewer] = token
         val pedigree = services.pedigree()?.takeIf { data.visible("pedigree") || data.visible("journal") }
         if (pedigree == null) {
@@ -225,6 +235,16 @@ public class AnimalCard(
 }
 
 private const val BREEDER = "manimals.card.breeder"
+private const val VET = "manimals.vet"
+
+private fun MAnimals.ownerRevision(
+    owner: UUID,
+    id: UUID,
+): Long? =
+    (ownership()?.ownedState(owner) as? OwnerRead.Ready)
+        ?.list
+        ?.find { it.entry.id == id && it.entry.owner == owner && it.status == OwnerStatus.ACTIVE }
+        ?.revision
 
 internal data class CardData(
     val name: String,
@@ -232,6 +252,9 @@ internal data class CardData(
     val entity: UUID? = null,
     val profile: AnimalProfile = AnimalProfile.LEGACY,
     val id: UUID? = null,
+    val permissions: Set<String> = emptySet(),
+    val owner: UUID? = null,
+    val revision: Long? = null,
     val actor: ActorSession? = null,
 ) {
     fun current(
@@ -240,8 +263,11 @@ internal data class CardData(
     ): Boolean {
         if (id == null) return true
         val valid = actor == null || (actor.account == player.uniqueId && actor.allows(id))
-        return valid && services.companions()?.changing(id) != true &&
-            (services.profiles() == null || services.animals().loaded(id)?.profile === profile)
+        val live = services.animals().loaded(id)
+        return valid && permissions.all(player::hasPermission) && services.companions()?.changing(id) != true &&
+            (services.profiles() == null || live?.profile === profile) &&
+            live?.let { services.taming()?.owner(it) } == owner &&
+            (owner == null || services.ownerRevision(owner, id) == revision)
     }
 
     fun visible(section: String): Boolean =

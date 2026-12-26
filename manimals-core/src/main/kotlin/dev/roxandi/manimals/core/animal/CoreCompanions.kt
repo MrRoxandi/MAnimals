@@ -683,23 +683,25 @@ internal class CoreCompanions(
             return
         }
         records(player.uniqueId).orEmpty().filter { it.status == OwnerStatus.ACTIVE }.forEach {
-            followTravel(player, to, it.entry.id)
+            followTravel(player, to, it)
         }
     }
 
     private fun followTravel(
         player: Player,
         to: Location,
-        id: UUID,
+        selected: OwnerRecord,
     ) {
-        val row = ledger.rows[id] ?: return
+        val id = selected.entry.id
+        val row = ledger.rows[id]
+        if (row?.owner != player.uniqueId || row.state != PetState.ACTIVE || changing(id)) return
         val binding = binder.binding(id) ?: return
         val revision = core.revision
-        if (row.owner != player.uniqueId || row.state != PetState.ACTIVE || changing(id)) return
         val actor = identities.session(player.uniqueId)
         if (!actor.allows(id)) return
         core.scheduler.runOnEntityLater(player, 1) {
             if (core.revision != revision || !player.current() || player.location != to) return@runOnEntityLater
+            if (selected !in records(player.uniqueId).orEmpty()) return@runOnEntityLater
             if (!actor.current()) return@runOnEntityLater
             if (ledger.rows[id] === row && binder.binding(id) === binding && !changing(id)) recall(player, id)
         }

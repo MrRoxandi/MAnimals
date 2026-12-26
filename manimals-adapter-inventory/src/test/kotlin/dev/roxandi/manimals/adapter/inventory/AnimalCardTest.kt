@@ -12,6 +12,7 @@ import dev.roxandi.manimals.api.CosmeticSlotSpec
 import dev.roxandi.manimals.api.Cosmetics
 import dev.roxandi.manimals.api.Gene
 import dev.roxandi.manimals.api.GeneSpec
+import dev.roxandi.manimals.api.GuiTab
 import dev.roxandi.manimals.api.JournalEntry
 import dev.roxandi.manimals.api.JournalKind
 import dev.roxandi.manimals.api.MAnimals
@@ -156,6 +157,50 @@ class AnimalCardTest {
         assertEquals(listOf("gui.card.journal.disease", "gui.card.journal.birth"), lines.map(CardLine::key))
         assertEquals("<red>", lines.first().values.getValue("detail"))
         assertEquals("—", journalLines(entries, diagnoses = false).first().values.getValue("detail"))
+    }
+
+    @Test
+    fun `delayed chat discards revoked diagnoses breeder access and private tabs`() {
+        val server = MockBukkit.mock()
+        val plugin = MockBukkit.createMockPlugin()
+        val player = server.addPlayer()
+        val animal = server.addPlayer()
+        player.isSneaking = true
+        val later = ArrayDeque<() -> Unit>()
+        val tabs = CoreRegistries {}
+        tabs.guiTabs.register(
+            object : GuiTab {
+                override val id = NamespacedId.of("private")
+                override val slot = 1
+                override val permission = "test.private"
+                override val icon = "minecraft:book"
+                override val title = "confidential"
+                override val lines = emptyList<String>()
+
+                override fun values(animal: Animal) = emptyMap<String, String>()
+            },
+        )
+        checkNotNull(Database.open(DatabaseSettings(), folder.toPath())).use { db ->
+            val pedigree = SqlPedigree(db)
+            pedigree.note(animal.uniqueId, 1, JournalKind.DISEASE, "influenza")
+            val services = CardServices(pedigree)
+            val card = AnimalCard(plugin, services, { it() }, { _, show -> later.add(show) }, { error(it) })
+            card.onLoad(tabs)
+            val permissions = player.addAttachment(plugin)
+            val required = listOf("manimals.vet", "manimals.card.breeder", "test.private")
+            required.forEach { permissions.setPermission(it, true) }
+
+            fun chat(revoke: String? = null): String {
+                card.clicked(PlayerInteractEntityEvent(player, animal))
+                if (revoke != null) permissions.setPermission(revoke, false)
+                later.removeFirst().invoke()
+                if (revoke != null) permissions.setPermission(revoke, true)
+                return generateSequence(player::nextMessage).joinToString("\n")
+            }
+            val full = chat()
+            assertTrue("influenza" in full && "0.31" in full && "confidential" in full)
+            assertEquals(emptyList<String>(), required.filter { chat(it).isNotEmpty() })
+        }
     }
 
     @Test
@@ -338,6 +383,7 @@ class AnimalCardTest {
                 }
             card.onEnable(snapshot)
             try {
+                val permission = player.addAttachment(plugin, "manimals.vet", true)
                 card.clicked(PlayerInteractEntityEvent(player, animal))
                 later.removeFirst().invoke()
                 assertEquals(36, player.openInventory.topInventory.size)
@@ -357,6 +403,10 @@ class AnimalCardTest {
                 click(player, 22)
                 later.removeFirst().invoke()
                 assertEquals(36, player.openInventory.topInventory.size)
+                click(player, 31)
+                permission.setPermission("manimals.vet", false)
+                later.removeFirst().invoke()
+                assertEquals(InventoryType.CRAFTING, player.openInventory.type)
             } finally {
                 card.onDisable()
             }
@@ -511,6 +561,7 @@ private class CardServices(
                 when (key) {
                     "species.horse.name" -> "Translated horse"
                     "gui.card.chat" -> values.getValue("name")
+                    "gui.card.journal.disease" -> values.getValue("detail")
                     else -> "$key ${values["value"].orEmpty()}"
                 }
         }

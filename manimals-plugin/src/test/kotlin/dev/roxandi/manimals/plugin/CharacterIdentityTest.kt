@@ -8,9 +8,12 @@ import dev.roxandi.manimals.api.CharacterIdentity
 import dev.roxandi.manimals.api.CompanionOutcome
 import dev.roxandi.manimals.api.CompanionRead
 import dev.roxandi.manimals.api.IdentityProvider
+import dev.roxandi.manimals.api.OwnerStatus
+import dev.roxandi.manimals.api.OwnershipLifecycle
 import dev.roxandi.manimals.api.PetCommandExecution
 import dev.roxandi.manimals.api.PetCommandResult
 import dev.roxandi.manimals.api.ProfileAction
+import dev.roxandi.manimals.api.RecallResult
 import dev.roxandi.manimals.core.animal.Individual
 import dev.roxandi.manimals.core.command.MaCommands
 import org.bukkit.Location
@@ -47,6 +50,61 @@ internal class CharacterIdentityTest : CompanionFixture() {
 
     private fun visible() =
         (identities.session(player.uniqueId).companions().await() as CompanionRead.Ready).entries.map { it.id }
+
+    @Test
+    fun `missing scoped body stays unloaded when another character tries recall or summon`() {
+        identities.register(provider)
+        switch(first)
+        val id = grant("unloaded").id
+        assertEquals(CompanionOutcome.OK, pets.activate(player, id).await().outcome)
+        binder.release(checkNotNull(core.control().body(checkNotNull(binder.loaded(id)))))
+        val unloaded = observation()
+        assertEquals(OwnerStatus.UNLOADED, unloaded.status)
+        val ownership = checkNotNull(core.ownership())
+        switch(second)
+        var result: RecallResult? = null
+        ownership.recall(id, player) { result = it }
+        assertEquals(unloaded, observation())
+        assertEquals(RecallResult.DENIED, result)
+        var summoned: Boolean? = null
+        ownership.summon(id, player) { summoned = it }
+        drain()
+        assertEquals(false, summoned)
+        assertEquals(unloaded, observation())
+        switch(first)
+        ownership.recall(id, player) { result = it }
+        assertEquals(RecallResult.UNAVAILABLE, result)
+        assertEquals(OwnerStatus.UNKNOWN, observation().status)
+    }
+
+    @Test
+    fun `travel rejects a new active observation for the same body and character`() {
+        plugin.dataFolder.resolve("config.yml").writeText("whistle: {on_travel: true}")
+        assertFalse(core.reload().failed)
+        identities.register(provider)
+        switch(first)
+        val id = grant("observation").id
+        assertEquals(CompanionOutcome.OK, pets.activate(player, id).await().outcome)
+        val animal = checkNotNull(binder.loaded(id))
+        val body = checkNotNull(core.control().body(animal))
+        val origin = body.location
+        val from = player.location
+        world.getBlockAt(12, 99, 10).type = Material.STONE
+        player.teleport(Location(world, 12.5, 100.0, 8.5))
+        var calls = 0
+        onRecall = { calls++ }
+        val revision = observation().revision
+        PlayerTeleportEvent(player, from, player.location).callEvent()
+        (core.ownership() as OwnershipLifecycle).bound(animal)
+        assertTrue(observation().revision != revision)
+        assertEquals(OwnerStatus.ACTIVE, observation().status)
+        drain()
+        assertEquals(0, calls)
+        assertEquals(origin, body.location)
+        PlayerTeleportEvent(player, from, player.location).callEvent()
+        drain()
+        assertEquals(1, calls)
+    }
 
     @Test
     fun `queued orders and recall callbacks retain the submitting session`() {
@@ -185,6 +243,12 @@ internal class CharacterIdentityTest : CompanionFixture() {
         click()
         pending.removeFirst().invoke()
         assertTrue(messages().isNotEmpty())
+        click()
+        val revision = observation().revision
+        (core.ownership() as OwnershipLifecycle).bound(animal)
+        assertTrue(observation().revision != revision)
+        pending.removeFirst().invoke()
+        assertTrue(messages().isEmpty())
         click()
         commands.animals(player, listOf("pets"))
         switch(second)
