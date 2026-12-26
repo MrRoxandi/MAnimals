@@ -1,6 +1,12 @@
 package dev.roxandi.manimals.core.content
 
+import dev.roxandi.manimals.core.behavior.BehaviorContent
+import dev.roxandi.manimals.core.behavior.coreBehaviorRegistries
+import dev.roxandi.manimals.core.registry.CoreRegistries
+import dev.roxandi.manimals.core.species.SpeciesCompiler
+import dev.roxandi.manimals.engine.config.DiagnosticCode
 import dev.roxandi.manimals.engine.config.GAME_VALUES
+import dev.roxandi.manimals.testkit.VirtualClock
 import dev.roxandi.quill.core.ScalarNode
 import dev.roxandi.quill.core.SchemaRegistry
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -56,6 +62,59 @@ class ContentPacksTest {
             dataRoot = root,
             plugins = { mapOf("manimals" to "0.4.0", "craftengine" to "1.0", "BetterModel" to "3.8.0") },
         )
+
+    @Test
+    fun `movement targets with and without the at sign warn in legacy packs and fail in strict packs`() {
+        val states = CoreRegistries().behaviorStates
+        val loader =
+            ContentLoader(
+                emptyList(),
+                SchemaRegistry(GAME_VALUES, hasFeature = { false }),
+                compiler = SpeciesCompiler(),
+                behaviors =
+                    BehaviorContent(
+                        { inert, hasPlugin -> coreBehaviorRegistries(states, inert, hasPlugin) },
+                        VirtualClock(),
+                        { false },
+                        { null },
+                    ) {},
+                dataRoot = root,
+            )
+        val moves = listOf("move_to", "look_at", "follow", "flee", "stop", "eat")
+        for ((id, target) in listOf("plain" to "rider", "prefixed" to "@rider")) {
+            pack(id)
+            val actions = moves.joinToString { "'$it{target=$target}'" }
+            write(
+                "$id/species/horse.yml",
+                """
+                body: { type: HORSE, movement: ground }
+                behavior:
+                  regions:
+                    activity:
+                      states:
+                        idle:
+                          goal: follow{target=$target}
+                          on_enter: [$actions, 'goal{name=follow,target=$target}', 'follow{target=@owner}']
+                          after: 1h -> idle
+                """.trimIndent(),
+            )
+        }
+        val legacy = loader.reload()
+        assertFalse(legacy.failed, legacy.diagnostics.toString())
+        pack("plain", "strict: true")
+        pack("prefixed", "strict: true")
+        val strict = loader.validate()
+        val expected = listOf(legacy to DiagnosticCode.RESERVED_WORD, strict to DiagnosticCode.UNKNOWN_ACTION)
+        for (id in listOf("plain", "prefixed")) {
+            val path = "packs/$id/species/horse.yml"
+            for ((report, code) in expected) {
+                val issues = report.diagnostics.filter { it.pos.file == path && it.code == code }
+                assertEquals(moves.size + 2, issues.size, "$id $code: ${report.diagnostics}")
+                assertTrue(issues.all { "\"@rider\"" in it.message && it.pos.line > 1 })
+            }
+        }
+        assertTrue(strict.failed)
+    }
 
     @Test
     fun `strict words follow the plugin minimum separately from the pack version`() {

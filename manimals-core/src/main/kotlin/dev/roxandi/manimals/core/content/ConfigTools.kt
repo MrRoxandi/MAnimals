@@ -59,6 +59,7 @@ private val requiredModules =
         "Mechanics" to
             mapOf(
                 "need" to "needs",
+                "throw_rider" to "riding",
                 "emotion" to "emotions",
                 "eat" to "feeding",
                 "animation" to "animation",
@@ -68,7 +69,7 @@ private val requiredModules =
         "Targeters" to
             mapOf(
                 "owner" to "taming",
-                "home" to "ownership",
+                "home" to "stations (legacy), ownership (named profiles)",
                 "herd" to "herd",
                 "leader" to "herd",
                 "station" to "stations",
