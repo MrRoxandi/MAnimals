@@ -55,14 +55,24 @@ internal class ProductListener(
         }
     }
 
-    // Only profiles without RP routing may fall back to Paper's native leash handling.
+    // RP owns attachment. Paper handles removal and its cancellable unleash event.
     private fun nativeLead(
         event: PlayerInteractEntityEvent,
         item: ItemStack,
         animal: Individual,
     ): Boolean {
         val cat = event.rightClicked as? Cat ?: return false
-        val lead = item.type == Material.LEAD || (item.type.isAir && cat.isLeashed)
-        return lead && animals.companionLifecycle?.nativeLead(animal, event.player) == true
+        val player = event.player
+        val type = item.type
+
+        fun matches() =
+            when {
+                type.isAir -> cat.isLeashed && cat.leashHolder === player
+                type == Material.LEAD -> !animal.profile.allows("rp-interactions") && !cat.isLeashed
+                else -> false
+            }
+
+        return matches() && animals.companionLifecycle?.nativeLead(animal, cat, player) == true &&
+            player.inventory.itemInMainHand.type == type && matches()
     }
 }

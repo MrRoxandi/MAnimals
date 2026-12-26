@@ -150,11 +150,20 @@ internal abstract class CompanionFixture : CompanionBodies {
 
     protected fun body() =
         object : CatMock(server, UUID.randomUUID()) {
+            private var tether: Entity? = null
+
             override fun getWidth() = 0.6
 
             override fun getHeight() = 0.8
 
-            override fun isLeashed() = false
+            override fun isLeashed() = tether != null
+
+            override fun getLeashHolder(): Entity = checkNotNull(tether)
+
+            override fun setLeashHolder(holder: Entity?): Boolean {
+                tether = holder
+                return true
+            }
 
             override fun setRemoveWhenFarAway(remove: Boolean) = Unit
         }
@@ -354,6 +363,58 @@ internal class CompanionGestureTest : CompanionFixture() {
             """.trimIndent(),
         )
         enable()
+    }
+
+    @Test
+    fun `RP leash attachment allows native empty hand removal before dismissal`() {
+        val id = grant("detach").id
+        assertEquals(CompanionOutcome.OK, pets.activate(player, id).await().outcome)
+        val cat = checkNotNull(core.control().body(checkNotNull(binder.loaded(id))))
+        player.addAttachment(plugin, "cat.leash", true)
+        player.inventory.setItemInMainHand(ItemStack(Material.LEAD, 2))
+        player.isSneaking = true
+        assertFalse(PlayerInteractEntityEvent(player, cat).callEvent())
+        player.isSneaking = false
+        assertEquals(player, cat.leashHolder)
+        assertEquals(1, player.inventory.itemInMainHand.amount)
+        assertEquals(CompanionOutcome.DENIED, pets.dismiss(player, id).await().outcome)
+        player.inventory.setItemInMainHand(ItemStack(Material.AIR))
+        val veto = PlayerInteractEntityEvent(player, cat)
+        veto.isCancelled = true
+        assertFalse(veto.callEvent())
+        core.profiles().restrict { _, action, _ -> action != ProfileAction.CHANGE }.use {
+            assertFalse(PlayerInteractEntityEvent(player, cat).callEvent())
+        }
+        assertFalse(PlayerInteractEntityEvent(player, cat, EquipmentSlot.OFF_HAND).callEvent())
+        assertTrue(PlayerInteractEntityEvent(player, cat).callEvent())
+        assertEquals(player, cat.leashHolder)
+        // MockBukkit does not run Paper's native interaction after the event.
+        assertTrue(cat.setLeashHolder(null))
+        assertFalse(PlayerInteractEntityEvent(player, cat).callEvent())
+        assertEquals(CompanionOutcome.OK, pets.dismiss(player, id).await().outcome)
+        assertEquals(CompanionStatus.DISMISSED, collection().single().status)
+    }
+
+    @Test
+    fun `empty hand removal requires a current owner who still holds the lead`() {
+        val id = grant("holder").id
+        assertEquals(CompanionOutcome.OK, pets.activate(player, id).await().outcome)
+        val cat = checkNotNull(core.control().body(checkNotNull(binder.loaded(id))))
+        assertFalse(PlayerInteractEntityEvent(player, cat).callEvent())
+        assertTrue(cat.setLeashHolder(other))
+        assertFalse(PlayerInteractEntityEvent(player, cat).callEvent())
+        assertFalse(PlayerInteractEntityEvent(other, cat).callEvent())
+        assertTrue(cat.setLeashHolder(player))
+        val deny = player.addAttachment(plugin, "manimals.animals", false)
+        assertFalse(PlayerInteractEntityEvent(player, cat).callEvent())
+        player.removeAttachment(deny)
+        val restriction =
+            core.profiles().restrict { _, action, _ ->
+                if (action == ProfileAction.CHANGE) cat.setLeashHolder(null)
+                true
+            }
+        restriction.use { assertFalse(PlayerInteractEntityEvent(player, cat).callEvent()) }
+        assertFalse(cat.isLeashed)
     }
 
     @Test
