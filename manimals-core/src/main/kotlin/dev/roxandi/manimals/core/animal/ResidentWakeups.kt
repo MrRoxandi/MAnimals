@@ -33,6 +33,16 @@ internal class ResidentWakeups(
 
     fun pendingId(body: Entity): UUID? = find(body)?.id
 
+    // A lookup can register a frozen body before its queued restore runs.
+    fun takeProtection(
+        body: Entity,
+        id: UUID,
+    ): Long? {
+        val queued = find(body) ?: return null
+        discard(body.uniqueId)
+        return queued.protectedUntil.takeIf { queued.id == id }
+    }
+
     fun protect(
         body: Entity,
         until: Long,

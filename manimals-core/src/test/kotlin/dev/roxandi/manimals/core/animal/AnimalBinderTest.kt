@@ -249,6 +249,7 @@ internal abstract class BinderFixture {
     protected val recorder = TurnRecorder()
     protected val modules = mutableListOf<AnimalModule>(recorder)
     private val ambient = AnimalProfile("ambient", lifecycle = AnimalLifecycle.EPHEMERAL)
+    protected val profiles = mutableMapOf("legacy" to AnimalProfile.LEGACY, "ambient" to ambient)
 
     protected lateinit var mock: ServerMock
     protected lateinit var location: Location
@@ -284,7 +285,7 @@ internal abstract class BinderFixture {
             // The tests run the animals at full detail; the levels of detail have their own tests (LodTest).
             simulation = { SimulationSettings(lod = LodSettings(fullRadius = Double.POSITIVE_INFINITY)) },
             modules = { modules },
-            profiles = { mapOf("legacy" to AnimalProfile.LEGACY, "ambient" to ambient) },
+            profiles = { profiles },
         )
 
     /** Puts the animal of [body] into the stage [name] with [ticks] lived in it, as an older save would. */
@@ -691,6 +692,49 @@ internal class AnimalBinderTest : BinderFixture() {
         assertEquals(RetirementResult.PROTECTED, binder.retire(id).toCompletableFuture().join())
         binder.think(210)
         assertEquals(RetirementResult.RETIRED, binder.retire(id).toCompletableFuture().join())
+    }
+
+    @Test
+    fun `missing profile lookup preserves the queued click deadline through thaw`() {
+        val id = thawAfterQueuedClick(replace = false)
+        binder.think(209)
+        assertEquals(RetirementResult.PROTECTED, binder.retire(id).toCompletableFuture().join())
+        binder.think(210)
+        assertEquals(RetirementResult.RETIRED, binder.retire(id).toCompletableFuture().join())
+    }
+
+    @Test
+    fun `missing profile lookup does not transfer a queued click to a replacement ID`() {
+        val id = thawAfterQueuedClick(replace = true)
+        binder.think(209)
+        assertEquals(RetirementResult.RETIRED, binder.retire(id).toCompletableFuture().join())
+    }
+
+    private fun thawAfterQueuedClick(replace: Boolean): UUID {
+        val body = ambientBody()
+        unload(body)
+        val original = saved(body)
+        val wakes = ResidentWakeups { _, _ -> true }
+        binder.wakeups = wakes
+        binder.think(10)
+        add(body)
+        PlayerInteractEntityEvent(mock.addPlayer(), body).callEvent()
+        assertEquals(original.id, wakes.pendingId(body))
+        val profile = checkNotNull(profiles.remove("ambient"))
+        binder.refresh()
+        val id = if (replace) UUID.randomUUID() else original.id
+        if (replace) codec.write(body.persistentDataContainer, original.copy(id = id))
+        assertNull(binder.get(body))
+        assertEquals(1, binder.tracked())
+        assertNull(wakes.pendingId(body))
+        binder.think(100)
+        profiles["ambient"] = profile
+        binder.refresh()
+        assertEquals(id, wakes.pendingId(body))
+        assertNull(binder.loaded(id))
+        wakes.runOne()
+        assertEquals(id, binder.loaded(id)?.id)
+        return id
     }
 
     @Test

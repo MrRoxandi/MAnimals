@@ -1397,6 +1397,7 @@ public class AnimalBinder(
             reader.binding(entity, expected, companionLifecycle, wakeups) { id, until -> track(entity, id, until) }
                 ?: return null
         val animal = lifecycle.register(LiveAnimal(entity, data, clock.tick, serverTick, protectedUntil)) ?: return null
+        wakeups?.takeProtection(entity, data.id)?.let { animal.protectedUntil = it }
         val events = catchUp(animal)
         return animal.takeUnless { it.finished }?.also {
             apply(it)
