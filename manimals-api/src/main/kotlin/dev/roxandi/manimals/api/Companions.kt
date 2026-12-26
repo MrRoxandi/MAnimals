@@ -120,6 +120,12 @@ public interface Companions {
 
     /** New collection slots reserved but not yet reflected in the ownership index. */
     public fun reserved(owner: UUID): Int
+
+    /** True only when this animal accounts for one incoming slot in [owner]'s reservation count. */
+    public fun reserved(
+        owner: UUID,
+        animal: UUID,
+    ): Boolean = false
 }
 
 /** Optional extension of a module codec for atomically assigning a checkpointed or unbound companion. */

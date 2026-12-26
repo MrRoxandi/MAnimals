@@ -551,7 +551,7 @@ private class ActiveProfiles(
     private val clock: GameClock,
     private val apply: (LiveAnimal) -> Unit,
 ) : AnimalProfiles {
-    var managed: (UUID) -> Boolean = { false }
+    var companions: CoreCompanions? = null
     private val restrictions = CopyOnWriteArrayList<RegionRestriction>()
 
     fun clear() = restrictions.clear()
@@ -582,7 +582,7 @@ private class ActiveProfiles(
     override fun change(
         animal: Animal,
         id: String,
-    ): Boolean = !managed(animal.id) && change(animal, id, null)
+    ): Boolean = companions?.managed(animal.id) != true && change(animal, id, null)
 
     private fun permitted(
         next: AnimalProfile,
@@ -642,13 +642,13 @@ private class ActiveProfiles(
         if (!valid()) return false
         live.detach(lifecycle.behaviors)
         if (!valid() || live.brain != null) return false
-        val destination = live.data.copy(profile = next)
-        val committed = if (assign == null) destination else assign(destination)
+        val committed = destination(live, next, assign)
         if (committed == null || !valid()) {
             if (valid()) apply(live)
             return false
         }
         lifecycle.commitProfile(live, committed)
+        if (assign != null) companions?.assigned(committed.id)
         live.simulatedAt = clock.tick
         apply(live)
         lifecycle.save(live, clock.tick)
@@ -656,6 +656,18 @@ private class ActiveProfiles(
             lifecycle.ownership()?.bound(live.data)
         }
         return true
+    }
+
+    private fun destination(
+        live: LiveAnimal,
+        next: AnimalProfile,
+        assign: ((Individual) -> Individual?)?,
+    ): Individual? {
+        val checkpoint = live.data
+        val destination = checkpoint.copy(profile = next)
+        if (assign == null) return destination
+        // A restriction can synchronously write a newer bond or another module section.
+        return assign(destination)?.takeIf { live.data === checkpoint }
     }
 }
 
@@ -762,10 +774,10 @@ public class AnimalBinder(
     private val active = ActiveProfiles(reader, species, ::owned, storing, lifecycle, clock, ::apply)
     internal val policies: AnimalProfiles get() = active
 
-    internal var companionLifecycle: CoreCompanions? = null
+    internal var companionLifecycle: CoreCompanions?
+        get() = active.companions
         set(value) {
-            field = value
-            active.managed = { value?.managed(it) == true }
+            active.companions = value
         }
 
     internal fun binding(id: UUID): Any? = owned(id)?.takeIf { it.active() }
@@ -804,7 +816,8 @@ public class AnimalBinder(
         val animal = find(entity) ?: if (entity.isValid) track(entity) else null
         val data =
             animal?.at(clock.tick) ?: reader.read(entity)?.takeUnless {
-                entity.isValid && companionLifecycle?.managed(it.id) == true
+                entity.isValid &&
+                    (companionLifecycle?.managed(it.id) == true || it.awaitingCollection(companionLifecycle))
             }
         return data?.let { reader.spec(it)?.let { spec -> data.view(spec) } }
     }
@@ -915,7 +928,7 @@ public class AnimalBinder(
         id: UUID,
     ): LiveAnimal? {
         val data =
-            reader.read(entity)?.takeIf { it.id == id && companionLifecycle?.accepts(it, entity) != false }
+            reader.read(entity)?.takeIf { it.id == id && it.admitted(entity, companionLifecycle) }
                 ?: return null
         return lifecycle.register(LiveAnimal(entity, data, clock.tick, serverTick))
     }
@@ -1217,7 +1230,7 @@ public class AnimalBinder(
     @Suppress("ReturnCount")
     private fun track(entity: Entity): LiveAnimal? {
         val raw = reader.read(entity) ?: return null
-        if (companionLifecycle?.accepts(raw, entity) == false) return null
+        if (!raw.admitted(entity, companionLifecycle)) return null
         val data = raw.copy(profile = reader.profile(raw.profile.id, raw.species) ?: raw.profile)
         val animal = lifecycle.register(LiveAnimal(entity, data, clock.tick, serverTick)) ?: return null
         changes.add(entity.uniqueId)
@@ -1403,6 +1416,15 @@ public class AnimalBinder(
         return true
     }
 }
+
+// The bond is in PDC, but only SQL can distinguish an owned animal from a registered companion.
+internal fun Individual.awaitingCollection(service: CoreCompanions?): Boolean =
+    service?.ready != true && profile.id != "legacy" && NamespacedId.of("taming") in sections
+
+private fun Individual.admitted(
+    entity: Entity,
+    service: CoreCompanions?,
+): Boolean = service?.accepts(this, entity) ?: !awaitingCollection(null)
 
 // R-SIM-03: a sleeping animal gets its needs and mood once in a while, and no decisions.
 private fun skipsTurn(

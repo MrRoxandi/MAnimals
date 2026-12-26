@@ -103,7 +103,7 @@ public class TamingModule(
         val profile = control.profile(animal) ?: return false
         if (!profile.allows("ownership") || previous == owner || owner(animal) != previous) return false
         if (!AnimalTameEvent(animal, owner, "transfer").callEvent()) return false
-        if (control.profile(animal) !== profile) return false
+        if (control.profile(animal) !== profile || services.companions()?.managed(animal.id) == true) return false
         val current = state(animal)?.takeIf { it.owner == previous } ?: return false
         val next = current.copy(owner = owner, lastCheck = services.gameTick(), absentSince = -1)
         if (!control.writeData(animal, TamingData, next)) return false

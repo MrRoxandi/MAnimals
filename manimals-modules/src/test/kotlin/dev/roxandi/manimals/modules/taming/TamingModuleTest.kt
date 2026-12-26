@@ -25,6 +25,7 @@ import dev.roxandi.manimals.api.Species
 import dev.roxandi.manimals.api.TamingMethods
 import dev.roxandi.manimals.api.Texts
 import dev.roxandi.manimals.core.registry.CoreRegistries
+import dev.roxandi.manimals.modules.shared.Reservation
 import dev.roxandi.manimals.modules.taming.domain.DAY
 import dev.roxandi.manimals.modules.taming.domain.TamingState
 import net.kyori.adventure.text.Component
@@ -111,7 +112,7 @@ private class Rig(
     val state get() = data as? TamingState
     val animal = Pet()
 
-    var reservation: dev.roxandi.manimals.modules.shared.Reservation? = null
+    var reservation: Reservation? = null
 
     override fun companions() = reservation
 
@@ -244,13 +245,22 @@ private class Bond : Listener {
 
 class TamingModuleTest {
     @Test
+    fun `a promotion started during a legacy transfer keeps the original bond`() {
+        val rig = Rig(setOf(TamingMethods.FEEDING))
+        val (module, listener) = module(rig)
+        val owner = UUID(1, 2)
+        assertTrue(module.tame(rig.animal, owner, TamingMethods.FEEDING, 30.0))
+        listener.beforeTame = { rig.reservation = Reservation() }
+        assertFalse(module.transfer(rig.animal, owner, UUID(2, 1)))
+        assertEquals(owner, module.owner(rig.animal))
+    }
+
+    @Test
     fun `companion reservation excludes concurrent legacy bond writes`() {
         val rig = Rig(setOf(TamingMethods.FEEDING))
         val (module, _) = module(rig)
         val owner = UUID(1, 2)
-        val reservation =
-            dev.roxandi.manimals.modules.shared
-                .Reservation()
+        val reservation = Reservation()
         rig.reservation = reservation
         assertFalse(module.tame(rig.animal, owner, TamingMethods.FEEDING, 30.0))
         reservation.pending = false

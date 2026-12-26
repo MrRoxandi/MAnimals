@@ -840,11 +840,13 @@ public abstract interface class dev/roxandi/manimals/api/Companions {
 	public abstract fun managed (Ljava/util/UUID;)Z
 	public abstract fun recall (Lorg/bukkit/entity/Player;Ljava/util/UUID;)Ljava/util/concurrent/CompletionStage;
 	public abstract fun reserved (Ljava/util/UUID;)I
+	public fun reserved (Ljava/util/UUID;Ljava/util/UUID;)Z
 	public abstract fun transfer (Lorg/bukkit/entity/Player;Ljava/util/UUID;Lorg/bukkit/entity/Player;)Ljava/util/concurrent/CompletionStage;
 }
 
 public final class dev/roxandi/manimals/api/Companions$DefaultImpls {
 	public static fun grant (Ldev/roxandi/manimals/api/Companions;Lorg/bukkit/entity/Player;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/util/concurrent/CompletionStage;
+	public static fun reserved (Ldev/roxandi/manimals/api/Companions;Ljava/util/UUID;Ljava/util/UUID;)Z
 }
 
 public final class dev/roxandi/manimals/api/CompiledBreed {
