@@ -6,6 +6,9 @@ import java.util.UUID
 
 /** One animal of the world. The core keeps its data; modules and addons only read it. */
 public interface Animal {
+    /** Immutable policy at observation time. Recheck through AnimalControl before acting. */
+    public val profile: AnimalProfile get() = AnimalProfile.LEGACY
+
     /** The id of this animal; it survives a server restart and a move to an item. */
     public val id: UUID
 

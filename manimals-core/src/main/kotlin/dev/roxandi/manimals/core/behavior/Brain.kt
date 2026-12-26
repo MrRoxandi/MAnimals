@@ -8,6 +8,7 @@ import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.PetCommandExecution
 import dev.roxandi.manimals.api.PetCommandFailure
 import dev.roxandi.manimals.api.PetCommandResult
+import dev.roxandi.manimals.api.ProfileAction
 import dev.roxandi.manimals.api.providers.ItemRef
 import dev.roxandi.manimals.api.providers.PlaceholderProvider
 import dev.roxandi.manimals.core.animal.Animator
@@ -116,6 +117,13 @@ internal class Brain(
     /** Keeps the changed data of [animal] on the loaded animal. */
     private val update: (Individual) -> Unit = {},
 ) : BehaviorHost {
+    var permits: (ProfileAction, org.bukkit.Location) -> Boolean = { _, _ -> true }
+    var policyCurrent: () -> Boolean = { true }
+
+    fun edits(at: org.bukkit.Location): Boolean =
+        animal.profile.forage == dev.roxandi.manimals.api.ForagePolicy.FULL &&
+            permits(ProfileAction.EDIT, body.location) && permits(ProfileAction.EDIT, at)
+
     @Volatile
     var animator: Animator? = null
     var profile: dev.roxandi.manimals.core.animal.ProfilePlayer? = null
@@ -329,7 +337,7 @@ internal class Brain(
         amount: Double,
         now: Long,
     ) {
-        if (!settings().emotionsEnabled) return
+        if (!settings().emotionsEnabled || !animal.profile.allows("emotions")) return
         synchronized(lock) {
             val next =
                 Emotions(settings().mood)
@@ -355,7 +363,7 @@ internal class Brain(
     /** The food [stack] is for this animal, or null when it is not in its diet (R-PRD-01). */
     fun food(stack: ItemStack): Food? = feeding()?.food(species, stack)
 
-    val feedingEnabled get() = feeding() != null
+    val feedingEnabled get() = animal.profile.allows("feeding") && feeding() != null
 
     /** The mouthful of [block], or null when the species eats nothing (R-PRD-01). */
     fun grass(block: String): Food? = feeding()?.grass(species, block)

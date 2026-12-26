@@ -45,7 +45,20 @@ public class SkinsModule(
         animal: Animal,
         player: Player,
     ): Set<String> =
-        usable(known(animal), state(animal).owned, ofPlayer(player, animal.species), provided(player, animal))
+        if (!control.allows(
+                animal,
+                "skins",
+            )
+        ) {
+            emptySet()
+        } else {
+            usable(
+                known(animal),
+                state(animal).owned,
+                ofPlayer(player, animal.species),
+                provided(player, animal),
+            )
+        }
 
     override fun set(
         animal: Animal,
@@ -54,7 +67,8 @@ public class SkinsModule(
     ): String? {
         // TODO(Q-266): only the actual owner may change a bound skin.
         val bound = services.species().get(animal.species)?.ownerBound == true
-        if ((bound && services.taming()?.owner(animal) != player.uniqueId) ||
+        val wrongOwner = bound && services.taming()?.owner(animal) != player.uniqueId
+        if (!control.allows(animal, "skins") || wrongOwner ||
             services.ownership()?.can(animal, player.uniqueId, AccessRights.MANAGE) != true
         ) {
             return SkinReasons.NOT_ALLOWED
@@ -80,7 +94,7 @@ public class SkinsModule(
         animal: Animal,
         skin: String,
     ): Boolean {
-        if (skin !in known(animal)) return false
+        if (!control.allows(animal, "skins") || skin !in known(animal)) return false
         val current = state(animal)
         return control.writeData(animal, SkinsData, current.copy(owned = current.owned + skin))
     }

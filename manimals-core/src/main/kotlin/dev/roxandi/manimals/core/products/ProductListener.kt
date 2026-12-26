@@ -2,7 +2,9 @@ package dev.roxandi.manimals.core.products
 
 import dev.roxandi.manimals.api.Animal
 import dev.roxandi.manimals.core.animal.AnimalBinder
+import dev.roxandi.manimals.core.animal.hasIndividual
 import dev.roxandi.manimals.core.animal.isCarrier
+import dev.roxandi.manimals.engine.behavior.BehaviorEvent
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
@@ -27,9 +29,26 @@ internal class ProductListener(
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     fun acted(event: PlayerInteractEntityEvent) {
-        if (event.hand != EquipmentSlot.HAND) return
-        val animal = animals.get(event.rightClicked) ?: return
+        val animal = animals.get(event.rightClicked)
+        if (animal == null) {
+            if (event.rightClicked.hasIndividual) event.isCancelled = true
+            return
+        }
+        // Otherwise a vanilla second-hand click can tame, milk or breed a restricted body.
+        val managed = animal.profile.id != "legacy"
+        if (event.hand != EquipmentSlot.HAND) {
+            if (managed) event.isCancelled = true
+            return
+        }
         val item = event.player.inventory.itemInMainHand
-        if (offer(animal, event.player, item)) event.isCancelled = true
+        if (offer(animal, event.player, item)) {
+            event.isCancelled = true
+        } else if (managed) {
+            event.isCancelled = true
+            if (!event.rightClicked.isCarrier) {
+                val args = mapOf("item" to item.type.key.toString())
+                animals.emit(animal, BehaviorEvent("interact", args))
+            }
+        }
     }
 }

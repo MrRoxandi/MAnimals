@@ -1,0 +1,28 @@
+id: companion
+lifecycle: persistent
+capabilities:
+  behavior: true
+  animation: true
+  personality: true
+  emotions: true
+  simulation: true
+  feeding: true
+  taming: true
+  ownership: true
+  pet: true
+  card: true
+  cosmetics: true
+  skins: true
+  needs: false
+  reproduction: false
+  products: false
+policies:
+  damage: safe
+  forage: visual-forage
+  lod: owner
+  offline-simulation: paused
+  summon: same-world-safe
+  start-trust: 10
+  command-trust: {follow: 10, sit: 10, stay: 10}
+  whistle-trust: 10
+  max-active-per-owner: 1

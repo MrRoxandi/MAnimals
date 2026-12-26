@@ -3,6 +3,7 @@ package dev.roxandi.manimals.modules.pet
 import dev.roxandi.manimals.api.AccessGroupProvider
 import dev.roxandi.manimals.api.Animal
 import dev.roxandi.manimals.api.AnimalControl
+import dev.roxandi.manimals.api.AnimalProfile
 import dev.roxandi.manimals.api.Animals
 import dev.roxandi.manimals.api.CardSettings
 import dev.roxandi.manimals.api.ContentSnapshot
@@ -41,6 +42,7 @@ private val HORSE = NamespacedId.of("horse")
 private class Pony(
     override val id: UUID,
 ) : Animal {
+    override var profile = AnimalProfile.LEGACY
     override val species = HORSE
 }
 
@@ -283,6 +285,22 @@ class PetModuleTest {
         assertTrue(module.available(rig.pony, rig.owner).isEmpty())
         assertEquals(PetCommandFailure.DENIED, rejection("guard"))
         assertTrue(rig.orders.isEmpty())
+    }
+
+    @Test
+    fun `command trust is per pet and revocation also invalidates a queued order`() {
+        val rig = Rig()
+        val module = module(rig)
+        rig.trust = 10.0
+        rig.pony.profile = AnimalProfile("companion", setOf("pet"), commandTrust = mapOf("follow" to 10.0))
+        assertTrue("follow" in module.available(rig.pony, rig.owner))
+        assertTrue(module.command(rig.pony, rig.owner, "follow"))
+        assertTrue(rig.validOrder())
+        rig.pony.profile = AnimalProfile("quiet")
+        assertFalse(rig.validOrder())
+        assertTrue(module.available(rig.pony).isEmpty())
+        assertFalse(module.command(rig.pony, rig.owner, "follow"))
+        assertEquals(1, rig.orders.size)
     }
 
     @Test

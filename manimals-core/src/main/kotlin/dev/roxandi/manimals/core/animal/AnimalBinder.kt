@@ -1,20 +1,32 @@
 package dev.roxandi.manimals.core.animal
 
 import dev.roxandi.manimals.api.Animal
+import dev.roxandi.manimals.api.AnimalLifecycle
 import dev.roxandi.manimals.api.AnimalModule
+import dev.roxandi.manimals.api.AnimalProfile
+import dev.roxandi.manimals.api.AnimalProfileChanged
+import dev.roxandi.manimals.api.AnimalProfiles
 import dev.roxandi.manimals.api.Animals
 import dev.roxandi.manimals.api.BodySpec
 import dev.roxandi.manimals.api.CompiledSpecies
+import dev.roxandi.manimals.api.DamagePolicy
+import dev.roxandi.manimals.api.ForagePolicy
 import dev.roxandi.manimals.api.Lod
+import dev.roxandi.manimals.api.LodPolicy
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.OwnerStatus
 import dev.roxandi.manimals.api.OwnershipLifecycle
+import dev.roxandi.manimals.api.ProfileAction
+import dev.roxandi.manimals.api.RegionRestriction
+import dev.roxandi.manimals.api.Riding
 import dev.roxandi.manimals.api.SimulationTurn
 import dev.roxandi.manimals.api.Species
+import dev.roxandi.manimals.api.Taming
 import dev.roxandi.manimals.api.providers.ModelTracker
 import dev.roxandi.manimals.core.behavior.Behaviors
 import dev.roxandi.manimals.core.behavior.Brain
 import dev.roxandi.manimals.core.behavior.local
+import dev.roxandi.manimals.core.content.persistentCapabilities
 import dev.roxandi.manimals.core.scheduler.AnimalScheduler
 import dev.roxandi.manimals.core.scheduler.nearbyPlayers
 import dev.roxandi.manimals.core.simulation.LodSettings
@@ -29,11 +41,13 @@ import dev.roxandi.manimals.engine.life.FeedBonus
 import dev.roxandi.manimals.engine.life.Growth
 import dev.roxandi.manimals.engine.life.StageAge
 import dev.roxandi.manimals.engine.time.GameClock
+import org.bukkit.Location
 import org.bukkit.entity.Entity
 import org.bukkit.entity.Mob
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.math.hypot
 
 private const val NANOS_PER_MILLI = 1_000_000.0
@@ -101,6 +115,139 @@ private class LiveAnimal(
 
     var lastZ: Double = 0.0
 
+    fun canChange(next: AnimalProfile): Boolean {
+        val ready = !finished && loading == null && since != null
+        if (!ready || !body.isValid || body.isDead) return false
+        // A persistent body with dormant state must never become eligible for automatic retirement.
+        val retiring = next.lifecycle == AnimalLifecycle.EPHEMERAL && data.profile.lifecycle != next.lifecycle
+        return !retiring && body.passengers.isEmpty() && !body.isInsideVehicle
+    }
+
+    fun levelOf(
+        settings: LodSettings,
+        owner: UUID?,
+        now: Long,
+    ): Lod {
+        // Full-detail animals decide every tick but only scan on full_check ticks.
+        val looked = lookedAt
+        if (lod == Lod.FULL && looked != null && now - looked < settings.fullCheck) return Lod.FULL
+        lookedAt = now
+        val here = body.location
+        val near = nearbyPlayers(here, settings.simpleRadius)
+        val distance =
+            near.minOfOrNull {
+                when {
+                    !it.local() -> Double.POSITIVE_INFINITY
+                    it.uniqueId == owner -> 0.0
+                    else -> it.location.distance(here)
+                }
+            }
+        val level = settings.level(distance ?: Double.POSITIVE_INFINITY)
+        return if (level == Lod.FULL && data.profile.lod == LodPolicy.CROWD) Lod.SIMPLE else level
+    }
+
+    // The turns of a simplified or sleeping animal cover the whole gap. The first turn has no speed.
+    fun progress(
+        now: Long,
+        tick: Long,
+    ): Pair<Long, Double> {
+        val elapsed = worked?.let { earlier -> (now - earlier).coerceAtLeast(1) } ?: 1
+        val where = body.location
+        val speed = lastX?.let { x -> hypot(where.x - x, where.z - lastZ) / elapsed } ?: 0.0
+        lastX = where.x
+        lastZ = where.z
+        val gameTicks = tick - simulatedAt
+        simulatedAt = tick
+        worked = now
+        return gameTicks to speed
+    }
+
+    fun detach(behaviors: Behaviors?) {
+        brain?.let { behaviors?.detach(it) }
+        brain = null
+        lookedAt = null
+    }
+
+    fun deactivate(
+        next: AnimalProfile?,
+        modules: () -> List<AnimalModule>,
+    ) {
+        if (data.profile.allows("cosmetics") && next?.allows("cosmetics") != true) {
+            (body as? Mob)?.cosmeticArmor(0.0)
+        }
+        if (data.profile.allows("riding") && next?.allows("riding") != true) {
+            modules().firstNotNullOfOrNull { it as? Riding }?.dismount(data)
+        }
+    }
+
+    private fun look(
+        spec: CompiledSpecies,
+        active: Individual,
+    ): Look {
+        val growth = growth ?: spec.growth()?.also { this.growth = it }
+        val age = growth?.age(data.stage, data.stageTicks)
+        val scale = if (growth == null || age == null) 1.0 else growth.scale(age)
+        val look =
+            spec.look(
+                data.breed?.let(spec.breeds::get),
+                age,
+                scale,
+                active.skin?.let(spec.skins::get),
+                data.variant,
+            )
+        return look.copy(scale = look.scale * sizeScale(active.genes))
+    }
+
+    fun draw(
+        spec: CompiledSpecies,
+        active: Individual,
+        appearance: Appearance,
+        tick: Long,
+        visible: Boolean,
+    ) {
+        if (!visible) {
+            appearance.strip(body)
+            return
+        }
+        val look = look(spec, active)
+        animator = appearance.draw(body, spec, look, data.seed, tick)
+        if (active.profile.allows("animation")) {
+            profile =
+                appearance.profile(body, spec, look, animator, data.seed, tick) { event ->
+                    brain?.emit(BehaviorEvent("marker", mapOf("name" to event)))
+                }
+        }
+    }
+
+    fun grow(
+        spec: CompiledSpecies,
+        tick: Long,
+        elapsed: Long,
+    ): String? {
+        val growth = growth ?: spec.growth()?.also { this.growth = it } ?: return null
+        val age = growth.age(data.stage, data.stageTicks)
+        val grown = growth.advance(age, elapsed)
+        data = at(tick).copy(stage = grown.age.stage, stageTicks = grown.age.ticks)
+        since = tick
+        return age.stage.takeIf { grown.changed }
+    }
+
+    // R-LIFE-03: use the same stage clock and daily cap for every favorite mouthful.
+    @Suppress("ReturnCount")
+    fun bonus(
+        spec: CompiledSpecies,
+        clock: GameClock,
+    ): String? {
+        val growth = growth ?: spec.growth() ?: return null
+        val day = clock.day
+        val bonus = FeedBonus(spec.growth.feedBonus ?: return null, spec.growth.maxBonusPerDay)
+        val given = bonus.grant(day, data.bonusDay, data.bonusGiven)
+        if (given <= 0L || !growth.young(growth.age(data.stage, data.stageTicks))) return null
+        val before = data.bonusGiven.takeIf { data.bonusDay == day } ?: 0
+        data = data.copy(bonusDay = day, bonusGiven = before + given)
+        return grow(spec, clock.tick, given)
+    }
+
     fun at(tick: Long): Individual =
         since?.takeUnless { it == tick }?.let { data.copy(loadedTicks = data.loadedTicks + tick - it) } ?: data
 
@@ -116,14 +263,73 @@ private class LiveAnimal(
     }
 }
 
+/** Resolve the current content on the region thread, including after callbacks. */
+private class ActiveProfiles(
+    private val reader: AnimalReader,
+    private val species: Species,
+    private val owned: (UUID) -> LiveAnimal?,
+    private val storing: (UUID) -> Boolean,
+    private val transition: (LiveAnimal, AnimalProfile) -> Unit,
+) : AnimalProfiles {
+    private val restrictions = CopyOnWriteArrayList<RegionRestriction>()
+
+    fun clear() = restrictions.clear()
+
+    override fun restrict(restriction: RegionRestriction): AutoCloseable {
+        restrictions.add(restriction)
+        return AutoCloseable { restrictions.remove(restriction) }
+    }
+
+    override fun permits(
+        profile: AnimalProfile,
+        action: ProfileAction,
+        at: Location,
+    ): Boolean = restrictions.all { it.allows(profile, action, at.clone()) }
+
+    override fun resolve(
+        id: String,
+        species: NamespacedId,
+    ): AnimalProfile? = reader.profile(id, species)?.takeIf { this.species.get(species) != null }
+
+    fun current(animal: Animal): AnimalProfile? {
+        val live =
+            owned(animal.id)?.takeUnless { it.finished || (it.since == null && it.loading == null) } ?: return null
+        val data = live.data
+        return data.profile.takeIf { reader.profile(it.id, data.species) === it }
+    }
+
+    @Suppress("ReturnCount")
+    override fun change(
+        animal: Animal,
+        id: String,
+    ): Boolean {
+        val live = owned(animal.id) ?: return false
+        val before = current(animal) ?: return false
+        val next = resolve(id, live.data.species) ?: return false
+        if (before !== animal.profile || before.id == id || !live.canChange(next)) return false
+        val here = live.body.location
+        if (!permits(next, ProfileAction.CHANGE, here) || !permits(next, ProfileAction.ENTER, here)) return false
+        if (current(animal) !== before || storing(animal.id) || !live.canChange(next)) return false
+        transition(live, next)
+        AnimalProfileChanged(animal.id, before, next).callEvent()
+        return true
+    }
+}
+
 /** Reads individuals and their species; what cannot be used is reported once. */
 private class AnimalReader(
     private val species: Species,
     private val codec: IndividualCodec,
     private val log: (String) -> Unit,
+    private val profiles: () -> Map<String, AnimalProfile>,
 ) {
     // What was warned about already: species ids and the ids of entities with unreadable data.
     private val warned = ConcurrentHashMap.newKeySet<Any>()
+
+    fun profile(
+        id: String,
+        species: NamespacedId,
+    ): AnimalProfile? = profiles()[id]?.takeIf { it.species.isEmpty() || species in it.species }
 
     fun spec(data: Individual): CompiledSpecies? {
         val id = data.species
@@ -133,8 +339,25 @@ private class AnimalReader(
         } else if (warned.add(id)) {
             log("MAnimals: there is no species $id; its animals are frozen until it returns")
         }
+        val name = data.profile.id
+        val policy = profile(name, id)
+        if (policy == null || incompatible(data, policy)) {
+            if (warned.add(name)) log("MAnimals: profile $name unavailable for $id; affected animals are frozen")
+            return null
+        }
+        warned.remove(name)
         return spec
     }
+
+    // A profile may have been redefined while the body was unloaded.
+    private fun incompatible(
+        data: Individual,
+        policy: AnimalProfile,
+    ): Boolean =
+        policy.lifecycle == AnimalLifecycle.EPHEMERAL &&
+            data.sections.keys.any {
+                it.namespace == NamespacedId.DEFAULT_NAMESPACE && it.path in persistentCapabilities
+            }
 
     fun read(entity: Entity): Individual? =
         try {
@@ -155,7 +378,7 @@ private class AnimalReader(
  */
 @Suppress("TooManyFunctions")
 public class AnimalBinder(
-    species: Species,
+    private val species: Species,
     private val codec: IndividualCodec,
     private val goals: GoalController,
     private val clock: GameClock,
@@ -177,6 +400,7 @@ public class AnimalBinder(
     private val nanos: NanoClock = SystemNanoClock(),
     private val enabled: (String) -> Boolean = { true },
     private val storing: (UUID) -> Boolean = { false },
+    profiles: () -> Map<String, AnimalProfile> = { mapOf("legacy" to AnimalProfile.LEGACY) },
 ) : Animals {
     private val live = ConcurrentHashMap<UUID, LiveAnimal>()
 
@@ -188,7 +412,32 @@ public class AnimalBinder(
     // Region events publish membership changes. Only the tick thread mutates the ordered queue.
     private val changes = ConcurrentLinkedQueue<UUID>()
 
-    private val reader = AnimalReader(species, codec, log)
+    private val reader = AnimalReader(species, codec, log, profiles)
+    private val active = ActiveProfiles(reader, species, ::owned, storing, ::transition)
+    internal val policies: AnimalProfiles get() = active
+
+    internal fun current(animal: Animal): AnimalProfile? = active.current(animal)
+
+    internal fun canHarm(body: Entity): Boolean {
+        if (!body.hasIndividual) return true
+        val profile = get(body)?.profile
+        return profile?.damage == DamagePolicy.NORMAL &&
+            policies.permits(profile, ProfileAction.HARM, body.location)
+    }
+
+    private fun transition(
+        live: LiveAnimal,
+        next: AnimalProfile,
+    ) {
+        live.save(codec, clock.tick)
+        live.deactivate(next, modules)
+        live.detach(behaviors)
+        live.data = live.data.copy(profile = next)
+        live.simulatedAt = clock.tick
+        apply(live)
+        live.save(codec, clock.tick)
+        ownership()?.bound(live.data)
+    }
 
     /** How many animals the last [think] served. */
     @Volatile
@@ -197,6 +446,7 @@ public class AnimalBinder(
 
     init {
         behaviors?.speciesOf = { entity -> find(entity)?.let { species.get(it.data.species) } }
+        behaviors?.herdMember = { entity -> find(entity)?.let { current(it.data) }?.allows("herd") == true }
         behaviors?.current = { brain -> get(brain.body) ?: brain.animal }
     }
 
@@ -214,7 +464,11 @@ public class AnimalBinder(
         return reader.spec(data)?.let { data.view(it) }
     }
 
-    private fun Individual.view(spec: CompiledSpecies): Individual = within(spec).activeData(enabled)
+    private fun Individual.view(spec: CompiledSpecies): Individual {
+        val effective = reader.profile(profile.id, species) ?: profile
+        val data = if (effective === profile) this else copy(profile = effective)
+        return data.within(spec).activeData { enabled(it) && effective.allows(it) }
+    }
 
     /** How many animals are kept in memory; a test uses it to see that a cancelled spawn is not kept. */
     internal fun tracked(): Int = live.size
@@ -238,7 +492,7 @@ public class AnimalBinder(
         if (elapsed > 0) {
             animal.simulatedAt = now
             try {
-                advance(animal, Lod.SLEEPING, elapsed, 0.0)
+                if (!paused(animal)) advance(animal, Lod.SLEEPING, elapsed, 0.0)
             } catch (failure: RuntimeException) {
                 log("MAnimals: final turn failed for ${animal.data.id}: $failure")
             }
@@ -251,7 +505,10 @@ public class AnimalBinder(
         if (scheduler.independentRegions && !scheduler.owns(entity)) return null
         val animal = find(entity)
         val data = if (animal == null) reader.read(entity) else animal.takeUnless { it.finished }?.at(clock.tick)
-        return data?.activeData(enabled)
+        return data?.let {
+            val effective = reader.profile(it.profile.id, it.species) ?: AnimalProfile(it.profile.id)
+            it.copy(profile = effective).activeData { name -> enabled(name) && effective.allows(name) }
+        }
     }
 
     /** Tells the modules that the animal of [entity] died, so that they drop what they keep for it. */
@@ -333,6 +590,7 @@ public class AnimalBinder(
         byId.clear()
         changes.clear()
         queue.clear()
+        active.clear()
     }
 
     // One failing hook must not interrupt the remaining cleanup.
@@ -359,9 +617,10 @@ public class AnimalBinder(
     public fun refresh() {
         live.values.forEach { animal ->
             onBody(animal) {
-                val frozen = animal.since == null
+                val previous = animal.data.profile.takeIf { animal.since != null }
                 apply(animal)
-                if (frozen && animal.since != null) ownership()?.bound(animal.data)
+                val changed = previous?.allows("ownership") != animal.data.profile.allows("ownership")
+                if (changed && animal.since != null) ownership()?.bound(animal.data)
             }
         }
     }
@@ -379,6 +638,7 @@ public class AnimalBinder(
     }
 
     private fun animate(animal: LiveAnimal) {
+        if (!animal.data.profile.allows("animation")) return
         animal.profile?.tick(clock.tick) ?: animal.animator?.tick(clock.tick)
     }
 
@@ -465,20 +725,15 @@ public class AnimalBinder(
         now: Long,
         settings: SimulationSettings,
     ) {
-        val looked = animal.lookedAt
-        // An animal at full detail decides every tick, but looks for players only once in `full_check` ticks.
-        val lod =
-            if (animal.lod == Lod.FULL && looked != null && now - looked < settings.lod.fullCheck) {
-                Lod.FULL
-            } else {
-                levelOf(animal.body, settings.lod).also { animal.lookedAt = now }
-            }
-        animal.brain?.let { behaviors?.awake(it, lod != Lod.SLEEPING) }
+        val policy = animal.data.profile
+        val owner = if (policy.pauseOffline || policy.lod == LodPolicy.OWNER) ownerOf(animal) else null
+        val paused = paused(animal, owner)
+        val lod = animal.levelOf(settings.lod, owner.takeIf { policy.lod == LodPolicy.OWNER }, now)
+        animal.brain?.let { behaviors?.awake(it, !paused && lod != Lod.SLEEPING) }
         animal.lod = lod
         if (skipsTurn(animal, lod, now, settings)) return
-        val (elapsed, speed) = progress(animal, now)
-        animal.worked = now
-        advance(animal, lod, elapsed, speed)
+        val (elapsed, speed) = animal.progress(now, clock.tick)
+        if (!paused) advance(animal, lod, elapsed, speed)
     }
 
     private fun advance(
@@ -487,7 +742,7 @@ public class AnimalBinder(
         elapsed: Long,
         speed: Double,
     ) {
-        val spec = reader.spec(animal.data) ?: return
+        val spec = reader.spec(animal.data)?.takeIf { current(animal.data) != null } ?: return
         val stage = grow(animal, spec, elapsed)
         val data = animal.at(clock.tick).view(spec)
         animal.brain?.animal = data
@@ -524,15 +779,8 @@ public class AnimalBinder(
         animal: LiveAnimal,
         spec: CompiledSpecies,
         elapsed: Long,
-    ): String? {
-        val growth = animal.growth ?: spec.growth()?.also { animal.growth = it }
-        if (growth == null || !enabled("growth")) return null
-        val age = growth.age(animal.data.stage, animal.data.stageTicks)
-        val grown = growth.advance(age, elapsed)
-        animal.data = animal.at(clock.tick).copy(stage = grown.age.stage, stageTicks = grown.age.ticks)
-        animal.since = clock.tick
-        return age.stage.takeIf { grown.changed }
-    }
+    ): String? =
+        if (enabled("growth") && animal.data.profile.allows("growth")) animal.grow(spec, clock.tick, elapsed) else null
 
     // R-SIM-03: a sleeping animal gets its needs and mood once in a while, and no decisions.
     private fun skipsTurn(
@@ -545,45 +793,32 @@ public class AnimalBinder(
         return lod == Lod.SLEEPING && worked != null && now - worked < settings.lod.sleepingEvery
     }
 
-    /**
-     * How many ticks the turn of [animal] stands for and how fast it moved. The turns of a simplified or sleeping
-     * animal are apart, so the needs of that turn cover the whole gap (R-NEED-01). The first turn has no speed.
-     */
-    private fun progress(
+    private fun paused(
         animal: LiveAnimal,
-        now: Long,
-    ): Pair<Long, Double> {
-        val elapsed = animal.worked?.let { earlier -> (now - earlier).coerceAtLeast(1) } ?: 1
-        val where = animal.body.location
-        val speed = animal.lastX?.let { x -> hypot(where.x - x, where.z - animal.lastZ) / elapsed } ?: 0.0
-        animal.lastX = where.x
-        animal.lastZ = where.z
-        val gameTicks = clock.tick - animal.simulatedAt
-        animal.simulatedAt = clock.tick
-        return gameTicks to speed
-    }
+        owner: UUID? = if (animal.data.profile.pauseOffline) ownerOf(animal) else null,
+    ): Boolean = animal.data.profile.pauseOffline && owner != null && animal.body.server.getPlayer(owner) == null
 
-    private fun levelOf(
-        body: Entity,
-        lod: LodSettings,
-    ): Lod {
-        // The players near the body: looked up on the thread of the body, where the body may be read.
-        val here = body.location
-        val near = nearbyPlayers(here, lod.simpleRadius)
-        val distance = near.minOfOrNull { if (it.local()) it.location.distance(here) else Double.POSITIVE_INFINITY }
-        return lod.level(distance ?: Double.POSITIVE_INFINITY)
+    private fun ownerOf(animal: LiveAnimal): UUID? {
+        if (!animal.data.profile.allows("taming")) return null
+        return modules().firstNotNullOfOrNull { it as? Taming }?.owner(animal.data)
     }
 
     private fun simulate(
         animal: LiveAnimal,
         turn: SimulationTurn,
     ): Boolean {
-        if (enabled("simulation")) {
+        val policy = turn.animal.profile
+        if (enabled("simulation") && policy.allows("simulation")) {
             for (module in modules()) {
+                if (!policy.allows(module.id.value)) continue
                 module.onSimulate(turn)
-                if (animal.finished) return false
+                if (animal.finished || animal.data.profile !== policy) return false
             }
-            onTurn(animal.body, turn.elapsed)
+            if (policy.allows("stations") && policy.forage == ForagePolicy.FULL &&
+                policies.permits(policy, ProfileAction.EDIT, animal.body.location)
+            ) {
+                onTurn(animal.body, turn.elapsed)
+            }
         }
         return !animal.finished
     }
@@ -605,7 +840,7 @@ public class AnimalBinder(
     private fun catchUp(animal: LiveAnimal): List<BehaviorEvent> {
         val elapsed = animal.data.seenAt?.let { minOf(clock.tick - it, simulation().catchUpMax) } ?: 0L
         val spec = reader.spec(animal.data)
-        if (elapsed <= 0 || spec == null) return emptyList()
+        if (elapsed <= 0 || spec == null || animal.data.profile.pauseOffline) return emptyList()
         val stage = grow(animal, spec, elapsed)
         val turn =
             SimulationTurn(
@@ -623,27 +858,6 @@ public class AnimalBinder(
             animal.loading = null
         }
         return events
-    }
-
-    /** What the body of [animal] of [spec] looks like now (Q-250): its breed, its stage and how far it grew. */
-    private fun look(
-        animal: LiveAnimal,
-        spec: CompiledSpecies,
-    ): Look {
-        val growth = animal.growth ?: spec.growth()?.also { animal.growth = it }
-        val age = growth?.age(animal.data.stage, animal.data.stageTicks)
-        val scale = if (growth == null || age == null) 1.0 else growth.scale(age)
-        return spec
-            .look(
-                animal.data.breed?.let(spec.breeds::get),
-                age,
-                scale,
-                animal.data.skin?.let(spec.skins::get),
-                animal.data.variant,
-            ).let {
-                // R-GEN-05: the `size` gene scales the model of the stage, it does not replace it.
-                it.copy(scale = it.scale * sizeScale(animal.data.view(spec).genes))
-            }
     }
 
     internal fun onAnimal(
@@ -670,7 +884,8 @@ public class AnimalBinder(
     private fun ownership(): OwnershipLifecycle? = modules().firstNotNullOfOrNull { it as? OwnershipLifecycle }
 
     private fun track(entity: Entity): LiveAnimal? {
-        val data = reader.read(entity) ?: return null
+        val raw = reader.read(entity) ?: return null
+        val data = raw.copy(profile = reader.profile(raw.profile.id, raw.species) ?: raw.profile)
         val animal = LiveAnimal(entity, data, clock.tick, serverTick)
         live[entity.uniqueId] = animal
         byId[data.id] = animal
@@ -697,6 +912,19 @@ public class AnimalBinder(
             live.data = changed
             live.brain?.let { brain -> get(live.body)?.let { brain.animal = it } }
         }
+    }
+
+    internal fun restoreSection(
+        animal: Animal,
+        id: NamespacedId,
+        before: Individual,
+        reserved: Individual,
+    ) {
+        val live = owned(animal.id) ?: return
+        if (live.finished || live.data.sections[id] !== reserved.sections[id]) return
+        update(animal) { it.copy(sections = it.sections + (id to before.sections.getValue(id))) }
+        // A freeze saved the reservation and suppresses further saves until the content returns.
+        if (live.since == null) codec.write(live.body.persistentDataContainer, live.data)
     }
 
     /** R-SKIN-01: changes the skin of the loaded [animal] and draws it again; call it on the thread of the animal. */
@@ -727,65 +955,38 @@ public class AnimalBinder(
 
     internal fun individualOf(animal: Animal): Individual? = owned(animal.id)?.data
 
+    // Confirmed death handlers drain serialized cargo even if the body is frozen.
+    internal fun finishing(animal: Animal): Boolean = owned(animal.id)?.finished == true
+
     /** The needs of the loaded [animal] as they are now; the copy a module holds may be a turn old. */
     internal fun needsOf(animal: Animal): Map<NamespacedId, Double> =
-        if (enabled("needs")) owned(animal.id)?.data?.needs ?: animal.needs else emptyMap()
+        if (enabled("needs") &&
+            current(animal)?.allows("needs") == true
+        ) {
+            owned(animal.id)?.data?.needs ?: animal.needs
+        } else {
+            emptyMap()
+        }
 
     /** The weight of the loaded [animal] as it is now. */
-    internal fun weightOf(animal: Animal): Double = owned(animal.id)?.data?.weight ?: animal.weight
+    internal fun weightOf(animal: Animal): Double =
+        if (current(animal)?.allows("needs") == true) owned(animal.id)?.data?.weight ?: animal.weight else 1.0
 
     /**
      * R-LIFE-03: a delicacy eaten by an animal that has not grown up adds the bonus of its species to its age, never
      * more than a day of the species allows. Call it on the thread of the animal.
      */
+    @Suppress("ReturnCount")
     internal fun growOnFeed(
         animal: Animal,
         favorite: Boolean,
     ) {
-        val live = owned(animal.id)?.takeIf { it.since != null }
-        val spec = live?.let { reader.spec(it.data) }
-        // Food that is not a delicacy, or a species that gives no bonus, leaves the growth alone.
-        val perMouthful = if (favorite && enabled("growth")) spec?.growth?.feedBonus else null
-        if (live != null && spec != null && perMouthful != null) bonus(live, spec, perMouthful)
-    }
-
-    // The bonus of one delicacy, when the animal is young and the day of its species has something left.
-    private fun bonus(
-        live: LiveAnimal,
-        spec: CompiledSpecies,
-        perMouthful: Long,
-    ) {
-        val growth = live.growth ?: spec.growth()?.also { live.growth = it }
-        val age = growth?.age(live.data.stage, live.data.stageTicks)
-        if (growth != null && age != null) {
-            val day = clock.day
-            val bonus = FeedBonus(perMouthful, spec.growth.maxBonusPerDay)
-            val given = bonus.grant(day, live.data.bonusDay, live.data.bonusGiven)
-            if (growth.young(age) && given > 0) grant(live, growth, age, day, given)
-        }
-    }
-
-    private fun grant(
-        live: LiveAnimal,
-        growth: Growth,
-        age: StageAge,
-        day: Long,
-        given: Long,
-    ) {
-        val grown = growth.advance(age, given)
-        val before = live.data.bonusGiven.takeIf { live.data.bonusDay == day } ?: 0
-        live.data =
-            live.at(clock.tick).copy(
-                stage = grown.age.stage,
-                stageTicks = grown.age.ticks,
-                bonusDay = day,
-                bonusGiven = before + given,
-            )
-        live.since = clock.tick
-        if (grown.changed) {
-            apply(live)
-            emit(live.data, stageChange(age.stage, grown.age.stage))
-        }
+        if (!favorite || !enabled("growth") || current(animal)?.allows("growth") != true) return
+        val live = owned(animal.id) ?: return
+        val spec = reader.spec(live.data) ?: return
+        val from = live.bonus(spec, clock) ?: return
+        apply(live)
+        emit(live.data, stageChange(from, live.data.stage))
     }
 
     /** Gives the body what its species asks for now, or freezes the animal when there is no species. */
@@ -796,11 +997,11 @@ public class AnimalBinder(
         animal.profile = null
         val spec = reader.spec(animal.data)
         if (spec == null) {
+            animal.deactivate(null, modules)
             animal.save(codec, clock.tick)
             if (animal.since != null) ownership()?.detached(animal.data.id, OwnerStatus.UNKNOWN)
             animal.since = null
-            animal.brain?.let { behaviors?.detach(it) }
-            animal.brain = null
+            animal.detach(behaviors)
             appearance.strip(animal.body)
             return
         }
@@ -808,40 +1009,55 @@ public class AnimalBinder(
             animal.since = clock.tick
             animal.simulatedAt = clock.tick
         }
+        val policy = checkNotNull(reader.profile(animal.data.profile.id, spec.id))
+        val previous = animal.data.profile
+        if (previous.capabilities != policy.capabilities || previous.forage != policy.forage) {
+            animal.deactivate(policy, modules)
+            animal.save(codec, clock.tick)
+            animal.detach(behaviors)
+            animal.simulatedAt = clock.tick
+        }
+        if (previous !== policy) animal.data = animal.data.copy(profile = policy)
         animal.growth = spec.growth()
         if (animal.data.stage == null && animal.growth != null) {
             animal.data = animal.data.copy(stage = animal.growth?.startStage?.name)
         }
-        val body = animal.body
-        if (body is Mob) {
-            goals.remove(body, spec.removedGoals)
-            val shape = spec.body
-            if (shape is BodySpec.Carrier && body.isCarrier) dressCarrier(body, shape)
-        }
-        val look = look(animal, spec)
-        animal.animator = appearance.draw(body, spec, look, animal.data.seed, clock.tick)
-        animal.brain =
-            behaviors?.attach(body, animal.at(clock.tick).view(spec), spec, animal.born) { changed ->
-                // Not `at(tick)`: the loaded time since the last save is not added to the data here.
-                animal.data = animal.data.fromBrain(changed, enabled)
-            }
-        animal.brain?.animator = animal.animator.takeIf { enabled("animation") }
-        animal.profile =
-            appearance.profile(body, spec, look, animal.animator, animal.data.seed, clock.tick) { event ->
-                animal.brain?.emit(
-                    dev.roxandi.manimals.engine.behavior
-                        .BehaviorEvent("marker", mapOf("name" to event)),
-                )
-            }
-        animal.brain?.profile = animal.profile
-        if (scheduler.independentRegions && enabled("animation")) scheduleAnimation(animal)
+        draw(animal, spec, policy)
         animal.born = false
-        val grown = animal.data.withNewGenes(spec).withPersonality(spec, mood().personalitySpread, axes())
+        val genes = if (policy.allows("genetics")) animal.data.withNewGenes(spec) else animal.data
+        val character = policy.allows("personality")
+        val grown = if (character) genes.withPersonality(spec, mood().personalitySpread, axes()) else genes
         if (grown != animal.data) {
             animal.data = grown
             animal.brain?.animal = animal.at(clock.tick).view(spec)
             // Saved at once: later bounds must not change what was rolled.
             animal.save(codec, animal.simulatedAt)
         }
+    }
+
+    private fun draw(
+        animal: LiveAnimal,
+        spec: CompiledSpecies,
+        policy: AnimalProfile,
+    ) {
+        val body = animal.body
+        if (body is Mob) {
+            if (policy.allows("behavior")) goals.remove(body, spec.removedGoals)
+            val shape = spec.body
+            if (shape is BodySpec.Carrier && body.isCarrier) dressCarrier(body, shape)
+        }
+        val visible = policies.permits(policy, ProfileAction.VISIBILITY, body.location)
+        val active = animal.at(clock.tick).view(spec)
+        animal.draw(spec, active, appearance, clock.tick, visible)
+        animal.brain =
+            behaviors?.takeIf { policy.allows("behavior") }?.attach(body, active, spec, animal.born) { changed ->
+                // Not `at(tick)`: the loaded time since the last save is not added to the data here.
+                animal.data = animal.data.fromBrain(changed) { enabled(it) && animal.data.profile.allows(it) }
+            }
+        animal.brain?.policyCurrent = { reader.profile(policy.id, spec.id) === policy }
+        animal.brain?.permits = { action, at -> policies.permits(policy, action, at) }
+        animal.brain?.animator = animal.animator.takeIf { enabled("animation") && policy.allows("animation") }
+        animal.brain?.profile = animal.profile
+        if (scheduler.independentRegions && enabled("animation")) scheduleAnimation(animal)
     }
 }

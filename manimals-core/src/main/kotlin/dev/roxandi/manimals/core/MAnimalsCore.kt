@@ -179,6 +179,7 @@ public class MAnimalsCore(
             sources = listOf(BuiltinContentSource(), DirectoryContentSource(contentRoot)),
             dataRoot = contentRoot,
             modules = moduleFiles,
+            implementations = modules,
             plugins = {
                 plugin.server.pluginManager.plugins
                     .filter { it.isEnabled || it == plugin }
@@ -297,6 +298,7 @@ public class MAnimalsCore(
             appearance = Appearance({ models }, { snapshot()?.animation ?: AnimationSettings() }, log),
             behaviors = behaviors.takeIf { moduleFiles.enabled("behavior") },
             enabled = moduleFiles::enabled,
+            profiles = { snapshot()?.profiles.orEmpty() },
             storing = { isStoring(it) },
             simulation = { snapshot()?.simulation ?: SimulationSettings() },
             modules = { modules.all() },
@@ -314,6 +316,7 @@ public class MAnimalsCore(
             { snapshot()?.behavior?.mood ?: MoodSettings() },
             axes,
             { binder.bind(it) },
+            binder.policies,
             log,
         )
 
@@ -415,7 +418,7 @@ public class MAnimalsCore(
 
     // The name, the mood icon and the hunger bar of an animal; null when the card is off or it is not an animal.
     private fun cardRows(entity: Entity): List<String>? {
-        val data = binder.get(entity)?.takeIf { cardSettings().tags } ?: return null
+        val data = binder.get(entity)?.takeIf { cardSettings().tags && it.profile.allows("card") } ?: return null
         val label = speciesService.get(data.species)?.name ?: data.species.path
         val name = localization.find(label, locale = null) ?: label
         val hunger = data.needs[NamespacedId.of(HUNGER)] ?: FULL_SATISFACTION
@@ -507,7 +510,7 @@ public class MAnimalsCore(
         plugin.server.pluginManager.registerEvents(
             ProductListener(binder) { animal, player, item ->
                 modules.all().any {
-                    it.onInteract(animal, player, item)
+                    binder.current(animal)?.allows(it.id.value) == true && it.onInteract(animal, player, item)
                 }
             },
             plugin,
@@ -606,6 +609,8 @@ public class MAnimalsCore(
     }
 
     public override fun animals(): Animals = binder
+
+    public override fun profiles(): dev.roxandi.manimals.api.AnimalProfiles = binder.policies
 
     /** Dispatch to a loaded animal even if its parent or offspring lives in a different region. */
     public fun onAnimal(

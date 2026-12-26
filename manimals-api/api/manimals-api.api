@@ -44,6 +44,7 @@ public abstract interface class dev/roxandi/manimals/api/Animal {
 	public fun getLivedTicks ()J
 	public fun getNeeds ()Ljava/util/Map;
 	public fun getPersonality ()Ljava/util/Map;
+	public fun getProfile ()Ldev/roxandi/manimals/api/AnimalProfile;
 	public fun getSkin ()Ljava/lang/String;
 	public abstract fun getSpecies-bbE76sw ()Ljava/lang/String;
 	public fun getStage ()Ljava/lang/String;
@@ -59,6 +60,7 @@ public final class dev/roxandi/manimals/api/Animal$DefaultImpls {
 	public static fun getLivedTicks (Ldev/roxandi/manimals/api/Animal;)J
 	public static fun getNeeds (Ldev/roxandi/manimals/api/Animal;)Ljava/util/Map;
 	public static fun getPersonality (Ldev/roxandi/manimals/api/Animal;)Ljava/util/Map;
+	public static fun getProfile (Ldev/roxandi/manimals/api/Animal;)Ldev/roxandi/manimals/api/AnimalProfile;
 	public static fun getSkin (Ldev/roxandi/manimals/api/Animal;)Ljava/lang/String;
 	public static fun getStage (Ldev/roxandi/manimals/api/Animal;)Ljava/lang/String;
 	public static fun getTraits (Ldev/roxandi/manimals/api/Animal;)Ljava/util/Set;
@@ -130,6 +132,7 @@ public final class dev/roxandi/manimals/api/AnimalBreedEvent$Companion {
 }
 
 public abstract interface class dev/roxandi/manimals/api/AnimalControl {
+	public fun allows (Ldev/roxandi/manimals/api/Animal;Ljava/lang/String;)Z
 	public fun body (Ldev/roxandi/manimals/api/Animal;)Lorg/bukkit/entity/Mob;
 	public abstract fun damage (Ldev/roxandi/manimals/api/Animal;DLjava/lang/String;)V
 	public abstract fun emit (Ldev/roxandi/manimals/api/Animal;Ljava/lang/String;Ljava/util/Map;)V
@@ -145,7 +148,9 @@ public abstract interface class dev/roxandi/manimals/api/AnimalControl {
 	public abstract fun needs (Ldev/roxandi/manimals/api/Animal;)Ljava/util/Map;
 	public fun produce (Ldev/roxandi/manimals/api/Animal;Ldev/roxandi/manimals/api/ProductSpec;Ljava/util/Map;Lorg/bukkit/entity/Player;)V
 	public static synthetic fun produce$default (Ldev/roxandi/manimals/api/AnimalControl;Ldev/roxandi/manimals/api/Animal;Ldev/roxandi/manimals/api/ProductSpec;Ljava/util/Map;Lorg/bukkit/entity/Player;ILjava/lang/Object;)V
+	public fun profile (Ldev/roxandi/manimals/api/Animal;)Ldev/roxandi/manimals/api/AnimalProfile;
 	public fun readData (Ldev/roxandi/manimals/api/Animal;Ldev/roxandi/manimals/api/ModuleDataCodec;)Ljava/lang/Object;
+	public fun reserveData (Ldev/roxandi/manimals/api/Animal;Ldev/roxandi/manimals/api/ModuleDataCodec;Ljava/lang/Object;Lkotlin/jvm/functions/Function0;)Z
 	public fun ridingPose (Ldev/roxandi/manimals/api/Animal;Ljava/lang/String;DD)V
 	public fun save (Ldev/roxandi/manimals/api/Animal;)V
 	public abstract fun setNeeds (Ldev/roxandi/manimals/api/Animal;Ljava/util/Map;)V
@@ -158,6 +163,7 @@ public abstract interface class dev/roxandi/manimals/api/AnimalControl {
 }
 
 public final class dev/roxandi/manimals/api/AnimalControl$DefaultImpls {
+	public static fun allows (Ldev/roxandi/manimals/api/AnimalControl;Ldev/roxandi/manimals/api/Animal;Ljava/lang/String;)Z
 	public static fun body (Ldev/roxandi/manimals/api/AnimalControl;Ldev/roxandi/manimals/api/Animal;)Lorg/bukkit/entity/Mob;
 	public static synthetic fun emit$default (Ldev/roxandi/manimals/api/AnimalControl;Ldev/roxandi/manimals/api/Animal;Ljava/lang/String;Ljava/util/Map;ILjava/lang/Object;)V
 	public static fun enqueuePetCommand (Ldev/roxandi/manimals/api/AnimalControl;Ldev/roxandi/manimals/api/Animal;Ljava/lang/String;Lkotlin/jvm/functions/Function0;)Ldev/roxandi/manimals/api/PetCommandResult;
@@ -170,7 +176,9 @@ public final class dev/roxandi/manimals/api/AnimalControl$DefaultImpls {
 	public static fun mood (Ldev/roxandi/manimals/api/AnimalControl;Ldev/roxandi/manimals/api/Animal;)Ljava/lang/String;
 	public static fun produce (Ldev/roxandi/manimals/api/AnimalControl;Ldev/roxandi/manimals/api/Animal;Ldev/roxandi/manimals/api/ProductSpec;Ljava/util/Map;Lorg/bukkit/entity/Player;)V
 	public static synthetic fun produce$default (Ldev/roxandi/manimals/api/AnimalControl;Ldev/roxandi/manimals/api/Animal;Ldev/roxandi/manimals/api/ProductSpec;Ljava/util/Map;Lorg/bukkit/entity/Player;ILjava/lang/Object;)V
+	public static fun profile (Ldev/roxandi/manimals/api/AnimalControl;Ldev/roxandi/manimals/api/Animal;)Ldev/roxandi/manimals/api/AnimalProfile;
 	public static fun readData (Ldev/roxandi/manimals/api/AnimalControl;Ldev/roxandi/manimals/api/Animal;Ldev/roxandi/manimals/api/ModuleDataCodec;)Ljava/lang/Object;
+	public static fun reserveData (Ldev/roxandi/manimals/api/AnimalControl;Ldev/roxandi/manimals/api/Animal;Ldev/roxandi/manimals/api/ModuleDataCodec;Ljava/lang/Object;Lkotlin/jvm/functions/Function0;)Z
 	public static fun ridingPose (Ldev/roxandi/manimals/api/AnimalControl;Ldev/roxandi/manimals/api/Animal;Ljava/lang/String;DD)V
 	public static fun save (Ldev/roxandi/manimals/api/AnimalControl;Ldev/roxandi/manimals/api/Animal;)V
 	public static fun setSkin (Ldev/roxandi/manimals/api/AnimalControl;Ldev/roxandi/manimals/api/Animal;Ljava/lang/String;)Z
@@ -225,6 +233,14 @@ public final class dev/roxandi/manimals/api/AnimalInputEvent : dev/roxandi/manim
 
 public final class dev/roxandi/manimals/api/AnimalInputEvent$Companion {
 	public final fun getHandlerList ()Lorg/bukkit/event/HandlerList;
+}
+
+public final class dev/roxandi/manimals/api/AnimalLifecycle : java/lang/Enum {
+	public static final field EPHEMERAL Ldev/roxandi/manimals/api/AnimalLifecycle;
+	public static final field PERSISTENT Ldev/roxandi/manimals/api/AnimalLifecycle;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/roxandi/manimals/api/AnimalLifecycle;
+	public static fun values ()[Ldev/roxandi/manimals/api/AnimalLifecycle;
 }
 
 public abstract interface class dev/roxandi/manimals/api/AnimalMemory {
@@ -293,6 +309,51 @@ public abstract class dev/roxandi/manimals/api/AnimalPreEvent : dev/roxandi/mani
 	public fun <init> (Ldev/roxandi/manimals/api/Animal;)V
 	public fun isCancelled ()Z
 	public fun setCancelled (Z)V
+}
+
+public final class dev/roxandi/manimals/api/AnimalProfile {
+	public static final field Companion Ldev/roxandi/manimals/api/AnimalProfile$Companion;
+	public fun <init> (Ljava/lang/String;Ljava/util/Set;Ldev/roxandi/manimals/api/AnimalLifecycle;Ldev/roxandi/manimals/api/DamagePolicy;Ldev/roxandi/manimals/api/ForagePolicy;Ldev/roxandi/manimals/api/LodPolicy;ZZLjava/lang/Double;Ljava/util/Map;Ljava/lang/Double;Ljava/lang/Integer;Ljava/util/Set;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/Set;Ldev/roxandi/manimals/api/AnimalLifecycle;Ldev/roxandi/manimals/api/DamagePolicy;Ldev/roxandi/manimals/api/ForagePolicy;Ldev/roxandi/manimals/api/LodPolicy;ZZLjava/lang/Double;Ljava/util/Map;Ljava/lang/Double;Ljava/lang/Integer;Ljava/util/Set;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun allows (Ljava/lang/String;)Z
+	public final fun getAllowRecall ()Z
+	public final fun getCapabilities ()Ljava/util/Set;
+	public final fun getCommandTrust ()Ljava/util/Map;
+	public final fun getDamage ()Ldev/roxandi/manimals/api/DamagePolicy;
+	public final fun getForage ()Ldev/roxandi/manimals/api/ForagePolicy;
+	public final fun getId ()Ljava/lang/String;
+	public final fun getLifecycle ()Ldev/roxandi/manimals/api/AnimalLifecycle;
+	public final fun getLod ()Ldev/roxandi/manimals/api/LodPolicy;
+	public final fun getMaxActivePerOwner ()Ljava/lang/Integer;
+	public final fun getPauseOffline ()Z
+	public final fun getSpecies ()Ljava/util/Set;
+	public final fun getStartTrust ()Ljava/lang/Double;
+	public final fun getWhistleTrust ()Ljava/lang/Double;
+}
+
+public final class dev/roxandi/manimals/api/AnimalProfile$Companion {
+	public final fun getLEGACY ()Ldev/roxandi/manimals/api/AnimalProfile;
+}
+
+public final class dev/roxandi/manimals/api/AnimalProfileChanged : org/bukkit/event/Event {
+	public static final field Companion Ldev/roxandi/manimals/api/AnimalProfileChanged$Companion;
+	public fun <init> (Ljava/util/UUID;Ldev/roxandi/manimals/api/AnimalProfile;Ldev/roxandi/manimals/api/AnimalProfile;)V
+	public final fun getCurrent ()Ldev/roxandi/manimals/api/AnimalProfile;
+	public static final fun getHandlerList ()Lorg/bukkit/event/HandlerList;
+	public fun getHandlers ()Lorg/bukkit/event/HandlerList;
+	public final fun getId ()Ljava/util/UUID;
+	public final fun getPrevious ()Ldev/roxandi/manimals/api/AnimalProfile;
+}
+
+public final class dev/roxandi/manimals/api/AnimalProfileChanged$Companion {
+	public final fun getHandlerList ()Lorg/bukkit/event/HandlerList;
+}
+
+public abstract interface class dev/roxandi/manimals/api/AnimalProfiles {
+	public abstract fun change (Ldev/roxandi/manimals/api/Animal;Ljava/lang/String;)Z
+	public abstract fun permits (Ldev/roxandi/manimals/api/AnimalProfile;Ldev/roxandi/manimals/api/ProfileAction;Lorg/bukkit/Location;)Z
+	public abstract fun resolve-B7AREGc (Ljava/lang/String;Ljava/lang/String;)Ldev/roxandi/manimals/api/AnimalProfile;
+	public abstract fun restrict (Ldev/roxandi/manimals/api/RegionRestriction;)Ljava/lang/AutoCloseable;
 }
 
 public final class dev/roxandi/manimals/api/AnimalRecallEvent : dev/roxandi/manimals/api/AnimalPreEvent {
@@ -824,6 +885,14 @@ public final class dev/roxandi/manimals/api/CureSpec {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class dev/roxandi/manimals/api/DamagePolicy : java/lang/Enum {
+	public static final field NORMAL Ldev/roxandi/manimals/api/DamagePolicy;
+	public static final field SAFE Ldev/roxandi/manimals/api/DamagePolicy;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/roxandi/manimals/api/DamagePolicy;
+	public static fun values ()[Ldev/roxandi/manimals/api/DamagePolicy;
+}
+
 public final class dev/roxandi/manimals/api/DeathCauses {
 	public static final field DEHYDRATION Ljava/lang/String;
 	public static final field ENVIRONMENT Ljava/lang/String;
@@ -958,6 +1027,14 @@ public final class dev/roxandi/manimals/api/FlightSpec {
 	public final fun getStaminaDrain ()D
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/roxandi/manimals/api/ForagePolicy : java/lang/Enum {
+	public static final field FULL Ldev/roxandi/manimals/api/ForagePolicy;
+	public static final field VISUAL_FORAGE Ldev/roxandi/manimals/api/ForagePolicy;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/roxandi/manimals/api/ForagePolicy;
+	public static fun values ()[Ldev/roxandi/manimals/api/ForagePolicy;
 }
 
 public abstract interface class dev/roxandi/manimals/api/Gene {
@@ -1145,6 +1222,15 @@ public final class dev/roxandi/manimals/api/Lod : java/lang/Enum {
 	public static fun values ()[Ldev/roxandi/manimals/api/Lod;
 }
 
+public final class dev/roxandi/manimals/api/LodPolicy : java/lang/Enum {
+	public static final field CROWD Ldev/roxandi/manimals/api/LodPolicy;
+	public static final field DISTANCE Ldev/roxandi/manimals/api/LodPolicy;
+	public static final field OWNER Ldev/roxandi/manimals/api/LodPolicy;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/roxandi/manimals/api/LodPolicy;
+	public static fun values ()[Ldev/roxandi/manimals/api/LodPolicy;
+}
+
 public abstract interface class dev/roxandi/manimals/api/MAnimals {
 	public abstract fun animals ()Ldev/roxandi/manimals/api/Animals;
 	public abstract fun card ()Ldev/roxandi/manimals/api/CardSettings;
@@ -1161,6 +1247,7 @@ public abstract interface class dev/roxandi/manimals/api/MAnimals {
 	public fun ownership ()Ldev/roxandi/manimals/api/Ownership;
 	public fun pedigree ()Ldev/roxandi/manimals/api/Pedigree;
 	public fun pet ()Ldev/roxandi/manimals/api/Pet;
+	public fun profiles ()Ldev/roxandi/manimals/api/AnimalProfiles;
 	public fun protection ()Ldev/roxandi/manimals/api/providers/ProtectionProvider;
 	public fun reproduction ()Ldev/roxandi/manimals/api/Reproduction;
 	public fun riding ()Ldev/roxandi/manimals/api/Riding;
@@ -1185,6 +1272,7 @@ public final class dev/roxandi/manimals/api/MAnimals$DefaultImpls {
 	public static fun ownership (Ldev/roxandi/manimals/api/MAnimals;)Ldev/roxandi/manimals/api/Ownership;
 	public static fun pedigree (Ldev/roxandi/manimals/api/MAnimals;)Ldev/roxandi/manimals/api/Pedigree;
 	public static fun pet (Ldev/roxandi/manimals/api/MAnimals;)Ldev/roxandi/manimals/api/Pet;
+	public static fun profiles (Ldev/roxandi/manimals/api/MAnimals;)Ldev/roxandi/manimals/api/AnimalProfiles;
 	public static fun protection (Ldev/roxandi/manimals/api/MAnimals;)Ldev/roxandi/manimals/api/providers/ProtectionProvider;
 	public static fun reproduction (Ldev/roxandi/manimals/api/MAnimals;)Ldev/roxandi/manimals/api/Reproduction;
 	public static fun riding (Ldev/roxandi/manimals/api/MAnimals;)Ldev/roxandi/manimals/api/Riding;
@@ -1577,6 +1665,20 @@ public final class dev/roxandi/manimals/api/ProductSpec {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class dev/roxandi/manimals/api/ProfileAction : java/lang/Enum {
+	public static final field CHANGE Ldev/roxandi/manimals/api/ProfileAction;
+	public static final field EDIT Ldev/roxandi/manimals/api/ProfileAction;
+	public static final field ENTER Ldev/roxandi/manimals/api/ProfileAction;
+	public static final field FLIGHT Ldev/roxandi/manimals/api/ProfileAction;
+	public static final field HARM Ldev/roxandi/manimals/api/ProfileAction;
+	public static final field RECALL Ldev/roxandi/manimals/api/ProfileAction;
+	public static final field SPAWN Ldev/roxandi/manimals/api/ProfileAction;
+	public static final field VISIBILITY Ldev/roxandi/manimals/api/ProfileAction;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/roxandi/manimals/api/ProfileAction;
+	public static fun values ()[Ldev/roxandi/manimals/api/ProfileAction;
+}
+
 public final class dev/roxandi/manimals/api/RecallResult : java/lang/Enum {
 	public static final field BUSY Ldev/roxandi/manimals/api/RecallResult;
 	public static final field CANCELLED Ldev/roxandi/manimals/api/RecallResult;
@@ -1594,6 +1696,10 @@ public final class dev/roxandi/manimals/api/RecallResult : java/lang/Enum {
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Ldev/roxandi/manimals/api/RecallResult;
 	public static fun values ()[Ldev/roxandi/manimals/api/RecallResult;
+}
+
+public abstract interface class dev/roxandi/manimals/api/RegionRestriction {
+	public abstract fun allows (Ldev/roxandi/manimals/api/AnimalProfile;Ldev/roxandi/manimals/api/ProfileAction;Lorg/bukkit/Location;)Z
 }
 
 public abstract interface class dev/roxandi/manimals/api/Registries {
@@ -1877,12 +1983,20 @@ public abstract interface class dev/roxandi/manimals/api/Spawner {
 	public static synthetic fun spawn-gcOz7DM$default (Ldev/roxandi/manimals/api/Spawner;Ljava/lang/String;Lorg/bukkit/Location;Ljava/lang/String;ILjava/lang/Object;)Ldev/roxandi/manimals/api/Animal;
 	public fun spawnOffspring-q4q7J-Y (Ljava/lang/String;Lorg/bukkit/Location;Ldev/roxandi/manimals/api/Offspring;Ljava/lang/String;)Ldev/roxandi/manimals/api/Animal;
 	public static synthetic fun spawnOffspring-q4q7J-Y$default (Ldev/roxandi/manimals/api/Spawner;Ljava/lang/String;Lorg/bukkit/Location;Ldev/roxandi/manimals/api/Offspring;Ljava/lang/String;ILjava/lang/Object;)Ldev/roxandi/manimals/api/Animal;
+	public fun spawnOffspringProfile-rFBNSZw (Ljava/lang/String;Lorg/bukkit/Location;Ldev/roxandi/manimals/api/Offspring;Ljava/lang/String;Ljava/lang/String;)Ldev/roxandi/manimals/api/Animal;
+	public static synthetic fun spawnOffspringProfile-rFBNSZw$default (Ldev/roxandi/manimals/api/Spawner;Ljava/lang/String;Lorg/bukkit/Location;Ldev/roxandi/manimals/api/Offspring;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/roxandi/manimals/api/Animal;
+	public fun spawnProfile-q4q7J-Y (Ljava/lang/String;Lorg/bukkit/Location;Ljava/lang/String;Ljava/lang/String;)Ldev/roxandi/manimals/api/Animal;
+	public static synthetic fun spawnProfile-q4q7J-Y$default (Ldev/roxandi/manimals/api/Spawner;Ljava/lang/String;Lorg/bukkit/Location;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/roxandi/manimals/api/Animal;
 }
 
 public final class dev/roxandi/manimals/api/Spawner$DefaultImpls {
 	public static synthetic fun spawn-gcOz7DM$default (Ldev/roxandi/manimals/api/Spawner;Ljava/lang/String;Lorg/bukkit/Location;Ljava/lang/String;ILjava/lang/Object;)Ldev/roxandi/manimals/api/Animal;
 	public static fun spawnOffspring-q4q7J-Y (Ldev/roxandi/manimals/api/Spawner;Ljava/lang/String;Lorg/bukkit/Location;Ldev/roxandi/manimals/api/Offspring;Ljava/lang/String;)Ldev/roxandi/manimals/api/Animal;
 	public static synthetic fun spawnOffspring-q4q7J-Y$default (Ldev/roxandi/manimals/api/Spawner;Ljava/lang/String;Lorg/bukkit/Location;Ldev/roxandi/manimals/api/Offspring;Ljava/lang/String;ILjava/lang/Object;)Ldev/roxandi/manimals/api/Animal;
+	public static fun spawnOffspringProfile-rFBNSZw (Ldev/roxandi/manimals/api/Spawner;Ljava/lang/String;Lorg/bukkit/Location;Ldev/roxandi/manimals/api/Offspring;Ljava/lang/String;Ljava/lang/String;)Ldev/roxandi/manimals/api/Animal;
+	public static synthetic fun spawnOffspringProfile-rFBNSZw$default (Ldev/roxandi/manimals/api/Spawner;Ljava/lang/String;Lorg/bukkit/Location;Ldev/roxandi/manimals/api/Offspring;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/roxandi/manimals/api/Animal;
+	public static fun spawnProfile-q4q7J-Y (Ldev/roxandi/manimals/api/Spawner;Ljava/lang/String;Lorg/bukkit/Location;Ljava/lang/String;Ljava/lang/String;)Ldev/roxandi/manimals/api/Animal;
+	public static synthetic fun spawnProfile-q4q7J-Y$default (Ldev/roxandi/manimals/api/Spawner;Ljava/lang/String;Lorg/bukkit/Location;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/roxandi/manimals/api/Animal;
 }
 
 public abstract interface class dev/roxandi/manimals/api/Species {

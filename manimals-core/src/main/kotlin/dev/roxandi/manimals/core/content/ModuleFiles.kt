@@ -70,6 +70,7 @@ private val sections =
     }
 
 internal val moduleSections = sections.values.flatten().toSet()
+internal val capabilities = sections.keys.filterNot { it.startsWith("bridge-") }.toSet()
 
 /** Startup switches and reloadable settings. Only a mechanic's own config sections can be overridden. */
 public class ModuleFiles internal constructor(

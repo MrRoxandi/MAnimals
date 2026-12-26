@@ -8,6 +8,7 @@ import dev.roxandi.manimals.api.AnimalBondChangeEvent
 import dev.roxandi.manimals.api.AnimalControl
 import dev.roxandi.manimals.api.AnimalModule
 import dev.roxandi.manimals.api.AnimalOwnershipTransfer
+import dev.roxandi.manimals.api.AnimalProfile
 import dev.roxandi.manimals.api.AnimalRecallEvent
 import dev.roxandi.manimals.api.AnimalTameEvent
 import dev.roxandi.manimals.api.Animals
@@ -30,6 +31,7 @@ import dev.roxandi.manimals.api.OwnerIndex
 import dev.roxandi.manimals.api.OwnerRead
 import dev.roxandi.manimals.api.OwnerStatus
 import dev.roxandi.manimals.api.Parents
+import dev.roxandi.manimals.api.ProfileAction
 import dev.roxandi.manimals.api.RecallResult
 import dev.roxandi.manimals.api.Reproduction
 import dev.roxandi.manimals.api.SimulationTurn
@@ -41,6 +43,7 @@ import dev.roxandi.manimals.api.providers.ProtectionProvider
 import dev.roxandi.manimals.core.registry.CoreRegistries
 import dev.roxandi.manimals.modules.ownership.domain.OwnershipState
 import dev.roxandi.manimals.modules.shared.ModuleRig
+import dev.roxandi.manimals.modules.shared.RegionPolicy
 import org.bukkit.Location
 import org.bukkit.Material
 import org.bukkit.entity.Entity
@@ -95,6 +98,7 @@ private class QuietHorse(
 private class Pony(
     override val id: UUID,
 ) : Animal {
+    override var profile = AnimalProfile.LEGACY
     override val species = HORSE
 }
 
@@ -188,6 +192,10 @@ private class Rig :
     var denied = false
     var deniedZ: Int? = null
     var deniedAtHead: String? = null
+    var policy: RegionPolicy? = null
+
+    override fun profiles() = policy
+
     var movement = MovementClass.GROUND
 
     fun landing(player: Player) {
@@ -364,6 +372,44 @@ abstract class OwnershipFixture {
 }
 
 class OwnershipIndexTest : OwnershipFixture() {
+    @Test
+    fun `dormant ownership ignores events and mutations without erasing the index or grants`() {
+        val rig = Rig()
+        val module = module(rig)
+        val owner = rig.server.addPlayer().uniqueId
+        val helper = rig.server.addPlayer()
+        val pony = rig.add(1)
+        val body = checkNotNull(rig.body(pony))
+        assertTrue(rig.taming.tame(pony, owner, "feeding", 10.0))
+        assertTrue(module.grant(pony, helper.uniqueId, setOf(AccessRights.FEED)))
+        val entry = checkNotNull(rig.index.get(pony.id))
+        pony.profile = AnimalProfile("quiet")
+        module.bound(pony)
+        assertEquals(OwnerStatus.UNKNOWN, (module.ownedState(owner) as OwnerRead.Ready).list.single().status)
+        assertFalse(module.can(pony, owner, AccessRights.MANAGE))
+        assertFalse(module.grant(pony, helper.uniqueId, setOf(AccessRights.MANAGE)))
+        assertFalse(module.revoke(pony, helper.uniqueId))
+        assertFalse(module.rename(pony, "New"))
+        assertFalse(module.release(pony))
+        assertTrue(module.access(pony).isEmpty())
+        assertFalse(AnimalTameEvent(pony, helper.uniqueId, "transfer").callEvent())
+        module.transferred(AnimalOwnershipTransfer(pony, owner, helper.uniqueId))
+        module.bond(AnimalBondChangeEvent(pony, 10.0, 0.0, BondReasons.RELEASED))
+        module.born(AnimalBirthEvent(pony, Parents(null, null)))
+        module.unloading(
+            org.bukkit.event.world
+                .EntitiesUnloadEvent(body.chunk, listOf(body)),
+        )
+        val click = PlayerInteractEntityEvent(helper, body, EquipmentSlot.HAND)
+        module.interacted(click)
+        assertFalse(click.isCancelled)
+        assertEquals(entry, rig.index.get(pony.id))
+        pony.profile = AnimalProfile.LEGACY
+        module.bound(pony)
+        assertEquals(owner, rig.index.get(pony.id)?.owner)
+        assertEquals(setOf(AccessRights.FEED), module.access(pony)[helper.uniqueId])
+    }
+
     @Test
     fun `missing body changes only the observation and retains the SQL entry`() {
         val rig = Rig()
@@ -929,6 +975,33 @@ class OwnershipModuleTest : OwnershipFixture() {
 
 class OwnershipRecallTest : OwnershipFixture() {
     @Test
+    fun `profile restrictions at source destination and landing veto recall without cooldown`() {
+        val rig = Rig()
+        val module = module(rig)
+        val owner = rig.server.addPlayer().also(rig::landing)
+        val pony = rig.add(1)
+        assertTrue(rig.taming.tame(pony, owner.uniqueId, "feeding", 100.0))
+        val body = checkNotNull(rig.body(pony))
+        val start = body.location
+        val results = mutableListOf<RecallResult>()
+        for ((action, z) in listOf(
+            ProfileAction.RECALL to 0,
+            ProfileAction.RECALL to 8,
+            ProfileAction.ENTER to 8,
+            ProfileAction.ENTER to 10,
+        )) {
+            rig.policy = RegionPolicy { _, requested, at -> requested != action || at.blockZ != z }
+            module.recall(pony.id, owner) { results += it }
+            assertEquals(RecallResult.REGION_DENIED, results.last(), "$action at $z")
+            assertEquals(start, body.location)
+        }
+        rig.policy = RegionPolicy { _, _, _ -> true }
+        module.recall(pony.id, owner) { results += it }
+        assertEquals(RecallResult.RECALLED, results.last())
+        assertEquals(10.5, body.location.z)
+    }
+
+    @Test
     fun `a queued summon cannot follow a transfer back to the original owner`() {
         val rig = Rig()
         val owner = rig.server.addPlayer().also(rig::landing)
@@ -1130,7 +1203,18 @@ class OwnershipRecallTest : OwnershipFixture() {
             module.recall(pony.id, owner) { results += it }
             return results.single()
         }
+        val enabled = AnimalProfile("pet", setOf("ownership", "taming"), allowRecall = true, whistleTrust = 10.0)
+        val disabled = AnimalProfile("pet", setOf("ownership", "taming"))
+        rig.taming.trust = 10.0
+        pony.profile = disabled
+        assertEquals(RecallResult.DENIED, recall())
+        pony.profile = enabled
         assertEquals(RecallResult.CANCELLED, recall())
+        action = { pony.profile = disabled }
+        assertEquals(RecallResult.STALE, recall())
+        assertEquals(initial, body.location)
+        pony.profile = AnimalProfile.LEGACY
+        rig.taming.trust = 100.0
         action = { rig.indexAvailable = false }
         assertEquals(RecallResult.UNAVAILABLE, recall())
         rig.indexAvailable = true

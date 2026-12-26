@@ -110,6 +110,8 @@ class CropTest {
                         ),
                     "tags/items.yml" to "crops: [ $TOMATO ]\n",
                     "tags/diet.yml" to "herbivore: [crops]\n",
+                    "profiles/visual.yml" to
+                        "capabilities: {behavior: true, feeding: true}\npolicies: {forage: visual-forage}",
                 ),
                 plugins = plugins,
             ).also { this.rig = it }
@@ -289,6 +291,25 @@ class CropTest {
         petted(rig)
 
         assertTrue(planned.fertilized.isEmpty())
+    }
+
+    @Test
+    fun `visual policy and a region denial independently leave the crop intact`() {
+        val planned = FakeCrops()
+        val rig = open("eat_crop @crop{r=4}", planned)
+        planned.cropList += crop(rig, 0, 5, 2)
+        rig.binder
+            .policies
+            .restrict { _, action, at ->
+                action != dev.roxandi.manimals.api.ProfileAction.EDIT || at.blockZ != 2
+            }.use { petted(rig) }
+        assertTrue(planned.eaten.isEmpty())
+        val body = rig.spawn("cow")
+        assertTrue(rig.binder.policies.change(checkNotNull(rig.binder.get(body)), "visual"))
+        rig.run()
+        rig.behaviors.raise(body, BehaviorEvent("petted"))
+        rig.run(10)
+        assertTrue(planned.eaten.isEmpty())
     }
 
     @Test

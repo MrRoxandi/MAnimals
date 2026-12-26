@@ -61,7 +61,7 @@ public class InteractionModule(
     }
 
     override fun onSimulate(turn: SimulationTurn) {
-        if (enabled("workers")) workers.work(turn, settings)
+        if (enabled("workers") && turn.animal.profile.allows("workers")) workers.work(turn, settings)
     }
 
     @EventHandler
@@ -83,6 +83,7 @@ public class InteractionModule(
     public fun clicked(event: PlayerInteractAtEntityEvent) {
         if (event.hand != EquipmentSlot.HAND || !event.player.isSneaking) return
         val animal = services.animals().get(event.rightClicked) ?: return
+        if (!animal.profile.allows("rp-interactions")) return
         val zone =
             hit(
                 animal,
@@ -118,7 +119,8 @@ public class InteractionModule(
         player: Player,
         item: ItemStack,
     ): Boolean {
-        if (item.type != Material.CHEST || !enabled("bags") || !workers.pack(animal)) {
+        val bags = enabled("bags") && animal.profile.allows("bags")
+        if (item.type != Material.CHEST || !bags || !workers.pack(animal)) {
             return player.isSneaking && act(animal, player, item, "body")
         }
         openBags(animal, player)
@@ -165,8 +167,15 @@ public class InteractionModule(
                 )
             tell(player, "rp.info", info)
         } else {
-            if (!records.care(animal, player.uniqueId) { perform(action, player, body, item) }) return true
-            val rates = if (enabled("professions")) settings.rates else emptyMap()
+            if (!records.care(animal, player.uniqueId) { perform(action, animal, player, body, item) }) return true
+            val rates =
+                if (enabled("professions") &&
+                    animal.profile.allows("professions")
+                ) {
+                    settings.rates
+                } else {
+                    emptyMap()
+                }
             val gain = settings.trust * bonus(action, rates, player::hasPermission)
             services.taming()?.addTrust(animal, gain, "rp:$action")
         }
@@ -179,6 +188,7 @@ public class InteractionModule(
 
     private fun perform(
         action: String,
+        animal: Animal,
         player: Player,
         body: Mob,
         item: ItemStack,
@@ -190,7 +200,7 @@ public class InteractionModule(
             }
 
             "leash" -> {
-                leash(body, player, item)
+                leash(animal, body, player, item)
             }
 
             "treat" -> {
@@ -204,13 +214,16 @@ public class InteractionModule(
         }
 
     private fun leash(
+        animal: Animal,
         body: Mob,
         player: Player,
         item: ItemStack,
     ): Boolean {
         if (body.isLeashed) return false
         val holder =
-            if (enabled("workers") && player.inventory.itemInOffHand.type == Material.STRING) {
+            if (enabled("workers") && services.control().allows(animal, "workers") &&
+                player.inventory.itemInOffHand.type == Material.STRING
+            ) {
                 workers.hitch(body, player, settings.radiusOfWork)
             } else {
                 player

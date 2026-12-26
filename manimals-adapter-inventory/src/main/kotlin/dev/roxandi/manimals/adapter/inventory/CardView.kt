@@ -44,6 +44,7 @@ internal class CardView(
             if (layout.section == "skins") icon.onClick { click -> changeSkin(click.player, page.data, line) }
         }
         layout.buttons.forEach { (slot, button) ->
+            if (!page.data.visible(button.action.substringAfterLast('/'))) return@forEach
             if (button.action == "open:card/skins" && services.skins() == null) return@forEach
             if (button.action == "cosmetics") {
                 val entity = page.data.entity ?: return@forEach
@@ -83,6 +84,7 @@ internal class CardView(
             val body = data.entity?.let(Bukkit::getEntity) ?: return@nextTick
             if (!Bukkit.isOwnedByCurrentRegion(body) || body.world != player.world) return@nextTick
             val animal = services.animals().get(body) ?: return@nextTick
+            if (!data.current(services) || !animal.profile.allows("card")) return@nextTick
             val skins = services.skins() ?: return@nextTick
             val reason = skins.set(animal, player, line.values["id"])
             val key = if (reason == null) "animals.skinned" else "animals.skin.$reason"
@@ -101,7 +103,7 @@ internal class CardView(
         if (action == "close" || destination != null) {
             nextTick(player) {
                 if (player.openInventory.topInventory == inventory) {
-                    if (destination == null || !services.card().gui) {
+                    if (destination == null || !services.card().gui || !destination.data.current(services)) {
                         click.closeForPlayer()
                     } else {
                         click.openForPlayer(CardView::class.java, destination)

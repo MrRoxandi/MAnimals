@@ -123,6 +123,7 @@ tasks.register<Zip>("foliaSmokeJar") {
 
 // ShadedJarTest runs the relocated libraries from the built jar.
 tasks.test {
+    inputs.dir(rootProject.layout.projectDirectory.dir("docs/configuration/profiles"))
     dependsOn(tasks.shadowJar)
     val jar = tasks.shadowJar.flatMap { it.archiveFile }
     inputs.file(jar)

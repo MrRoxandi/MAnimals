@@ -30,7 +30,10 @@ internal class EquipmentMenu(
     private fun target(player: Player): Animal? {
         val body = Bukkit.getEntity(entity) ?: return null
         val accessible = services.card().gui && Bukkit.isOwnedByCurrentRegion(body) && body.world == player.world
-        return if (accessible) services.animals().get(body) else null
+        return body
+            .takeIf { accessible }
+            ?.let { services.animals().get(it) }
+            ?.takeIf { it.profile.allows("card") && it.profile.allows("cosmetics") }
     }
 
     fun open(player: Player) {

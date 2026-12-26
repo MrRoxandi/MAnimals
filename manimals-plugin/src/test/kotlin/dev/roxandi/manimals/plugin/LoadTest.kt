@@ -138,7 +138,7 @@ internal object NoEffects : BehaviorEffects {
 }
 
 /** A world that spawns the bodies of the farm without the despawn flag that MockBukkit does not implement. */
-private class FarmWorld(
+internal class FarmWorld(
     private val server: ServerMock,
 ) : WorldMock() {
     override fun <T : Entity> spawn(
@@ -149,11 +149,31 @@ private class FarmWorld(
     ): T {
         val body: EntityMock =
             when (clazz) {
-                Chicken::class.java -> FarmChicken(server)
-                Cow::class.java -> FarmCow(server)
-                Sheep::class.java -> FarmSheep(server)
-                Goat::class.java -> FarmGoat(server)
-                else -> return super.spawn(location, clazz, function, reason)
+                org.bukkit.entity.Cat::class.java -> {
+                    object : org.mockbukkit.mockbukkit.entity.CatMock(server, UUID.randomUUID()) {
+                        override fun setRemoveWhenFarAway(remove: Boolean) = Unit
+                    }
+                }
+
+                Chicken::class.java -> {
+                    FarmChicken(server)
+                }
+
+                Cow::class.java -> {
+                    FarmCow(server)
+                }
+
+                Sheep::class.java -> {
+                    FarmSheep(server)
+                }
+
+                Goat::class.java -> {
+                    FarmGoat(server)
+                }
+
+                else -> {
+                    return super.spawn(location, clazz, function, reason)
+                }
             }
         body.location = location
         val entity = clazz.cast(body)

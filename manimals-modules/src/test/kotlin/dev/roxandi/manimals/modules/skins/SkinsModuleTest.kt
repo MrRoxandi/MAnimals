@@ -1,5 +1,6 @@
 package dev.roxandi.manimals.modules.skins
 
+import dev.roxandi.manimals.api.AnimalProfile
 import dev.roxandi.manimals.api.CompiledBreed
 import dev.roxandi.manimals.api.CompiledSkin
 import dev.roxandi.manimals.api.Lod
@@ -42,6 +43,21 @@ class SkinsModuleTest {
 
     private val black = CompiledSkin("black", "Black")
     private val pinto = CompiledSkin("pinto", null)
+
+    @Test
+    fun `disabling skins hides previous grants and blocks new ones`() {
+        val rig = rig(black, pinto)
+        val module = module(rig)
+        val player = rig.server.addPlayer()
+        assertTrue(module.grant(rig.pony, "black"))
+        rig.pony.profile = AnimalProfile("quiet")
+        assertTrue(module.available(rig.pony, player).isEmpty())
+        assertFalse(module.grant(rig.pony, "pinto"))
+        assertEquals(SkinReasons.NOT_ALLOWED, module.set(rig.pony, player, "black"))
+        assertTrue(rig.skinned.isEmpty())
+        rig.pony.profile = AnimalProfile.LEGACY
+        assertEquals(setOf("black"), module.available(rig.pony, player))
+    }
 
     @Test
     fun `missing ownership cannot authorize changing a skin`() {

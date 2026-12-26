@@ -52,6 +52,15 @@ class ReproductionModuleTest {
         val item = ItemStack(Material.EGG)
         assertNull(item.itemMeta.persistentDataContainer.egg())
         val egg = FertileEgg(UUID(0, 3), horse, horse, UUID(0, 1), UUID(0, 2), genes, Incubation(34, 3))
+        val farm = egg.copy(profile = "farm")
+        item.editMeta { it.persistentDataContainer.writeEgg(farm) }
+        assertEquals(
+            farm,
+            item
+                .clone()
+                .itemMeta.persistentDataContainer
+                .egg(),
+        )
         item.editMeta { it.persistentDataContainer.writeEgg(egg) }
         assertEquals(
             egg,

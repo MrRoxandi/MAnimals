@@ -8,6 +8,7 @@ import dev.roxandi.manimals.api.MAnimals
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.OwnerStatus
 import dev.roxandi.manimals.api.OwnershipLifecycle
+import dev.roxandi.manimals.api.ProfileAction
 import dev.roxandi.manimals.api.Storage
 import dev.roxandi.manimals.api.StoredAnimal
 import dev.roxandi.manimals.api.StoredAnimals
@@ -120,8 +121,11 @@ public class StorageModule(
         val player: Player,
         val body: Entity,
     ) {
+        private val policy = services.control().profile(animal)
+
         fun allowed(): Boolean =
             plugin.server.isOwnedByCurrentRegion(body) && plugin.server.isOwnedByCurrentRegion(player) &&
+                policy?.allows("storage") == true && services.control().profile(animal) === policy &&
                 body.isValid && player.isOnline && services.control().body(animal) === body &&
                 services.ownership()?.can(animal, player.uniqueId, AccessRights.MANAGE) == true
 
@@ -255,7 +259,7 @@ public class StorageModule(
         val body = attempt.body
         if (attempt.existing) {
             if (!valid || !plugin.server.isOwnedByCurrentRegion(body)) return { null }
-        } else if (!valid || !spawn(body, at)) {
+        } else if (!valid || !canRestore(body, at) || !spawn(body, at)) {
             return {
                 table.claim(token, attempt.key, null)
                 null
@@ -263,6 +267,17 @@ public class StorageModule(
         }
         val animal = services.animals().get(body) ?: return { null }
         return { animal.takeIf { table.confirm(token, attempt.key) } }
+    }
+
+    private fun canRestore(
+        body: Entity,
+        at: Location,
+    ): Boolean {
+        val policies = services.profiles() ?: return true
+        // The core can read the stored PDC before the body is added to the world.
+        val profile = services.animals().get(body)?.profile ?: return false
+        return profile.allows("storage") && policies.permits(profile, ProfileAction.SPAWN, at) &&
+            policies.permits(profile, ProfileAction.ENTER, at)
     }
 
     @EventHandler

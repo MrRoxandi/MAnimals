@@ -11,6 +11,7 @@ import dev.roxandi.manimals.api.OwnerRead
 import dev.roxandi.manimals.api.OwnerRecord
 import dev.roxandi.manimals.api.OwnerStatus
 import dev.roxandi.manimals.api.Ownership
+import dev.roxandi.manimals.api.ProfileAction
 import dev.roxandi.manimals.api.RecallResult
 import dev.roxandi.manimals.api.providers.ProtectionFlags
 import dev.roxandi.manimals.api.providers.ProtectionProvider
@@ -92,19 +93,20 @@ internal class ManualRecall(
         val rules: OwnershipRules,
     ) {
         private val owner = record.entry.owner
+        private val profile = animal.profile
 
         fun execute(): RecallResult {
             checkAccess()?.let { return it }
             val source = body.location
             val here = player.location
             val spec = services.species().get(animal.species) ?: return RecallResult.UNAVAILABLE
-            val landing = Landing(body, spec, player, services.protection())
+            val landing = Landing(body, spec, player, services.protection(), ::permitted)
             val at = landing.find(here) ?: return landing.failure
             val event = AnimalRecallEvent(animal, owner, player.uniqueId, at.world.uid, at.x, at.y, at.z)
             if (!event.callEvent()) return RecallResult.CANCELLED
             checkAccess()?.let { return it }
             if (source != body.location || here != player.location) return RecallResult.STALE
-            val checked = Landing(body, spec, player, services.protection())
+            val checked = Landing(body, spec, player, services.protection(), ::permitted)
             if (!checked.safe(at)) return checked.failure
             // A queued teleport could outlive the bond, the destination or the checked chunk.
             if (!body.teleport(at)) return RecallResult.FAILED
@@ -117,7 +119,7 @@ internal class ManualRecall(
         private fun current(): Boolean {
             val live = services.animals().loaded(animal.id) ?: return false
             return reads.revision(animal.id, owner) == record.revision && settings() === rules &&
-                live.species == animal.species && live.stage == animal.stage &&
+                live.species == animal.species && live.stage == animal.stage && live.profile === profile &&
                 services.control().body(live) === body && services.taming()?.owner(live) == owner
         }
 
@@ -129,13 +131,18 @@ internal class ManualRecall(
             if (!player.available()) return RecallResult.UNAVAILABLE
             if (player.server.getPlayer(player.uniqueId) !== player) return RecallResult.STALE
             if (!body.isValid || body.isDead || !current()) return RecallResult.STALE
+            return checkPolicy()
+        }
+
+        private fun checkPolicy(): RecallResult? {
+            if (!profile.allowRecall || !profile.allows("ownership")) return RecallResult.DENIED
             if (!player.hasPermission("manimals.animals") ||
                 !ownership.can(animal, player.uniqueId, AccessRights.MANAGE)
             ) {
                 return RecallResult.DENIED
             }
             val trust = services.taming()?.trust(animal) ?: return RecallResult.DENIED
-            if (trust !in rules.whistleTrust..MAX_TRUST) return RecallResult.LOW_TRUST
+            if (trust !in (profile.whistleTrust ?: rules.whistleTrust)..MAX_TRUST) return RecallResult.LOW_TRUST
             return checkMovement()
         }
 
@@ -147,12 +154,23 @@ internal class ManualRecall(
             return checkPlaces(body.location, player.location)
         }
 
+        private fun permitted(at: Location): Boolean {
+            val policy = services.profiles() ?: return true
+            return policy.permits(profile, ProfileAction.RECALL, at) &&
+                policy.permits(profile, ProfileAction.ENTER, at)
+        }
+
         private fun checkPlaces(
             source: Location,
             here: Location,
         ): RecallResult? {
             if (!source.available(player) || !here.available(player)) return RecallResult.UNSAFE
             if (source.distanceSquared(here) > rules.whistleRange * rules.whistleRange) return RecallResult.OUT_OF_RANGE
+            if (services.profiles()?.permits(profile, ProfileAction.RECALL, source) == false ||
+                !permitted(here)
+            ) {
+                return RecallResult.REGION_DENIED
+            }
             val guard = services.protection() ?: return null
             if (!guard.allowed(ProtectionFlags.RECALL, source, player) || !guard.permits(here, player)) {
                 return RecallResult.REGION_DENIED
@@ -187,6 +205,7 @@ private class Landing(
     spec: CompiledSpecies,
     private val player: Player,
     private val guard: ProtectionProvider?,
+    private val permitted: (Location) -> Boolean,
 ) {
     private val carrier = spec.body as? BodySpec.Carrier
     private val width = maxOf(body.width, carrier?.width ?: 0.0)
@@ -228,7 +247,7 @@ private class Landing(
         return (aquatic || supported) &&
             (at.blockY..top).all { y ->
                 at.y = y.toDouble()
-                if (guard?.permits(at, player) == false) {
+                if (!permitted(at) || guard?.permits(at, player) == false) {
                     failure = RecallResult.REGION_DENIED
                     return false
                 }

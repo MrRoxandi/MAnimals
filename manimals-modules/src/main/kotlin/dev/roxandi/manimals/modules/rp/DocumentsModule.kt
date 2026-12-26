@@ -61,6 +61,7 @@ public class DocumentsModule(
         animal: Animal,
         detail: String,
     ) {
+        if (!services.control().allows(animal, "rp-documents")) return
         val data = read(animal) ?: return
         val taming = services.taming()
         val owner = if (taming == null) data.brand else taming.owner(animal)
@@ -71,6 +72,7 @@ public class DocumentsModule(
 
     @EventHandler(priority = EventPriority.MONITOR)
     public fun transferred(event: AnimalOwnershipTransfer) {
+        if (!services.control().allows(event.animal, "rp-documents")) return
         val note = "owner ${event.previous} -> ${event.owner}"
         record(event.animal, note)
         services.pedigree()?.note(event.animal.id, services.gameTick(), JournalKind.NOTE, note)
@@ -110,6 +112,7 @@ public class DocumentsModule(
         val player = event.player
         val item = player.inventory.getItem(event.hand)
         val animal = services.animals().get(event.rightClicked) ?: return
+        if (!animal.profile.allows("rp-documents")) return
         val owner = services.taming()?.owner(animal) ?: return
         if (item.type == Material.PAPER && player.isSneaking && event.hand == EquipmentSlot.HAND) {
             event.isCancelled = true
@@ -143,15 +146,17 @@ public class DocumentsModule(
         player: Player,
         at: Location,
     ): Boolean =
-        services.protection()?.allowed(ProtectionFlags.THEFT, at, player) == true &&
-            AnimalTheftEvent(animal, player.uniqueId).callEvent()
+        services.control().allows(animal, "rp-documents") &&
+            services.protection()?.allowed(ProtectionFlags.THEFT, at, player) == true &&
+            AnimalTheftEvent(animal, player.uniqueId).callEvent() &&
+            services.control().allows(animal, "rp-documents")
 
     internal fun present(
         animal: Animal,
         player: Player,
         item: ItemStack,
     ): Boolean {
-        if (item.amount != 1) return false
+        if (item.amount != 1 || !services.control().allows(animal, "rp-documents")) return false
         val taming = services.taming() ?: return false
         val owner = taming.owner(animal) ?: return false
         val data = read(animal) ?: return false

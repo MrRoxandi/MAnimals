@@ -3,6 +3,7 @@ package dev.roxandi.manimals.modules.cosmetics
 import dev.roxandi.manimals.api.AccessGroupProvider
 import dev.roxandi.manimals.api.Animal
 import dev.roxandi.manimals.api.AnimalControl
+import dev.roxandi.manimals.api.AnimalProfile
 import dev.roxandi.manimals.api.Animals
 import dev.roxandi.manimals.api.BodySpec
 import dev.roxandi.manimals.api.CardSettings
@@ -130,6 +131,23 @@ class CosmeticsModuleTest {
     }
 
     private fun saddle() = ItemStack(Material.SADDLE)
+
+    @Test
+    fun `a disabled saddle stays stored and grants no riding until restored`() {
+        val rig = Rig()
+        val module = module(rig)
+        val player = rig.server.addPlayer()
+        assertNull(module.equip(rig.pony, player, saddle()))
+        rig.pony.profile = AnimalProfile("quiet")
+        assertEquals(CosmeticReasons.NOT_ALLOWED, module.check(rig.pony, saddle()))
+        assertEquals(CosmeticReasons.NOT_ALLOWED, module.equip(rig.pony, player, saddle()))
+        assertFalse(module.unequip(rig.pony, player, "saddle"))
+        assertTrue(module.worn(rig.pony).isEmpty())
+        assertTrue(module.enabled(rig.pony).isEmpty())
+        rig.pony.profile = AnimalProfile.LEGACY
+        assertEquals(setOf("riding"), module.enabled(rig.pony))
+        assertTrue(module.unequip(rig.pony, player, "saddle"))
+    }
 
     @Test
     fun `without ownership no one can add or take equipment`() {

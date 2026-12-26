@@ -63,7 +63,9 @@ public class PetModule(
 
     private fun live(animal: Animal): Animal? =
         if (active) {
-            services.animals().loaded(animal.id)?.takeIf { it.species == animal.species && it.stage == animal.stage }
+            services.animals().loaded(animal.id)?.takeIf {
+                it.profile.allows("pet") && it.species == animal.species && it.stage == animal.stage
+            }
         } else {
             null
         }
@@ -88,7 +90,7 @@ public class PetModule(
             live(animal)?.takeIf {
                 services.taming()?.owner(it) != null && (player == null || manages(it, player))
             } ?: return emptySet()
-        return available(rules, trust(current)).filterTo(linkedSetOf()) {
+        return available(settings(current), trust(current)).filterTo(linkedSetOf()) {
             services.control().handlesPetCommand(current, it)
         }
     }
@@ -106,12 +108,13 @@ public class PetModule(
     ): PetCommandResult {
         val current = live(animal) ?: return PetCommandResult.Rejected(PetCommandFailure.UNAVAILABLE)
         val owner = services.taming()?.owner(current)
-        val settings = rules
+        val settings = settings(current)
 
         fun valid(): Boolean {
             val latest = live(current) ?: return false
-            return services.taming()?.owner(latest) == owner && manages(latest, player) &&
-                allowed(rules, name, trust(latest))
+            return latest.profile === current.profile && services.taming()?.owner(latest) == owner &&
+                manages(latest, player) &&
+                allowed(settings(latest), name, trust(latest))
         }
         return when {
             owner == null || !manages(current, player) -> PetCommandResult.Rejected(PetCommandFailure.DENIED)
@@ -148,7 +151,7 @@ public class PetModule(
                 onAnimal(entry.id) {
                     if (!active) return@onAnimal
                     val pet = services.animals().loaded(entry.id) ?: return@onAnimal
-                    if (services.taming()?.owner(pet) != owner) return@onAnimal
+                    if (!pet.profile.allows("pet") || services.taming()?.owner(pet) != owner) return@onAnimal
                     events.forEach { services.control().emit(pet, it) }
                 }
             }
@@ -156,6 +159,12 @@ public class PetModule(
     }
 
     private fun trust(animal: Animal): Double = services.taming()?.trust(animal) ?: 0.0
+
+    private fun settings(animal: Animal): PetRules {
+        val custom = animal.profile.commandTrust
+        val base = rules
+        return if (custom.isEmpty()) base else PetRules(base.thresholds + custom)
+    }
 
     private fun readRules(snapshot: ContentSnapshot) {
         rules = petRules(snapshot.settings(dataFolder), log)

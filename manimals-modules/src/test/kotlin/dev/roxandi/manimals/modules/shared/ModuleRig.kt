@@ -4,6 +4,8 @@ import dev.roxandi.manimals.api.AccessGroupProvider
 import dev.roxandi.manimals.api.Animal
 import dev.roxandi.manimals.api.AnimalControl
 import dev.roxandi.manimals.api.AnimalModule
+import dev.roxandi.manimals.api.AnimalProfile
+import dev.roxandi.manimals.api.AnimalProfiles
 import dev.roxandi.manimals.api.Animals
 import dev.roxandi.manimals.api.BodySpec
 import dev.roxandi.manimals.api.CardSettings
@@ -20,6 +22,8 @@ import dev.roxandi.manimals.api.MovementClass
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.OwnedAnimal
 import dev.roxandi.manimals.api.Ownership
+import dev.roxandi.manimals.api.ProfileAction
+import dev.roxandi.manimals.api.RegionRestriction
 import dev.roxandi.manimals.api.SimulationTurn
 import dev.roxandi.manimals.api.Species
 import dev.roxandi.manimals.api.providers.AnimationMode
@@ -28,6 +32,7 @@ import dev.roxandi.manimals.api.providers.ModelTracker
 import dev.roxandi.manimals.api.providers.ModelTransform
 import dev.roxandi.manimals.core.registry.CoreRegistries
 import org.bukkit.Color
+import org.bukkit.Location
 import org.bukkit.Material
 import org.bukkit.entity.Entity
 import org.bukkit.entity.EntityType
@@ -49,11 +54,34 @@ import java.util.UUID
 internal val HORSE = NamespacedId.of("horse")
 internal val MODEL = NamespacedId.of("horse_model")
 
+internal class RegionPolicy(
+    val rule: RegionRestriction,
+) : AnimalProfiles {
+    override fun permits(
+        profile: AnimalProfile,
+        action: ProfileAction,
+        at: Location,
+    ) = rule.allows(profile, action, at)
+
+    override fun change(
+        animal: Animal,
+        id: String,
+    ) = error("not used")
+
+    override fun resolve(
+        id: String,
+        species: NamespacedId,
+    ) = error("not used")
+
+    override fun restrict(restriction: RegionRestriction) = error("not used")
+}
+
 internal class Pony(
     override val id: UUID,
     override val stage: String? = "adult",
     override var breed: String? = null,
 ) : Animal {
+    override var profile = AnimalProfile.LEGACY
     override var livedTicks = 0L
     override var skin: String? = null
     override var traits: Set<String> = emptySet()
@@ -172,6 +200,10 @@ internal open class ModuleRig :
     override fun animals(): Animals = this
 
     override fun protection() = guard
+
+    var policy: RegionPolicy? = null
+
+    override fun profiles() = policy
 
     override fun control(): AnimalControl = this
 
