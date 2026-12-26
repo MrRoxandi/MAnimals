@@ -1,7 +1,9 @@
 package truffles
 
 import dev.roxandi.manimals.api.Animal
+import dev.roxandi.manimals.api.AnimalAddon
 import dev.roxandi.manimals.api.AnimalModule
+import dev.roxandi.manimals.api.AnimalProfileChanged
 import dev.roxandi.manimals.api.BehaviorState
 import dev.roxandi.manimals.api.BehaviorStateType
 import dev.roxandi.manimals.api.BehaviorStatus
@@ -31,6 +33,7 @@ class TrufflesModule(
     Listener {
     override val id = NamespacedId.of("truffles", "hunting")
     override val requires = setOf(NamespacedId.of("riding"))
+    override val parameterChoices = mapOf("trait" to setOf("sniffer", "war_flight"))
 
     override fun onLoad(registries: Registries) {
         registries.behaviorStates.register(this)
@@ -41,12 +44,16 @@ class TrufflesModule(
             override fun onTick(
                 animal: Animal,
                 body: Mob,
-            ): BehaviorStatus = if (findTruffle(animal, body)) BehaviorStatus.DONE else BehaviorStatus.FAILED
+            ): BehaviorStatus {
+                val trait = params["trait"]
+                if (trait != null && trait !in animal.traits) return BehaviorStatus.FAILED
+                return if (findTruffle(animal, body)) BehaviorStatus.DONE else BehaviorStatus.FAILED
+            }
         }
 
     override fun onEnable(snapshot: ContentSnapshot) {
-        // Keep the built-in controller id so flight restrictions and stamina still apply.
-        riding.decorate(FLYING, decorator = ::WarFlightController)
+        // Only embedded hosts opt into the service-wide decorator; it has no removal handle.
+        if (plugin !is AnimalAddon) riding.decorate(FLYING, decorator = ::WarFlightController)
         plugin.server.pluginManager.registerEvents(this, plugin)
     }
 
@@ -55,9 +62,16 @@ class TrufflesModule(
     }
 
     @EventHandler
+    fun changed(event: AnimalProfileChanged) {
+        if (event.previous.allows(id.value) != event.current.allows(id.value)) {
+            plugin.logger.fine("Truffle hunting for ${event.id}: ${event.current.allows(id.value)}")
+        }
+    }
+
+    @EventHandler
     fun resolve(event: ControllerResolveEvent) {
         if (event.controller != null || event.situation != "air" || event.player == null) return
-        if ("war_flight" in event.animal.traits) event.controller = FLYING
+        if (event.animal.profile.allows(id.value) && "war_flight" in event.animal.traits) event.controller = FLYING
     }
 }
 

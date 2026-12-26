@@ -123,6 +123,9 @@ tasks.register<Zip>("foliaSmokeJar") {
 
 // ShadedJarTest runs the relocated libraries from the built jar.
 tasks.test {
+    val addon = project(":addon-truffles").tasks.named<Jar>("jar").flatMap { it.archiveFile }
+    inputs.file(addon)
+    doFirst { systemProperty("addon.jar", addon.get().asFile.absolutePath) }
     inputs.dir(rootProject.layout.projectDirectory.dir("docs/configuration/profiles"))
     dependsOn(tasks.shadowJar)
     val jar = tasks.shadowJar.flatMap { it.archiveFile }

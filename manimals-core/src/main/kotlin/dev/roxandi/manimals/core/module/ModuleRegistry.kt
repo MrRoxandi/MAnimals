@@ -93,7 +93,8 @@ public class ModuleRegistry(
 
     /** Stores the order the core loaded the modules in. */
     public fun loaded(modules: List<AnimalModule>) {
-        ordered = modules.toList()
+        check(!frozen) { "the module registry is frozen" }
+        ordered = java.util.List.copyOf(modules)
     }
 
     public override fun all(): List<AnimalModule> = ordered

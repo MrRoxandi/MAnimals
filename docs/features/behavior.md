@@ -9,6 +9,11 @@ comes back in the state it was in.
 
 The numbers of this page can be changed in the [`behavior` section of config.yml](../configuration/config.md).
 
+An [installed add-on](../api/README.md) can provide a state such as `class: truffles:hunting`.
+Set optional arguments in the state's `params` map. `/ma docs export` lists registered
+states and their declared choices. Include the qualified capability and its dependencies in
+[named profiles](../configuration/profiles.md) that should run the state.
+
 ## Goals
 
 `goal:` of a state, or the movement mechanic of the same name, says what the body does.

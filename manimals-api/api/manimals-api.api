@@ -68,6 +68,10 @@ public final class dev/roxandi/manimals/api/Animal$DefaultImpls {
 	public static fun getWeight (Ldev/roxandi/manimals/api/Animal;)D
 }
 
+public abstract interface class dev/roxandi/manimals/api/AnimalAddon {
+	public abstract fun registerModules (Ldev/roxandi/manimals/api/ModuleRegistration;)V
+}
+
 public final class dev/roxandi/manimals/api/AnimalBirthEvent : org/bukkit/event/Event {
 	public static final field Companion Ldev/roxandi/manimals/api/AnimalBirthEvent$Companion;
 	public fun <init> (Ldev/roxandi/manimals/api/Animal;Ldev/roxandi/manimals/api/Parents;)V
@@ -252,6 +256,7 @@ public abstract interface class dev/roxandi/manimals/api/AnimalMemory {
 
 public abstract interface class dev/roxandi/manimals/api/AnimalModule {
 	public abstract fun getId-bbE76sw ()Ljava/lang/String;
+	public fun getOrigin ()Ldev/roxandi/manimals/api/ModuleOrigin;
 	public fun getReplaces ()Ljava/util/Set;
 	public fun getRequires ()Ljava/util/Set;
 	public fun onDisable ()V
@@ -264,6 +269,7 @@ public abstract interface class dev/roxandi/manimals/api/AnimalModule {
 }
 
 public final class dev/roxandi/manimals/api/AnimalModule$DefaultImpls {
+	public static fun getOrigin (Ldev/roxandi/manimals/api/AnimalModule;)Ldev/roxandi/manimals/api/ModuleOrigin;
 	public static fun getReplaces (Ldev/roxandi/manimals/api/AnimalModule;)Ljava/util/Set;
 	public static fun getRequires (Ldev/roxandi/manimals/api/AnimalModule;)Ljava/util/Set;
 	public static fun onDisable (Ldev/roxandi/manimals/api/AnimalModule;)V
@@ -465,9 +471,11 @@ public final class dev/roxandi/manimals/api/BehaviorState$DefaultImpls {
 
 public abstract interface class dev/roxandi/manimals/api/BehaviorStateType : dev/roxandi/manimals/api/RegistryEntry {
 	public abstract fun create (Ljava/util/Map;)Ldev/roxandi/manimals/api/BehaviorState;
+	public fun getParameterChoices ()Ljava/util/Map;
 }
 
 public final class dev/roxandi/manimals/api/BehaviorStateType$DefaultImpls {
+	public static fun getParameterChoices (Ldev/roxandi/manimals/api/BehaviorStateType;)Ljava/util/Map;
 	public static fun getPriority (Ldev/roxandi/manimals/api/BehaviorStateType;)I
 }
 
@@ -1290,6 +1298,24 @@ public abstract interface class dev/roxandi/manimals/api/ModuleDataCodec : dev/r
 
 public final class dev/roxandi/manimals/api/ModuleDataCodec$DefaultImpls {
 	public static fun getPriority (Ldev/roxandi/manimals/api/ModuleDataCodec;)I
+}
+
+public final class dev/roxandi/manimals/api/ModuleOrigin {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/Set;)V
+	public final fun getDependencies ()Ljava/util/Set;
+	public final fun getId ()Ljava/lang/String;
+	public final fun getPlugin ()Ljava/lang/String;
+	public final fun getVersion ()Ljava/lang/String;
+}
+
+public abstract interface class dev/roxandi/manimals/api/ModuleRegistration {
+	public abstract fun getApi ()Ldev/roxandi/manimals/api/MAnimals;
+	public abstract fun register (Ldev/roxandi/manimals/api/AnimalModule;)V
+	public fun registerState (Ljava/lang/String;Ljava/util/Set;Ljava/util/Map;Ljava/util/function/Function;)V
+}
+
+public final class dev/roxandi/manimals/api/ModuleRegistration$DefaultImpls {
+	public static fun registerState (Ldev/roxandi/manimals/api/ModuleRegistration;Ljava/lang/String;Ljava/util/Set;Ljava/util/Map;Ljava/util/function/Function;)V
 }
 
 public abstract interface class dev/roxandi/manimals/api/Modules {

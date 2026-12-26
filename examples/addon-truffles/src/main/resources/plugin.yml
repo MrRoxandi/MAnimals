@@ -1,0 +1,5 @@
+name: Truffles
+version: "${version}"
+main: truffles.TrufflesPlugin
+api-version: "1.21.4"
+depend: [MAnimals]

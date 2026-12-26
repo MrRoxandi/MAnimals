@@ -1,0 +1,255 @@
+package dev.roxandi.manimals.plugin
+
+import dev.roxandi.manimals.api.Animal
+import dev.roxandi.manimals.api.AnimalAddon
+import dev.roxandi.manimals.api.AnimalModule
+import dev.roxandi.manimals.api.BehaviorState
+import dev.roxandi.manimals.api.BehaviorStateType
+import dev.roxandi.manimals.api.BehaviorStatus
+import dev.roxandi.manimals.api.ContentSnapshot
+import dev.roxandi.manimals.api.Lod
+import dev.roxandi.manimals.api.MAnimals
+import dev.roxandi.manimals.api.ModuleRegistration
+import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.api.Registries
+import dev.roxandi.manimals.api.SimulationTurn
+import org.bukkit.entity.EntityType
+import org.bukkit.entity.Mob
+import org.bukkit.plugin.PluginDescriptionFile
+import org.bukkit.plugin.java.JavaPlugin
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
+import org.mockbukkit.mockbukkit.MockBukkit
+import java.util.UUID
+import java.util.logging.Filter
+
+open class TestAddon :
+    JavaPlugin(),
+    AnimalAddon {
+    lateinit var install: (ModuleRegistration) -> Unit
+
+    override fun registerModules(registration: ModuleRegistration) = install(registration)
+}
+
+class ExternalModuleTest {
+    private val manager = MockBukkit.mock().pluginManager
+    private val host = manager.loadPlugin(MAnimalsPlugin::class.java) as MAnimalsPlugin
+    private val calls = mutableListOf<String>()
+
+    @AfterEach
+    fun stop() = MockBukkit.unmock()
+
+    @Suppress("DEPRECATION")
+    private fun addon(
+        name: String,
+        install: (ModuleRegistration) -> Unit,
+    ): TestAddon {
+        val type = TestAddon::class.java
+        val plugin = manager.loadPlugin(type, PluginDescriptionFile(name, "2", type.name), emptyArray()) as TestAddon
+        plugin.install = install
+        return plugin
+    }
+
+    private fun module(
+        name: String,
+        vararg dependencies: String,
+    ) = object : AnimalModule, BehaviorStateType {
+        override val id = NamespacedId.of("test", name)
+        override val requires = dependencies.map { NamespacedId.of("test", it) }.toSet()
+
+        override fun onLoad(registries: Registries) {
+            registries.behaviorStates.register(this)
+            if (name == "broken") error("failed after a write")
+        }
+
+        override fun create(params: Map<String, String>) = object : BehaviorState {}
+
+        override fun onEnable(snapshot: ContentSnapshot) {
+            calls += "enable $name"
+            if (name == "bad") error("cannot enable")
+        }
+
+        override fun onReload(snapshot: ContentSnapshot) {
+            calls += "reload $name"
+        }
+
+        override fun onDisable() {
+            calls += "disable $name"
+            if (name == "bad") error("cannot disable")
+        }
+    }
+
+    @Test
+    fun `failed callbacks and dependencies cannot leak state or replace another owner's module`() {
+        lateinit var retained: ModuleRegistration
+        addon("Broken") { it.register(module("broken")) }
+        addon("Absent") { it.register(module("absent", "missing")) }
+        addon("Cycle") { it.register(module("cycle", "cycle")) }
+        addon("Throwing") {
+            it.register(module("partial"))
+            throw NoClassDefFoundError("missing provider")
+        }
+        val valid =
+            addon("Valid") {
+                retained = it
+                it.register(module("valid"))
+            }
+        addon("Duplicate") { it.register(module("valid")) }
+        manager.enablePlugin(host)
+        manager.enablePlugin(valid)
+        assertThrows<IllegalStateException> { retained.register(module("late")) }
+        for (name in listOf("broken", "partial", "absent", "cycle", "late")) {
+            val id = NamespacedId.of("test", name)
+            assertNull(host.core.modules.get(id))
+            assertNull(
+                host.core.registries.behaviorStates
+                    .get(id),
+            )
+        }
+        assertEquals(
+            "Valid",
+            host.core.modules
+                .get(NamespacedId.of("test", "valid"))
+                ?.origin
+                ?.plugin,
+        )
+        assertEquals(listOf("enable valid"), calls)
+    }
+
+    @Test
+    fun `invalid IDs and failed state entry do not run add-on code on later ticks`() {
+        addon("Reserved") {
+            it.registerState("manimals:test", emptySet(), emptyMap()) { error("reserved") }
+        }
+        val plugin =
+            addon("State") {
+                it.registerState("forest:hunt", emptySet(), emptyMap()) {
+                    object : BehaviorState {
+                        override fun onEnter(
+                            animal: Animal,
+                            body: Mob,
+                        ) {
+                            error("no provider")
+                        }
+
+                        override fun onTick(
+                            animal: Animal,
+                            body: Mob,
+                        ): BehaviorStatus {
+                            calls += "tick"
+                            return BehaviorStatus.DONE
+                        }
+                    }
+                }
+            }
+        manager.enablePlugin(host)
+        manager.enablePlugin(plugin)
+        assertNull(host.core.modules.get(NamespacedId.of("test")))
+        val type =
+            checkNotNull(
+                host.core.registries.behaviorStates
+                    .get(NamespacedId.of("forest", "hunt")),
+            )
+        val state = type.create(emptyMap())
+        val world = checkNotNull(MockBukkit.getMock()).addSimpleWorld("forest")
+        val mob = world.spawnEntity(world.spawnLocation, EntityType.CAT) as Mob
+        val animal =
+            object : Animal {
+                override val id = mob.uniqueId
+                override val species = NamespacedId.of("cat")
+            }
+        state.onEnter(animal, mob)
+        assertEquals(BehaviorStatus.FAILED, state.onTick(animal, mob))
+        assertTrue(calls.isEmpty())
+    }
+
+    @Test
+    fun `a throwing simulation hook leaves subsequent modules running without flooding the log`() {
+        val plugin =
+            addon("Simulator") { registration ->
+                for (name in listOf("fault", "healthy")) {
+                    registration.register(
+                        object : AnimalModule {
+                            override val id = NamespacedId.of("test", name)
+
+                            override fun onSimulate(turn: SimulationTurn) {
+                                if (name == "fault") error("failed turn")
+                                calls += name
+                            }
+                        },
+                    )
+                }
+            }
+        manager.enablePlugin(host)
+        manager.enablePlugin(plugin)
+        val animal =
+            object : Animal {
+                override val id = UUID(1, 1)
+                override val species = NamespacedId.of("cat")
+            }
+        val turn = SimulationTurn(animal, Lod.FULL, 1)
+        val modules =
+            host.core.modules
+                .all()
+                .filter { it.origin != null }
+        val warnings = mutableListOf<String>()
+        plugin.logger.filter =
+            Filter {
+                warnings += it.message
+                true
+            }
+        repeat(3) { modules.forEach { it.onSimulate(turn) } }
+        manager.disablePlugin(host)
+        modules.forEach { it.onSimulate(turn) }
+        assertNull(checkNotNull(MockBukkit.getMock()).servicesManager.load(MAnimals::class.java))
+        assertEquals(3, calls.size)
+        assertEquals(1, warnings.count { "failed turn" in it })
+    }
+
+    @Test
+    fun `the dependent waits for its provider even when its plugin enables first`() {
+        val child = addon("Child") { it.register(module("child", "parent")) }
+        val parent = addon("Parent") { it.register(module("parent")) }
+        manager.enablePlugin(host)
+        manager.enablePlugin(child)
+        assertTrue(calls.isEmpty())
+        manager.enablePlugin(parent)
+        assertEquals(listOf("enable parent", "enable child"), calls)
+        manager.disablePlugin(host)
+        assertEquals(listOf("disable child", "disable parent"), calls.takeLast(2))
+    }
+
+    @Test
+    fun `only healthy modules run and provider shutdown stops dependents once`() {
+        val child = addon("Child") { it.register(module("child", "parent")) }
+        val parent = addon("Parent") { it.register(module("parent")) }
+        val bad = addon("Bad") { it.register(module("bad")) }
+        manager.enablePlugin(host)
+        assertNotNull(host.core.modules.get(NamespacedId.of("test", "child")))
+        manager.enablePlugin(parent)
+        manager.enablePlugin(bad)
+        manager.enablePlugin(child)
+        assertTrue(!host.core.reload().failed)
+        manager.disablePlugin(parent)
+        manager.disablePlugin(child)
+        manager.disablePlugin(host)
+        assertEquals(
+            listOf(
+                "enable parent",
+                "enable bad",
+                "disable bad",
+                "enable child",
+                "reload parent",
+                "reload child",
+                "disable child",
+                "disable parent",
+            ),
+            calls,
+        )
+    }
+}

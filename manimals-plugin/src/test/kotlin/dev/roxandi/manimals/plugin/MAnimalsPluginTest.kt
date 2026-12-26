@@ -25,7 +25,9 @@ import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 // MockBukkit does not implement Paper's mob goal registry.
-private class PetServer : ServerMock() {
+internal class PetServer : ServerMock() {
+    override fun isOwnedByCurrentRegion(entity: org.bukkit.entity.Entity) = true
+
     private val goals =
         Proxy.newProxyInstance(MobGoals::class.java.classLoader, arrayOf(MobGoals::class.java)) { _, method, _ ->
             when (method.name) {

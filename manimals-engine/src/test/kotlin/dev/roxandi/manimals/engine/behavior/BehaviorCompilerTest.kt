@@ -48,6 +48,18 @@ private val BASE =
     """.trimIndent()
 
 class BehaviorCompilerTest {
+    @Test
+    fun `a registered state schema rejects unknown parameters and values at their source`() {
+        val source = "regions: {activity: {states: {search: {class: 'forest:hunt', params: {%s}}}}}"
+        for (invalid in listOf("surface: lava", "typo: dirt")) {
+            val test = BehaviorTest()
+            assertNull(test.compileText("hunter", source.format(invalid)))
+            assertTrue(test.diagnostics.any { invalid.substringAfter(": ") in it.message || "typo" in it.message })
+        }
+        val valid = BehaviorTest().compileText("hunter", source.format("surface: dirt"))
+        assertEquals("dirt", valid?.state("activity/search")?.params?.get("surface"))
+    }
+
     private fun messages(diagnostics: List<Diagnostic>) = diagnostics.map { "${it.code.id} ${it.pos}: ${it.message}" }
 
     private fun BehaviorTest.compiled(id: String): CompiledBehavior {
