@@ -187,6 +187,17 @@ class HandFeedingTest {
     }
 
     @Test
+    fun `a trusted tame animal without a behavior cannot take pet commands`() {
+        val body = bind(true)
+        val pony = checkNotNull(core.animals().get(body))
+        val taming = checkNotNull(core.taming())
+        assertTrue(taming.tame(pony, player.uniqueId, "feeding", 100.0))
+        val pet = checkNotNull(core.pet())
+        assertTrue(pet.available(pony).isEmpty())
+        assertFalse(pet.command(pony, player.uniqueId, "sit"))
+    }
+
+    @Test
     fun `only accepted salmon tames the starter cat and a later treat unlocks commands`() {
         val body = bind(false)
         val cat = checkNotNull(core.animals().get(body))

@@ -5,6 +5,9 @@ import dev.roxandi.manimals.api.BehaviorStatus
 import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.Gene
 import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.api.PetCommandExecution
+import dev.roxandi.manimals.api.PetCommandFailure
+import dev.roxandi.manimals.api.PetCommandResult
 import dev.roxandi.manimals.api.providers.ItemRef
 import dev.roxandi.manimals.api.providers.PlaceholderProvider
 import dev.roxandi.manimals.core.animal.Animator
@@ -18,6 +21,7 @@ import dev.roxandi.manimals.engine.behavior.BehaviorHost
 import dev.roxandi.manimals.engine.behavior.BehaviorRuntime
 import dev.roxandi.manimals.engine.behavior.BehaviorSnapshot
 import dev.roxandi.manimals.engine.behavior.CompiledBehavior
+import dev.roxandi.manimals.engine.behavior.EventReceipt
 import dev.roxandi.manimals.engine.behavior.Intent
 import dev.roxandi.manimals.engine.behavior.State
 import dev.roxandi.manimals.engine.emotion.EmotionState
@@ -31,6 +35,7 @@ import org.bukkit.entity.Entity
 import org.bukkit.entity.Mob
 import org.bukkit.entity.Player
 import org.bukkit.inventory.ItemStack
+import java.util.UUID
 import java.util.concurrent.ConcurrentLinkedQueue
 
 // The random streams of an animal for its behavior and for its goals.
@@ -48,6 +53,19 @@ private const val FULL_SATISFACTION = 100.0
 
 // Server ticks between two looks at the `when` conditions of a full-detail animal (R-SIM-01).
 private const val CONDITION_TICKS = 5L
+
+private class CommandTicket : PetCommandResult.Accepted(UUID.randomUUID()) {
+    @Volatile
+    override var execution = PetCommandExecution.PENDING
+}
+
+private class PendingCommand(
+    val receipt: EventReceipt,
+    val valid: () -> Boolean,
+    val ticket: CommandTicket = CommandTicket(),
+)
+
+private fun commandEvent(name: String) = BehaviorEvent("command", mapOf("name" to name))
 
 /** Who hurt or scared an animal, and until when it remembers. */
 internal class Memory(
@@ -113,6 +131,41 @@ internal class Brain(
     val random: RandomSource = SeededRandom(animal.seed).stream(GOAL_STREAM)
 
     private val lock = Any()
+
+    @Volatile
+    private var command: PendingCommand? = null
+
+    fun handlesCommand(name: String): Boolean =
+        synchronized(lock) { command == null && runtime.handles(commandEvent(name)) }
+
+    fun enqueueCommand(
+        name: String,
+        valid: () -> Boolean,
+    ): PetCommandResult =
+        synchronized(lock) {
+            val event = commandEvent(name)
+            if (command != null) return PetCommandResult.Rejected(PetCommandFailure.BUSY)
+            if (!runtime.handles(event)) return PetCommandResult.Rejected(PetCommandFailure.UNHANDLED)
+            val pending = PendingCommand(EventReceipt(event), valid)
+            command = pending
+            inbox += event
+            pending.ticket
+        }
+
+    fun finishCommand(
+        result: PetCommandExecution,
+        events: List<BehaviorEvent>? = null,
+    ) {
+        synchronized(lock) {
+            val pending = command ?: return
+            val event = pending.receipt.event
+            if (events != null && events.none { it === event }) return
+            if (events == null) inbox.removeIf { it === event }
+            pending.ticket.execution = result
+            command = null
+        }
+    }
+
     private val runtime =
         BehaviorRuntime(
             behavior,
@@ -182,6 +235,7 @@ internal class Brain(
     fun rebind(behavior: CompiledBehavior) {
         synchronized(lock) {
             revision++
+            finishCommand(PetCommandExecution.FAILED_STALE)
             val stageChanged = graphStage != animal.stage
             graphStage = animal.stage
             if (runtime.behavior === behavior) return
@@ -215,6 +269,10 @@ internal class Brain(
         }
         world = current
         val events = ArrayList<BehaviorEvent>()
+        val pending = command
+        if (pending != null && !pending.valid()) {
+            finishCommand(PetCommandExecution.FAILED_STALE)
+        }
         while (true) events += inbox.poll() ?: break
         events += worldEvents(previous, current, subscribed, near, settings().lowHealth)
         return events
@@ -236,7 +294,12 @@ internal class Brain(
                     if (!runtime.goto(MOOD, leading)) runtime.goto(MOOD, "calm")
                 }
             }
-            val intents = runtime.tick(events, checkConditions)
+            val receipt = command?.receipt?.takeIf { tracked -> events.any { it === tracked.event } }
+            val intents = runtime.tick(events, checkConditions, receipt)
+            if (receipt != null) {
+                val result = if (receipt.handled) PetCommandExecution.EXECUTED else PetCommandExecution.FAILED_IGNORED
+                finishCommand(result, events)
+            }
             entered = buildMap { runtime.behavior.regions.forEach { putAll(runtime.entryTicks(it.name)) } }
             intents to runtime.behavior.regions.associate { it.name to runtime.activeStates(it.name) }
         }

@@ -4,6 +4,7 @@ import dev.roxandi.manimals.api.BehaviorStateType
 import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.Herd
 import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.api.PetCommandExecution
 import dev.roxandi.manimals.api.Registry
 import dev.roxandi.manimals.api.providers.CropProvider
 import dev.roxandi.manimals.api.providers.ItemProviders
@@ -146,6 +147,8 @@ public class Behaviors(
     /** Forgets the behavior of an animal; call it on its thread. */
     internal fun detach(brain: Brain) {
         if (!brains.remove(brain.body.uniqueId, brain)) return
+        brain.revision++
+        brain.finishCommand(PetCommandExecution.FAILED_STALE)
         brain.coded.keys
             .toList()
             .forEach { applier.leave(brain, it) }
@@ -159,7 +162,10 @@ public class Behaviors(
         if (brain.awake == awake) return
         brain.awake = awake
         brain.revision++
-        if (!awake) effects.halt(brain.body)
+        if (!awake) {
+            brain.finishCommand(PetCommandExecution.FAILED_STALE)
+            effects.halt(brain.body)
+        }
     }
 
     /** One server tick of one animal; call it on its thread. [full] is the level of detail of the animal now. */
@@ -180,6 +186,7 @@ public class Behaviors(
             val conditions = brain.conditionsDue(clock.tick, full)
             scheduler.runAsync { think(brain, events, conditions, revision) }
         } catch (e: RuntimeException) {
+            brain.finishCommand(PetCommandExecution.FAILED_ERROR)
             brain.deciding = false
             warn("MAnimals: cannot prepare behavior of ${brain.species.id}: $e")
         }
@@ -215,6 +222,7 @@ public class Behaviors(
                 }
             }
         } catch (e: RuntimeException) {
+            brain.finishCommand(PetCommandExecution.FAILED_ERROR, events)
             brain.deciding = false
             warn("MAnimals: the behavior of ${brain.species.id} failed: $e")
         }

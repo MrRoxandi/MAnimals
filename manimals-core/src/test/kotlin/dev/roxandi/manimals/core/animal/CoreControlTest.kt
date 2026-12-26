@@ -1,8 +1,13 @@
 package dev.roxandi.manimals.core.animal
 
 import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.api.PetCommandExecution
+import dev.roxandi.manimals.api.PetCommandFailure
+import dev.roxandi.manimals.api.PetCommandResult
 import dev.roxandi.manimals.core.behavior.BehaviorRig
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 
@@ -20,6 +25,124 @@ private const val SPECIES =
     """
 
 class CoreControlTest {
+    @Test
+    @Tag("R-TAME-06")
+    fun `skipped action conditions and empty chance branches leave commands ignored`() {
+        val custom =
+            SPECIES + """
+      triggers:
+        - on: command{name=sit}
+          do:
+            - { mechanic: sound, s: quiet, if: "false" }
+        - on: command{name=stay}
+          do:
+            - chance: 0
+              do: ["sound{s=never}"]
+        - on: command{name=guard}
+          do:
+            - if: "false"
+              then: ["sound{s=never}"]
+              else: ["sound{s=bark}"]
+            - sound{s=after}
+            """
+        BehaviorRig(mutableMapOf("species/horse.yml" to custom)).use { rig ->
+            rig.load()
+            val body = rig.spawn("horse")
+            val animal = checkNotNull(rig.binder.get(body))
+            val control = CoreControl(rig.binder, rig.behaviors)
+            val results =
+                listOf("sit", "stay", "guard").map { name ->
+                    val ticket = control.enqueuePetCommand(animal, name) { true } as PetCommandResult.Accepted
+                    rig.run()
+                    ticket.execution
+                }
+            val ignored = PetCommandExecution.FAILED_IGNORED
+            assertEquals(listOf(ignored, ignored, PetCommandExecution.EXECUTED), results)
+            val sounds =
+                rig.effects.done
+                    .filter { it.startsWith("sound ") }
+                    .map { it.split(' ')[1] }
+            assertEquals(listOf("bark", "after"), sounds)
+        }
+    }
+
+    @Test
+    @Tag("R-TAME-06")
+    fun `a command keeps its inbox position and a blocked reaction reports failure`() {
+        val custom =
+            SPECIES + """
+      triggers:
+        - on: command{name=sit}
+          if: "false"
+          do:
+            - sound{s=quiet}
+            """
+        BehaviorRig(mutableMapOf("species/horse.yml" to custom)).use { rig ->
+            rig.load()
+            val body = rig.spawn("horse")
+            val animal = checkNotNull(rig.binder.get(body))
+            val control = CoreControl(rig.binder, rig.behaviors)
+            val brain = checkNotNull(rig.behaviors.brain(body))
+            assertFalse(control.handlesPetCommand(animal.copy(stage = "old"), "sit"))
+            val ticket = control.enqueuePetCommand(animal, "sit") { true } as PetCommandResult.Accepted
+            control.emit(animal, "signal", mapOf("name" to "custom"))
+            assertEquals(listOf("command", "signal"), brain.inbox.map { it.name }.takeLast(2))
+            rig.run()
+            assertEquals(PetCommandExecution.FAILED_IGNORED, ticket.execution)
+        }
+    }
+
+    @Test
+    @Tag("R-TAME-06")
+    fun `only a current command handler receives one order and custom signals remain independent`() {
+        val custom =
+            SPECIES.replace(
+                "idle: { after: 1h -> idle }",
+                """idle:
+              transitions:
+                - on: command{name=sit} -> resting
+            resting:
+              transitions:
+                - on: signal{name=stay} -> idle""",
+            )
+        BehaviorRig(mutableMapOf("species/horse.yml" to custom)).use { rig ->
+            rig.load()
+            val body = rig.spawn("horse")
+            val animal = checkNotNull(rig.binder.get(body))
+            val control = CoreControl(rig.binder, rig.behaviors)
+
+            fun submit(name: String) = control.enqueuePetCommand(animal, name) { true }
+
+            assertFalse(control.handlesPetCommand(animal, "stay"))
+            assertEquals(PetCommandResult.Rejected(PetCommandFailure.UNHANDLED), submit("stay"))
+            val ticket = submit("sit") as PetCommandResult.Accepted
+            assertEquals(PetCommandExecution.PENDING, ticket.execution)
+            assertEquals("activity/idle", rig.state(body))
+            assertEquals(PetCommandResult.Rejected(PetCommandFailure.BUSY), submit("sit"))
+            rig.run()
+            assertEquals(PetCommandExecution.EXECUTED, ticket.execution)
+            assertEquals("activity/resting", rig.state(body))
+            assertFalse(control.handlesPetCommand(animal, "sit"))
+            control.emit(animal, "signal", mapOf("name" to "stay"))
+            rig.run()
+            assertEquals("activity/idle", rig.state(body))
+            val revoked = control.enqueuePetCommand(animal, "sit") { false } as PetCommandResult.Accepted
+            rig.run()
+            assertEquals(PetCommandExecution.FAILED_STALE, revoked.execution)
+            assertEquals("activity/idle", rig.state(body))
+            val pending = submit("sit") as PetCommandResult.Accepted
+            rig.reload(mapOf("species/horse.yml" to SPECIES))
+            assertEquals(PetCommandExecution.FAILED_STALE, pending.execution)
+            assertFalse(control.handlesPetCommand(animal, "sit"))
+            rig.reload(mapOf("species/horse.yml" to custom))
+            assertTrue(control.handlesPetCommand(animal, "sit"))
+            val last = submit("sit") as PetCommandResult.Accepted
+            rig.binder.release(body)
+            assertEquals(PetCommandExecution.FAILED_STALE, last.execution)
+            assertEquals(PetCommandResult.Rejected(PetCommandFailure.UNAVAILABLE), submit("sit"))
+        }
+    }
+
     @Test
     @Tag("R-NEED-02")
     fun `a module changes the needs and the weight of a loaded animal inside their bounds`() {

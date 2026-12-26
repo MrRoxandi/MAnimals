@@ -171,6 +171,21 @@ class BehaviorRuntime(
         pending += event
     }
 
+    /** Look at active handlers only. Guards, timers and chance belong to the actual decision. */
+    fun handles(event: BehaviorEvent): Boolean {
+        fun List<Transition>.accepts(): Boolean =
+            any { transition -> (transition.trigger as? Trigger.On)?.let { matches(it.event, event) } == true }
+
+        return behavior.triggers.any { it.actions.isNotEmpty() && matches(it.event, event) } ||
+            regions.values.any { state ->
+                state.waiting == null &&
+                    (
+                        state.region.interrupts.accepts() || state.region.transitions.accepts() ||
+                            state.chain.any { it.state.interrupts.accepts() || it.state.transitions.accepts() }
+                    )
+            }
+    }
+
     /** The scores of the last utility choice, by state path; empty before the first one. */
     fun chooseScores(): Map<String, Double> = lastChoose.toMap()
 
@@ -197,10 +212,19 @@ class BehaviorRuntime(
     fun tick(
         events: List<BehaviorEvent> = emptyList(),
         checkConditions: Boolean = true,
+    ): List<Intent> = tick(events, checkConditions, null)
+
+    /** A tracked command goes to the first region that takes it, then to reactions if no region did. */
+    fun tick(
+        events: List<BehaviorEvent>,
+        checkConditions: Boolean = true,
+        receipt: EventReceipt?,
     ): List<Intent> {
         val intents = ArrayList<Intent>()
         vars.advance()
-        val received = ArrayList(pending)
+        var batch = ArrayList<BehaviorEvent>(pending.size + events.size)
+        batch += pending
+        batch += events
         pending.clear()
         regions.values.forEach {
             it.used.clear()
@@ -208,14 +232,14 @@ class BehaviorRuntime(
             it.timeUsed = false
             it.steps = 0
         }
-        var batch: List<BehaviorEvent> = received + events
         var pass = 0
         do {
             val local = ArrayList<BehaviorEvent>()
-            behavior.regions.forEach { region ->
-                regions[region.name]?.let { step(it, batch, intents, local, checkConditions) }
+            for (state in regions.values) {
+                step(state, batch, intents, local, checkConditions)
+                if (receipt != null && !receipt.handled && receipt.event in state.used) receipt.consume(batch)
             }
-            reactions(batch, intents, local)
+            reactions(batch, intents, local, receipt)
             batch = local
             pass++
         } while (batch.isNotEmpty() && pass < MAX_EVENT_PASSES)
@@ -227,7 +251,16 @@ class BehaviorRuntime(
         }
         tickActions(intents)
         delayedActions(intents)
+        if (receipt != null) {
+            regions.values.forEach { state -> state.held.removeIf { it === receipt.event } }
+        }
         return intents
+    }
+
+    private fun EventReceipt.consume(batch: MutableList<BehaviorEvent>) {
+        handled = true
+        // Other events, including equal but independently emitted commands, still broadcast.
+        if (event.name == "command") batch.removeIf { it === event }
     }
 
     /**
@@ -708,30 +741,31 @@ class BehaviorRuntime(
         actions: List<Action>,
         intents: MutableList<Intent>,
         local: MutableList<BehaviorEvent>,
-    ) {
+    ): Boolean {
         val now = clock.tick
+        var ran = false
         actions.forEach { action ->
             val delay = action.delay
             if (delay == null) {
-                perform(action, intents, local)
-            } else {
-                if (action.condition?.test(context) != false) delayed += PendingAction(now + delay.ticks, action)
+                if (perform(action, intents, local)) ran = true
+            } else if (action.condition?.test(context) != false) {
+                delayed += PendingAction(now + delay.ticks, action)
+                ran = true
             }
         }
+        return ran
     }
 
     private fun perform(
         action: Action,
         intents: MutableList<Intent>,
         local: MutableList<BehaviorEvent>,
-    ) {
+    ): Boolean {
         if (action.condition?.test(context) == false) {
-            perform(action.otherwise, intents, local)
-            return
+            return perform(action.otherwise, intents, local)
         }
         if (action.branches.isNotEmpty()) {
-            pickBranch(action.branches)?.let { perform(it.actions, intents, local) }
-            return
+            return pickBranch(action.branches)?.let { perform(it.actions, intents, local) } ?: false
         }
         val self = action.targeter == null || action.targeter.name == "self"
         if (action.mechanic.name == "signal" && self) {
@@ -742,9 +776,10 @@ class BehaviorRuntime(
                 // A signal to itself is an event of the other regions, in this same tick (R-BHV-14).
                 local += BehaviorEvent("signal", mapOf("name" to name))
             }
-            return
+            return name != null
         }
         if (!own(action.mechanic, local)) intents += Intent.Action(action.mechanic, action.targeter)
+        return true
     }
 
     private fun pickBranch(branches: List<Branch>): Branch? {
@@ -785,14 +820,20 @@ class BehaviorRuntime(
     }
 
     private fun reactions(
-        events: List<BehaviorEvent>,
+        events: MutableList<BehaviorEvent>,
         intents: MutableList<Intent>,
         local: MutableList<BehaviorEvent>,
+        receipt: EventReceipt?,
     ) {
         if (events.isEmpty()) return
         behavior.triggers.forEach { reaction ->
             if (events.any { matches(reaction.event, it) } && reaction.guard?.test(context) != false) {
-                perform(reaction.actions, intents, local)
+                val ran = perform(reaction.actions, intents, local)
+                if (ran && receipt != null && events.any { it === receipt.event } &&
+                    matches(reaction.event, receipt.event)
+                ) {
+                    receipt.consume(events)
+                }
             }
         }
     }

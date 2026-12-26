@@ -152,6 +152,22 @@ public interface AnimalControl {
         args: Map<String, Any> = emptyMap(),
     )
 
+    /** Whether the current behavior can receive this command. Does not evaluate guards or player access. */
+    public fun handlesPetCommand(
+        animal: Animal,
+        name: String,
+    ): Boolean = false
+
+    /**
+     * For pet providers after authorization. Check the handler again and queue one event.
+     * [valid] rechecks access on the animal's thread before dispatch. Players should use [Pet.submit].
+     */
+    public fun enqueuePetCommand(
+        animal: Animal,
+        name: String,
+        valid: () -> Boolean,
+    ): PetCommandResult = PetCommandResult.Rejected(PetCommandFailure.UNAVAILABLE)
+
     /** Hurts [animal] by [amount] health points; [cause] is the reason, such as `starvation` (R-NEED-03). */
     public fun damage(
         animal: Animal,

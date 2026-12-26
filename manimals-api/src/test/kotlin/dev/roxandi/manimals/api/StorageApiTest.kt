@@ -48,6 +48,26 @@ class StorageApiTest {
 
 class PetApiTest {
     @Test
+    fun `legacy providers can acknowledge admission without promising execution`() {
+        val pet =
+            object : Pet {
+                override fun available(animal: Animal) = setOf("sit")
+
+                override fun command(
+                    animal: Animal,
+                    player: UUID,
+                    name: String,
+                ) = name == "sit"
+            }
+        val animal = mockk<Animal>()
+        val player = UUID(1, 2)
+        assertEquals(setOf("sit"), pet.available(animal, player))
+        val ticket = pet.submit(animal, player, "sit") as PetCommandResult.Accepted
+        assertEquals(PetCommandExecution.UNTRACKED, ticket.execution)
+        assertEquals(PetCommandResult.Rejected(PetCommandFailure.DENIED), pet.submit(animal, player, "stay"))
+    }
+
+    @Test
     fun `the commands are listed in order`() {
         assertEquals(listOf("follow", "stay", "sit", "home", "guard"), PetCommands.ALL)
         assertEquals("follow", PetCommands.FOLLOW)
@@ -157,6 +177,11 @@ class ControlDefaultsTest {
         assertNull(control.body(animal))
         assertNull(control.stationAt(mockk()))
         assertEquals(false, control.inState(animal, "a"))
+        assertEquals(false, control.handlesPetCommand(animal, "sit"))
+        assertEquals(
+            PetCommandResult.Rejected(PetCommandFailure.UNAVAILABLE),
+            control.enqueuePetCommand(animal, "sit") { true },
+        )
         assertEquals(false, control.setSkin(animal, "x"))
         assertEquals(1.0, control.health(animal))
         assertEquals(CALM, control.mood(animal))
