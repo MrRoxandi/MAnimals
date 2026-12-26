@@ -34,11 +34,11 @@ class TrufflesModuleTest {
         val addon = mockk<TrufflesPlugin>(relaxed = true)
         val registration = mockk<ModuleRegistration>(relaxed = true)
         every { addon.registerModules(any()) } answers { callOriginal() }
-        every { registration.api.riding() } returns null
+        every { registration.hasBuiltin("manimals:riding") } returns false
         addon.registerModules(registration)
         verify(exactly = 0) { registration.register(any()) }
         val slot = slot<AnimalModule>()
-        every { registration.api.riding() } returns riding
+        every { registration.hasBuiltin("manimals:riding") } returns true
         every { registration.register(capture(slot)) } returns Unit
         addon.registerModules(registration)
         val truffles = slot.captured as TrufflesModule

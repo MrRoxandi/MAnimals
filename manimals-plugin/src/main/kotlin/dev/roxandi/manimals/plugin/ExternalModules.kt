@@ -31,7 +31,8 @@ internal class ExternalModules(
     private val loaded = linkedMapOf<NamespacedId, ExternalModule>()
 
     fun collect(plugins: Array<Plugin>) {
-        val pending = externalModules(core, plugins)
+        val builtins = core.modules.all().mapTo(mutableSetOf()) { it.id.value }
+        val pending = externalModules(builtins, plugins)
         while (pending.isNotEmpty()) {
             val ready = pending.values.filter { item -> item.requires.none { it in pending } }
             if (ready.isEmpty()) break

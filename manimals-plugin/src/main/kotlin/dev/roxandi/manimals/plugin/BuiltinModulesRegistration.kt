@@ -2,14 +2,13 @@ package dev.roxandi.manimals.plugin
 
 import dev.roxandi.manimals.api.AnimalAddon
 import dev.roxandi.manimals.api.AnimalModule
-import dev.roxandi.manimals.api.MAnimals
 import dev.roxandi.manimals.api.ModuleRegistration
 import dev.roxandi.manimals.api.NamespacedId
 import org.bukkit.plugin.Plugin
 
 /** Bind submissions to the actual plugin. Publish its batch only after a successful callback. */
 internal fun externalModules(
-    services: MAnimals,
+    builtins: Set<String>,
     plugins: Array<Plugin>,
 ): MutableMap<NamespacedId, ExternalModule> {
     val pending = linkedMapOf<NamespacedId, ExternalModule>()
@@ -21,7 +20,7 @@ internal fun externalModules(
             var open = true
             val registration =
                 object : ModuleRegistration {
-                    override val api = services
+                    override fun hasBuiltin(id: String) = id in builtins
 
                     override fun register(value: AnimalModule) {
                         check(Thread.currentThread() === thread && open) { "Module registration is closed" }

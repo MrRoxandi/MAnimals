@@ -37,7 +37,8 @@ open class TestAddon :
 }
 
 class ExternalModuleTest {
-    private val manager = MockBukkit.mock().pluginManager
+    private val server = MockBukkit.mock(PetServer())
+    private val manager = server.pluginManager
     private val host = manager.loadPlugin(MAnimalsPlugin::class.java) as MAnimalsPlugin
     private val calls = mutableListOf<String>()
 
@@ -82,6 +83,44 @@ class ExternalModuleTest {
             calls += "disable $name"
             if (name == "bad") error("cannot disable")
         }
+    }
+
+    @Test
+    fun `failed registration cannot leave a spawn veto before or after provider disable`() {
+        val provider =
+            addon("Veto") { registration ->
+                registration.register(module("veto"))
+                // Exercise any public host accessor, including the original getApi, if exposed.
+                val accessor =
+                    ModuleRegistration::class.java.methods.firstOrNull {
+                        it.parameterCount == 0 && MAnimals::class.java.isAssignableFrom(it.returnType)
+                    }
+                val api =
+                    accessor?.invoke(registration) as? MAnimals
+                        ?: server.servicesManager.load(MAnimals::class.java)
+                api?.profiles()?.restrict { _, _, _ ->
+                    calls += "veto"
+                    false
+                }
+                calls += "throw"
+                error("registration failed")
+            }
+        val file = host.dataFolder.resolve("species/probe.yml")
+        file.parentFile.mkdirs()
+        file.writeText("body: {type: CAT, movement: ground}")
+        manager.enablePlugin(host)
+        manager.enablePlugin(provider)
+        assertNull(host.core.modules.get(NamespacedId.of("test", "veto")))
+        val world = FarmWorld(server).also(server::addWorld)
+
+        fun spawn() = host.core.spawner().spawn(NamespacedId.of("probe"), world.spawnLocation)
+
+        val before = spawn()
+        manager.disablePlugin(provider)
+        val after = spawn()
+        assertEquals(listOf("throw"), calls)
+        assertNotNull(before)
+        assertNotNull(after)
     }
 
     @Test

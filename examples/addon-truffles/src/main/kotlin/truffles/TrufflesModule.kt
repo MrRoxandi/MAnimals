@@ -1,7 +1,6 @@
 package truffles
 
 import dev.roxandi.manimals.api.Animal
-import dev.roxandi.manimals.api.AnimalAddon
 import dev.roxandi.manimals.api.AnimalModule
 import dev.roxandi.manimals.api.AnimalProfileChanged
 import dev.roxandi.manimals.api.BehaviorState
@@ -25,7 +24,7 @@ import org.bukkit.plugin.Plugin
 private const val FLYING = "flying"
 
 class TrufflesModule(
-    private val riding: Riding,
+    private val riding: Riding?,
     private val plugin: Plugin,
     private val findTruffle: (Animal, Mob) -> Boolean,
 ) : AnimalModule,
@@ -53,7 +52,7 @@ class TrufflesModule(
 
     override fun onEnable(snapshot: ContentSnapshot) {
         // Only embedded hosts opt into the service-wide decorator; it has no removal handle.
-        if (plugin !is AnimalAddon) riding.decorate(FLYING, decorator = ::WarFlightController)
+        riding?.decorate(FLYING, decorator = ::WarFlightController)
         plugin.server.pluginManager.registerEvents(this, plugin)
     }
 

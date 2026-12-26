@@ -14,7 +14,7 @@ class ModuleRegistrationTest {
         lateinit var module: AnimalModule
         val registration =
             object : ModuleRegistration {
-                override val api = mockk<MAnimals>()
+                override fun hasBuiltin(id: String) = false
 
                 override fun register(value: AnimalModule) {
                     module = value

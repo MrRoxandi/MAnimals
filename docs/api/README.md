@@ -41,10 +41,11 @@ dependencies:
 ## Connecting a module
 
 1. Paper loads the host and dependent plugins. At the start of MAnimals enable, the host
-   calls `AnimalAddon.registerModules` once per loaded add-on. Use `registration.getApi()`
-   to check built-in services. Content is still unavailable. Skip optional integrations if
-   their provider is missing. Submit modules synchronously with `registration.register(module)`.
-   A retained registration rejects later calls, including from other threads.
+   calls `AnimalAddon.registerModules` once per loaded add-on. Check enabled built-ins by
+   qualified ID with `registration.hasBuiltin("manimals:riding")`. This checks the startup
+   list only. The registration handle exposes no live services. Skip optional integrations
+   when a provider is missing. Submit modules synchronously with `registration.register(module)`.
+   A retained handle rejects later submissions, including from other threads.
 2. Use qualified IDs, such as `truffles:hunting`. `manimals` and `minecraft` are reserved.
    The first submission owns the ID. Duplicate IDs and `replaces` are rejected. An exception
    escaping registration discards that plugin's batch. Missing or cyclic `requires` dependencies
@@ -55,7 +56,8 @@ dependencies:
    accepted modules in dependency order. `getOrigin()` gives the plugin name, plugin version,
    module ID and dependency IDs for external entries; built-ins return null.
 4. Module `onEnable` runs when the owning plugin and required modules have enabled. Register
-   listeners here. A successful reload supplies a new `ContentSnapshot` to `onReload`.
+   listeners here and use Bukkit ServicesManager for live services such as profile restrictions.
+   A successful reload supplies a new `ContentSnapshot` to `onReload`.
    For regular and catch-up turns use `onSimulate`; `elapsed` is in game ticks. Keep live
    entity access on the owning thread. Recheck `control().allows` before acting from your
    own listeners. Use `Animal.id` for identity and `onForget` for permanent cleanup.

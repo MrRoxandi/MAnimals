@@ -13,8 +13,8 @@ public fun interface AnimalAddon {
 
 /** Startup-only registration, scoped to the declaring plugin and the calling thread. */
 public interface ModuleRegistration {
-    /** Built-in services are available; content and live animals are not ready yet. */
-    public val api: MAnimals
+    /** Checks a qualified built-in module id, such as `manimals:riding`, without exposing live services. */
+    public fun hasBuiltin(id: String): Boolean
 
     /**
      * Submit a uniquely namespaced capability. Its [AnimalModule.onLoad] may register one behavior state
