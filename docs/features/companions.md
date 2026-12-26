@@ -24,7 +24,8 @@ layouts can add a free button with `action: collection` and `title: "@collection
 With the GUI disabled, `/animals collection` shows the text list.
 The menu and order replies follow the player's client language (English or
 Russian, with English fallback). Server translations in `lang/en.yml` and
-`lang/ru.yml` override individual bundled messages.
+`lang/ru.yml` replace the entire [language file](../configuration/localization.md).
+After an upgrade, run `/ma validate --profile companion` to find missing messages.
 
 The bundled cat starts with enough trust for petting, play, follow, sit, stay,
 home and the whistle. Advanced [RP gestures](roleplay.md) are optional.
