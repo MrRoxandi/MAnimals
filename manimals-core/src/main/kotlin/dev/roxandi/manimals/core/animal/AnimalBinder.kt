@@ -70,7 +70,13 @@ private const val NANOS_PER_MILLI = 1_000_000.0
 // The behavior event of R-LIFE-01 when an animal moves to its next stage.
 private const val STAGE_CHANGE = "stage_change"
 private const val SAVES_PER_TICK = 8
+private const val MAX_VIEWER_ATTEMPTS = 3
 internal const val ANIMATION_PERIOD = 2L
+
+private class ViewerRetry(
+    val version: Any,
+    val failures: Int,
+)
 
 /** One loaded entity with an individual. */
 private class LiveAnimal(
@@ -226,6 +232,7 @@ private class LiveAnimal(
 
     var modelVersion: Any? = null
     var viewerVersion: Any? = null
+    var viewerRetry: ViewerRetry? = null
 
     fun draw(
         spec: CompiledSpecies,
@@ -236,6 +243,7 @@ private class LiveAnimal(
     ) {
         modelVersion = appearance.version
         viewerVersion = null
+        viewerRetry = null
         if (!visible) {
             appearance.strip(body)
             return
@@ -853,20 +861,38 @@ private class ModelUpdates(
 
     private fun updateViewers(animal: LiveAnimal) {
         val access = appearance.access ?: return
-        if (animal.viewerVersion == null || animal.viewerVersion === access.viewerVersion) return
-        animal.viewerVersion = access.viewerVersion
+        val version = access.viewerVersion
+        val failures = animal.viewerRetry?.takeIf { it.version === version }?.failures ?: 0
+        if (animal.viewerVersion == null || animal.viewerVersion === version || failures >= MAX_VIEWER_ATTEMPTS) return
         val body = animal.body
         val carrier = body.isCarrier
         val tracker = animal.animator?.tracker
         if (tracker == null) {
-            if (access.canDraw(body)) redraw(animal)
+            if (access.canDraw(body)) redraw(animal) else animal.viewerVersion = version
         } else if (carrier || access.allReady) {
-            if (carrier) access.show(body, true)
-            if (animal.active() && animal.animator?.tracker === tracker && animal.modelVersion === access.version) {
-                appearance.refreshViewers(tracker)
-            }
+            if (carrier && failures == 0) access.show(body, true)
+            refresh(animal, tracker, access, version, failures)
         } else {
             redraw(animal)
+        }
+    }
+
+    private fun refresh(
+        animal: LiveAnimal,
+        tracker: ModelTracker,
+        access: ModelAccess,
+        version: Any,
+        failures: Int,
+    ) {
+        fun current() =
+            animal.active() && animal.animator?.tracker === tracker &&
+                animal.modelVersion === access.version && version === access.viewerVersion
+
+        if (!current()) return
+        val refreshed = appearance.refreshViewers(tracker, version)
+        if (current()) {
+            animal.viewerRetry = if (refreshed) null else ViewerRetry(version, failures + 1)
+            if (refreshed) animal.viewerVersion = version
         }
     }
 
