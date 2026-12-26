@@ -120,8 +120,14 @@ See [installing and authoring packs](../configuration/packs.md).
 ## Spawning
 
 ```text
-/ma spawn <species> [breed] [gene=value…] [--at world,x,y,z]
+/ma spawn <species> [breed] [gene=value…] [--profile id] [--at world,x,y,z]
 ```
+
+Use `--profile` once with a loaded [profile ID](../configuration/profiles.md).
+Omit it for `legacy`. A missing value, repeated flag, unknown ID or incompatible
+species stops the spawn. Region restrictions and spawn vetoes still apply.
+The command creates one animal. It does not grant ownership, add a collection
+entry or register a population resident.
 
 Without `--at` a player spawns the animal at their feet; the console has no place, so it must give
 `--at`. The world must be loaded and `y` must be inside it. Numeric genes take their value in the bounds of the
@@ -133,6 +139,9 @@ here. A value outside the bounds is refused before anything is spawned.
 /ma spawn pigeon rock --at world,10,70,10
 ```
 
+With the [dairy cow files](../features/farm.md#dairy-cow) installed, try
+`/ma spawn cow holstein --profile farm` in the pen. From the console, for example,
+use `/ma spawn cow holstein yield=1.2 --profile farm --at world,10,70,10`.
 With the [optional horse](../configuration/species.md#optional-species) installed, try
 `/ma spawn horse arab speed=0.3 --at world,0,64,0`.
 

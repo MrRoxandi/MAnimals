@@ -69,12 +69,10 @@ internal class StarterTest : CompanionFixture() {
         val active = checkNotNull(binder.loaded(id))
         val explain = router.handle(server.consoleSender, "explain $key").single { "live handlers=" in it }
         assertTrue("pet" in explain.substringAfter("handlers=") && "play" in explain, explain)
-        player.inventory.setItemInMainHand(ItemStack(Material.SALMON, 2))
-        assertFalse(PlayerInteractEntityEvent(player, checkNotNull(core.control().body(active))).callEvent())
-        assertEquals(1, player.inventory.itemInMainHand.amount)
         assertTrue(core.modules().all().none { it.id.path == "rp-interactions" })
         val scheduler = checkNotNull(MockBukkit.getMock()).scheduler
         for (command in listOf("pet", "play", "follow", "stay", "sit")) {
+            assertEquals(10.0, core.taming()?.trust(active), command)
             var messages = run("command", key, command)
             // MockBukkit's waitAsyncTasksFinished cancels the repeating simulation tick.
             for (tick in 1..150) {
@@ -84,6 +82,9 @@ internal class StarterTest : CompanionFixture() {
             }
             assertTrue(queued in messages && final in messages, messages)
         }
+        player.inventory.setItemInMainHand(ItemStack(Material.SALMON, 2))
+        assertFalse(PlayerInteractEntityEvent(player, checkNotNull(core.control().body(active))).callEvent())
+        assertEquals(1, player.inventory.itemInMainHand.amount)
         run("dismiss", key)
         assertEquals(CompanionStatus.DISMISSED, collection().single().status)
         run("activate", key)

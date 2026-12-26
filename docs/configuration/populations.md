@@ -50,8 +50,9 @@ from `services.animals().get(entity)?.id`. Adoption keeps the same individual.
 For livestock, install the [farm profile](../examples/optional/profiles/farm.yml)
 and [cow](../examples/optional/species/cow.yml) under `profiles/` and `species/`.
 Back up existing files and merge customizations by hand. Validate and reload.
-On the pen's location thread, use
-`services.spawner().spawnProfile(NamespacedId.of("cow"), pen, "farm")`.
+As staff, stand in the pen and run `/ma spawn cow holstein --profile farm`.
+Use the returned UUID in `/ma profile inspect <uuid>` to confirm `farm`.
+The cow is independent of the square and market limits.
 This cow has genes, health, needs and bucket milk. Unload and revisit the
 chunks: the cat, resident pigeon and cow should keep their IDs and roles.
 Installing these examples does not convert your existing animals.

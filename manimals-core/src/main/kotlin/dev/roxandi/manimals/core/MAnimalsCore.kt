@@ -803,8 +803,9 @@ public class MAnimalsCore(
         location: Location,
         breed: String?,
         genes: Map<String, Double>,
+        profile: String,
     ) = spawnerService
-        .spawnBody(species, location, breed, genes, cause = dev.roxandi.manimals.api.SpawnCause.COMMAND)
+        .spawnBody(species, location, breed, genes, profile, cause = dev.roxandi.manimals.api.SpawnCause.COMMAND)
         .also { spawned ->
             if (spawned != null) {
                 val where = "${location.world?.name} ${location.x} ${location.y} ${location.z}"

@@ -11,7 +11,7 @@ command:
     MAnimals: /ma <reload|validate|spawn|inspect|debug|behavior|time|pack|schema|docs|new|lang|preview|cosmetic>
     MAnimals: /ma doctor | /ma validate --profile [id] | /ma profile inspect <uuid> | /ma explain <uuid>
     MAnimals: /ma population list | /ma population inspect|preview <area>
-    MAnimals: /ma spawn <species> [breed] [gene=value…] [--at world,x,y,z]
+    MAnimals: /ma spawn <species> [breed] [gene=value…] [--profile id] [--at world,x,y,z]
     MAnimals: /ma inspect [entity] [--source <path>]
     MAnimals: /ma debug <lod|tag>
     MAnimals: /ma behavior <trace|graph|set|emit>
@@ -74,7 +74,8 @@ command:
     notCompiled: "MAnimals: species {id} is not compiled"
   spawn:
     at: "MAnimals: --at needs world,x,y,z inside the world"
-    usage: "MAnimals: /ma spawn <species> [breed] [gene=value…] [--at world,x,y,z]"
+    usage: "MAnimals: /ma spawn <species> [breed] [gene=value…] [--profile id] [--at world,x,y,z]"
+    profile: "MAnimals: --profile needs a loaded profile ID"
     unknown: "MAnimals: there is no species {species}"
     noGene: "MAnimals: the species {species} has no gene {gene}"
     alleles: "MAnimals: gene {gene} is a pair of alleles; give it to breeding instead"

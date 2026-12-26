@@ -7,10 +7,10 @@ permissions. Run `/ma validate` as staff. As a player:
 
 1. Run `/animals starter`, then `/animals pets`. Copy the dismissed cat's UUID.
 2. Stand on clear, solid ground and run `/animals activate <id>`.
-3. Use `/animals name <id> Miso` and check `/animals list`. Offer salmon by hand.
+3. Use `/animals name <id> Miso` and check `/animals list`.
 4. Try `/animals command <id> pet`, then `play`, `follow`, `stay` and `sit`
    one at a time. Wait for the response after each queue confirmation.
-   The cat purrs, plays, visits its owner, explores and naps under shelter.
+   The starter has enough trust for all five orders. Afterwards, you can offer salmon by hand.
 5. Run `/animals dismiss <id>`, then `/animals activate <id>` again. Look for
    the same UUID and name. For an unloaded cat, visit the last coordinates
    from `/animals list` to load it first.

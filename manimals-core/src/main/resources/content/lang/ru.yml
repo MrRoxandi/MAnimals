@@ -11,7 +11,7 @@ command:
     MAnimals: /ma <reload|validate|spawn|inspect|debug|behavior|time|pack|schema|docs|new|lang|preview|cosmetic>
     MAnimals: /ma doctor | /ma validate --profile [id] | /ma profile inspect <uuid> | /ma explain <uuid>
     MAnimals: /ma population list | /ma population inspect|preview <район>
-    MAnimals: /ma spawn <вид> [порода] [ген=значение…] [--at мир,x,y,z]
+    MAnimals: /ma spawn <вид> [порода] [ген=значение…] [--profile id] [--at мир,x,y,z]
     MAnimals: /ma inspect [сущность] [--source <путь>]
     MAnimals: /ma debug <lod|tag>
     MAnimals: /ma behavior <trace|graph|set|emit>
@@ -74,7 +74,8 @@ command:
     notCompiled: "MAnimals: вид {id} не скомпилирован"
   spawn:
     at: "MAnimals: для --at нужны мир,x,y,z внутри мира"
-    usage: "MAnimals: /ma spawn <вид> [порода] [ген=значение…] [--at мир,x,y,z]"
+    usage: "MAnimals: /ma spawn <вид> [порода] [ген=значение…] [--profile id] [--at мир,x,y,z]"
+    profile: "MAnimals: для --profile нужен ID загруженного профиля"
     unknown: "MAnimals: вида {species} нет"
     noGene: "MAnimals: у вида {species} нет гена {gene}"
     alleles: "MAnimals: ген {gene} — пара аллелей; задавайте его разведению"

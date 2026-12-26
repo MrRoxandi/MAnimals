@@ -4,9 +4,13 @@ import dev.roxandi.manimals.api.Animal
 import dev.roxandi.manimals.api.CompanionOutcome
 import dev.roxandi.manimals.api.CosmeticReasons
 import dev.roxandi.manimals.api.ForagePolicy
+import dev.roxandi.manimals.api.Gene
 import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.api.ProfileAction
+import dev.roxandi.manimals.api.SpawnFailure
 import dev.roxandi.manimals.api.providers.ModelBackend
 import dev.roxandi.manimals.api.providers.ModelTracker
+import dev.roxandi.manimals.core.command.MaCommands
 import dev.roxandi.manimals.testkit.FakeModelBackend
 import dev.roxandi.manimals.testkit.Fixtures
 import org.bukkit.Location
@@ -94,8 +98,11 @@ internal class CityTest : CompanionFixture() {
         assertTrue(skins.grant(pet, "calico"))
         assertEquals(null, skins.set(pet, player, "calico"))
         assertEquals(Cat.Type.CALICO, (core.control().body(pet) as Cat).catType)
-        val pen = Location(world, 4.5, 100.0, 4.5)
-        val farm = checkNotNull(core.spawner().spawnProfile(NamespacedId.of("cow"), pen, "farm"))
+        player.addAttachment(plugin, "manimals.admin.spawn", true)
+        val reply = MaCommands(core, server).handle(player, "spawn cow holstein --profile farm").single()
+        assertTrue("spawned" in reply, reply)
+        val farm = checkNotNull(binder.loaded(spawned.last()))
+        assertTrue(checkNotNull(core.control().body(farm)).uniqueId.toString() in reply, reply)
 
         fun verify() {
             val active = checkNotNull(binder.loaded(id))
@@ -111,6 +118,9 @@ internal class CityTest : CompanionFixture() {
             assertTrue(director.anchor(wild.id) != null)
             val cow = checkNotNull(binder.loaded(farm.id))
             assertEquals("farm", cow.profile.id)
+            assertEquals("holstein", cow.breed)
+            assertFalse(pets.managed(cow.id))
+            assertEquals(null, director.anchor(cow.id))
             assertTrue(listOf("genetics", "health", "products", "needs").all(cow.profile::allows))
             assertTrue(cow.genes.isNotEmpty())
             assertEquals(farm.genes, cow.genes)
@@ -126,5 +136,32 @@ internal class CityTest : CompanionFixture() {
         }
         repeat(3) { drain() }
         verify()
+    }
+
+    @Test
+    fun `manual farm admission respects species spawn and entry restrictions`() {
+        val commands = MaCommands(core, server)
+        val spawn = "spawn cow --at ${world.name},4,100,4 --profile"
+        commands.handle(server.consoleSender, "$spawn stray")
+        assertEquals(SpawnFailure.INVALID, failures.single())
+        assertTrue(spawned.isEmpty())
+        for (blocked in listOf(ProfileAction.SPAWN, ProfileAction.ENTER)) {
+            val restriction =
+                core.profiles().restrict { profile, action, at ->
+                    profile.id != "farm" || action != blocked || at.blockX != 4
+                }
+            restriction.use {
+                val reply = commands.handle(server.consoleSender, "$spawn farm").single()
+                assertTrue("cannot spawn" in reply, reply)
+                assertEquals(SpawnFailure.DENIED, failures.last())
+                assertTrue(spawned.isEmpty())
+            }
+        }
+        val reply = commands.handle(server.consoleSender, "$spawn farm holstein yield=1.2").single()
+        assertTrue("spawned" in reply, reply)
+        val cow = checkNotNull(binder.loaded(spawned.single()))
+        assertEquals("farm", cow.profile.id)
+        assertEquals("holstein", cow.breed)
+        assertEquals(1.2, (cow.genes["yield"] as Gene.Number).value, 1e-9)
     }
 }

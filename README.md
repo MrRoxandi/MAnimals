@@ -101,7 +101,7 @@ before enabling an area. Run `/ma validate`, then `/ma reload` after a successfu
 | --- | --- | --- |
 | [Pigeon square](docs/configuration/populations.md#try-a-square) | `profiles/ambient.yml`, `populations/city_square.yml` | Install BetterModel 3.8.0+, the [four pigeon models](docs/models/) and [combined client pack](docs/features/models.md#client-pack). Run `/ma population preview city_square`. |
 | [Market cat](docs/configuration/populations.md#add-a-market-and-a-farm) | `profiles/stray.yml`, `populations/market.yml` | `/ma population inspect market` shows a limit of one native cat. |
-| [Dairy cow](docs/features/farm.md) | `profiles/farm.yml`, `species/cow.yml` | `/ma validate --profile farm` checks the profile. An addon selects `farm` when spawning the cow. `/ma spawn cow` uses `legacy`. |
+| [Dairy cow](docs/features/farm.md) | `profiles/farm.yml`, `species/cow.yml` | After reload, stand in the pen and run `/ma spawn cow holstein --profile farm`. Check the returned UUID with `/ma profile inspect <uuid>`. Omitting `--profile` selects `legacy`. |
 
 Optional integrations: CraftEngine, CustomCrops, MarriageMaster, WorldGuard, RealisticSeasons,
 RoseLoot, PlaceholderAPI and MiniPlaceholders.
