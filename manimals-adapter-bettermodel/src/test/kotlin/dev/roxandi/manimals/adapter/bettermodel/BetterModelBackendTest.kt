@@ -6,6 +6,8 @@ import dev.roxandi.manimals.api.providers.ModelClip
 import dev.roxandi.manimals.api.providers.ModelTracker
 import dev.roxandi.manimals.api.providers.ModelTransform
 import dev.roxandi.manimals.api.providers.Vec3
+import dev.roxandi.manimals.testkit.Bbmodel
+import dev.roxandi.manimals.testkit.Bone
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
@@ -20,6 +22,7 @@ import kr.toxicity.model.api.data.blueprint.BlueprintAnimation
 import kr.toxicity.model.api.event.ModelSpawnAtPlayerEvent
 import kr.toxicity.model.api.event.PluginEndReloadEvent
 import kr.toxicity.model.api.event.PluginStartReloadEvent
+import kr.toxicity.model.api.nms.PlayerChannelHandler
 import kr.toxicity.model.api.platform.PlatformPlayer
 import kr.toxicity.model.api.util.TransformedItemStack
 import org.bukkit.Color
@@ -53,6 +56,18 @@ class BetterModelBackendTest {
     fun `only installed models with rendered items are ready`() {
         assertTrue(backend.hasModel(QUADRUPED))
         assertTrue(!backend.hasModel(NamespacedId.of("absent")))
+    }
+
+    @Test
+    fun `initially hidden parts scars and their descendants cannot supply the entire body`() {
+        val id = NamespacedId.of("hidden")
+        val hidden = listOf(Bone("part#saddle/war", listOf(Bone("stirrup"))), Bone("scar#head"))
+        world.install(Bbmodel(id.path, listOf(Bone("hit#head", hidden))))
+        assertFalse(backend.hasModel(id))
+        world.install(Bbmodel(id.path, listOf(Bone("invisible"))))
+        assertFalse(backend.hasModel(id))
+        world.install(Bbmodel(id.path, listOf(Bone("hit#head", hidden + Bone("body")))))
+        assertTrue(backend.hasModel(id))
     }
 
     @Test
@@ -211,6 +226,25 @@ class BetterModelBackendTest {
         assertTrue(denied())
         backend.removeTracker(world.entity)
         assertFalse(denied())
+    }
+
+    @Test
+    fun `a cancelled viewer who confirms before the next batch can receive the existing model`() {
+        val handle = spawn()
+        val registry = tracker.registry()
+        val waiting = mockk<PlayerChannelHandler>(relaxed = true)
+        val watching = mockk<PlayerChannelHandler>(relaxed = true)
+        val declined = mockk<PlayerChannelHandler>(relaxed = true)
+        every { waiting.uuid() } returns UUID(1, 2)
+        every { watching.uuid() } returns UUID(1, 3)
+        every { declined.uuid() } returns UUID(1, 4)
+        every { registry.viewedPlayer() } answers { listOf(waiting, watching, declined).stream() }
+        every { tracker.isSpawned(watching.uuid()) } returns true
+        backend.refreshViewers(handle) { it != declined.uuid() }
+        verify(exactly = 1) { registry.spawnIfNotSpawned(waiting.player()) }
+        verify(exactly = 0) { registry.spawnIfNotSpawned(watching.player()) }
+        verify(exactly = 0) { registry.spawnIfNotSpawned(declined.player()) }
+        verify(exactly = 0) { tracker.close() }
     }
 
     @Test

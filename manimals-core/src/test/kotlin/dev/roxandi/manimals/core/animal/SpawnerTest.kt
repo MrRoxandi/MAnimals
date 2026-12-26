@@ -36,6 +36,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
@@ -189,6 +190,101 @@ class CarrierAdmissionTest : SpawnerFixture() {
         val report = core.validate()
         assertFalse(report.failed)
         assertTrue(report.matrix.any { "model_readiness" in it && "absent" in it && "MISSING" in it })
+    }
+
+    @Test
+    fun `changing viewers updates the carrier in place without restarting its animation`() {
+        configureBird()
+        val first = mock.addPlayer()
+        first.teleport(location)
+        val other = mock.addPlayer()
+        other.teleport(location)
+        PlayerResourcePackStatusEvent(first, pack, Status.SUCCESSFULLY_LOADED).callEvent()
+        val animal = checkNotNull(core.spawner().spawn(bird, location))
+        val binder = core.animals() as AnimalBinder
+        val body = checkNotNull(binder.bodyOf(animal))
+        val animator = checkNotNull(binder.animatorOf(animal))
+        val backend = core.models as FakeModelBackend
+        backend.journal.clear()
+
+        fun tick() {
+            repeat(2) { core.runServerTick() }
+            assertSame(animator, binder.animatorOf(animal))
+            assertTrue(first.canSee(body))
+        }
+
+        tick()
+        assertFalse(other.canSee(body))
+        for (status in listOf(Status.SUCCESSFULLY_LOADED, Status.DISCARDED, Status.SUCCESSFULLY_LOADED)) {
+            PlayerResourcePackStatusEvent(other, pack, status).callEvent()
+            tick()
+            assertEquals(status == Status.SUCCESSFULLY_LOADED, other.canSee(body))
+        }
+        other.disconnect()
+        tick()
+        assertFalse(backend.journal.any { it.substringBefore(' ') in setOf("remove", "spawn", "stop") })
+    }
+
+    @Test
+    fun `a join and confirmation within one batch retry the missed viewer on the same vanilla tracker`() {
+        root.resolve("species/horse.yml").writeText(HORSE_FILE + "\nmodel: {stages: {adult: {model: test_quadruped}}}")
+        configureBird()
+        val confirmed = mutableListOf<ModelTracker>()
+        lateinit var secondId: UUID
+        core.models =
+            object : ModelBackend by FakeModelBackend() {
+                override fun refreshViewers(
+                    tracker: ModelTracker,
+                    ready: (UUID) -> Boolean,
+                ) {
+                    if (ready(secondId)) confirmed += tracker
+                }
+            }
+        val first = mock.addPlayer()
+        PlayerResourcePackStatusEvent(first, pack, Status.SUCCESSFULLY_LOADED).callEvent()
+        val animal = spawn()
+        val binder = core.animals() as AnimalBinder
+        val tracker = checkNotNull(binder.trackerOf(animal))
+        val second = mock.addPlayer()
+        secondId = second.uniqueId
+        PlayerResourcePackStatusEvent(second, pack, Status.SUCCESSFULLY_LOADED).callEvent()
+        repeat(4) { core.runServerTick() }
+        assertSame(tracker, binder.trackerOf(animal))
+        assertEquals(listOf(tracker), confirmed)
+    }
+
+    @Test
+    fun `a vanilla body loses its tracker for everyone until all online viewers confirm`() {
+        root.resolve("species/horse.yml").writeText(HORSE_FILE + "\nmodel: {stages: {adult: {model: test_quadruped}}}")
+        configureBird()
+        val first = mock.addPlayer()
+        first.teleport(location)
+        PlayerResourcePackStatusEvent(first, pack, Status.SUCCESSFULLY_LOADED).callEvent()
+        val animal = spawn()
+        val binder = core.animals() as AnimalBinder
+        val body = checkNotNull(binder.bodyOf(animal))
+        val backend = core.models as FakeModelBackend
+
+        fun checkView(custom: Boolean) {
+            repeat(2) { core.runServerTick() }
+            assertEquals(if (custom) "test_quadruped" else null, backend.modelOn(body))
+            val expected = if (custom) ModelStatus.READY else ModelStatus.VANILLA
+            assertEquals(expected, core.modelReadiness().check(animal, first.uniqueId))
+            assertTrue(body.isValid && !body.isInvisible)
+        }
+
+        checkView(true)
+        val other = mock.addPlayer()
+        checkView(false)
+        PlayerResourcePackStatusEvent(other, pack, Status.DECLINED).callEvent()
+        checkView(false)
+        assertTrue(other.canSee(body))
+        PlayerResourcePackStatusEvent(other, pack, Status.SUCCESSFULLY_LOADED).callEvent()
+        checkView(true)
+        PlayerResourcePackStatusEvent(other, pack, Status.DISCARDED).callEvent()
+        checkView(false)
+        other.disconnect()
+        checkView(true)
     }
 
     @Test

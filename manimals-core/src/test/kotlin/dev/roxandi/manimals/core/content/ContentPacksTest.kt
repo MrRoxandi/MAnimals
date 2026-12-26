@@ -74,7 +74,8 @@ class ContentPacksTest {
                 plugins = { mapOf("CraftEngine" to "1.0") },
             )
         val models = root.resolveSibling("BetterModel")
-        assertEquals(setOf("species/sky:cat"), loader.reload().snapshot?.files?.keys)
+        val snapshot = loader.reload().snapshot
+        assertEquals(setOf("species/sky:cat"), snapshot?.files?.keys)
         assertFalse(models.exists())
         assertEquals("gear", root.resolveSibling("CraftEngine/resources/sky/configuration/gear.yml").readText())
         val old = models.resolve("models/old").createDirectories().resolve("wing.bbmodel")

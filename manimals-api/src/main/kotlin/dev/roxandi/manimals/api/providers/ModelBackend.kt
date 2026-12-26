@@ -3,6 +3,7 @@ package dev.roxandi.manimals.api.providers
 import dev.roxandi.manimals.api.NamespacedId
 import org.bukkit.Color
 import org.bukkit.entity.Entity
+import java.util.UUID
 
 /** A model of one entity, as the model backend knows it. The handle is opaque to the plugin. */
 public interface ModelTracker
@@ -53,6 +54,12 @@ public data class ModelTransform(
 public interface ModelBackend {
     /** Whether this generation has a drawable model. A backend can check rendered items directly. */
     public fun hasModel(model: NamespacedId): Boolean = listBones(model).isNotEmpty()
+
+    /** Retry previously skipped viewers of this tracker without restarting its animations. */
+    public fun refreshViewers(
+        tracker: ModelTracker,
+        ready: (UUID) -> Boolean,
+    ): Unit = Unit
 
     public fun channel(
         tracker: ModelTracker,

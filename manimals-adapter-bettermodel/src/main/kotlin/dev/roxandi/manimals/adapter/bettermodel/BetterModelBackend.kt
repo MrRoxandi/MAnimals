@@ -15,6 +15,7 @@ import kr.toxicity.model.api.bone.RenderedBone
 import kr.toxicity.model.api.bukkit.BetterModelBukkit
 import kr.toxicity.model.api.bukkit.platform.BukkitAdapter
 import kr.toxicity.model.api.data.blueprint.BlueprintAnimation
+import kr.toxicity.model.api.data.renderer.RendererGroup
 import kr.toxicity.model.api.event.ModelSpawnAtPlayerEvent
 import kr.toxicity.model.api.event.PluginEndReloadEvent
 import kr.toxicity.model.api.event.PluginStartReloadEvent
@@ -95,7 +96,23 @@ public class BetterModelBackend internal constructor(
     )
 
     public override fun hasModel(model: NamespacedId): Boolean =
-        BetterModel.modelOrNull(model.fileName)?.flatten()?.anyMatch { !it.itemStack.isAir } == true
+        BetterModel
+            .modelOrNull(model.fileName)
+            ?.rendererGroups()
+            ?.values
+            ?.any { it.drawable() } == true
+
+    public override fun refreshViewers(
+        tracker: ModelTracker,
+        ready: (UUID) -> Boolean,
+    ) {
+        val target = find(tracker as Handle) ?: return
+        val registry = target.registry()
+        registry.viewedPlayer().forEach { viewer ->
+            val id = viewer.uuid()
+            if (ready(id) && !target.isSpawned(id)) registry.spawnIfNotSpawned(viewer.player())
+        }
+    }
 
     public override fun spawnTracker(
         entity: Entity,
@@ -328,6 +345,13 @@ public class BetterModelBackend internal constructor(
 }
 
 private val NamespacedId.fileName: String get() = path.substringAfterLast('/')
+
+// Appearance hides the whole subtree of an unequipped part or scar.
+private fun RendererGroup.drawable(): Boolean {
+    val name = name().rawName()
+    if (name.startsWith("part#") || name.startsWith("scar#")) return false
+    return (parent.visibility() && !itemStack.isAir) || children.values.any { it.drawable() }
+}
 
 private fun find(handle: Handle): EntityTracker? = find(handle.entity, handle.model)
 

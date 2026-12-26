@@ -20,9 +20,15 @@ so `AnimalMaterialized` can precede `AnimalSpawned`. A restored body receives no
 On the destination thread, `check(species, breed, viewerId)` considers the starting stage and
 all natural colour options. `check(animal, viewerId)` checks the actual stage, variant and skin.
 `ModelStatus.available` accepts `READY` and `VANILLA`. For a carrier, require `READY`.
+For native bodies, `check` returns `VANILLA` while any online player lacks confirmation,
+even when the individual viewer has loaded the pack.
 Use `pack(viewerId)` from any thread to query client evidence alone. The server checks
 the selected assets and a [nearby confirmed viewer](../features/models.md#client-pack)
 again at admission. A check reserves nothing. Always handle a null spawn.
+
+Model backends can implement `refreshViewers(tracker, ready)` to retry skipped displays
+for confirmed viewers on the owning thread. Keep existing viewers and animations intact.
+The default implementation does nothing.
 
 Live birth reserves the pregnancy before the request. `spawnOffspringIf` rechecks the
 dam's body, profile and reserved record before creation. Explicit refusal allows retry
