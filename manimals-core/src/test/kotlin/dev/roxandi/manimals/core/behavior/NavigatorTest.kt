@@ -19,6 +19,7 @@ import org.bukkit.entity.Mob
 import org.bukkit.util.Vector
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import java.util.UUID
@@ -95,9 +96,7 @@ class NavigatorTest {
         verify { mob.velocity = Vector() }
     }
 
-    @Test
-    fun `native searches share a budget and validate the session again after planning`() {
-        val paths = CarrierPaths(mockk(relaxed = true))
+    private fun nativeRoute(): Pair<Brain, Location> {
         val world = mockk<World>(relaxed = true)
         every { world.maxHeight } returns 100
         every { world.worldBorder.isInside(any()) } returns true
@@ -118,6 +117,40 @@ class NavigatorTest {
         every { path.points } returns listOf(goal)
         every { brain.species } returns sampleSpecies()
         every { brain.permits } returns { _, _ -> true }
+        return brain to goal
+    }
+
+    @Test
+    fun `all 128 native animals get repeated searches in stable order despite alternating step turns`() {
+        val paths = CarrierPaths(mockk(relaxed = true))
+        val (brain, goal) = nativeRoute()
+        val ids = List(128) { UUID(1, it.toLong()) }
+        val travel = List(ids.size) { Travel() }
+        val moves = IntArray(ids.size)
+        var current = 0
+        every { brain.body.uniqueId } answers { ids[current] }
+        // A deferred native goal halts its path. Every turn here needs a fresh search.
+        every { brain.body.pathfinder.hasPath() } returns false
+        repeat(48) { tick ->
+            paths.advance(tick.toLong())
+            val before = paths.metrics().searches
+            for (index in ids.indices) {
+                current = index
+                val result = paths.native(brain, goal, 1.0, travel[index]) { true }
+                if (result == null) moves[index]++ else assertEquals(PathResult.Deferred, result)
+            }
+            assertTrue(paths.metrics().searches - before <= NavigationLimits.SEARCHES)
+        }
+        assertTrue(moves.all { it >= 2 }, "No turns: ${moves.count { it == 0 }}, fewest: ${moves.min()}")
+    }
+
+    @Test
+    fun `native searches share a budget and validate the session again after planning`() {
+        val paths = CarrierPaths(mockk(relaxed = true))
+        val (brain, goal) = nativeRoute()
+        val mob = brain.body
+        val finder = mob.pathfinder
+        val path = checkNotNull(finder.currentPath)
         val travel = Travel()
         repeat(5) { assertNull(paths.native(brain, goal, 1.0, travel) { true }) }
         verify(exactly = 1) { finder.findPath(goal) }

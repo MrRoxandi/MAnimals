@@ -94,14 +94,14 @@ internal class Terrain(
         z: Int,
     ): Double? {
         val feet = box(x + CENTER, y, z + CENTER)
-        for (level in floor(y).toInt() downTo floor(y).toInt() - 2) {
+        for (level in ceil(y).toInt() downTo floor(y).toInt() - 2) {
             val tile = tile(x, level, z) ?: return null
             if (tile.type in HAZARDS) return null
             val top =
                 tile.boxes
                     .filter { it.maxX > feet.minX && it.minX < feet.maxX && it.maxZ > feet.minZ && it.minZ < feet.maxZ }
                     .maxOfOrNull { it.maxY }
-            if (top != null) return top
+            if (top != null && top <= y + 1) return top
         }
         return null
     }
