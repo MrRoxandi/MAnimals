@@ -59,6 +59,12 @@ and `.yml` files to `plugins/CraftEngine/resources/sky/configuration/`, keeping 
 Existing files are preserved. Review and remove obsolete copies yourself before upgrading assets;
 reload the corresponding plugin and regenerate its resource pack as needed.
 
+Use unique lowercase `.bbmodel` basenames across packs and the BetterModel models folder.
+Two files named `wing.bbmodel` collide even under different folders or namespaces. Validation
+also rejects distinct qualified model references with the same basename. Use the same ID
+wherever you intentionally share an asset. After installing assets, set the
+[client pack UUID](../features/models.md#client-pack) and send that pack to players.
+
 ZIPs are read without unpacking them onto disk. Across all packs a load allows 4,096 entries, up to
 16 MiB per file and 64 MiB uncompressed total. Use relative `/` paths up to 512 characters with
 letters, digits, dots, underscores and hyphens. Links, traversal segments and device names are rejected.

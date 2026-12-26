@@ -86,7 +86,13 @@ internal fun storageModule(
     plugin: Plugin,
     core: MAnimalsCore,
 ): AnimalModule =
-    StorageModule(core, plugin, runAsync = core.scheduler::runAsync, schedule = core.scheduler::runAtRegion)
+    StorageModule(
+        core,
+        plugin,
+        spawn = core::spawnStored,
+        runAsync = core.scheduler::runAsync,
+        schedule = core.scheduler::runAtRegion,
+    )
 
 internal fun ownershipModule(
     plugin: Plugin,

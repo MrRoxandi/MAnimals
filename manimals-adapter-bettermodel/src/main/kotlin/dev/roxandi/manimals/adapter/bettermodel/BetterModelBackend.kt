@@ -8,13 +8,16 @@ import dev.roxandi.manimals.api.providers.ModelTracker
 import dev.roxandi.manimals.api.providers.ModelTransform
 import dev.roxandi.manimals.api.providers.Vec3
 import kr.toxicity.model.api.BetterModel
+import kr.toxicity.model.api.BetterModelPlatform
 import kr.toxicity.model.api.animation.AnimationIterator
 import kr.toxicity.model.api.animation.AnimationModifier
 import kr.toxicity.model.api.bone.RenderedBone
 import kr.toxicity.model.api.bukkit.BetterModelBukkit
 import kr.toxicity.model.api.bukkit.platform.BukkitAdapter
 import kr.toxicity.model.api.data.blueprint.BlueprintAnimation
+import kr.toxicity.model.api.event.ModelSpawnAtPlayerEvent
 import kr.toxicity.model.api.event.PluginEndReloadEvent
+import kr.toxicity.model.api.event.PluginStartReloadEvent
 import kr.toxicity.model.api.tracker.EntityTracker
 import kr.toxicity.model.api.tracker.ModelScaler
 import kr.toxicity.model.api.tracker.TrackerUpdateAction
@@ -26,6 +29,8 @@ import org.bukkit.entity.Entity
 import org.bukkit.persistence.PersistentDataType
 import org.bukkit.plugin.Plugin
 import org.joml.Vector3f
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.function.Predicate
 import kotlin.math.roundToLong
 
@@ -69,10 +74,28 @@ public class BetterModelBackend internal constructor(
     // A test cannot make BetterModel answer this: MockK fails to mock the JOML vectors on Java 25.
     private val place: (RenderedBone) -> BonePlace,
 ) : ModelBackend {
+    private val managed = ConcurrentHashMap<UUID, String>()
+
+    /** Match only our own trackers, including replacements created by a BetterModel reload. */
+    public fun filterViewers(
+        plugin: Plugin,
+        ready: (UUID) -> Boolean,
+    ) {
+        BetterModelBukkit.platform().eventBus().subscribe(plugin, ModelSpawnAtPlayerEvent::class.java) { event ->
+            val tracker = event.tracker as? EntityTracker ?: return@subscribe
+            if (managed[tracker.sourceEntity().uuid()] == tracker.name() && !ready(event.player.uuid())) {
+                event.isCancelled = true
+            }
+        }
+    }
+
     public constructor(warn: (String) -> Unit) : this(
         warn,
         { BonePlace(it.worldPosition(), it.worldRotation()) },
     )
+
+    public override fun hasModel(model: NamespacedId): Boolean =
+        BetterModel.modelOrNull(model.fileName)?.flatten()?.anyMatch { !it.itemStack.isAir } == true
 
     public override fun spawnTracker(
         entity: Entity,
@@ -82,11 +105,13 @@ public class BetterModelBackend internal constructor(
         if (entity.persistentDataContainer.get(MODEL, PersistentDataType.STRING) != name) removeTracker(entity)
         val renderer = BetterModel.modelOrNull(name) ?: return null
         entity.persistentDataContainer.set(MODEL, PersistentDataType.STRING, name)
+        managed[entity.uniqueId] = name
         renderer.getOrCreate(BukkitAdapter.adapt(entity))
         return Handle(entity, name)
     }
 
     public override fun removeTracker(entity: Entity) {
+        managed.remove(entity.uniqueId)
         val name = entity.persistentDataContainer.get(MODEL, PersistentDataType.STRING) ?: return
         find(entity, name)?.close()
         entity.persistentDataContainer.remove(MODEL)
@@ -318,10 +343,14 @@ private fun exactly(bone: String): BonePredicate = BonePredicate.from(named(bone
 
 private fun withChildren(bone: String): BonePredicate = BonePredicate.of(BonePredicate.State.TRUE, named(bone))
 
-/** Runs [task] after every reload of BetterModel, which brings new models and fresh trackers; on any thread. */
+/** Invalidate at reload start and publish only successful results. Both events can arrive off the server thread. */
 public fun onBetterModelReload(
     plugin: Plugin,
-    task: () -> Unit,
+    task: (Boolean) -> Unit,
 ) {
-    BetterModelBukkit.platform().eventBus().subscribe(plugin, PluginEndReloadEvent::class.java) { task() }
+    val bus = BetterModelBukkit.platform().eventBus()
+    bus.subscribe(plugin, PluginStartReloadEvent::class.java) { task(false) }
+    bus.subscribe(plugin, PluginEndReloadEvent::class.java) {
+        task(it.result() is BetterModelPlatform.ReloadResult.Success)
+    }
 }

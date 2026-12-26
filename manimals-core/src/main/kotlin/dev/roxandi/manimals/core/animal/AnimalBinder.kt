@@ -224,6 +224,8 @@ private class LiveAnimal(
         return look.copy(scale = look.scale * sizeScale(active.genes))
     }
 
+    var modelVersion: Any? = null
+
     fun draw(
         spec: CompiledSpecies,
         active: Individual,
@@ -231,6 +233,7 @@ private class LiveAnimal(
         tick: Long,
         visible: Boolean,
     ) {
+        modelVersion = appearance.version
         if (!visible) {
             appearance.strip(body)
             return
@@ -428,6 +431,7 @@ private class BodyLifecycle(
     ) = animal.inOrder {
         val id = animal.data.id
         closing(id, "detach behavior") { animal.detach(behaviors) }
+        closing(id, "strip model") { appearance.strip(animal.body) }
         val data = animal.at(tick)
         dematerialize(animal, DematerializationCause.DEATH)
         modules().forEach { module -> closing(id, "notify ${module.id} of death") { module.onForget(data) } }
@@ -670,6 +674,56 @@ private class AnimalReader(
         }
 }
 
+private class ModelUpdates(
+    private val appearance: Appearance,
+    private val clock: GameClock,
+    private val scheduler: AnimalScheduler,
+    private val enabled: () -> Boolean,
+    private val redraw: (LiveAnimal) -> Unit,
+) {
+    private var drawings = emptyList<LiveAnimal>().iterator()
+
+    fun clear() {
+        drawings = emptyList<LiveAnimal>().iterator()
+    }
+
+    fun tick(
+        animals: Collection<LiveAnimal>,
+        limit: Int,
+        onBody: (LiveAnimal, () -> Unit) -> Unit,
+    ) {
+        if (scheduler.independentRegions) return
+        if (!drawings.hasNext()) drawings = animals.iterator()
+        repeat(limit) {
+            if (!drawings.hasNext()) return
+            val animal = drawings.next()
+            if (animal.active()) onBody(animal) { animate(animal) }
+        }
+    }
+
+    private fun animate(animal: LiveAnimal) {
+        if (animal.modelVersion !== appearance.version) redraw(animal)
+        if (!animal.active() || animal.modelVersion !== appearance.version) return
+        if (enabled() && animal.data.profile.allows("animation")) {
+            animal.profile?.tick(clock.tick) ?: animal.animator?.tick(clock.tick)
+        }
+    }
+
+    fun schedule(animal: LiveAnimal) {
+        if (!scheduler.independentRegions || animal.animationPending) return
+        if (animal.animator == null && animal.profile == null && appearance.access == null) return
+        animal.animationPending = true
+        scheduler.runOnEntityLater(animal.body, ANIMATION_PERIOD) {
+            try {
+                if (animal.active()) animate(animal)
+            } finally {
+                animal.animationPending = false
+                if (animal.active()) schedule(animal)
+            }
+        }
+    }
+}
+
 /**
  * Keeps the loaded animals in memory: [bind] reads one from its entity, [release] saves and forgets it, and
  * [think] spreads periodic saves across budgeted turns. An entity without the saved data is not an animal. An
@@ -882,6 +936,7 @@ public class AnimalBinder(
         byId.clear()
         changes.clear()
         queue.clear()
+        updates.clear()
         active.clear()
     }
 
@@ -911,31 +966,24 @@ public class AnimalBinder(
     @Volatile
     private var serverTick = 0L
 
-    /** Changes the animation of every drawn animal whose movement or state asks for another one. */
-    public fun animate() {
-        if (!enabled("animation")) return
-        if (scheduler.independentRegions) return
-        live.values.forEach { animal ->
-            if (animal.animator != null || animal.profile != null) onBody(animal) { animate(animal) }
-        }
-    }
+    private val updates = ModelUpdates(appearance, clock, scheduler, { enabled("animation") }, ::redraw)
 
-    private fun animate(animal: LiveAnimal) {
-        if (!animal.data.profile.allows("animation")) return
-        animal.profile?.tick(clock.tick) ?: animal.animator?.tick(clock.tick)
-    }
+    /** Rotate through a bounded slice even when animation is disabled: pack changes still affect visibility. */
+    public fun animate(): Unit = updates.tick(live.values, simulation().budget.maxAnimals, ::onBody)
 
-    private fun scheduleAnimation(animal: LiveAnimal) {
-        if (animal.animationPending || (animal.animator == null && animal.profile == null)) return
-        animal.animationPending = true
-        scheduler.runOnEntityLater(animal.body, ANIMATION_PERIOD) {
-            if (animal.finished || live[animal.body.uniqueId] !== animal) return@runOnEntityLater
-            try {
-                animate(animal)
-            } finally {
-                animal.animationPending = false
-                scheduleAnimation(animal)
-            }
+    private fun redraw(animal: LiveAnimal) {
+        val spec = reader.spec(animal.data) ?: return
+        val policy = animal.data.profile
+        val visible = policies.permits(policy, ProfileAction.VISIBILITY, animal.body.location)
+        if (!animal.active(policy) || reader.spec(animal.data) !== spec) return
+        lifecycle.closing(animal.data.id, "stop animation") { animal.animator?.stop() }
+        animal.animator = null
+        animal.profile = null
+        appearance.strip(animal.body)
+        if (animal.active(policy) && reader.spec(animal.data) === spec) {
+            animal.draw(spec, animal.at(clock.tick).view(spec), appearance, clock.tick, visible)
+            animal.brain?.animator = animal.animator.takeIf { enabled("animation") && policy.allows("animation") }
+            animal.brain?.profile = animal.profile
         }
     }
 
@@ -1226,11 +1274,12 @@ public class AnimalBinder(
     }
 
     /** The model of the loaded [animal], or null when it is not loaded now. */
-    internal fun modelOf(animal: Animal): NamespacedId? = owned(animal.id)?.animator?.model
+    internal fun modelOf(animal: Animal): NamespacedId? = animatorOf(animal)?.model
 
-    internal fun trackerOf(animal: Animal): ModelTracker? = owned(animal.id)?.animator?.tracker
+    internal fun trackerOf(animal: Animal): ModelTracker? = animatorOf(animal)?.tracker
 
-    internal fun animatorOf(animal: Animal): Animator? = owned(animal.id)?.animator
+    internal fun animatorOf(animal: Animal): Animator? =
+        owned(animal.id)?.takeIf { it.modelVersion === appearance.version }?.animator
 
     /** The body of the loaded [animal], or null when it is not loaded now. */
     internal fun bodyOf(animal: Animal): Mob? = owned(animal.id)?.body as? Mob
@@ -1348,7 +1397,7 @@ public class AnimalBinder(
         attached?.permits = { action, at -> policies.permits(policy, action, at) }
         attached?.animator = animal.animator.takeIf { enabled("animation") && policy.allows("animation") }
         attached?.profile = animal.profile
-        if (scheduler.independentRegions && enabled("animation")) scheduleAnimation(animal)
+        updates.schedule(animal)
         return true
     }
 }

@@ -108,6 +108,7 @@ stations:
 | `db.host`, `db.port`, `db.name`, `db.user`, `db.password` | The database server and credentials. Defaults: `localhost`, port `3306` (MariaDB) or `5432` (PostgreSQL), database and user `manimals`, empty password. |
 | `db.pool` | Connections of the server pool, from 1 to 64. Default `4`. SQLite always uses one connection. |
 | `storage.flush` | A duration such as `30s` or `5m`, longer than 0. Default `30s`. Animals are also saved when their chunk unloads and when the server stops. |
+| `model_readiness.pack_id` | UUID of the client pack containing the [BetterModel assets](../features/models.md#client-pack). Omit the section for vanilla presentation. A new carrier requires a nearby viewer who loaded this UUID. |
 | `animation.walk_speed` | A body faster than this, in blocks per second, walks. Default `0.2`. |
 | `animation.run_speed` | A body faster than this runs. Default `3.0`. |
 | `animation.idle_variants.every` | A range such as `8s..20s`: the pause between the [idle variants](../features/models.md#animations) of a standing animal. Default `8s..20s`. |

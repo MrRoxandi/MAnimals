@@ -65,6 +65,12 @@ private object DeafBackend : ModelBackend {
 
 class GrowthModelTest {
     @Test
+    fun `only ready assets and vanilla fallback permit admission`() {
+        assertEquals(false, DeafBackend.hasModel(NamespacedId.of("absent")))
+        assertEquals(listOf(ModelStatus.READY, ModelStatus.VANILLA), ModelStatus.entries.filter { it.available })
+    }
+
+    @Test
     fun `a backend without texture support still plays the base idle in a loop`() {
         var played: AnimationMode? = null
         val backend =

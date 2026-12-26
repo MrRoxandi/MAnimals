@@ -149,6 +149,14 @@ internal class FarmWorld(
     ): T {
         val body: EntityMock =
             when (clazz) {
+                org.bukkit.entity.Pig::class.java -> {
+                    object : org.mockbukkit.mockbukkit.entity.PigMock(server, UUID.randomUUID()) {
+                        override fun setRemoveWhenFarAway(remove: Boolean) = Unit
+
+                        override fun setVisibleByDefault(visible: Boolean) = Unit
+                    }
+                }
+
                 org.bukkit.entity.Cat::class.java -> {
                     object : org.mockbukkit.mockbukkit.entity.CatMock(server, UUID.randomUUID()) {
                         override fun setRemoveWhenFarAway(remove: Boolean) = Unit
