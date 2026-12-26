@@ -1,17 +1,23 @@
 package dev.roxandi.manimals.core.animal
 
+import dev.roxandi.manimals.api.AnimalCommandAccepted
+import dev.roxandi.manimals.api.AnimalCommandCompleted
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.PetCommandExecution
 import dev.roxandi.manimals.api.PetCommandFailure
 import dev.roxandi.manimals.api.PetCommandResult
 import dev.roxandi.manimals.api.ProfileAction
 import dev.roxandi.manimals.core.behavior.BehaviorRig
+import dev.roxandi.manimals.core.behavior.Context
+import org.bukkit.event.EventHandler
+import org.bukkit.event.Listener
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
+import org.mockbukkit.mockbukkit.MockBukkit
 
 private const val SPECIES =
     """
@@ -27,6 +33,99 @@ private const val SPECIES =
     """
 
 class CoreControlTest {
+    @Test
+    fun `a command submitted by a stale completion listener still requires validation`() {
+        val custom =
+            SPECIES + """
+      triggers:
+        - on: command{name=stay}
+          do: [ "sound{s=quiet}" ]
+        """
+        BehaviorRig(mutableMapOf("species/horse.yml" to custom)).use { rig ->
+            assertFalse(rig.load().failed)
+            val animal = checkNotNull(rig.binder.get(rig.spawn("horse")))
+            val completions = mutableListOf<PetCommandExecution>()
+
+            fun submit() = rig.control().enqueuePetCommand(animal, "stay") { false }
+
+            rig.mock.pluginManager.registerEvents(
+                object : Listener {
+                    @EventHandler
+                    fun completed(e: AnimalCommandCompleted) {
+                        completions += e.execution
+                        if (completions.size == 1) submit()
+                    }
+                },
+                MockBukkit.createMockPlugin(),
+            )
+            submit()
+            rig.run(20)
+            assertEquals(List(2) { PetCommandExecution.FAILED_STALE }, completions)
+        }
+    }
+
+    @Test
+    fun `accepted and terminal events pair once through rejection invalidation failure and reload`() {
+        val custom =
+            SPECIES + """
+      triggers:
+        - on: command{name=sit}
+          if: "false"
+          do: [ "sound{s=quiet}" ]
+        - on: command{name=stay}
+          do: [ "sound{s=quiet}" ]
+        """
+        BehaviorRig(mutableMapOf("species/horse.yml" to custom)).use { rig ->
+            assertFalse(rig.load().failed)
+            val body = rig.spawn("horse")
+            val animal = checkNotNull(rig.binder.get(body))
+            val control = rig.control()
+            val events = mutableListOf<String>()
+            val listener =
+                object : Listener {
+                    @EventHandler
+                    fun accepted(e: AnimalCommandAccepted) {
+                        events += "${e.id}:${e.commandId}:${e.name}"
+                    }
+
+                    @EventHandler
+                    fun completed(e: AnimalCommandCompleted) {
+                        assertFalse(rig.threads.context == Context.ASYNC)
+                        events += "${e.id}:${e.commandId}:${e.execution}"
+                    }
+                }
+            rig.mock.pluginManager.registerEvents(listener, MockBukkit.createMockPlugin())
+
+            fun submit(
+                name: String,
+                valid: () -> Boolean = { true },
+            ) = control.enqueuePetCommand(animal, name, valid) as PetCommandResult.Accepted
+
+            assertTrue(control.enqueuePetCommand(animal, "missing") { true } is PetCommandResult.Rejected)
+            val reload = submit("sit")
+            assertTrue(control.enqueuePetCommand(animal, "sit") { true } is PetCommandResult.Rejected)
+            repeat(2) { assertFalse(rig.reload(emptyMap()).failed) }
+            val invalid = submit("sit") { false }
+            rig.run()
+            val error = submit("sit") { error("validation failed") }
+            rig.run()
+            val ignored = submit("sit")
+            rig.run()
+            val ran = submit("stay")
+            rig.run()
+            rig.binder.release(body)
+            val expected =
+                listOf(reload, invalid, error, ignored, ran)
+                    .zip(
+                        listOf("FAILED_STALE", "FAILED_STALE", "FAILED_ERROR", "FAILED_IGNORED", "EXECUTED"),
+                    ).flatMap { (ticket, result) ->
+                        val prefix = "${animal.id}:${ticket.commandId}:"
+                        listOf(prefix + if (ticket === ran) "stay" else "sit", prefix + result)
+                    }
+            assertEquals(expected, events)
+        }
+    }
+
     @Test
     fun `a freeze during a refused delivery preserves the record through unload`() {
         val files = mutableMapOf("species/horse.yml" to SPECIES)

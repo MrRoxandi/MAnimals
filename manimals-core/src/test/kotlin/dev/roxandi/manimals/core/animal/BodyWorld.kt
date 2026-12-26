@@ -21,6 +21,8 @@ import java.util.function.Consumer
 private class HorseBody(
     server: ServerMock,
 ) : HorseMock(server, UUID.randomUUID()) {
+    override fun isLeashed(): Boolean = false
+
     private var far = true
 
     override fun setRemoveWhenFarAway(remove: Boolean) {

@@ -87,6 +87,9 @@ public class SqlPedigree(
             sire?.let { insertJournal(it, tick, JournalKind.OFFSPRING, "child $child") }
             dam?.let { insertJournal(it, tick, JournalKind.OFFSPRING, "child $child") }
         }
+        database.onAnimalRecord(child)
+        sire?.let(database.onAnimalRecord)
+        dam?.let(database.onAnimalRecord)
     }
 
     override fun note(
@@ -96,6 +99,7 @@ public class SqlPedigree(
         detail: String,
     ) {
         database.write { insertJournal(animal, tick, kind, detail) }
+        database.onAnimalRecord(animal)
     }
 
     override fun journal(

@@ -154,7 +154,7 @@ public class Stations(
         nearest(body.location, searchRadius, use = StationUse.HOME)?.let { addDirt(it, rate * owed / TICKS_PER_HOUR) }
     }
 
-    /** The animal of [id] died: the time it still owed to a stall is of no use. */
+    /** Drop the remaining partial interval when the body leaves simulation. */
     fun forget(id: UUID) {
         unspent.remove(id)
     }

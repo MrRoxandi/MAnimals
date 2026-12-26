@@ -2,6 +2,7 @@ package dev.roxandi.manimals.core.animal
 
 import com.destroystokyo.paper.event.entity.EntityAddToWorldEvent
 import com.destroystokyo.paper.event.entity.EntityRemoveFromWorldEvent
+import dev.roxandi.manimals.api.DematerializationCause
 import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
 import org.bukkit.event.Listener
@@ -10,6 +11,7 @@ import org.bukkit.event.entity.EntityDeathEvent
 import org.bukkit.event.entity.EntityPortalEvent
 import org.bukkit.event.entity.EntityTeleportEvent
 import org.bukkit.event.entity.EntityTransformEvent
+import org.bukkit.event.player.PlayerInteractAtEntityEvent
 import org.bukkit.event.player.PlayerInteractEntityEvent
 import org.bukkit.event.world.EntitiesUnloadEvent
 
@@ -32,7 +34,7 @@ internal class BodyListener(
 
     @EventHandler
     public fun removed(event: EntityRemoveFromWorldEvent) {
-        binder.release(event.entity)
+        binder.release(event.entity, DematerializationCause.REMOVE)
     }
 
     // Another world gets a copy of the body that is made before the old one is removed, so the animal is saved first.
@@ -56,13 +58,18 @@ internal class BodyListener(
     // TODO(Q-87): a carrier is not a pig to players: no saddle, food or lead, and no pork.
     @EventHandler(priority = EventPriority.LOW)
     public fun interacting(event: PlayerInteractEntityEvent) {
+        binder.protect(event.rightClicked)
         if (event.rightClicked.isCarrier) event.isCancelled = true
     }
+
+    @EventHandler(priority = EventPriority.LOWEST)
+    fun targeted(event: PlayerInteractAtEntityEvent) = binder.protect(event.rightClicked)
 
     private val pending = java.util.concurrent.ConcurrentHashMap<EntityDeathEvent, () -> Unit>()
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     fun damaged(event: EntityDamageEvent) {
+        binder.protect(event.entity)
         if (!binder.canHarm(event.entity) || event.damageSource.causingEntity?.let(binder::canHarm) == false) {
             event.isCancelled = true
         }

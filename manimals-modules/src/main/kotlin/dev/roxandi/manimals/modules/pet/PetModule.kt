@@ -120,7 +120,7 @@ public class PetModule(
             owner == null || !manages(current, player) -> PetCommandResult.Rejected(PetCommandFailure.DENIED)
             name !in settings.thresholds -> PetCommandResult.Rejected(PetCommandFailure.UNKNOWN)
             !allowed(settings, name, trust(current)) -> PetCommandResult.Rejected(PetCommandFailure.LOW_TRUST)
-            else -> services.control().enqueuePetCommand(current, name, ::valid)
+            else -> services.control().enqueuePetCommandFrom(current, name, player, ::valid)
         }
     }
 

@@ -282,7 +282,12 @@ public class ReproductionModule(
             val where = body.location
             val pre = AnimalBirthEvent.Pre(pregnancy.species, parents, where.clone(), inherited)
             if (!pre.callEvent() || control.body(dam) !== body) return
-            deliver(dam, stored, null) { spawn(pre, where, null, dam.profile.id) }
+            deliver(dam, stored, null) {
+                spawn(pre, where, null, dam.profile.id) {
+                    control.body(dam) === body && control.profile(dam) === dam.profile &&
+                        state(dam) == stored.copy(pregnancy = null)
+                }
+            }
         } else {
             val egg =
                 FertileEgg(
@@ -346,10 +351,12 @@ public class ReproductionModule(
         where: Location,
         imprint: Imprint?,
         profile: String,
+        valid: () -> Boolean = { true },
     ): Boolean {
         val species = pre.species
         val parents = pre.parents
-        val child = services.spawner().spawnOffspringProfile(species, where, pre.offspring, profile) ?: return false
+        val child =
+            services.spawner().spawnOffspringIf(species, where, pre.offspring, profile, valid = valid) ?: return false
         if (imprint != null) control.writeData(child, ReproductionData, BreedingState(imprint = imprint))
         services.pedigree()?.birth(child.id, parents.sire, parents.dam, species, child.breed, services.gameTick())
         AnimalBirthEvent(child, parents).callEvent()

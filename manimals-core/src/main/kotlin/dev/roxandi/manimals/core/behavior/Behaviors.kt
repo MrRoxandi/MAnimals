@@ -231,17 +231,20 @@ public class Behaviors(
             val (intents, active) = brain.decide(events, conditions, revision)
             if (brain.trace) {
                 val paths = active.mapValues { (_, chain) -> chain.lastOrNull()?.path }
-                log("MAnimals: trace ${brain.body.uniqueId} ${brain.species.id} $paths -> ${intents.map(::describe)}")
+                log("MAnimals: trace ${brain.animal.id} ${brain.species.id} $paths -> ${intents.map(::describe)}")
             }
             scheduler.runOnEntity(brain.body) {
                 brain.deciding = false
+                brain.finishCommand(null, events)
                 if (brain.awake && brain.revision == revision && brains[brain.body.uniqueId] === brain) {
                     applier.apply(brain, intents, active)
                 }
             }
         } catch (e: RuntimeException) {
-            brain.finishCommand(PetCommandExecution.FAILED_ERROR, events)
-            brain.deciding = false
+            scheduler.runOnEntity(brain.body) {
+                brain.deciding = false
+                brain.finishCommand(PetCommandExecution.FAILED_ERROR, events)
+            }
             warn("MAnimals: the behavior of ${brain.species.id} failed: $e")
         }
     }

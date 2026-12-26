@@ -1,5 +1,7 @@
 package dev.roxandi.manimals.core.behavior
 
+import dev.roxandi.manimals.api.AnimalCommandAccepted
+import dev.roxandi.manimals.api.AnimalCommandCompleted
 import dev.roxandi.manimals.api.BehaviorState
 import dev.roxandi.manimals.api.BehaviorStatus
 import dev.roxandi.manimals.api.CompiledSpecies
@@ -62,6 +64,8 @@ private class CommandTicket : PetCommandResult.Accepted(UUID.randomUUID()) {
 
 private class PendingCommand(
     val receipt: EventReceipt,
+    val name: String,
+    val player: UUID?,
     val valid: () -> Boolean,
     val ticket: CommandTicket = CommandTicket(),
 )
@@ -154,30 +158,43 @@ internal class Brain(
 
     fun enqueueCommand(
         name: String,
+        player: UUID?,
         valid: () -> Boolean,
     ): PetCommandResult =
         synchronized(lock) {
             val event = commandEvent(name)
             if (command != null) return PetCommandResult.Rejected(PetCommandFailure.BUSY)
             if (!runtime.handles(event)) return PetCommandResult.Rejected(PetCommandFailure.UNHANDLED)
-            val pending = PendingCommand(EventReceipt(event), valid)
+            val pending = PendingCommand(EventReceipt(event), name, player, valid)
             command = pending
             inbox += event
             pending.ticket
-        }
+        }.also { AnimalCommandAccepted(animal.id, it.commandId, name, player).callEvent() }
 
     fun finishCommand(
-        result: PetCommandExecution,
+        result: PetCommandExecution?,
         events: List<BehaviorEvent>? = null,
     ) {
-        synchronized(lock) {
-            val pending = command ?: return
-            val event = pending.receipt.event
-            if (events != null && events.none { it === event }) return
-            if (events == null) inbox.removeIf { it === event }
-            pending.ticket.execution = result
-            command = null
-        }
+        val completed =
+            synchronized(lock) {
+                val pending = command ?: return
+                val event = pending.receipt.event
+                if (events != null && events.none { it === event }) return
+                if (events == null) inbox.removeIf { it === event }
+                if (pending.ticket.execution == PetCommandExecution.PENDING) {
+                    pending.ticket.execution = result ?: PetCommandExecution.FAILED_STALE
+                }
+                command = null
+                pending
+            }
+        val ticket = completed.ticket
+        AnimalCommandCompleted(
+            animal.id,
+            ticket.commandId,
+            completed.name,
+            completed.player,
+            ticket.execution,
+        ).callEvent()
     }
 
     private val runtime =
@@ -262,10 +279,9 @@ internal class Brain(
     fun rebind(behavior: CompiledBehavior) {
         synchronized(lock) {
             revision++
-            finishCommand(PetCommandExecution.FAILED_STALE)
             val stageChanged = graphStage != animal.stage
             graphStage = animal.stage
-            if (runtime.behavior === behavior) return
+            if (runtime.behavior === behavior) return@synchronized
             val previous = runtime.behavior
             runtime.rebind(behavior)
             if (stageChanged) {
@@ -277,11 +293,12 @@ internal class Brain(
                 }
             }
             subscribed = behavior.events()
+            mood = null
+            perceiveAt = clock.tick
+            near.clear()
+            radius = eventRadius()
         }
-        mood = null
-        perceiveAt = clock.tick
-        near.clear()
-        radius = eventRadius()
+        finishCommand(PetCommandExecution.FAILED_STALE)
     }
 
     /** The radius, the events and the snapshot of one decision; call it on the thread of [body]. */
@@ -297,10 +314,13 @@ internal class Brain(
         world = current
         val events = ArrayList<BehaviorEvent>()
         val pending = command
-        if (pending != null && !pending.valid()) {
+        if (pending != null && !pending.valid() && command === pending) {
             finishCommand(PetCommandExecution.FAILED_STALE)
         }
-        while (true) events += inbox.poll() ?: break
+        // A listener can submit another command. Leave it for the next validation pass.
+        if (command == null || command === pending) {
+            while (true) events += inbox.poll() ?: break
+        }
         events += worldEvents(previous, current, subscribed, near, settings().lowHealth)
         return events
     }
@@ -321,11 +341,12 @@ internal class Brain(
                     if (!runtime.goto(MOOD, leading)) runtime.goto(MOOD, "calm")
                 }
             }
-            val receipt = command?.receipt?.takeIf { tracked -> events.any { it === tracked.event } }
-            val intents = runtime.tick(events, checkConditions, receipt)
-            if (receipt != null) {
-                val result = if (receipt.handled) PetCommandExecution.EXECUTED else PetCommandExecution.FAILED_IGNORED
-                finishCommand(result, events)
+            val tracked = command?.takeIf { pending -> events.any { it === pending.receipt.event } }
+            val intents = runtime.tick(events, checkConditions, tracked?.receipt)
+            // The ticket is readable as soon as the decision finishes. Only the entity thread notifies listeners.
+            if (tracked != null) {
+                tracked.ticket.execution =
+                    if (tracked.receipt.handled) PetCommandExecution.EXECUTED else PetCommandExecution.FAILED_IGNORED
             }
             entered = entryTicks()
             intents to activeStates()

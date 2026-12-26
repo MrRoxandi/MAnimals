@@ -1,9 +1,15 @@
 package dev.roxandi.manimals.core.animal
 
+import dev.roxandi.manimals.api.AnimalSpawnFailed
+import dev.roxandi.manimals.api.AnimalSpawnRequest
+import dev.roxandi.manimals.api.AnimalSpawned
 import dev.roxandi.manimals.api.Gene
+import dev.roxandi.manimals.api.JournalKind
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.Offspring
+import dev.roxandi.manimals.api.OwnedAnimal
 import dev.roxandi.manimals.api.ProfileAction
+import dev.roxandi.manimals.api.RetirementResult
 import dev.roxandi.manimals.core.MAnimalsCore
 import dev.roxandi.manimals.core.command.MaCommands
 import dev.roxandi.manimals.testkit.SeededRandom
@@ -84,6 +90,87 @@ class SpawnerTest {
     private fun spawn(): Individual = core.spawner().spawn(horse, location, "arab") as Individual
 
     private fun horses() = location.world.entities.filterIsInstance<Horse>()
+
+    @Test
+    fun `owner and journal changes after SQL checks prevent removal on the entity thread`() {
+        root.resolve("profiles").createDirectories().resolve("city.yml").writeText(
+            "lifecycle: ephemeral\ncapabilities: {}",
+        )
+        assertFalse(core.reload().failed)
+        val animals = List(3) { checkNotNull(core.spawner().spawnProfile(horse, location, "city")) }
+        val results = animals.map { core.animals().retire(it.id).toCompletableFuture() }
+        mock.scheduler.performTicks(1)
+        mock.scheduler.waitAsyncTasksFinished()
+        assertTrue(results.none { it.isDone })
+        checkNotNull(core.pedigree()).note(animals[0].id, 1, JournalKind.NOTE, "new")
+        val owner = mock.addPlayer().uniqueId
+        checkNotNull(core.ownerIndex()).put(OwnedAnimal(animals[1].id, owner, horse, null, null, 0.0, 0.0, 0.0, 1))
+        mock.scheduler.performTicks(1)
+        assertEquals(
+            listOf(RetirementResult.PROTECTED, RetirementResult.PROTECTED, RetirementResult.RETIRED),
+            results.map { it.getNow(null) },
+        )
+        assertEquals(2, horses().count { it.isValid })
+        assertTrue(checkNotNull(core.pedigree()).journal(animals.last().id).isEmpty())
+    }
+
+    @Test
+    fun `a SQL journal alone excludes an ephemeral body from explicit retirement`() {
+        root.resolve("profiles").createDirectories().resolve("city.yml").writeText(
+            "lifecycle: ephemeral\ncapabilities: {}",
+        )
+        assertFalse(core.reload().failed)
+        val animal = checkNotNull(core.spawner().spawnProfile(horse, location, "city"))
+        checkNotNull(core.pedigree()).note(animal.id, 1, JournalKind.NOTE, "protected")
+        val result = core.animals().retire(animal.id).toCompletableFuture()
+        mock.scheduler.performTicks(1)
+        mock.scheduler.waitAsyncTasksFinished()
+        mock.scheduler.performTicks(1)
+        assertEquals(RetirementResult.PROTECTED, result.getNow(null))
+        assertEquals(animal.id, core.animals().loaded(animal.id)?.id)
+    }
+
+    @Test
+    fun `spawn veto and native cancellation publish one failure each and restore never spawns again`() {
+        val requested = mutableListOf<java.util.UUID>()
+        val results = mutableListOf<String>()
+        val listener =
+            object : Listener {
+                @EventHandler
+                fun request(e: AnimalSpawnRequest) {
+                    requested += e.spawn.id
+                    if (requested.size == 1) e.isCancelled = true
+                }
+
+                @EventHandler
+                fun native(e: CreatureSpawnEvent) {
+                    if (requested.size == 2) e.isCancelled = true
+                }
+
+                @EventHandler
+                fun success(e: AnimalSpawned) {
+                    results += "${e.spawn.id}:${e.bodyId}"
+                }
+
+                @EventHandler
+                fun failure(e: AnimalSpawnFailed) {
+                    results += "${e.spawn.id}:${e.reason}"
+                }
+            }
+        mock.pluginManager.registerEvents(listener, plugin)
+        repeat(2) { assertNull(core.spawner().spawn(horse, location)) }
+        val animal = spawn()
+        val binder = core.animals() as AnimalBinder
+        val body = checkNotNull(binder.bodyOf(animal))
+        binder.release(body)
+        repeat(2) { binder.bind(body) }
+        assertEquals(3, requested.distinct().size)
+        assertEquals(animal.id, requested.last())
+        assertEquals(
+            listOf("${requested[0]}:VETO", "${requested[1]}:CANCELLED", "${animal.id}:${body.uniqueId}"),
+            results,
+        )
+    }
 
     @Test
     @Tag("MA-S02")

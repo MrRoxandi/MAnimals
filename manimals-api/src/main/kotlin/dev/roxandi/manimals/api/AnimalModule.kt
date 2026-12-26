@@ -91,6 +91,18 @@ public interface AnimalModule {
     /** The plugin stops: save what is dirty and let go of the world. */
     public fun onDisable() {}
 
+    /** An active body is ready on its owning thread. Reloading a compatible binding does not repeat this. */
+    public fun onMaterialize(animal: Animal) {}
+
+    /** Flush cached data to this module's section before the body is saved or copied. Do not start another save. */
+    public fun onCheckpoint(animal: Animal) {}
+
+    /** Release body caches on unload, freeze, shutdown, death or retirement. Keep durable ownership and cargo. */
+    public fun onDematerialize(animal: Animal) {}
+
+    /** An ephemeral animal was permanently removed without dying. */
+    public fun onRetire(animal: Animal) {}
+
     /**
      * One simulation turn of [turn]'s animal. A usual tick stands for one game tick; after a load the turn stands for
      * the whole gap (R-SIM-05), so a module that multiplies by [SimulationTurn.elapsed] gives the same result as the
@@ -99,8 +111,7 @@ public interface AnimalModule {
     public fun onSimulate(turn: SimulationTurn) {}
 
     /**
-     * [animal] is gone for good, it died: drop everything the module keeps for [Animal.id]. An animal that only
-     * unloads keeps its state, because it comes back.
+     * Confirmed death only, including a frozen body. Drop permanent state for [Animal.id].
      */
     public fun onForget(animal: Animal) {}
 

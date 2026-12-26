@@ -59,6 +59,7 @@ public class SqlOwnerIndex(
             if (recoveryFault != null) return@submit
             runCatching { commit(change.after(failed[change.id])) }.onFailure(::disable)
         }
+        database.onAnimalRecord(change.id)
     }
 
     private fun commit(change: OwnerChange) {

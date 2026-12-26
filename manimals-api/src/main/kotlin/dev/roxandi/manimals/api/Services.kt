@@ -97,6 +97,14 @@ public fun interface LifeJournal {
 
 /** Reading live animals. */
 public interface Animals {
+    /**
+     * Request removal of an unprotected ephemeral animal. Callable from any thread. Never loads a body.
+     * Do not block a server thread or assume a completion thread. The caller owns visibility and distance checks.
+     */
+    public fun retire(id: java.util.UUID): java.util.concurrent.CompletionStage<RetirementResult> =
+        java.util.concurrent.CompletableFuture
+            .completedFuture(RetirementResult.UNAVAILABLE)
+
     /** A loaded animal by its persistent MAnimals ID, independent of the entity UUID. */
     public fun loaded(id: java.util.UUID): Animal? = null
 
@@ -118,6 +126,16 @@ public interface Species {
 
 /** Spawning animals. */
 public interface Spawner {
+    /** Core checks [valid] after spawn request listeners, before committing a reserved birth on the owning thread. */
+    public fun spawnOffspringIf(
+        species: NamespacedId,
+        location: Location,
+        offspring: Offspring,
+        profile: String,
+        breed: String? = null,
+        valid: () -> Boolean,
+    ): Animal? = if (valid()) spawnOffspringProfile(species, location, offspring, profile, breed) else null
+
     /** Inherit the dam's profile, including when a fertile egg hatches after an unload. */
     public fun spawnOffspringProfile(
         species: NamespacedId,

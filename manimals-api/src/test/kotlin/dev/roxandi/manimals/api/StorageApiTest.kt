@@ -175,6 +175,11 @@ class ControlDefaultsTest {
                 override fun get(entity: org.bukkit.entity.Entity): Animal? = null
             }
         assertNull(animals.loaded(animal.id))
+        assertEquals(RetirementResult.UNAVAILABLE, animals.retire(animal.id).toCompletableFuture().join())
+        assertEquals(
+            PetCommandResult.Rejected(PetCommandFailure.UNAVAILABLE),
+            control.enqueuePetCommandFrom(animal, "sit", UUID(1, 2)) { true },
+        )
         control.equipment(animal, emptyList())
         control.ridingPose(animal, null, 0.0, 0.0)
         assertNull(control.tracker(animal))
@@ -220,6 +225,10 @@ class ControlDefaultsTest {
         module.onEnable(snapshot)
         module.onReload(snapshot)
         module.onDisable()
+        module.onMaterialize(animal)
+        module.onCheckpoint(animal)
+        module.onDematerialize(animal)
+        module.onRetire(animal)
         module.onForget(animal)
         module.onSimulate(SimulationTurn(animal, Lod.FULL, 1))
         module.onLoad(mockk())

@@ -30,7 +30,8 @@ and include the instance in that list. Skip the example when riding is disabled.
    replace cached content there, without registering listeners again.
 3. Use `onSimulate` for regular and catch-up turns. `elapsed` is game ticks, and `catchUp`
    identifies a gap. Keep live entity access on the owning entity thread. Use `Animal.id`
-   for persistent identity and `onForget` to discard state on permanent removal.
+   for persistent identity. Release body caches in `onDematerialize`. Reserve `onForget`
+   for confirmed death. See [animal lifecycle](lifecycle.md) for events and retirement.
 4. Release listeners and resources in `onDisable`. Optional services such as `MAnimals.riding()`
    return null when unavailable. An empty `Animal.needs` can mean no simulation has run yet.
 

@@ -2,7 +2,13 @@ package dev.roxandi.manimals.core.animal
 
 import com.destroystokyo.paper.event.entity.EntityAddToWorldEvent
 import com.destroystokyo.paper.event.entity.EntityRemoveFromWorldEvent
+import dev.roxandi.manimals.api.Animal
+import dev.roxandi.manimals.api.AnimalDematerialized
+import dev.roxandi.manimals.api.AnimalLifecycle
+import dev.roxandi.manimals.api.AnimalMaterialized
 import dev.roxandi.manimals.api.AnimalModule
+import dev.roxandi.manimals.api.AnimalProfile
+import dev.roxandi.manimals.api.AnimalRetired
 import dev.roxandi.manimals.api.BodySpec
 import dev.roxandi.manimals.api.CompiledSkin
 import dev.roxandi.manimals.api.CompiledSpecies
@@ -11,6 +17,7 @@ import dev.roxandi.manimals.api.GeneSpec
 import dev.roxandi.manimals.api.GrowthSpec
 import dev.roxandi.manimals.api.MovementClass
 import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.api.RetirementResult
 import dev.roxandi.manimals.api.SimulationTurn
 import dev.roxandi.manimals.api.Species
 import dev.roxandi.manimals.api.StageAppearance
@@ -21,15 +28,20 @@ import dev.roxandi.manimals.core.simulation.SimulationSettings
 import dev.roxandi.manimals.testkit.FakeModelBackend
 import dev.roxandi.manimals.testkit.SeededRandom
 import dev.roxandi.manimals.testkit.VirtualClock
+import net.kyori.adventure.text.Component
 import org.bukkit.Location
+import org.bukkit.Material
 import org.bukkit.attribute.Attribute
 import org.bukkit.damage.DamageSource
 import org.bukkit.damage.DamageType
 import org.bukkit.entity.Entity
 import org.bukkit.entity.EntityType
+import org.bukkit.entity.Horse
 import org.bukkit.entity.LivingEntity
 import org.bukkit.entity.Mob
 import org.bukkit.entity.Pig
+import org.bukkit.event.EventHandler
+import org.bukkit.event.Listener
 import org.bukkit.event.entity.EntityDeathEvent
 import org.bukkit.event.entity.EntityPortalEvent
 import org.bukkit.event.entity.EntityTeleportEvent
@@ -104,9 +116,49 @@ private fun species(
     removedGoals = setOf(PANIC),
 )
 
-private class TurnRecorder : AnimalModule {
+internal class TurnRecorder :
+    AnimalModule,
+    Listener {
     override val id = NamespacedId.of("test", "recorder")
     val turns = mutableListOf<SimulationTurn>()
+    val hooks = mutableListOf<String>()
+    val events = mutableListOf<String>()
+
+    override fun onMaterialize(animal: Animal) {
+        hooks += "bind"
+    }
+
+    override fun onDematerialize(animal: Animal) {
+        hooks += "unbind"
+    }
+
+    override fun onRetire(animal: Animal) {
+        hooks += "retire"
+    }
+
+    override fun onForget(animal: Animal) {
+        hooks += "death"
+    }
+
+    @EventHandler
+    fun bound(event: AnimalMaterialized) {
+        events += "${event.id}:${event.cause}"
+    }
+
+    @EventHandler
+    fun unbound(event: AnimalDematerialized) {
+        events += "${event.id}:${event.cause}"
+    }
+
+    @EventHandler
+    fun retired(event: AnimalRetired) {
+        events += "${event.id}:${event.cause}"
+    }
+
+    @EventHandler
+    fun died(event: EntityDeathEvent) {
+        events += "death:${event.entity.uniqueId}"
+    }
 
     override fun onSimulate(turn: SimulationTurn) {
         turns += turn
@@ -184,22 +236,23 @@ class DisabledMechanicsTest {
     }
 }
 
-class AnimalBinderTest {
-    private val speed = GeneSpec.Range(0.2, 0.3, 0.0, false)
-    private val horse = species(HORSE, BodySpec.Vanilla(EntityType.HORSE), mapOf("speed" to speed))
-    private val content = mutableMapOf(HORSE to horse, DRAKE to species(DRAKE, BodySpec.Carrier(3.0, 1.8)))
-    private val service = catalog(content)
-    private val clock = VirtualClock(1_000)
-    private val codec = IndividualCodec()
-    private val removed = mutableListOf<Pair<Mob, Set<NamespacedId>>>()
-    private val logs = mutableListOf<String>()
-    private val models = FakeModelBackend()
-    private val recorder = TurnRecorder()
+internal abstract class BinderFixture {
+    protected val speed = GeneSpec.Range(0.2, 0.3, 0.0, false)
+    protected val horse = species(HORSE, BodySpec.Vanilla(EntityType.HORSE), mapOf("speed" to speed))
+    protected val content = mutableMapOf(HORSE to horse, DRAKE to species(DRAKE, BodySpec.Carrier(3.0, 1.8)))
+    protected val service = catalog(content)
+    protected val clock = VirtualClock(1_000)
+    protected val codec = IndividualCodec()
+    protected val removed = mutableListOf<Pair<Mob, Set<NamespacedId>>>()
+    protected val logs = mutableListOf<String>()
+    protected val models = FakeModelBackend()
+    protected val recorder = TurnRecorder()
+    private val ambient = AnimalProfile("ambient", lifecycle = AnimalLifecycle.EPHEMERAL)
 
-    private lateinit var mock: ServerMock
-    private lateinit var location: Location
-    private lateinit var binder: AnimalBinder
-    private lateinit var spawner: CoreSpawner
+    protected lateinit var mock: ServerMock
+    protected lateinit var location: Location
+    protected lateinit var binder: AnimalBinder
+    protected lateinit var spawner: CoreSpawner
 
     @BeforeEach
     fun setUp() {
@@ -208,6 +261,7 @@ class AnimalBinderTest {
         location = Location(world, 0.0, 5.0, 0.0)
         binder = newBinder()
         mock.pluginManager.registerEvents(BodyListener(binder), MockBukkit.createMockPlugin("MAnimals"))
+        mock.pluginManager.registerEvents(recorder, MockBukkit.createMockPlugin())
         spawner = CoreSpawner(service, codec, SeededRandom(1)) { logs += it }
     }
 
@@ -216,7 +270,7 @@ class AnimalBinderTest {
         MockBukkit.unmock()
     }
 
-    private fun newBinder(scheduler: AnimalScheduler = Now) =
+    protected fun newBinder(scheduler: AnimalScheduler = Now) =
         AnimalBinder(
             service,
             codec,
@@ -229,10 +283,11 @@ class AnimalBinderTest {
             // The tests run the animals at full detail; the levels of detail have their own tests (LodTest).
             simulation = { SimulationSettings(lod = LodSettings(fullRadius = Double.POSITIVE_INFINITY)) },
             modules = { listOf(recorder) },
+            profiles = { mapOf("legacy" to AnimalProfile.LEGACY, "ambient" to ambient) },
         )
 
     /** Puts the animal of [body] into the stage [name] with [ticks] lived in it, as an older save would. */
-    private fun putStage(
+    protected fun putStage(
         body: Mob,
         name: String,
         ticks: Long = 0,
@@ -244,18 +299,39 @@ class AnimalBinderTest {
     }
 
     /** Lets [ticks] game ticks pass and serves the animals once, as the server does. */
-    private fun tick(ticks: Long) {
+    protected fun tick(ticks: Long) {
         clock.advanceTicks(ticks)
         binder.think(clock.tick)
     }
 
-    private fun draw(
+    protected fun draw(
         id: NamespacedId,
         vararg stages: StageSpec,
     ) {
         content[id] = checkNotNull(content[id]).copy(stages = stages.toList())
     }
 
+    protected fun spawn(id: NamespacedId = HORSE): Mob {
+        val animal = checkNotNull(spawner.spawn(id, location))
+        val body =
+            location.world.entities
+                .filterIsInstance<Mob>()
+                .single { codec.read(it.persistentDataContainer)?.id == animal.id }
+        add(body)
+        return body
+    }
+
+    protected fun add(entity: Entity) = mock.pluginManager.callEvent(EntityAddToWorldEvent(entity, location.world))
+
+    protected fun unload(entity: Entity) =
+        mock.pluginManager.callEvent(EntitiesUnloadEvent(location.chunk, listOf(entity)))
+
+    protected fun saved(entity: Entity): Individual = checkNotNull(codec.read(entity.persistentDataContainer))
+
+    protected fun live(entity: Entity): Individual = checkNotNull(binder.get(entity))
+}
+
+internal class AnimalAppearanceTest : BinderFixture() {
     @Test
     fun `an animal wears the adult model with its parts hidden`() {
         draw(HORSE, stage("adult", "test_quadruped"), stage("old", "test_bird"))
@@ -566,25 +642,114 @@ class AnimalBinderTest {
             played(),
         )
     }
+}
 
-    private fun spawn(id: NamespacedId = HORSE): Mob {
-        val animal = checkNotNull(spawner.spawn(id, location))
-        val body =
-            location.world.entities
-                .filterIsInstance<Mob>()
-                .single { codec.read(it.persistentDataContainer)?.id == animal.id }
+internal class AnimalBinderTest : BinderFixture() {
+    @Test
+    fun `freeze thaw and repeated body notifications only publish real transitions`() {
+        val body = spawn()
+        val id = live(body).id
+        repeat(2) {
+            add(body)
+            binder.refresh()
+        }
+        content.remove(HORSE)
+        repeat(2) { binder.refresh() }
+        assertNull(binder.loaded(id))
+        assertEquals(RetirementResult.UNAVAILABLE, binder.retire(id).toCompletableFuture().join())
+        unload(body)
         add(body)
-        return body
+        content[HORSE] = horse
+        repeat(2) { binder.refresh() }
+        repeat(2) { unload(body) }
+        repeat(2) { add(body) }
+        repeat(2) { binder.forget(body) }
+        assertEquals(
+            listOf("SPAWN", "FREEZE", "THAW", "UNLOAD", "RESTORE", "DEATH").map { "$id:$it" },
+            recorder.events,
+        )
+        assertEquals(listOf("bind", "unbind", "bind", "unbind", "bind", "unbind", "death"), recorder.hooks)
     }
 
-    private fun add(entity: Entity) = mock.pluginManager.callEvent(EntityAddToWorldEvent(entity, location.world))
+    private fun ambientBody(): Mob {
+        val source = CoreSpawner(service, codec, SeededRandom(2), profiles = binder.policies) {}
+        val body = checkNotNull(source.spawnBody(HORSE, location, null, emptyMap(), "ambient")).body
+        add(body)
+        return body as Mob
+    }
 
-    private fun unload(entity: Entity) =
-        mock.pluginManager.callEvent(EntitiesUnloadEvent(location.chunk, listOf(entity)))
+    @Test
+    @Tag("MA-S07")
+    fun `one hundred retirements drop the body and never publish death or loot`() {
+        repeat(100) {
+            val body = ambientBody()
+            val id = live(body).id
+            assertEquals(RetirementResult.RETIRED, binder.retire(id).toCompletableFuture().join())
+            assertEquals(RetirementResult.UNAVAILABLE, binder.retire(id).toCompletableFuture().join())
+            assertFalse(body.isValid || body.hasIndividual)
+            assertEquals(0, binder.tracked())
+            assertEquals(listOf("bind", "unbind", "retire"), recorder.hooks)
+            assertEquals(listOf("$id:SPAWN", "$id:RETIRE", "$id:EXPLICIT"), recorder.events)
+            recorder.hooks.clear()
+            recorder.events.clear()
+        }
+    }
 
-    private fun saved(entity: Entity): Individual = checkNotNull(codec.read(entity.persistentDataContainer))
+    @Test
+    fun `retirement protects persistent named hurt interacting and journaled animals`() {
+        fun protected(body: Mob) {
+            val id = live(body).id
+            assertEquals(RetirementResult.PROTECTED, binder.retire(id).toCompletableFuture().join())
+            assertEquals(id, binder.loaded(id)?.id)
+            assertTrue(body.isValid && body.hasIndividual)
+        }
+        protected(spawn())
+        protected(ambientBody().also { it.customName(Component.text("Bert")) })
+        protected(ambientBody().also { it.noDamageTicks = 1 })
+        protected(ambientBody().also { (it as Horse).inventory.saddle = ItemStack(Material.SADDLE) })
+        val clicked = ambientBody()
+        PlayerInteractEntityEvent(mock.addPlayer(), clicked).callEvent()
+        protected(clicked)
+        binder.think(10_000)
+        assertEquals(RetirementResult.RETIRED, binder.retire(live(clicked).id).toCompletableFuture().join())
+        for (section in listOf("rp-documents", "bags", "taming", "ownership", "storage")) {
+            val body = ambientBody()
+            val key = NamespacedId.of(section)
+            val animal = live(body)
+            val sectionData = body.persistentDataContainer.adapterContext.newPersistentDataContainer()
+            binder.update(animal) { it.copy(sections = mapOf(key to sectionData)) }
+            val result = binder.retire(animal.id).toCompletableFuture().join()
+            assertTrue(result != RetirementResult.RETIRED && body.isValid && body.hasIndividual)
+        }
+    }
 
-    private fun live(entity: Entity): Individual = checkNotNull(binder.get(entity))
+    @Test
+    fun `unload resolves queued retirement without removing a later binding`() {
+        val jobs = mutableListOf<() -> Unit>()
+        val delayed =
+            object : AnimalScheduler by Now {
+                override fun runOnEntity(
+                    entity: Entity,
+                    task: () -> Unit,
+                ) {
+                    jobs += task
+                }
+            }
+        val body = ambientBody()
+        val id = live(body).id
+        binder.release(body)
+        val other = newBinder(delayed)
+        other.bind(body)
+        val result = other.retire(id).toCompletableFuture()
+        assertFalse(result.isDone)
+        assertEquals(RetirementResult.PROTECTED, other.retire(id).toCompletableFuture().join())
+        other.release(body)
+        assertEquals(RetirementResult.UNAVAILABLE, result.getNow(null))
+        other.bind(body)
+        jobs.single()()
+        assertEquals(id, other.loaded(id)?.id)
+        assertTrue(body.isValid)
+    }
 
     @Test
     @Tag("R-SPC-04")
@@ -751,6 +916,7 @@ class AnimalBinderTest {
         binder.releaseAll()
         assertEquals(10, saved(first).loadedTicks)
         assertEquals(20, saved(second).loadedTicks)
+        assertEquals(listOf("SPAWN", "SPAWN", "REMOVE", "SHUTDOWN"), recorder.events.map { it.substringAfter(':') })
     }
 
     @Test
