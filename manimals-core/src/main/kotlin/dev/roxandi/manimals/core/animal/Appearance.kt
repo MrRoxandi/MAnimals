@@ -13,6 +13,7 @@ import dev.roxandi.manimals.engine.random.SeededRandom
 import org.bukkit.entity.Entity
 import org.bukkit.entity.LivingEntity
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicReference
 
 // The random stream of an animal that picks its idle variants.
 private const val ANIMATION_STREAM = 2L
@@ -32,6 +33,7 @@ public class Appearance(
 ) {
     // The models that were warned about already.
     private val missing = ConcurrentHashMap.newKeySet<String>()
+    private val warnedViewers = AtomicReference<Any>()
     internal var access: ModelAccess? = null
     internal val version: Any? get() = access?.version
 
@@ -121,13 +123,20 @@ public class Appearance(
     }
 
     @Suppress("TooGenericExceptionCaught")
-    internal fun refreshViewers(tracker: ModelTracker) {
-        val gate = access ?: return
-        val models = gate.backend ?: return
-        try {
-            models.refreshViewers(tracker) { gate.backend === models && gate.pack(it) == ModelStatus.READY }
+    internal fun refreshViewers(
+        tracker: ModelTracker,
+        version: Any,
+    ): Boolean {
+        val gate = access
+        val models = gate?.backend ?: return false
+        return try {
+            models.refreshViewers(tracker) { gate.viewerVersion === version && gate.pack(it) == ModelStatus.READY }
+            true
         } catch (failure: RuntimeException) {
-            log("MAnimals: cannot refresh model viewers: ${failure.message}")
+            if (warnedViewers.getAndSet(version) !== version) {
+                log("MAnimals: cannot refresh model viewers: ${failure.message}")
+            }
+            false
         }
     }
 
