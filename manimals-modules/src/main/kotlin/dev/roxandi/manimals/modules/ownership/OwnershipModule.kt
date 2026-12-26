@@ -65,7 +65,7 @@ public class OwnershipModule(
     private val log: (String) -> Unit = {},
     // Keep the existing constructor signature; recall now requires both entities to be local.
     @Suppress("UNUSED_PARAMETER") schedule: (Location, () -> Unit) -> Unit = { _, task -> task() },
-    @Suppress("UNUSED_PARAMETER") onEntity: (Entity, () -> Unit) -> Unit = { _, task -> task() },
+    private val onEntity: (Entity, () -> Unit) -> Unit = { _, task -> task() },
     private val runAsync: (() -> Unit) -> Unit = { it() },
     private val isFood: (CompiledSpecies, ItemStack) -> Boolean = { spec, _ ->
         spec.needs.values.any { it.diet.isNotEmpty() }
@@ -211,7 +211,7 @@ public class OwnershipModule(
         animal: UUID,
         player: Player,
         done: (Boolean) -> Unit,
-    ) = recall(animal, player) { done(it == RecallResult.RECALLED) }
+    ) = onEntity(player) { recall(animal, player) { done(it == RecallResult.RECALLED) } }
 
     @Suppress("TooGenericExceptionCaught")
     override fun recall(

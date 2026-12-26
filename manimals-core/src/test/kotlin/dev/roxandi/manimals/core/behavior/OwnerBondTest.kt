@@ -1,16 +1,22 @@
 package dev.roxandi.manimals.core.behavior
 
+import com.destroystokyo.paper.event.entity.EntityAddToWorldEvent
+import dev.roxandi.manimals.api.PetCommandResult
 import dev.roxandi.manimals.api.providers.ProtectionFlags
 import dev.roxandi.manimals.api.providers.ProtectionProvider
+import dev.roxandi.manimals.core.simulation.LodSettings
 import dev.roxandi.manimals.engine.behavior.BehaviorEvent
 import io.mockk.every
 import io.mockk.mockk
+import org.bukkit.entity.Mob
+import org.bukkit.event.world.EntitiesUnloadEvent
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
+import org.mockbukkit.mockbukkit.entity.PlayerMock
 
 private const val FOLLOW_OWNER =
     """
@@ -52,6 +58,125 @@ class OwnerBondTest {
         it: BehaviorRig,
         body: org.bukkit.entity.Mob,
     ) = checkNotNull(it.behaviors.brain(body))
+
+    private fun following(): Triple<BehaviorRig, Mob, PlayerMock> {
+        val behavior =
+            """
+            regions:
+              activity:
+                initial: stay
+                states:
+                  stay:
+                    goal: stop
+                  following:
+                    goal: follow{target=owner}
+                    transitions:
+                      - on: owner_unreachable -> stay
+                interrupts:
+                  - on: command{name=follow} -> ^following
+            """
+        val rig = BehaviorRig(mutableMapOf("species/cow.yml" to horse(behavior))).also { this.rig = it }
+        assertFalse(rig.load().failed, rig.logs.toString())
+        rig.lod = LodSettings(fullCheck = 1, sleepingCheck = 1)
+        val body = rig.spawn("cow", 0.5, 0.5)
+        val owner = rig.mock.addPlayer().also { it.teleport(body.location.add(8.0, 0.0, 0.0)) }
+        rig.bond = { Bond(owner.uniqueId, 80.0) }
+        rig.run()
+        follow(rig, body)
+        return Triple(rig, body, owner)
+    }
+
+    private fun follow(
+        rig: BehaviorRig,
+        body: Mob,
+    ) {
+        val animal = checkNotNull(rig.binder.get(body))
+        val ticket = rig.control().enqueuePetCommand(animal, "follow") { true }
+        assertTrue(ticket is PetCommandResult.Accepted, ticket.toString())
+        rig.run()
+        rig.effects.tickGoals()
+        assertEquals("activity/following", rig.state(body))
+        val movement = rig.effects.done.last()
+        assertTrue(movement.startsWith("walk"))
+        rig.effects.done.clear()
+    }
+
+    @Test
+    fun `blocked owner follow stops once after consecutive attempts without progress`() {
+        val (rig, body, owner) = following()
+        repeat(70) { rig.effects.tickGoals() }
+        body.teleport(body.location.add(2.0, 0.0, 0.0))
+        repeat(70) { rig.effects.tickGoals() }
+        assertTrue(rig.effects.done.all { it.startsWith("walk") })
+        owner.teleport(body.location.add(9.0, 0.0, 0.0))
+        repeat(110) { rig.effects.tickGoals() }
+        assertEquals("halt", rig.effects.done.last())
+        assertEquals(listOf("owner_unreachable", "goal_failed"), brain(rig, body).inbox.map { it.name })
+        rig.run()
+        assertEquals("activity/stay", rig.state(body))
+    }
+
+    @Test
+    fun `waiting within follow distance resets the stalled route limit`() {
+        val (rig, body, owner) = following()
+        repeat(70) { rig.effects.tickGoals() }
+        owner.teleport(body.location.add(1.0, 0.0, 0.0))
+        repeat(110) { rig.effects.tickGoals() }
+        assertEquals("halt", rig.effects.done.last())
+        rig.effects.done.clear()
+        owner.teleport(body.location.add(8.0, 0.0, 0.0))
+        repeat(70) { rig.effects.tickGoals() }
+        assertEquals(List(70) { "walk 8 0 1.0" }, rig.effects.done)
+        assertTrue(brain(rig, body).inbox.isEmpty())
+    }
+
+    @Test
+    fun `sleep during logout ends follow even if the owner reconnects before the next goal tick`() {
+        val (rig, body, owner) = following()
+        owner.teleport(body.location.add(150.0, 0.0, 0.0))
+        rig.run()
+        assertFalse(brain(rig, body).awake)
+        assertTrue(owner.disconnect())
+        assertTrue(owner.reconnect())
+        owner.teleport(body.location.add(8.0, 0.0, 0.0))
+        rig.run()
+        assertTrue(brain(rig, body).awake)
+        rig.effects.tickGoals()
+        assertFalse(rig.effects.done.any { it.startsWith("walk") })
+        assertEquals("activity/stay", rig.state(body))
+        follow(rig, body)
+    }
+
+    @Test
+    fun `owner leave stops the run before the next decision even after a quick join`() {
+        val (rig, body, owner) = following()
+        val animal = checkNotNull(rig.binder.get(body))
+        owner.disconnect()
+        owner.reconnect()
+        rig.control().emit(animal, "owner_leave")
+        rig.control().emit(animal, "owner_join")
+        rig.effects.tickGoals()
+        assertEquals(listOf("halt"), rig.effects.done)
+        rig.run()
+        assertEquals("activity/stay", rig.state(body))
+    }
+
+    @Test
+    fun `an unloaded follow state cannot restart on rebind even if the owner returned`() {
+        val (rig, body, owner) = following()
+        EntitiesUnloadEvent(body.chunk, listOf(body)).callEvent()
+        assertEquals(null, rig.behaviors.brain(body))
+        owner.disconnect()
+        owner.reconnect()
+        owner.teleport(body.location.add(8.0, 0.0, 0.0))
+        EntityAddToWorldEvent(body, rig.world).callEvent()
+        assertEquals(listOf("halt"), rig.effects.done)
+        rig.run()
+        rig.effects.tickGoals()
+        assertFalse(rig.effects.done.any { it.startsWith("walk") })
+        assertEquals("activity/stay", rig.state(body))
+        follow(rig, body)
+    }
 
     @Test
     fun `a wild animal has no owner and no trust`() {

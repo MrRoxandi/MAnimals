@@ -122,7 +122,9 @@ That compiles a behavior of its own for the `baby` stage; the other stages run t
 `@owner` and `@players{owner_only=true}` require a live, reachable owner in the same world.
 An owner-directed `follow`, `move_to` or `look_at` stops and emits `owner_unreachable` and
 `goal_failed` if the owner disappears, changes worlds or enters a blocked location.
-The `pet` template switches to `stay`; send a new command to resume following.
+Owner follow also stops after 100 movement attempts without at least half a block of progress.
+The `pet` template switches to `stay` when the route fails, the owner leaves, or the animal
+sleeps or unloads. Send a new follow command after returning.
 [Manual recall](ownership.md#manual-recall) is a separate action.
 
 `@rider`, `@target`, `@mate`, `@young` and `@parent` find nobody yet.

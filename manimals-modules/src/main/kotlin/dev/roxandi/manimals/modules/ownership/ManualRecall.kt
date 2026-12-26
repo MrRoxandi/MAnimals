@@ -192,15 +192,16 @@ private class Landing(
         top: Int,
     ): Boolean {
         if (!at.available(player)) return false
-        if (guard?.permits(at, player) == false) {
-            failure = RecallResult.REGION_DENIED
-            return false
-        }
         val world = at.world
         val floor = world.getBlockAt(at.blockX, at.blockY - 1, at.blockZ).type
         val supported = floor.isOccluding && floor.isSolid && floor != Material.MAGMA_BLOCK
         return (aquatic || supported) &&
             (at.blockY..top).all { y ->
+                at.y = y.toDouble()
+                if (guard?.permits(at, player) == false) {
+                    failure = RecallResult.REGION_DENIED
+                    return false
+                }
                 val type = world.getBlockAt(at.blockX, y, at.blockZ).type
                 if (aquatic) type == Material.WATER else type.isAir
             }

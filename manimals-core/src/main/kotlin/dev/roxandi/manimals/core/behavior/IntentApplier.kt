@@ -99,6 +99,21 @@ internal class IntentApplier(
         }
     }
 
+    // Keep the failed run until the state is entered again, including after a load.
+    fun interruptFollow(brain: Brain): Boolean {
+        brain.activeOwnerFollow()?.let { (state, entered) ->
+            val goal = brain.goal
+            if (goal?.path != state.path || goal.entered != entered || goal.run.call !== state.goal) {
+                brain.goal = Movement(run(brain, checkNotNull(state.goal), null), state.path, entered)
+            }
+        }
+        val ordered = brain.order?.run?.cancelOwnerFollow() == true
+        if (brain.goal?.run?.cancelOwnerFollow() != true && !ordered) return false
+        brain.inbox += BehaviorEvent("owner_unreachable")
+        brain.inbox += BehaviorEvent("goal_failed")
+        return true
+    }
+
     // ponytail: a state that is left and entered again in one decision keeps its code instance.
     private fun coded(
         brain: Brain,

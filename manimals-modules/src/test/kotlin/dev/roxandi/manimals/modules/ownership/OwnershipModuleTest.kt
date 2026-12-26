@@ -33,6 +33,7 @@ import dev.roxandi.manimals.api.SimulationTurn
 import dev.roxandi.manimals.api.Species
 import dev.roxandi.manimals.api.Taming
 import dev.roxandi.manimals.api.Texts
+import dev.roxandi.manimals.api.providers.ProtectionFlags
 import dev.roxandi.manimals.api.providers.ProtectionProvider
 import dev.roxandi.manimals.core.registry.CoreRegistries
 import dev.roxandi.manimals.modules.ownership.domain.OwnershipState
@@ -79,7 +80,9 @@ private class QuietHorse(
     server: org.mockbukkit.mockbukkit.ServerMock,
     id: UUID,
 ) : HorseMock(server, id) {
-    override fun isLeashed() = false
+    var tethered = false
+
+    override fun isLeashed() = tethered
 
     override fun getWidth() = 1.4
 
@@ -181,6 +184,8 @@ private class Rig :
     var now = 0L
     var denied = false
     var deniedZ: Int? = null
+    var deniedAtHead: String? = null
+    var movement = MovementClass.GROUND
 
     fun landing(player: Player) {
         world.loadChunk(0, 0)
@@ -198,7 +203,7 @@ private class Rig :
                 flag: String,
                 location: Location,
                 player: Player?,
-            ) = !denied && location.blockZ != deniedZ
+            ) = !denied && location.blockZ != deniedZ && !(location.blockY == 101 && flag == deniedAtHead)
         }
 
     fun add(
@@ -249,7 +254,7 @@ private class Rig :
                     id,
                     "Horse",
                     BodySpec.Vanilla(EntityType.HORSE),
-                    MovementClass.GROUND,
+                    movement,
                     emptyList(),
                     emptyList(),
                     emptyMap(),
@@ -327,7 +332,35 @@ private class Rig :
     }
 }
 
-class OwnershipModuleTest {
+abstract class OwnershipFixture {
+    @TempDir
+    lateinit var folder: Path
+
+    @AfterEach
+    fun stop() {
+        MockBukkit.unmock()
+    }
+
+    protected fun module(
+        rig: MAnimals,
+        config: String = "limits: { default: 2 }",
+        onEntity: (Entity, () -> Unit) -> Unit = { _, task -> task() },
+        runAsync: (() -> Unit) -> Unit = { it() },
+    ): OwnershipModule {
+        Files.writeString(folder.resolve("config.yml"), config)
+        val plugin = MockBukkit.createMockPlugin()
+        val module = OwnershipModule(rig, plugin, folder, onEntity = onEntity, runAsync = runAsync)
+        module.onLoad(CoreRegistries())
+        module.onEnable(
+            object : ContentSnapshot {
+                override val revision = 1L
+            },
+        )
+        return module
+    }
+}
+
+class OwnershipModuleTest : OwnershipFixture() {
     @Test
     fun `manage without feed reaches bags and tools but never food`() {
         val rig = ModuleRig()
@@ -488,31 +521,6 @@ class OwnershipModuleTest {
         rig.index.entries.remove(pony.id) // Simulate the queued SQL write not being visible yet.
         assertFalse(rig.taming.tame(rig.add(3), b, "feeding", 10.0))
         assertTrue(rig.taming.tame(rig.add(4), a, "feeding", 10.0))
-    }
-
-    @TempDir
-    lateinit var folder: Path
-
-    @AfterEach
-    fun stop() {
-        MockBukkit.unmock()
-    }
-
-    private fun module(
-        rig: Rig,
-        config: String = "limits: { default: 2 }",
-        schedule: (Location, () -> Unit) -> Unit = { _, task -> task() },
-        runAsync: (() -> Unit) -> Unit = { it() },
-    ): OwnershipModule {
-        Files.writeString(folder.resolve("config.yml"), config)
-        val module = OwnershipModule(rig, MockBukkit.createMockPlugin(), folder, {}, schedule, runAsync = runAsync)
-        module.onLoad(CoreRegistries())
-        module.onEnable(
-            object : ContentSnapshot {
-                override val revision = 1L
-            },
-        )
-        return module
     }
 
     @Test
@@ -763,6 +771,110 @@ class OwnershipModuleTest {
             },
         )
         module.onDisable()
+    }
+}
+
+class OwnershipRecallTest : OwnershipFixture() {
+    @Test
+    fun `legacy summon defers both live checks and completion to the player thread`() {
+        val rig = Rig()
+        val owner = rig.server.addPlayer().also(rig::landing)
+        val queue = ArrayDeque<() -> Unit>()
+        val module =
+            module(rig, onEntity = { entity, task ->
+                assertTrue(entity === owner)
+                queue.addLast(task)
+            })
+        val pony = rig.add(1)
+        rig.taming.owners[pony.id] = owner.uniqueId
+        val results = mutableListOf<Boolean>()
+        module.summon(pony.id, owner) { results += it }
+        assertTrue(results.isEmpty())
+        assertEquals(0.0, rig.body(pony)?.location?.x)
+        rig.taming.trust = 0.0
+        queue.removeFirst()()
+        assertEquals(listOf(false), results)
+        module.summon(pony.id, owner) { results += it }
+        rig.taming.trust = 100.0
+        queue.removeFirst()()
+        assertEquals(listOf(false, true), results)
+        assertEquals(8.5, rig.body(pony)?.location?.x)
+    }
+
+    @Test
+    fun `either protection flag at head height vetoes landing before and after the event`() {
+        val rig = Rig()
+        val module = module(rig)
+        val owner = rig.server.addPlayer().also(rig::landing)
+        val pony = rig.add(1)
+        rig.taming.owners[pony.id] = owner.uniqueId
+        var events = 0
+        rig.server.pluginManager.registerEvents(
+            object : Listener {
+                @EventHandler
+                fun recall(event: AnimalRecallEvent) {
+                    assertEquals(pony.id, event.animal.id)
+                    events++
+                    rig.deniedAtHead = ProtectionFlags.RECALL
+                }
+            },
+            MockBukkit.createMockPlugin(),
+        )
+        val results = mutableListOf<RecallResult>()
+        rig.deniedAtHead = ProtectionFlags.PET_ENTER
+        module.recall(pony.id, owner) { results += it }
+        assertEquals(0, events)
+        rig.deniedAtHead = null
+        module.recall(pony.id, owner) { results += it }
+        assertEquals(1, events)
+        assertEquals(List(2) { RecallResult.REGION_DENIED }, results)
+        assertEquals(0.0, rig.body(pony)?.location?.x)
+    }
+
+    @Test
+    fun `recall refuses a denied actor tethered body unsafe support and a retired service`() {
+        val rig = Rig()
+        val module = module(rig)
+        val owner = rig.server.addPlayer().also(rig::landing)
+        val pony = rig.add(1)
+        rig.taming.owners[pony.id] = owner.uniqueId
+        val body = rig.animals.getValue(pony.id).second
+        val results = mutableListOf<RecallResult>()
+
+        fun recall() = module.recall(pony.id, owner) { results += it }
+        val attachment = owner.addAttachment(MockBukkit.createMockPlugin(), "manimals.animals", false)
+        recall()
+        owner.removeAttachment(attachment)
+        body.tethered = true
+        recall()
+        body.tethered = false
+        rig.world.getBlockAt(8, 99, 10).type = Material.MAGMA_BLOCK
+        recall()
+        owner.disconnect()
+        recall()
+        module.onDisable()
+        recall()
+        assertEquals(
+            listOf(RecallResult.DENIED, RecallResult.BUSY, RecallResult.UNSAFE) + List(2) { RecallResult.UNAVAILABLE },
+            results,
+        )
+        assertEquals(0.0, body.location.x)
+    }
+
+    @Test
+    fun `aquatic recall needs water throughout the body volume`() {
+        val rig = Rig()
+        val module = module(rig)
+        rig.movement = MovementClass.WATER
+        val owner = rig.server.addPlayer().also(rig::landing)
+        val pony = rig.add(1)
+        rig.taming.owners[pony.id] = owner.uniqueId
+        val results = mutableListOf<RecallResult>()
+        for (y in 100..101) {
+            for (x in 7..9) for (z in 9..11) rig.world.getBlockAt(x, y, z).type = Material.WATER
+            module.recall(pony.id, owner) { results += it }
+        }
+        assertEquals(listOf(RecallResult.UNSAFE, RecallResult.RECALLED), results)
     }
 
     @Test
