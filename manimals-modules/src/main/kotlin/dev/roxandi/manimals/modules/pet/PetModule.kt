@@ -11,6 +11,7 @@ import dev.roxandi.manimals.api.Pet
 import dev.roxandi.manimals.api.PetCommandFailure
 import dev.roxandi.manimals.api.PetCommandResult
 import dev.roxandi.manimals.api.PetCommands
+import dev.roxandi.manimals.api.ProfileAction
 import dev.roxandi.manimals.modules.pet.config.petRules
 import dev.roxandi.manimals.modules.pet.domain.PetRules
 import dev.roxandi.manimals.modules.pet.domain.allowed
@@ -80,7 +81,14 @@ public class PetModule(
     private fun manages(
         animal: Animal,
         player: UUID,
-    ): Boolean = services.ownership()?.can(animal, player, AccessRights.MANAGE) == true
+    ): Boolean = permitted(animal) && services.ownership()?.can(animal, player, AccessRights.MANAGE) == true
+
+    private fun permitted(animal: Animal): Boolean {
+        if (animal.profile.id == "legacy") return true
+        val body = services.control().body(animal)
+        return body != null && body.server.isOwnedByCurrentRegion(body) &&
+            services.profiles()?.permits(animal.profile, ProfileAction.CHANGE, body.location) == true
+    }
 
     override fun available(animal: Animal): Set<String> = commands(animal, null)
 

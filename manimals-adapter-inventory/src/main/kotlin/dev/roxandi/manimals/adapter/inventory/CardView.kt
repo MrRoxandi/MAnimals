@@ -7,7 +7,6 @@ import me.devnatan.inventoryframework.context.OpenContext
 import me.devnatan.inventoryframework.context.RenderContext
 import me.devnatan.inventoryframework.context.SlotClickContext
 import net.kyori.adventure.text.Component
-import org.bukkit.Bukkit
 import org.bukkit.Material
 import org.bukkit.entity.Player
 import org.bukkit.inventory.ItemStack
@@ -68,15 +67,15 @@ internal class CardView(
         slot: Int,
         button: MenuButton,
     ) {
-        val entity = data.entity ?: return
-        if (services.cosmetics() == null) return
+        if (data.entity == null || services.cosmetics() == null) return
         val title = text(render.player, button.title, data.name)
         render.slot(slot, item(button.item, title)).onClick { click ->
             val player = click.player
             val current = player.openInventory.topInventory
+            if (data.target(services, player, "cosmetics") == null) return@onClick
             nextTick(player) {
-                if (player.openInventory.topInventory == current && data.current(services, player)) {
-                    EquipmentMenu(services, entity, title, data).open(player)
+                if (player.openInventory.topInventory == current) {
+                    EquipmentMenu(services, title, data).open(player)
                 }
             }
         }
@@ -109,13 +108,10 @@ internal class CardView(
         line: CardLine,
     ) {
         val current = player.openInventory.topInventory
+        if (data.target(services, player, "skins") == null) return
         nextTick(player) {
-            if (player.openInventory.topInventory != current || !services.card().gui) return@nextTick
-            val body = data.entity?.let(Bukkit::getEntity) ?: return@nextTick
-            if (!Bukkit.isOwnedByCurrentRegion(body) || body.world != player.world) return@nextTick
-            val animal = services.animals().get(body) ?: return@nextTick
-            if (animal.id != data.id || !animal.profile.allows("card")) return@nextTick
-            if (!data.current(services, player, change = true)) return@nextTick
+            if (player.openInventory.topInventory != current) return@nextTick
+            val animal = data.target(services, player, "skins") ?: return@nextTick
             val skins = services.skins() ?: return@nextTick
             val reason = skins.set(animal, player, line.values["id"])
             val key = if (reason == null) "animals.skinned" else "animals.skin.$reason"

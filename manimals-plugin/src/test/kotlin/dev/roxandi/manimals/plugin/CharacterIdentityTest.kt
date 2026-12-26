@@ -165,8 +165,12 @@ internal class CharacterIdentityTest : CompanionFixture() {
         assertTrue(ownership.can(animal, other.uniqueId, AccessRights.MANAGE))
         assertFalse(ownership.can(animal, other.uniqueId, AccessRights.FEED))
         assertFalse(identities.session(other.uniqueId).allows(id))
+        val commands = MaCommands(core, server)
+        val order = listOf("command", id.toString(), "pet")
+        assertTrue("Queued" in commands.animals(other, order).single())
         assertEquals(CompanionOutcome.DENIED, pets.transfer(other, id, player).await().outcome)
         switch(UUID.randomUUID(), other.uniqueId)
+        assertFalse("Queued" in commands.animals(other, order).single())
         assertFalse(ownership.can(animal, other.uniqueId, AccessRights.MANAGE))
         assertEquals(player.uniqueId, core.taming()?.owner(animal))
     }

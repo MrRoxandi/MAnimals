@@ -55,7 +55,7 @@ internal class ProductListener(
         }
     }
 
-    // Let Paper handle native leash events, item consumption and removal after module routes decline.
+    // Only profiles without RP routing may fall back to Paper's native leash handling.
     private fun nativeLead(
         event: PlayerInteractEntityEvent,
         item: ItemStack,

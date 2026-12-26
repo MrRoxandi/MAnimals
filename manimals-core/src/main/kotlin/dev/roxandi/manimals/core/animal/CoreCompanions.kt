@@ -113,7 +113,8 @@ internal class CoreCompanions(
         val body = binder.activeBody(animal.id) ?: return false
         val owner = row.owner == player.uniqueId && row.body == body.uniqueId && player.current()
         val policy = animal.profile
-        return owner && policy.allows("pet") && core.profiles().permits(policy, ProfileAction.CHANGE, body.location) &&
+        return owner && policy.allows("pet") && !policy.allows("rp-interactions") &&
+            core.profiles().permits(policy, ProfileAction.CHANGE, body.location) &&
             core.ownership()?.can(animal, player.uniqueId, AccessRights.MANAGE) == true &&
             core.taming()?.owner(animal) == player.uniqueId && binder.current(animal) === policy &&
             ledger.rows[animal.id] == row && !changing(animal.id) && actor.allows(animal.id)

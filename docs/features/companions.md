@@ -113,6 +113,8 @@ The vanilla companion cat rolls tabby or red. Use `/animals skin <id>` to list
 unlocks, `/animals skin <id> calico` or `black` to select one and `none` for
 the original coat. With the default interaction settings, right-click your cat
 with a lead in the main hand. Remove the lead before recall or dismissal.
+If RP interactions are active for the profile, use its leash gesture instead.
+An ordinary click cannot bypass a sneak-only route.
 
 The optional [collar](../examples/optional/cosmetics/cat_collar.yml),
 [winter coat](../examples/optional/cosmetics/cat_coat.yml) and
@@ -131,7 +133,9 @@ On the animal thread, an addon can unlock a permanent coat with
 Check for `true` before confirming delivery. Store the original absolute game
 tick deadline for retries. Earlier deadlines never shorten a grant. Individual
 grants follow the animal across transfers. An expired temporary coat disappears
-from the choices immediately and is cleared on simulation or materialization.
+from the choices immediately. The next scheduled turn of a loaded animal
+clears the coat even when simulation is disabled or paused. A dismissed
+animal loses the expired coat when restored.
 Granting the same coat permanently to the animal replaces its timer.
 
 ## Shops and population addons

@@ -27,6 +27,7 @@ import dev.roxandi.manimals.api.RetirementCause
 import dev.roxandi.manimals.api.RetirementResult
 import dev.roxandi.manimals.api.Riding
 import dev.roxandi.manimals.api.SimulationTurn
+import dev.roxandi.manimals.api.Skins
 import dev.roxandi.manimals.api.Species
 import dev.roxandi.manimals.api.Taming
 import dev.roxandi.manimals.api.providers.ModelTracker
@@ -1276,6 +1277,10 @@ public class AnimalBinder(
         val policy = animal.data.profile
         val owner = if (policy.pauseOffline || policy.lod == LodPolicy.OWNER) ownerOf(animal) else null
         val paused = paused(animal, owner)
+        val selected = animal.data.skin != null && policy.allows("skins")
+        if (selected && (paused || !simulates(policy))) {
+            modules().firstNotNullOfOrNull { it as? Skins }?.expireTrials(animal.data)
+        }
         val lod = animal.levelOf(settings.lod, owner.takeIf { policy.lod == LodPolicy.OWNER }, now)
         animal.brain?.let { behaviors?.awake(it, !paused && lod != Lod.SLEEPING) }
         animal.lod = lod
@@ -1340,12 +1345,14 @@ public class AnimalBinder(
         return modules().firstNotNullOfOrNull { it as? Taming }?.owner(animal.data)
     }
 
+    private fun simulates(policy: AnimalProfile) = enabled("simulation") && policy.allows("simulation")
+
     private fun simulate(
         animal: LiveAnimal,
         turn: SimulationTurn,
     ): Boolean {
         val policy = turn.animal.profile
-        if (enabled("simulation") && policy.allows("simulation")) {
+        if (simulates(policy)) {
             for (module in modules()) {
                 if (!policy.allows(module.id.value)) continue
                 module.onSimulate(turn)
