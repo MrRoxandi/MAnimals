@@ -26,11 +26,10 @@ import java.util.UUID
 private fun key(name: String) = NamespacedKey("manimals", name)
 
 /** Version 1 stored a count; version 2 renamed it. */
-private class CounterCodec(
+internal class CounterCodec(
     override val version: Int,
+    override val id: NamespacedId = NamespacedId.of("truffles", "hunting"),
 ) : ModuleDataCodec<Int> {
-    override val id: NamespacedId = NamespacedId.of("truffles", "hunting")
-
     override fun encode(
         value: Int,
         into: PersistentDataContainer,

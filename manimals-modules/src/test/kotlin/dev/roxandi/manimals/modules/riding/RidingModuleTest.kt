@@ -3,12 +3,14 @@ package dev.roxandi.manimals.modules.riding
 import com.destroystokyo.paper.event.entity.EntityRemoveFromWorldEvent
 import dev.roxandi.manimals.api.Animal
 import dev.roxandi.manimals.api.AnimalMountEvent
+import dev.roxandi.manimals.api.AnimalProfile
 import dev.roxandi.manimals.api.CompiledBreed
 import dev.roxandi.manimals.api.ContentSnapshot
 import dev.roxandi.manimals.api.ControllerResolveEvent
 import dev.roxandi.manimals.api.Gene
 import dev.roxandi.manimals.api.Lod
 import dev.roxandi.manimals.api.MovementController
+import dev.roxandi.manimals.api.ProfileAction
 import dev.roxandi.manimals.api.RideInput
 import dev.roxandi.manimals.api.RideReasons
 import dev.roxandi.manimals.api.RidingSpec
@@ -21,6 +23,7 @@ import dev.roxandi.manimals.modules.shared.HORSE
 import dev.roxandi.manimals.modules.shared.MODEL
 import dev.roxandi.manimals.modules.shared.ModuleRig
 import dev.roxandi.manimals.modules.shared.Pony
+import dev.roxandi.manimals.modules.shared.RegionPolicy
 import org.bukkit.Input
 import org.bukkit.Material
 import org.bukkit.damage.DamageSource
@@ -105,6 +108,59 @@ class RideLifecycleTest {
     @AfterEach
     fun stop() {
         MockBukkit.unmock()
+    }
+
+    @Test
+    fun `revoking riding inside the mount event prevents seating and hitching`() {
+        val rig = rig()
+        val module = module(rig)
+        val player = rig.server.addPlayer()
+        rig.server.pluginManager.registerEvents(
+            object : Listener {
+                @EventHandler
+                fun mount(event: AnimalMountEvent) {
+                    if (event.animal == rig.pony) rig.pony.profile = AnimalProfile("quiet")
+                }
+            },
+            MockBukkit.createMockPlugin(),
+        )
+        assertEquals(RideReasons.CANCELLED, module.mount(rig.pony, player))
+        assertEquals(RideReasons.NOT_RIDEABLE, module.check(rig.pony, player))
+        assertTrue(checkNotNull(rig.bodyOf).passengers.isEmpty())
+        assertTrue(module.riders(rig.pony).isEmpty())
+        rig.enabledIds = setOf("harness")
+        val cart = StorageMinecartMock(rig.server, UUID(2, 2))
+        assertFalse(module.hitch(rig.pony, cart, 1.0))
+        assertTrue(rig.emitted.isEmpty())
+    }
+
+    @Test
+    fun `a flight needs entry and flight permission at its next position`() {
+        val rig = rig(RidingSpec(controllers = mapOf("air" to "flying")))
+        val module = module(rig)
+        val player = rig.server.addPlayer()
+        val body = rig.bodyOf as Mount
+        val checked = mutableListOf<ProfileAction>()
+        var denied: ProfileAction? = ProfileAction.ENTER
+        rig.policy =
+            RegionPolicy { profile, action, at ->
+                assertEquals(rig.pony.profile, profile)
+                assertTrue(at.y > body.location.y)
+                checked += action
+                action != denied
+            }
+        assertNull(module.mount(rig.pony, player))
+        module.steer(player, RideInput(forward = 1.0, jump = true))
+        module.onSimulate(turn(rig))
+        assertEquals(Vector(), body.velocityNow)
+        assertEquals(listOf(ProfileAction.ENTER), checked)
+        denied = ProfileAction.FLIGHT
+        module.onSimulate(turn(rig))
+        assertEquals(Vector(), body.velocityNow)
+        assertEquals(ProfileAction.FLIGHT, checked.last())
+        denied = null
+        module.onSimulate(turn(rig))
+        assertTrue(body.velocityNow.y > 0)
     }
 
     @Test

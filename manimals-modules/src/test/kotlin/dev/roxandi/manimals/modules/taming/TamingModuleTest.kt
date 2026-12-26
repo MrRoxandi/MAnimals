@@ -4,6 +4,7 @@ import dev.roxandi.manimals.api.AgingSpec
 import dev.roxandi.manimals.api.Animal
 import dev.roxandi.manimals.api.AnimalBondChangeEvent
 import dev.roxandi.manimals.api.AnimalControl
+import dev.roxandi.manimals.api.AnimalProfile
 import dev.roxandi.manimals.api.AnimalTameEvent
 import dev.roxandi.manimals.api.Animals
 import dev.roxandi.manimals.api.BodySpec
@@ -59,6 +60,7 @@ private val HUNGER = NamespacedId.of("hunger")
 private val ID = UUID(0, 1)
 
 private class Pet : Animal {
+    override var profile = AnimalProfile.LEGACY
     override val id: UUID = ID
     override val species = HORSE
     override val personality = mapOf("docility" to 0.5)
@@ -239,6 +241,37 @@ private class Bond : Listener {
 class TamingModuleTest {
     @Test
     @Tag("R-RP-05")
+    fun `taming and transfer recheck policy after listeners and preserve a dormant bond`() {
+        val rig = Rig(setOf(TamingMethods.FEEDING))
+        val (module, bond) = module(rig)
+        val owner = UUID(1, 2)
+        val buyer = UUID(2, 3)
+        val pet = rig.animal
+        val companion = AnimalProfile("pet", setOf("taming", "ownership"), startTrust = 10.0)
+        val quiet = AnimalProfile("quiet")
+        pet.profile = companion
+        bond.beforeTame = { pet.profile = quiet }
+        assertFalse(module.tame(pet, owner, TamingMethods.FEEDING, 90.0))
+        assertNull(rig.state)
+        pet.profile = companion
+        bond.beforeTame = {}
+        assertTrue(module.tame(pet, owner, TamingMethods.FEEDING, 90.0))
+        assertEquals(10.0, module.trust(pet))
+        assertFalse(module.hasWildBond(pet))
+        bond.beforeTame = { pet.profile = quiet }
+        assertFalse(module.transfer(pet, owner, buyer))
+        assertFalse(module.transfer(pet, owner, buyer))
+        assertNull(module.owner(pet))
+        assertFalse(module.hasWildBond(pet))
+        assertFalse(module.abandon(pet))
+        assertEquals(0.0, module.trust(pet))
+        pet.profile = companion
+        assertEquals(owner, module.owner(pet))
+        assertTrue(module.abandon(pet))
+        assertTrue(module.hasWildBond(pet))
+    }
+
+    @Test
     fun `only the current owner can transfer and a veto leaves the bond intact`() {
         val rig = Rig(setOf(TamingMethods.FEEDING))
         val (module, bond) = module(rig)

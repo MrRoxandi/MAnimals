@@ -3,6 +3,7 @@ package dev.roxandi.manimals.core.animal
 import dev.roxandi.manimals.api.Gene
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.Offspring
+import dev.roxandi.manimals.api.ProfileAction
 import dev.roxandi.manimals.core.MAnimalsCore
 import dev.roxandi.manimals.core.command.MaCommands
 import dev.roxandi.manimals.testkit.SeededRandom
@@ -83,6 +84,80 @@ class SpawnerTest {
     private fun spawn(): Individual = core.spawner().spawn(horse, location, "arab") as Individual
 
     private fun horses() = location.world.entities.filterIsInstance<Horse>()
+
+    @Test
+    @Tag("MA-S02")
+    fun `missing incompatible and region denied profiles never create a body`() {
+        root.resolve("profiles").createDirectories().resolve("city.yml").writeText(
+            "species: [manimals:horse]\nlifecycle: ephemeral\ncapabilities: {behavior: true}",
+        )
+        assertFalse(core.reload().failed)
+        val profiles = core.profiles()
+        val spawner = core.spawner()
+        val child = Offspring(emptyMap(), emptySet(), emptyMap())
+        assertNull(profiles.resolve("city", NamespacedId.of("drake")))
+        assertNull(profiles.resolve("legacy", NamespacedId.of("missing")))
+        assertNull(spawner.spawnProfile(horse, location, "missing"))
+        assertNull(spawner.spawnOffspringProfile(horse, location, child, "city"))
+        for (blocked in listOf(ProfileAction.SPAWN, ProfileAction.ENTER)) {
+            profiles
+                .restrict { _, action, at ->
+                    at.x = 50.0
+                    action != blocked
+                }.use {
+                    assertNull(spawner.spawnProfile(horse, location, "city"))
+                    assertEquals(0.0, location.x)
+                }
+        }
+        assertTrue(horses().isEmpty())
+        val spawned = checkNotNull(spawner.spawnProfile(horse, location, "city"))
+        assertEquals(
+            "city",
+            core
+                .animals()
+                .get(horses().single())
+                ?.profile
+                ?.id,
+        )
+        assertTrue(profiles.change(spawned, "legacy"))
+        assertFalse(profiles.change(checkNotNull(core.animals().loaded(spawned.id)), "city"))
+    }
+
+    @Test
+    @Tag("MA-S02")
+    fun `veto stale snapshot and missing profile protect the last checkpoint`() {
+        val file = root.resolve("profiles").createDirectories().resolve("quiet.yml")
+        val text = "capabilities: {}\npolicies: {damage: safe}"
+        file.writeText(text)
+        assertFalse(core.reload().failed)
+        val policies = core.profiles()
+        val original = spawn()
+        val body = horses().single()
+        for (blocked in listOf(ProfileAction.CHANGE, ProfileAction.ENTER)) {
+            policies.restrict { _, action, _ -> action != blocked }.use {
+                assertFalse(policies.change(original, "quiet"))
+            }
+        }
+        assertFalse(policies.change(original, "missing"))
+        assertFalse(policies.change(original, "legacy"))
+        assertTrue(policies.change(original, "quiet"))
+        assertFalse(policies.change(original, "legacy"))
+        val quiet = checkNotNull(core.animals().loaded(original.id))
+        assertTrue(quiet.genes.isEmpty())
+        file.deleteExisting()
+        assertFalse(core.reload().failed)
+        assertNull(core.control().profile(quiet))
+        assertNull(core.animals().get(body))
+        assertFalse(policies.change(quiet, "legacy"))
+        val saved = checkNotNull(IndividualCodec().read(body.persistentDataContainer))
+        assertEquals("quiet", saved.profile.id)
+        assertEquals(original.genes, saved.genes)
+        file.writeText(text)
+        assertFalse(core.reload().failed)
+        assertFalse(policies.change(quiet, "legacy"))
+        assertTrue(policies.change(checkNotNull(core.animals().get(body)), "legacy"))
+        assertEquals(original.genes, core.animals().loaded(original.id)?.genes)
+    }
 
     @Test
     @Tag("R-GEN-06")

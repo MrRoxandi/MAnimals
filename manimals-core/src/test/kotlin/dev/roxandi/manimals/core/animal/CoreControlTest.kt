@@ -4,9 +4,11 @@ import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.PetCommandExecution
 import dev.roxandi.manimals.api.PetCommandFailure
 import dev.roxandi.manimals.api.PetCommandResult
+import dev.roxandi.manimals.api.ProfileAction
 import dev.roxandi.manimals.core.behavior.BehaviorRig
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
@@ -25,6 +27,66 @@ private const val SPECIES =
     """
 
 class CoreControlTest {
+    @Test
+    @Tag("MA-S02")
+    fun `revocation hides needs and denies stale writes but preserves raw records`() {
+        val quiet = "capabilities: {}\npolicies: {damage: safe}"
+        val owned = "capabilities: {taming: true, ownership: true}"
+        val files =
+            mutableMapOf(
+                "species/horse.yml" to SPECIES,
+                "profiles/quiet.yml" to quiet,
+                "profiles/owned.yml" to owned,
+            )
+        BehaviorRig(files).use { rig ->
+            assertFalse(rig.load().failed)
+            val body = rig.spawn("horse")
+            val animal = checkNotNull(rig.binder.get(body))
+            val control = rig.control()
+            val hunger = NamespacedId.of("hunger")
+            val bond = CounterCodec(1, NamespacedId.of("taming"))
+            val seal = CounterCodec(1, NamespacedId.of("rp-documents"))
+            val addon = CounterCodec(1)
+            val policies = rig.binder.policies
+            control.setNeeds(animal, mapOf(hunger to 37.0))
+            control.setWeight(animal, 0.6)
+            assertTrue(control.writeData(animal, addon, 4))
+            assertTrue(control.writeData(animal, bond, 7))
+            assertTrue(policies.change(animal, "quiet"))
+            assertFalse(control.writeData(animal, addon, 5))
+            assertFalse(control.writeData(animal, bond, 8))
+            assertFalse(control.writeData(animal, seal, 1))
+            assertEquals(4, control.readData(animal, addon))
+            assertEquals(7, control.readData(animal, bond))
+            control.setNeeds(animal, mapOf(hunger to 5.0))
+            control.setWeight(animal, 0.1)
+            assertTrue(control.needs(animal).isEmpty())
+            assertEquals(1.0, control.weight(animal))
+            assertFalse(control.setSkin(animal, "chestnut"))
+            assertFalse(control.handlesPetCommand(animal, "sit"))
+            assertNull(rig.behaviors.brain(body))
+            val health = body.health
+            control.damage(animal, 1.0, "hunger")
+            assertEquals(health, body.health)
+            assertTrue(policies.change(checkNotNull(rig.binder.get(body)), "owned"))
+            assertTrue(control.writeData(animal, seal, 0))
+            assertTrue(policies.change(checkNotNull(rig.binder.get(body)), "legacy"))
+            assertEquals(37.0, control.needs(animal)[hunger])
+            assertEquals(0.6, control.weight(animal))
+            policies.restrict { _, action, _ -> action != ProfileAction.HARM }.use {
+                control.damage(animal, 1.0, "hunger")
+                assertEquals(health, body.health)
+            }
+            control.damage(animal, 1.0, "hunger")
+            assertEquals(health - 1.0, body.health)
+            rig.binder.release(body)
+            assertFalse(policies.change(animal, "quiet"))
+            assertFalse(control.writeData(animal, addon, 6))
+            assertTrue(control.needs(animal).isEmpty())
+            assertEquals(1.0, control.weight(animal))
+        }
+    }
+
     @Test
     @Tag("R-TAME-06")
     fun `skipped action conditions and empty chance branches leave commands ignored`() {
