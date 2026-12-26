@@ -20,7 +20,9 @@ public enum class PetCommandFailure { UNKNOWN, UNAVAILABLE, UNHANDLED, DENIED, L
 /** EXECUTED means the behavior took a transition or ran a reaction. Movement can still fail afterwards. */
 public enum class PetCommandExecution { UNTRACKED, PENDING, EXECUTED, FAILED_STALE, FAILED_IGNORED, FAILED_ERROR }
 
+/** Immediate admission decision from [Pet.submit]. An accepted request has a separate execution status. */
 public sealed interface PetCommandResult {
+    /** The command was refused for [reason] and no behavior event was queued. */
     public data class Rejected(
         public val reason: PetCommandFailure,
     ) : PetCommandResult
