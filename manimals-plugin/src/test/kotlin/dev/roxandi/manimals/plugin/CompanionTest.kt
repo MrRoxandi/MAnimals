@@ -291,6 +291,7 @@ class CompanionTest {
         confirm(Status.SUCCESSFULLY_LOADED)
         assertEquals(CompanionOutcome.OK, pets.activate(player, id).await().outcome)
         assertEquals(CompanionOutcome.OK, pets.dismiss(player, id).await().outcome)
+        assertEquals(OwnerStatus.STORED, observation().status)
         PlayerResourcePackStatusEvent(other, pack, Status.SUCCESSFULLY_LOADED).callEvent()
         confirm(Status.DECLINED)
         assertEquals(CompanionOutcome.UNAVAILABLE, pets.activate(player, id).await().outcome)

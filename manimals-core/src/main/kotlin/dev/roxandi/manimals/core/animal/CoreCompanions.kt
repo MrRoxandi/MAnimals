@@ -386,15 +386,6 @@ internal class CoreCompanions(
             ledger.reserve(PetChange(row, next, false) { place(animal, body, at) }, reply)
         }
 
-        private fun PetChange.released() {
-            // Capture the release revision before removal and spawn failure listeners can supersede it.
-            val detached = observation() ?: return
-            if (detached.status != OwnerStatus.UNLOADED || detached.revision == record.revision) return
-            restoreInactive = {
-                if (binder.binding(id) == null && observation() == detached) ownership?.inactive(detached.entry)
-            }
-        }
-
         private fun visible(
             data: Individual,
             body: Mob,
@@ -422,7 +413,7 @@ internal class CoreCompanions(
 
             fun drawn(): Boolean {
                 val admitted = core.carriers.admit(data, body.location, body) { ownerReady(body, at) }
-                if (!admitted) released()
+                if (!admitted) restoreInactive = inactiveAfterRelease(row, record.revision)
                 return admitted
             }
             if (!spawner.activate(data, body, at, bodies, ::safe, ::drawn)) return Code.CANCELLED
@@ -556,6 +547,19 @@ internal class CoreCompanions(
         ledger.reserve(change, reply)
     }
 
+    // Capture the release revision before listeners or a new binding can supersede it during SQL confirmation.
+    private fun inactiveAfterRelease(
+        row: PetRow,
+        previous: Long?,
+    ): (() -> Unit)? {
+        fun observation() = records(row.owner)?.find { it.entry.id == row.id }
+        val detached = observation() ?: return null
+        if (detached.status != OwnerStatus.UNLOADED || detached.revision == previous) return null
+        return {
+            if (binder.binding(row.id) == null && observation() == detached) ownership?.inactive(detached.entry)
+        }
+    }
+
     override fun dismiss(
         player: Player,
         animal: UUID,
@@ -584,11 +588,13 @@ internal class CoreCompanions(
         if (!attempt.allowed()) return reply.fail(id, Code.STALE)
         val bytes = bodies.save(body)
         val next = row.copy(body = null, state = PetState.DISMISSED, revision = row.revision + 1)
+        var inactive: (() -> Unit)? = null
         ledger.reserve(
-            PetChange(row, next, false, bytes) {
+            PetChange(row, next, false, bytes, confirmed = { inactive?.invoke() }) {
                 val valid = if (departure) departed(player) else attempt.current(player, revision)
                 if (!valid || !attempt.allowed() || binder.individualOf(live) !== saved) return@PetChange Code.STALE
                 binder.dismiss(body)
+                inactive = inactiveAfterRelease(row, revision)
                 Code.OK
             },
             reply,

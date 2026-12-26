@@ -19,6 +19,9 @@ import dev.roxandi.manimals.core.command.MaCommands
 import dev.roxandi.manimals.core.db.Database
 import dev.roxandi.manimals.testkit.FakeModelBackend
 import dev.roxandi.manimals.testkit.SeededRandom
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.bukkit.Location
 import org.bukkit.NamespacedKey
 import org.bukkit.entity.Entity
@@ -604,15 +607,25 @@ class SpawnerTest : SpawnerFixture() {
         assertEquals(ids, ids.map { core.animals().loaded(it)?.id })
     }
 
+    private fun pendingRetirements(ids: List<UUID>): List<CompletableFuture<RetirementResult>> {
+        // MockBukkit's waitAsyncTasksFinished also runs queued main-thread commits.
+        mock.scheduler.waitAsyncTasksFinished()
+        val results = ids.map { core.animals().retire(it).toCompletableFuture() }
+        runBlocking {
+            withTimeout(5_000) {
+                while (mock.scheduler.pendingTasks.size < ids.size && results.none { it.isDone }) delay(1)
+            }
+        }
+        assertTrue(results.none { it.isDone })
+        return results
+    }
+
     @Test
     fun `retirement cannot claim a body between write submission and invalidation`() {
         val ids = cityAnimals(3)
         val index = checkNotNull(core.ownerIndex())
         val journal = checkNotNull(core.pedigree())
-        val results = ids.map { core.animals().retire(it).toCompletableFuture() }
-        mock.scheduler.performTicks(1)
-        mock.scheduler.waitAsyncTasksFinished()
-        assertTrue(results.none { it.isDone })
+        val results = pendingRetirements(ids)
         val db = database
         val invalidate = db.onAnimalRecord
         val queued = CountDownLatch(2)
@@ -647,10 +660,7 @@ class SpawnerTest : SpawnerFixture() {
         )
         assertFalse(core.reload().failed)
         val animals = List(3) { checkNotNull(core.spawner().spawnProfile(horse, location, "city")) }
-        val results = animals.map { core.animals().retire(it.id).toCompletableFuture() }
-        mock.scheduler.performTicks(1)
-        mock.scheduler.waitAsyncTasksFinished()
-        assertTrue(results.none { it.isDone })
+        val results = pendingRetirements(animals.map { it.id })
         checkNotNull(core.pedigree()).note(animals[0].id, 1, JournalKind.NOTE, "new")
         val owner = mock.addPlayer().uniqueId
         checkNotNull(core.ownerIndex()).put(OwnedAnimal(animals[1].id, owner, horse, null, null, 0.0, 0.0, 0.0, 1))

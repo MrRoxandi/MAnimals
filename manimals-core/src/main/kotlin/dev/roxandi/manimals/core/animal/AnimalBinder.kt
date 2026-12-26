@@ -395,8 +395,6 @@ private class BodyLifecycle(
     val byId = ConcurrentHashMap<UUID, LiveAnimal>()
     val changes = ConcurrentLinkedQueue<UUID>()
 
-    fun ownership(): OwnershipLifecycle? = modules().firstNotNullOfOrNull { it as? OwnershipLifecycle }
-
     fun register(animal: LiveAnimal): LiveAnimal? {
         val id = animal.data.id
         if (byId.putIfAbsent(id, animal) != null) return null
@@ -428,6 +426,19 @@ private class BodyLifecycle(
             }
             remove(animal)
         }
+    }
+
+    fun freeze(
+        animal: LiveAnimal,
+        tick: Long,
+    ) {
+        animal.deactivate(null, modules)
+        save(animal, tick)
+        if (animal.since != null) ownership()?.detached(animal.data.id, OwnerStatus.UNKNOWN)
+        animal.since = null
+        animal.detach(behaviors)
+        appearance.strip(animal.body)
+        animal.inOrder { dematerialize(animal, DematerializationCause.FREEZE) }
     }
 
     fun death(
@@ -533,6 +544,11 @@ private class BodyLifecycle(
         }
     }
 }
+
+private fun BodyLifecycle.ownership(): OwnershipLifecycle? =
+    modules().firstNotNullOfOrNull {
+        it as? OwnershipLifecycle
+    }
 
 private fun BodyLifecycle.dismiss(animal: LiveAnimal) {
     val body = animal.body
@@ -1428,17 +1444,7 @@ public class AnimalBinder(
         animal.animator?.stop()
         animal.animator = null
         animal.profile = null
-        val spec = reader.spec(animal.data)
-        if (spec == null) {
-            animal.deactivate(null, modules)
-            lifecycle.save(animal, clock.tick)
-            if (animal.since != null) lifecycle.ownership()?.detached(animal.data.id, OwnerStatus.UNKNOWN)
-            animal.since = null
-            animal.detach(behaviors)
-            appearance.strip(animal.body)
-            animal.inOrder { lifecycle.dematerialize(animal, DematerializationCause.FREEZE) }
-            return
-        }
+        val spec = reader.spec(animal.data) ?: return lifecycle.freeze(animal, clock.tick)
         if (animal.since == null) {
             animal.since = clock.tick
             animal.simulatedAt = clock.tick
