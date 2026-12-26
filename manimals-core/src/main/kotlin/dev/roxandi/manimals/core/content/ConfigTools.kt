@@ -1,5 +1,6 @@
 package dev.roxandi.manimals.core.content
 
+import dev.roxandi.manimals.api.PetCommands
 import dev.roxandi.manimals.core.behavior.coreBehaviorRegistries
 import dev.roxandi.manimals.core.i18n.Localization
 import dev.roxandi.manimals.core.i18n.flatten
@@ -138,6 +139,18 @@ private fun ArgType.describe(): String =
         ArgType.Target -> "target"
     }
 
+private fun StringBuilder.appendProfileReference(modules: Collection<String>) {
+    appendLine("\n## Pet commands\n")
+    appendLine("Each order requires the pet capability, sufficient trust and a matching behavior handler.\n")
+    PROFILE_COMMANDS.forEach { name ->
+        val trust = if (name in PetCommands.ALL) "server default applies" else "requires policies.command-trust.$name"
+        appendLine("- `command{name=$name}` — $trust")
+    }
+    appendLine("\n## Profile capabilities\n")
+    appendLine("Use `/ma validate --profile` to check availability with the active modules and dependencies.\n")
+    (capabilities + modules).sorted().forEach { appendLine("- `$it`") }
+}
+
 internal fun exportReference(
     root: Path,
     registries: CoreRegistries,
@@ -171,8 +184,7 @@ internal fun exportReference(
                 val state = status("Expressions", function.name, function.plugin)
                 appendLine("- `$name`: ${function.result} — $state")
             }
-            appendLine("\n## Profile capabilities\n")
-            (capabilities + modules).sorted().forEach { appendLine("- `$it`") }
+            appendProfileReference(modules)
             appendLine("\n## Needs\n")
             registries.needs
                 .all()

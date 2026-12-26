@@ -22,8 +22,11 @@ To customize it or install another example, copy the desired files into `plugins
 | --- | --- |
 | [companion.yml](profiles/companion.yml) | Persistent, safe, owner-prioritized. Starting trust 10 suffices for petting, play, follow, stay, sit, home and the whistle where supported. Optional [gestures](../features/roleplay.md) require enabled modules. |
 | [stray.yml](../examples/optional/profiles/stray.yml) | Ephemeral native cat with adoption enabled. See the [market example](populations.md#add-a-market-and-a-farm). |
-| [ambient.yml](profiles/ambient.yml) | Ephemeral, harmless, visual forage, reduced detail, no taming or card. |
-| [farm.yml](profiles/farm.yml) | Persistent, full forage, needs, genetics, breeding, products and normal damage where the species supports them. |
+| [ambient.yml](../examples/optional/profiles/ambient.yml) | The square's ephemeral birds use behavior, animation and simulation, with visual forage and no taming or card. |
+| [farm.yml](../examples/optional/profiles/farm.yml) | Persistent, full forage, needs, genetics, breeding, products and normal damage where the species supports them. |
+
+The [alternate ambient example](profiles/ambient.yml) enables herd and personality and omits
+simulation. Both files define `ambient`. Choose one; use the table's version for the square.
 
 Run `/ma validate` to inspect the effective capabilities, then `/ma reload`.
 Installing a file does not activate a species, spawn bodies or convert existing

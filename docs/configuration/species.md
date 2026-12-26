@@ -2,7 +2,8 @@
 
 Only `cat` (vanilla `CAT` body with custom behavior) and `pigeon` load by default.
 
-Run `/ma spawn cat`. The cat watches its surroundings, naps under cover during the day,
+For an owned companion, follow the [starter cat instructions](../features/companions.md#first-cat).
+For a `legacy` animal, run `/ma spawn cat`. The cat watches its surroundings, naps under cover during the day,
 and runs at night. A startled cat hisses and flees, even if told to sit. Offer raw salmon
 to [tame it](../features/taming.md); raw cod is also a snack. A social cat visits its
 owner and purrs. Build trust to unlock [pet commands](../features/pet-commands.md).

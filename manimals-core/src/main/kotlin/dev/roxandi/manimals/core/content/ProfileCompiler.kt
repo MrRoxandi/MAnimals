@@ -20,7 +20,7 @@ import dev.roxandi.manimals.engine.config.closest
 import dev.roxandi.quill.core.SchemaRegistry
 
 private val ROOT = setOf("id", "lifecycle", "capabilities", "policies", "species")
-private val PROFILE_COMMANDS = PetCommands.ALL.toSet() + setOf("pet", "play")
+internal val PROFILE_COMMANDS = PetCommands.ALL.toSet() + setOf("pet", "play")
 private val POLICIES =
     setOf(
         "damage",

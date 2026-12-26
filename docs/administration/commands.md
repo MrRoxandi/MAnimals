@@ -30,7 +30,8 @@ whether that species compiles from the files currently on disk.
 
 `validate --profile` adds effective policy, source positions and command handlers for
 each profile. Supply an ID such as `companion` to narrow those details. All files still compile.
-An `unhandled` command has no matching event in that behavior or stage. A handler can still
+An `unhandled` command has no matching transition or nonempty reaction in that behavior or stage.
+The profile must explicitly set trust thresholds for `pet` and `play` to include them in this check. A handler can still
 depend on the current state, guards, access, trust or a home assignment.
 The compiler rejects missing transition targets, incompatible capabilities and unknown IDs.
 The report also identifies server files that replace packaged defaults and missing language keys.
@@ -98,7 +99,7 @@ species. Like `validate`, this neither writes migrations nor spawns animals or p
 | Command | Output |
 | --- | --- |
 | `/ma schema export` | Refreshes `.schema/{species,animations,cosmetics,breed,variant,profiles,populations}.json` from the schemas. Pick the matching JSON Schema in your YAML editor. Run validation for cross-file and dependency checks. |
-| `/ma docs export` | Refreshes `docs/dsl.md` with registered mechanics, targeters, goals, events, states, expressions, capabilities, needs, stations, personality and emotions, including addon entries. `?` marks optional arguments. |
+| `/ma docs export` | Refreshes `docs/dsl.md` with registered mechanics, targeters, goals, events, states, expressions, pet commands, capabilities, needs, stations, personality and emotions, including addon entries. `?` marks optional arguments. |
 | `/ma lang extract` | Moves literal display text into `lang/en.yml` and updates references. See [localization](../configuration/localization.md). |
 
 For automatic reloads while editing, see [dev-mode and backups](../configuration/config.md).
