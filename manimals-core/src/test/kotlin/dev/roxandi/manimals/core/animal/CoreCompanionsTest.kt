@@ -385,7 +385,14 @@ class CoreCompanionsTest {
 
         fun click() = PlayerInteractAtEntityEvent(player, body, Vector()).callEvent()
         assertTrue(click())
+        var checks = 0
+        var checkpointClick: Boolean? = null
+        core.profiles().restrict { _, action, _ ->
+            if (action == ProfileAction.CHANGE && ++checks == 2) checkpointClick = click()
+            true
+        }
         val pending = pets.dismiss(player, id)
+        assertEquals(false, checkpointClick)
         assertFalse(click())
         owners.detached(id, OwnerStatus.UNKNOWN)
         assertEquals(CompanionOutcome.STALE, pending.await().outcome)

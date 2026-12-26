@@ -347,8 +347,7 @@ class CompanionTest {
         assertTrue(checkNotNull(core.control().body(checkNotNull(binder.loaded(id)))).isValid)
     }
 
-    @Test
-    fun `collecting while dismissal waits for SQL cannot duplicate a product on restore`() {
+    private fun producer(): UUID {
         val root = plugin.dataFolder
         root.resolve("profiles").mkdirs()
         root.resolve("profiles/farm.yml").writeText(
@@ -364,14 +363,63 @@ class CompanionTest {
         val species = NamespacedId.of("producer")
         val id = pets.grant(player, species, "farm", "milk").await().id
         assertEquals(CompanionOutcome.OK, pets.activate(player, id).await().outcome)
-
-        fun collect() {
-            val body = checkNotNull(core.control().body(checkNotNull(binder.loaded(id))))
-            assertFalse(PlayerInteractEntityEvent(player, body).callEvent())
-        }
         player.inventory.setItemInMainHand(ItemStack(Material.BUCKET))
+        return id
+    }
+
+    private fun collect(id: UUID) {
+        val body = checkNotNull(core.control().body(checkNotNull(binder.loaded(id))))
+        assertFalse(PlayerInteractEntityEvent(player, body).callEvent())
+    }
+
+    @Test
+    fun `second CHANGE callback cannot collect from a checkpointed companion or dismiss it twice`() {
+        val id = producer()
+        var checks = 0
+        var nested: CompletionStage<CompanionResult>? = null
+        core.profiles().restrict { _, action, _ ->
+            if (action == ProfileAction.CHANGE && ++checks == 2) {
+                nested = pets.dismiss(player, id)
+                collect(id)
+            }
+            true
+        }
         val pending = pets.dismiss(player, id)
-        collect()
+        assertEquals(CompanionOutcome.BUSY, checkNotNull(nested).await().outcome)
+        assertFalse(player.inventory.contains(Material.MILK_BUCKET))
+        assertEquals(Material.BUCKET, player.inventory.itemInMainHand.type)
+        assertEquals(CompanionOutcome.OK, pending.await().outcome)
+        assertEquals(CompanionOutcome.OK, pets.activate(player, id).await().outcome)
+        collect(id)
+        assertTrue(player.inventory.contains(Material.MILK_BUCKET))
+    }
+
+    @Test
+    fun `denial and snapshot failure release the dismissal guard`() {
+        val id = producer()
+        val live = checkNotNull(binder.loaded(id))
+        var checks = 0
+        val veto = core.profiles().restrict { _, action, _ -> action != ProfileAction.CHANGE || ++checks != 2 }
+        veto.use { assertEquals(CompanionOutcome.STALE, pets.dismiss(player, id).await().outcome) }
+        assertTrue(core.control().allows(live, "products"))
+        failSave = true
+        assertEquals(CompanionOutcome.UNAVAILABLE, pets.dismiss(player, id).await().outcome)
+        failSave = false
+        collect(id)
+        assertTrue(player.inventory.contains(Material.MILK_BUCKET))
+        assertEquals(CompanionOutcome.OK, pets.dismiss(player, id).await().outcome)
+        assertEquals(CompanionOutcome.OK, pets.activate(player, id).await().outcome)
+        player.inventory.setItemInMainHand(ItemStack(Material.BUCKET))
+        collect(id)
+        assertEquals(Material.BUCKET, player.inventory.itemInMainHand.type)
+    }
+
+    @Test
+    fun `collecting while dismissal waits for SQL cannot duplicate a product on restore`() {
+        val id = producer()
+        val species = NamespacedId.of("producer")
+        val pending = pets.dismiss(player, id)
+        collect(id)
         assertFalse(player.inventory.contains(Material.MILK_BUCKET))
         assertEquals(Material.BUCKET, player.inventory.itemInMainHand.type)
         val products = core.modules().get(NamespacedId.of("products")) as ProductsModule
@@ -380,7 +428,7 @@ class CompanionTest {
         assertNull(products.act(checkNotNull(binder.loaded(id)), milk))
         assertEquals(CompanionOutcome.OK, pending.await().outcome)
         assertEquals(CompanionOutcome.OK, pets.activate(player, id).await().outcome)
-        collect()
+        collect(id)
         assertTrue(player.inventory.contains(Material.MILK_BUCKET))
         assertNull(products.act(checkNotNull(binder.loaded(id)), milk))
     }

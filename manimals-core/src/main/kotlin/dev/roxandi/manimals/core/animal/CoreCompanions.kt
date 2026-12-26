@@ -65,7 +65,9 @@ internal class CoreCompanions(
     private val codec = IndividualCodec()
     private val bodies = core.companionBodies
     private val ownership get() = core.ownership() as? CompanionOwnership
-    private val checking = mutableSetOf<UUID>()
+
+    // Keep dismissal guarded through synchronous callbacks until ledger.pending takes over.
+    private val checking = mutableMapOf<UUID, Boolean>()
     val ready: Boolean get() = ledger.ready
 
     fun assigned(id: UUID) {
@@ -82,11 +84,12 @@ internal class CoreCompanions(
     fun busy(id: UUID): Boolean = ledger.pending.containsKey(id)
 
     fun dismissing(id: UUID): Boolean =
-        ledger.pending[id]?.let { it.before != null && it.next.state == PetState.DISMISSED } == true
+        checking[id] == true ||
+            ledger.pending[id]?.let { it.before != null && it.next.state == PetState.DISMISSED } == true
 
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
     fun interacting(event: PlayerInteractEntityEvent) {
-        if (ledger.pending.isEmpty()) return
+        if (checking.isEmpty() && ledger.pending.isEmpty()) return
         val animal = binder.get(event.rightClicked) ?: return
         if (dismissing(animal.id)) event.isCancelled = true
     }
@@ -224,6 +227,7 @@ internal class CoreCompanions(
 
     private fun request(
         id: UUID,
+        dismissal: Boolean = false,
         run: (Reply) -> Unit,
     ): CompletionStage<CompanionResult> {
         val result = Reply()
@@ -233,7 +237,7 @@ internal class CoreCompanions(
             result.fail(id, Code.UNAVAILABLE)
         } else if (ledger.rows[id]?.state == PetState.PENDING) {
             result.fail(id, Code.UNCERTAIN)
-        } else if (ledger.pending.containsKey(id) || !checking.add(id)) {
+        } else if (ledger.pending.containsKey(id) || checking.putIfAbsent(id, dismissal) != null) {
             result.fail(id, Code.BUSY)
         } else {
             try {
@@ -518,7 +522,7 @@ internal class CoreCompanions(
     override fun dismiss(
         player: Player,
         animal: UUID,
-    ): CompletionStage<CompanionResult> = request(animal) { reply -> dismiss(player, animal, false, reply) }
+    ): CompletionStage<CompanionResult> = request(animal, dismissal = true) { dismiss(player, animal, false, it) }
 
     private fun dismiss(
         player: Player,
@@ -598,7 +602,7 @@ internal class CoreCompanions(
     ) {
         ledger.rows.values.filter { it.owner == player.uniqueId && it.state == PetState.ACTIVE }.forEach { row ->
             if (profile(row)?.dismissOnDeparture == true) {
-                request(row.id) { dismiss(player, row.id, quit, it) }.thenAccept {
+                request(row.id, dismissal = true) { dismiss(player, row.id, quit, it) }.thenAccept {
                     if (it.outcome != Code.OK) log("Companion ${row.id} remained reserved: ${it.outcome}")
                 }
             }
