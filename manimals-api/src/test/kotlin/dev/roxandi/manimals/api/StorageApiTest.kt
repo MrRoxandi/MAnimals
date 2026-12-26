@@ -124,6 +124,7 @@ class CosmeticsApiTest {
             }
         assertNull(services.cosmetics())
         assertNull(services.models())
+        assertNull(services.modelReadiness())
         assertNull(services.pet())
         assertEquals(emptyMap<String, Cosmetic>(), services.cosmeticCatalog())
     }

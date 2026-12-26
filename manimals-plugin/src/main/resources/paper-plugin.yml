@@ -10,7 +10,7 @@ dependencies:
   server:
     BetterModel:
       load: BEFORE
-      required: true
+      required: false
     CraftEngine:
       load: BEFORE
       required: false

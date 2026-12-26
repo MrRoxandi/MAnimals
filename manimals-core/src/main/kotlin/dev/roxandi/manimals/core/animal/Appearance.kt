@@ -1,8 +1,10 @@
 package dev.roxandi.manimals.core.animal
 
 import dev.roxandi.manimals.api.CompiledSpecies
+import dev.roxandi.manimals.api.ModelStatus
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.providers.ModelBackend
+import dev.roxandi.manimals.api.providers.ModelTracker
 import dev.roxandi.manimals.engine.model.AnimationPlayer
 import dev.roxandi.manimals.engine.model.AnimationResolver
 import dev.roxandi.manimals.engine.model.AnimationSettings
@@ -30,19 +32,44 @@ public class Appearance(
 ) {
     // The models that were warned about already.
     private val missing = ConcurrentHashMap.newKeySet<String>()
+    internal var access: ModelAccess? = null
+    internal val version: Any? get() = access?.version
 
     /**
      * Draws the model of [look] on [body] and gives what animates it, or null when no model is drawn. [seed] is that
      * of the animal and [now] the game tick; call it on the thread of the entity.
      */
+    @Suppress("TooGenericExceptionCaught")
     internal fun draw(
         body: Entity,
         spec: CompiledSpecies,
         look: Look,
         seed: Long,
         now: Long,
+    ): Animator? =
+        try {
+            render(body, spec, look, seed, now)
+        } catch (failure: RuntimeException) {
+            log("MAnimals: cannot draw ${spec.id} (${look.model}): ${failure.message}")
+            strip(body)
+            null
+        }
+
+    private fun render(
+        body: Entity,
+        spec: CompiledSpecies,
+        look: Look,
+        seed: Long,
+        now: Long,
     ): Animator? {
-        val models = backend() ?: return null
+        val before = version
+        val models = backend()
+        val gate = access
+        val unavailable = gate != null && (!gate.canDraw(body) || models.missing(look) != null)
+        if (models == null || unavailable) {
+            strip(body)
+            return null
+        }
         val name = look.model
         val id = name?.let(::modelId)
         val tracker = id?.let { models.spawnTracker(body, it) }
@@ -60,29 +87,47 @@ public class Appearance(
                 .filter { BoneTagParser.isPart(it) || it.startsWith("scar#") }
                 .forEach { models.setPartVisible(tracker, it, false) }
         }
-        showCarrier(body, tracker != null)
-        return tracker?.let {
-            val animations = models.listAnimations(checkNotNull(id))
-            val player =
-                AnimationPlayer(
-                    AnimationResolver(animations.keys, look.animations, look.fallback),
-                    animations::get,
+        val animator =
+            tracker?.let {
+                val animations = models.listAnimations(checkNotNull(id))
+                val player =
+                    AnimationPlayer(
+                        AnimationResolver(animations.keys, look.animations, look.fallback),
+                        animations::get,
+                        settings,
+                        SeededRandom(seed).stream(ANIMATION_STREAM),
+                    )
+                Animator(
+                    models,
+                    it,
+                    checkNotNull(id),
+                    body,
+                    spec.movement,
+                    player,
                     settings,
-                    SeededRandom(seed).stream(ANIMATION_STREAM),
+                    now,
+                    look.scale,
+                    look.pinned,
+                    animations,
                 )
-            Animator(
-                models,
-                it,
-                checkNotNull(id),
-                body,
-                spec.movement,
-                player,
-                settings,
-                now,
-                look.scale,
-                look.pinned,
-                animations,
-            )
+            }
+        if (before === version) showCarrier(body, animator != null)
+        return if (before === version) {
+            animator
+        } else {
+            strip(body)
+            null
+        }
+    }
+
+    @Suppress("TooGenericExceptionCaught")
+    internal fun refreshViewers(tracker: ModelTracker) {
+        val gate = access ?: return
+        val models = gate.backend ?: return
+        try {
+            models.refreshViewers(tracker) { gate.backend === models && gate.pack(it) == ModelStatus.READY }
+        } catch (failure: RuntimeException) {
+            log("MAnimals: cannot refresh model viewers: ${failure.message}")
         }
     }
 
@@ -101,10 +146,14 @@ public class Appearance(
         }
 
     /** Takes the model off [body]; call it on the thread of the entity. */
+    @Suppress("TooGenericExceptionCaught")
     internal fun strip(body: Entity) {
-        val models = backend() ?: return
-        models.removeTracker(body)
         showCarrier(body, false)
+        try {
+            (backend() ?: access?.cleanup)?.removeTracker(body)
+        } catch (failure: RuntimeException) {
+            log("MAnimals: cannot remove tracker for ${body.uniqueId}: ${failure.message}")
+        }
     }
 
     // TODO(Q-96): the model of an invisible entity is invisible too; the model backend hides a drawn carrier itself.
@@ -112,6 +161,9 @@ public class Appearance(
         body: Entity,
         drawn: Boolean,
     ) {
-        if (body is LivingEntity && body.isCarrier) body.isInvisible = !drawn
+        if (body is LivingEntity && body.isCarrier) {
+            body.isInvisible = !drawn
+            access?.show(body, drawn)
+        }
     }
 }

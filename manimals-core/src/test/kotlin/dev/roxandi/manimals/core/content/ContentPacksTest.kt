@@ -54,8 +54,67 @@ class ContentPacksTest {
             listOf(ContentSource { files.toList() }),
             SchemaRegistry(GAME_VALUES, hasFeature = { false }),
             dataRoot = root,
-            plugins = { mapOf("manimals" to "0.4.0", "craftengine" to "1.0") },
+            plugins = { mapOf("manimals" to "0.4.0", "craftengine" to "1.0", "BetterModel" to "3.8.0") },
         )
+
+    @Test
+    fun `without BetterModel a mixed pack loads vanilla content and leaves the model directory alone`() {
+        root = root.resolve("MAnimals").createDirectories()
+        pack("sky", "assets: {bettermodel: models/, craftengine: items/}")
+        write("sky/species/cat.yml", "name: cat")
+        write("sky/models/wing.bbmodel", "model")
+        write("sky/items/gear.yml", "gear")
+        pack("birds", "requires: {bettermodel: '*'}")
+        write("birds/species/bird.yml", "name: bird")
+        val loader =
+            ContentLoader(
+                emptyList(),
+                SchemaRegistry(GAME_VALUES, hasFeature = { false }),
+                dataRoot = root,
+                plugins = { mapOf("CraftEngine" to "1.0") },
+            )
+        val models = root.resolveSibling("BetterModel")
+        val snapshot = loader.reload().snapshot
+        assertEquals(setOf("species/sky:cat"), snapshot?.files?.keys)
+        assertFalse(models.exists())
+        assertEquals("gear", root.resolveSibling("CraftEngine/resources/sky/configuration/gear.yml").readText())
+        val old = models.resolve("models/old").createDirectories().resolve("wing.bbmodel")
+        old.writeText("old")
+        assertFalse(loader.validate().failed)
+        assertFalse(loader.reload().failed)
+        assertEquals("old", old.readText())
+        assertFalse(models.resolve("models/sky").exists())
+    }
+
+    @Test
+    fun `an installed external model blocks an ambiguous pack but the packs own path can reload`() {
+        root = root.resolve("MAnimals").createDirectories()
+        pack("north", "assets: {bettermodel: models/}")
+        write("north/models/animals/wing.bbmodel", "first")
+        val loader = loader()
+        assertFalse(loader.reload().failed)
+        assertFalse(loader.reload().failed)
+        val external = root.resolveSibling("BetterModel/models/external").createDirectories()
+        external.resolve("wing.bbmodel").writeText("other")
+        assertTrue(loader.validate().failed)
+        assertTrue(loader.reload().failed)
+    }
+
+    @Test
+    fun `duplicate global model names fail before publishing or installing the second pack`() {
+        root = root.resolve("MAnimals").createDirectories()
+        pack("north", "assets: {bettermodel: models/}")
+        write("north/models/animals/wing.bbmodel", "first")
+        val loader = loader()
+        val before = loader.reload().snapshot
+        assertTrue(before != null)
+        pack("south", "assets: {bettermodel: models/}")
+        write("south/models/wing.bbmodel", "second")
+        assertTrue(loader.validate().failed)
+        assertTrue(loader.reload().failed)
+        assertTrue(loader.snapshot() === before)
+        assertFalse(root.resolveSibling("BetterModel/models/south/wing.bbmodel").exists())
+    }
 
     @Test
     fun `missing dependencies cascade and skip broken content without blocking other packs`() {

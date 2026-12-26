@@ -135,6 +135,8 @@ internal class ContentPacks(
     val info = linkedMapOf<String, PackInfo>()
     val files = mutableListOf<ContentFile>()
     private val assets = mutableListOf<PackAsset>()
+    private val models = mutableMapOf<String, String>()
+    private var installModels = false
     private val patches = mutableListOf<PackPatch>()
 
     private fun validName(id: String) = safeName(id) && id == id.lowercase() && id !in setOf("manimals", ".disabled")
@@ -157,12 +159,26 @@ internal class ContentPacks(
         }
         if (change != null && change.first !in packs) invalid("unknown pack ${change.first}")
         if (packs.isNotEmpty()) resolve(packs.values.sortedBy { it.info.id }, plugins().mapKeys { it.key.lowercase() })
+        val pluginsFolder = root.toAbsolutePath().parent.parent
+        if (installModels && models.isNotEmpty()) checkInstalledModels(pluginsFolder.resolve("BetterModel"))
+    }
+
+    private fun checkInstalledModels(plugin: Path) {
+        val folder = plugin.resolve("models")
+        if (!Files.isDirectory(plugin, NOFOLLOW_LINKS) || !Files.isDirectory(folder, NOFOLLOW_LINKS)) return
+        Files.walk(folder).use { paths ->
+            paths.filter { it.fileName.toString().endsWith(".bbmodel", ignoreCase = true) }.forEach { file ->
+                val target = models[file.fileName.toString().lowercase()]
+                if (target != null && file != folder.resolve(target)) invalid("duplicate model name: $target, $file")
+            }
+        }
     }
 
     private fun resolve(
         packs: List<Pack>,
         plugins: Map<String, String>,
     ) {
+        installModels = "bettermodel" in plugins
         val active = mutableMapOf<String, String>()
 
         fun reason(pack: Pack) = missing(pack.plugins, plugins) ?: missing(pack.dependencies, active)
@@ -224,8 +240,12 @@ internal class ContentPacks(
             if (!path.startsWith("$folder/")) continue
             val relative = path.removePrefix("$folder/")
             when {
-                plugin == "bettermodel" && relative.endsWith(".bbmodel") -> {
-                    assets += PackAsset("BetterModel/models/$id/$relative", bytes)
+                plugin == "bettermodel" && relative.endsWith(".bbmodel", ignoreCase = true) -> {
+                    val name = relative.substringAfterLast('/')
+                    val previous = models.putIfAbsent(name.lowercase(), "$id/$relative")
+                    if (previous != null) invalid("duplicate model name: $previous, $id/$relative")
+                    if (name != name.lowercase() || name == ".bbmodel") invalid("invalid model name: $name")
+                    if (installModels) assets += PackAsset("BetterModel/models/$id/$relative", bytes)
                 }
 
                 plugin == "craftengine" && relative.endsWith(".yml") -> {

@@ -118,14 +118,14 @@ def main():
             "project_id": project, "name": f"MAnimals {version}", "version_number": version,
             "version_type": kind, "changelog": log, "game_versions": games,
             "loaders": ["paper", "purpur"], "featured": kind == "release",
-            "dependencies": [{"project_id": "4h8rX3rt", "dependency_type": "required"}],
+            "dependencies": [{"project_id": "4h8rX3rt", "dependency_type": "optional"}],
             "file_parts": ["jar"], "primary_file": "jar",
         }, "jar", jar)
     if "hangar" in todo:
         upload(hp + "/upload", ht, "versionUpload", {
             "version": version, "channel": kind.title(), "description": log,
             "platformDependencies": {"PAPER": games}, "files": [{"platforms": ["PAPER"]}],
-            "pluginDependencies": {"PAPER": [{"name": "BetterModel", "required": True}]},
+            "pluginDependencies": {"PAPER": [{"name": "BetterModel", "required": False}]},
         }, "files", jar)
     if "github" in todo:
         flags = ["--prerelease", "--latest=false"] if kind == "beta" else ["--latest"]

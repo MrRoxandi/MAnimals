@@ -263,7 +263,7 @@ internal abstract class BinderFixture {
         binder = newBinder()
         mock.pluginManager.registerEvents(BodyListener(binder), MockBukkit.createMockPlugin("MAnimals"))
         mock.pluginManager.registerEvents(recorder, MockBukkit.createMockPlugin())
-        spawner = CoreSpawner(service, codec, SeededRandom(1)) { logs += it }
+        spawner = CoreSpawner(service, codec, SeededRandom(1), admitCarrier = { _, _, _ -> true }) { logs += it }
     }
 
     @AfterEach
@@ -333,6 +333,17 @@ internal abstract class BinderFixture {
 }
 
 internal class AnimalAppearanceTest : BinderFixture() {
+    @Test
+    fun `animation visits at most the configured budget and rotates to remaining models`() {
+        draw(HORSE, stage("adult", "test_bird"))
+        repeat(67) { spawn() }
+        clock.advanceTicks(2)
+        binder.animate()
+        assertEquals(64, played().size)
+        binder.animate()
+        assertEquals(67, played().size)
+    }
+
     @Test
     fun `an animal wears the adult model with its parts hidden`() {
         draw(HORSE, stage("adult", "test_quadruped"), stage("old", "test_bird"))

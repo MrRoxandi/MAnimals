@@ -13,6 +13,7 @@ import kr.toxicity.model.api.animation.AnimationIterator
 import kr.toxicity.model.api.bone.BoneName
 import kr.toxicity.model.api.bone.RenderedBone
 import kr.toxicity.model.api.data.blueprint.BlueprintAnimation
+import kr.toxicity.model.api.data.blueprint.BlueprintElement
 import kr.toxicity.model.api.data.renderer.ModelRenderer
 import kr.toxicity.model.api.data.renderer.RendererGroup
 import kr.toxicity.model.api.platform.PlatformEntity
@@ -29,8 +30,6 @@ import org.mockbukkit.mockbukkit.persistence.PersistentDataContainerMock
 import java.util.Optional
 import java.util.UUID
 import java.util.function.Predicate
-
-private fun names(bones: List<Bone>): List<String> = bones.flatMap { listOf(it.name) + names(it.children) }
 
 /**
  * The API of BetterModel over the synthetic models: one entity, its trackers by model name, and bones that remember
@@ -53,7 +52,11 @@ internal class BetterModelWorld(
         every { BetterModel.platform() } returns platform
     }
 
-    private val renderers = testModels.associate { it.name to renderer(it) }
+    private val renderers = testModels.associateTo(mutableMapOf()) { it.name to renderer(it) }
+
+    fun install(model: Bbmodel) {
+        renderers[model.name] = renderer(model)
+    }
 
     val entity: Entity =
         mockk {
@@ -88,8 +91,10 @@ internal class BetterModelWorld(
 
     private fun group(
         model: String,
-        bone: String,
+        node: Bone,
     ): RendererGroup {
+        val bone = node.name
+        val nested = node.children.map { group(model, it) }.associateByTo(linkedMapOf()) { it.name() }
         val stack =
             if (bone in empty) {
                 air
@@ -97,15 +102,24 @@ internal class BetterModelWorld(
                 item(false)
             }
         val name = mockk<BoneName> { every { rawName() } returns bone }
+        val source = mockk<BlueprintElement.Group> { every { visibility() } returns (bone != "invisible") }
         return mockk(name = "$model/$bone") {
             every { itemStack } answers { TransformedItemStack.of(Vector3f(), Vector3f(), Vector3f(1f), stack) }
             every { this@mockk.name() } returns name
+            every { children } returns nested
+            every { parent } returns source
         }
     }
 
     private fun renderer(model: Bbmodel): ModelRenderer {
-        val groups = names(model.bones).map { group(model.name, it) }
+        val roots = model.bones.map { group(model.name, it) }.associateByTo(linkedMapOf()) { it.name() }
+
+        fun flatten(group: RendererGroup): List<RendererGroup> =
+            listOf(group) + group.children.values.flatMap(::flatten)
+
+        val groups = roots.values.flatMap(::flatten)
         return mockk {
+            every { rendererGroups() } returns roots
             every { flatten() } answers { groups.stream() }
             every { animations() } returns
                 model.animations.associateWith {

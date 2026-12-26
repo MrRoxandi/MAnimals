@@ -135,7 +135,7 @@ class DeathHandlerTest {
                 appearance = Appearance({ FakeModelBackend() }, log = {}),
                 modules = { modules },
             )
-        spawner = CoreSpawner(service, codec, SeededRandom(1), log = {})
+        spawner = CoreSpawner(service, codec, SeededRandom(1), admitCarrier = { _, _, _ -> true }, log = {})
     }
 
     @AfterEach

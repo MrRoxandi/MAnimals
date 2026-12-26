@@ -1,33 +1,42 @@
 package dev.roxandi.manimals.core.animal
 
+import dev.roxandi.manimals.api.AnimalMaterialized
 import dev.roxandi.manimals.api.AnimalSpawnFailed
 import dev.roxandi.manimals.api.AnimalSpawnRequest
 import dev.roxandi.manimals.api.AnimalSpawned
 import dev.roxandi.manimals.api.Gene
 import dev.roxandi.manimals.api.JournalKind
+import dev.roxandi.manimals.api.ModelStatus
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.Offspring
 import dev.roxandi.manimals.api.OwnedAnimal
 import dev.roxandi.manimals.api.ProfileAction
 import dev.roxandi.manimals.api.RetirementResult
+import dev.roxandi.manimals.api.providers.ModelBackend
+import dev.roxandi.manimals.api.providers.ModelTracker
 import dev.roxandi.manimals.core.MAnimalsCore
 import dev.roxandi.manimals.core.command.MaCommands
 import dev.roxandi.manimals.core.db.Database
+import dev.roxandi.manimals.testkit.FakeModelBackend
 import dev.roxandi.manimals.testkit.SeededRandom
 import org.bukkit.Location
 import org.bukkit.NamespacedKey
+import org.bukkit.entity.Entity
 import org.bukkit.entity.EntityType
 import org.bukkit.entity.Horse
 import org.bukkit.entity.LivingEntity
 import org.bukkit.event.EventHandler
 import org.bukkit.event.Listener
 import org.bukkit.event.entity.CreatureSpawnEvent
+import org.bukkit.event.player.PlayerResourcePackStatusEvent
+import org.bukkit.event.player.PlayerResourcePackStatusEvent.Status
 import org.bukkit.persistence.PersistentDataType
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
@@ -56,18 +65,17 @@ breeds:
   arab: { genes: { speed: { mean: 0.3 } } }
 """
 
-class SpawnerTest {
+abstract class SpawnerFixture {
     @TempDir
     lateinit var root: Path
 
-    private lateinit var mock: ServerMock
-    private lateinit var plugin: PluginMock
-    private lateinit var core: MAnimalsCore
-    private lateinit var location: Location
-    private val logs = mutableListOf<String>()
-    private val cores = mutableListOf<MAnimalsCore>()
-    private val horse = NamespacedId.of("horse")
-    private val individualKey = NamespacedKey("manimals", "individual")
+    protected lateinit var mock: ServerMock
+    protected lateinit var plugin: PluginMock
+    protected lateinit var core: MAnimalsCore
+    protected lateinit var location: Location
+    protected val logs = mutableListOf<String>()
+    protected val cores = mutableListOf<MAnimalsCore>()
+    protected val horse = NamespacedId.of("horse")
 
     @BeforeEach
     fun setUp() {
@@ -92,7 +100,475 @@ class SpawnerTest {
         MockBukkit.unmock()
     }
 
-    private fun spawn(): Individual = core.spawner().spawn(horse, location, "arab") as Individual
+    protected fun spawn(): Individual = core.spawner().spawn(horse, location, "arab") as Individual
+}
+
+class CarrierAdmissionTest : SpawnerFixture() {
+    private val bird = NamespacedId.of("drake")
+    private val pack = UUID(1, 2)
+
+    private fun configureBird(model: String = "test_bird") {
+        root.resolve("config.yml").writeText("model_readiness: { pack_id: '$pack' }")
+        root.resolve("species/drake.yml").writeText(
+            """
+            body: { type: carrier, hitbox: { width: 3, height: 2 }, movement: flying }
+            model: { stages: { adult: { model: $model } } }
+            breeds: { silver: { variants: { pale: { textures: absent } } } }
+            """.trimIndent(),
+        )
+        assertFalse(core.reload().failed)
+        core.models = FakeModelBackend()
+    }
+
+    @Test
+    fun `a tracker failure after native creation rolls back only the new carrier`() {
+        configureBird()
+        val player = mock.addPlayer()
+        player.teleport(location)
+        val backend = checkNotNull(core.models)
+        core.models =
+            object : ModelBackend by backend {
+                override fun spawnTracker(
+                    entity: Entity,
+                    model: NamespacedId,
+                ): ModelTracker = error("renderer replaced")
+            }
+        PlayerResourcePackStatusEvent(player, pack, Status.SUCCESSFULLY_LOADED).callEvent()
+        assertNull(core.spawner().spawn(bird, location))
+        assertFalse(location.world.entities.any { it.type == EntityType.PIG && it.isValid })
+        assertEquals(0, core.trackedAnimals())
+        assertTrue(logs.any { "renderer replaced" in it })
+    }
+
+    @Test
+    fun `changing pack identity rejects earlier confirmations and birth needs its own stage asset`() {
+        configureBird()
+        val player = mock.addPlayer()
+        player.teleport(location)
+        val file = root.resolve("species/drake.yml")
+        file.writeText(
+            "body: {type: carrier, hitbox: {width: 1, height: 1}, movement: flying}\n" +
+                "model: {stages: {baby: {model: absent, duration: 1d}, adult: {model: test_bird}}}",
+        )
+        assertFalse(core.reload().failed)
+        PlayerResourcePackStatusEvent(player, pack, Status.SUCCESSFULLY_LOADED).callEvent()
+        assertEquals(ModelStatus.READY, core.modelReadiness().check(bird, null, player.uniqueId))
+        val child = Offspring(emptyMap(), emptySet(), emptyMap())
+        assertNull(core.spawner().spawnOffspring(bird, location, child))
+        root.resolve("config.yml").writeText("model_readiness: { pack_id: '${UUID(3, 4)}' }")
+        assertFalse(core.reload().failed)
+        PlayerResourcePackStatusEvent(player, pack, Status.SUCCESSFULLY_LOADED).callEvent()
+        assertEquals(ModelStatus.UNKNOWN, core.modelReadiness().pack(player.uniqueId))
+        assertNull(core.spawner().spawn(bird, location))
+        assertEquals(0, core.trackedAnimals())
+    }
+
+    @Test
+    @Tag("MA-S12")
+    fun `a concurrent backend invalidation inside an asset lookup refuses stale results`() {
+        configureBird()
+        val player = mock.addPlayer()
+        player.teleport(location)
+        val backend = checkNotNull(core.models)
+        core.models =
+            object : ModelBackend by backend {
+                override fun hasModel(model: NamespacedId): Boolean {
+                    val found = backend.hasModel(model)
+                    CompletableFuture.runAsync { core.models = null }.get(5, TimeUnit.SECONDS)
+                    return found
+                }
+            }
+        PlayerResourcePackStatusEvent(player, pack, Status.SUCCESSFULLY_LOADED).callEvent()
+        assertNull(core.spawner().spawn(bird, location))
+        assertTrue(logs.any { "STALE" in it })
+        assertEquals(0, core.trackedAnimals())
+    }
+
+    @Test
+    fun `validation reports missing textures without rejecting the last usable content`() {
+        configureBird()
+        val report = core.validate()
+        assertFalse(report.failed)
+        assertTrue(report.matrix.any { "model_readiness" in it && "absent" in it && "MISSING" in it })
+    }
+
+    @Test
+    fun `changing viewers updates the carrier in place without restarting its animation`() {
+        configureBird()
+        val first = mock.addPlayer()
+        first.teleport(location)
+        val other = mock.addPlayer()
+        other.teleport(location)
+        PlayerResourcePackStatusEvent(first, pack, Status.SUCCESSFULLY_LOADED).callEvent()
+        val animal = checkNotNull(core.spawner().spawn(bird, location))
+        val binder = core.animals() as AnimalBinder
+        val body = checkNotNull(binder.bodyOf(animal))
+        val animator = checkNotNull(binder.animatorOf(animal))
+        val backend = core.models as FakeModelBackend
+        backend.journal.clear()
+
+        fun tick() {
+            repeat(2) { core.runServerTick() }
+            assertSame(animator, binder.animatorOf(animal))
+            assertTrue(first.canSee(body))
+        }
+
+        tick()
+        assertFalse(other.canSee(body))
+        for (status in listOf(Status.SUCCESSFULLY_LOADED, Status.DISCARDED, Status.SUCCESSFULLY_LOADED)) {
+            PlayerResourcePackStatusEvent(other, pack, status).callEvent()
+            tick()
+            assertEquals(status == Status.SUCCESSFULLY_LOADED, other.canSee(body))
+        }
+        other.disconnect()
+        tick()
+        assertFalse(backend.journal.any { it.substringBefore(' ') in setOf("remove", "spawn", "stop") })
+    }
+
+    @Test
+    fun `a join and confirmation within one batch retry the missed viewer on the same vanilla tracker`() {
+        root.resolve("species/horse.yml").writeText(HORSE_FILE + "\nmodel: {stages: {adult: {model: test_quadruped}}}")
+        configureBird()
+        val confirmed = mutableListOf<ModelTracker>()
+        lateinit var secondId: UUID
+        core.models =
+            object : ModelBackend by FakeModelBackend() {
+                override fun refreshViewers(
+                    tracker: ModelTracker,
+                    ready: (UUID) -> Boolean,
+                ) {
+                    if (ready(secondId)) confirmed += tracker
+                }
+            }
+        val first = mock.addPlayer()
+        PlayerResourcePackStatusEvent(first, pack, Status.SUCCESSFULLY_LOADED).callEvent()
+        val animal = spawn()
+        val binder = core.animals() as AnimalBinder
+        val tracker = checkNotNull(binder.trackerOf(animal))
+        val second = mock.addPlayer()
+        secondId = second.uniqueId
+        PlayerResourcePackStatusEvent(second, pack, Status.SUCCESSFULLY_LOADED).callEvent()
+        repeat(4) { core.runServerTick() }
+        assertSame(tracker, binder.trackerOf(animal))
+        assertEquals(listOf(tracker), confirmed)
+    }
+
+    @Test
+    fun `a vanilla body loses its tracker for everyone until all online viewers confirm`() {
+        root.resolve("species/horse.yml").writeText(HORSE_FILE + "\nmodel: {stages: {adult: {model: test_quadruped}}}")
+        configureBird()
+        val first = mock.addPlayer()
+        first.teleport(location)
+        PlayerResourcePackStatusEvent(first, pack, Status.SUCCESSFULLY_LOADED).callEvent()
+        val animal = spawn()
+        val binder = core.animals() as AnimalBinder
+        val body = checkNotNull(binder.bodyOf(animal))
+        val backend = core.models as FakeModelBackend
+
+        fun checkView(custom: Boolean) {
+            repeat(2) { core.runServerTick() }
+            assertEquals(if (custom) "test_quadruped" else null, backend.modelOn(body))
+            val expected = if (custom) ModelStatus.READY else ModelStatus.VANILLA
+            assertEquals(expected, core.modelReadiness().check(animal, first.uniqueId))
+            assertTrue(body.isValid && !body.isInvisible)
+        }
+
+        checkView(true)
+        val other = mock.addPlayer()
+        checkView(false)
+        PlayerResourcePackStatusEvent(other, pack, Status.DECLINED).callEvent()
+        checkView(false)
+        assertTrue(other.canSee(body))
+        PlayerResourcePackStatusEvent(other, pack, Status.SUCCESSFULLY_LOADED).callEvent()
+        checkView(true)
+        PlayerResourcePackStatusEvent(other, pack, Status.DISCARDED).callEvent()
+        checkView(false)
+        other.disconnect()
+        checkView(true)
+    }
+
+    @Test
+    fun `viewer readiness is scoped to the current pack and connection and stale redraws keep the body`() {
+        configureBird()
+        val player = mock.addPlayer()
+        val other = mock.addPlayer()
+        player.teleport(location)
+        other.teleport(location)
+        val service = core.modelReadiness()
+        assertEquals(ModelStatus.UNKNOWN, service.check(bird, null, player.uniqueId))
+        PlayerResourcePackStatusEvent(other, pack, Status.DECLINED).callEvent()
+        PlayerResourcePackStatusEvent(player, pack, Status.SUCCESSFULLY_LOADED).callEvent()
+        assertEquals(ModelStatus.DECLINED, service.check(bird, null, other.uniqueId))
+        assertEquals(ModelStatus.READY, service.check(bird, null, player.uniqueId))
+        val animal = checkNotNull(core.spawner().spawn(bird, location))
+        val body = checkNotNull((core.animals() as AnimalBinder).bodyOf(animal)) as LivingEntity
+        assertFalse(body.isVisibleByDefault)
+        assertFalse(body.isInvisible)
+        assertTrue(player.canSee(body))
+        assertFalse(other.canSee(body))
+        val backend = core.models
+        core.models = null
+        core.runServerTick()
+        core.runServerTick()
+        assertTrue(body.isInvisible)
+        assertNotNull(core.animals().loaded(animal.id))
+        core.models = backend
+        assertEquals(ModelStatus.UNKNOWN, service.check(bird, null, player.uniqueId))
+        PlayerResourcePackStatusEvent(player, pack, Status.SUCCESSFULLY_LOADED).callEvent()
+        repeat(2) { core.runServerTick() }
+        assertFalse(body.isInvisible)
+        PlayerResourcePackStatusEvent(player, pack, Status.DISCARDED).callEvent()
+        repeat(2) { core.runServerTick() }
+        assertFalse(player.canSee(body))
+        assertNotNull(core.animals().loaded(animal.id))
+        player.disconnect()
+        assertEquals(ModelStatus.UNKNOWN, service.check(bird, null, player.uniqueId))
+    }
+
+    @Test
+    fun `stored release rechecks the saved variant while an existing world carrier survives missing resources`() {
+        configureBird()
+        val player = mock.addPlayer()
+        player.teleport(location)
+        val data = Individual(UUID(1, 21), bird, null, 2, emptyMap())
+        val body = PigBody(mock, stored = true)
+        body.location = location
+        val codec = IndividualCodec()
+        val pdc = body.persistentDataContainer
+        pdc.set(NamespacedKey("manimals", "carrier"), PersistentDataType.BOOLEAN, true)
+        codec.write(pdc, data)
+        assertFalse(core.spawnStored(body, location))
+        PlayerResourcePackStatusEvent(player, pack, Status.SUCCESSFULLY_LOADED).callEvent()
+        codec.write(pdc, data.copy(breed = "silver", variant = "pale"))
+        assertFalse(core.spawnStored(body, location))
+        assertEquals(0, core.trackedAnimals())
+        codec.write(pdc, data)
+        assertTrue(core.spawnStored(body, location))
+        val binder = core.animals() as AnimalBinder
+        assertFalse(core.spawnStored(body, location))
+        assertTrue(body.isValid)
+        binder.release(body)
+        core.models = null
+        binder.bind(body)
+        assertTrue(body.isInvisible)
+        assertEquals(data.id, binder.get(body)?.id)
+        assertEquals(data.id, codec.read(pdc)?.id)
+    }
+
+    @Test
+    fun `a stored copy loses admission during native spawn without binding or consuming its identity`() {
+        configureBird()
+        val player = mock.addPlayer()
+        player.teleport(location)
+        PlayerResourcePackStatusEvent(player, pack, Status.SUCCESSFULLY_LOADED).callEvent()
+        val body = PigBody(mock, stored = true)
+        body.location = location
+        val data = Individual(UUID(1, 21), bird, null, 2, emptyMap())
+        val codec = IndividualCodec()
+        codec.write(body.persistentDataContainer, data)
+        body.persistentDataContainer.set(NamespacedKey("manimals", "carrier"), PersistentDataType.BOOLEAN, true)
+        mock.pluginManager.registerEvents(
+            object : Listener {
+                @EventHandler
+                fun before(event: CreatureSpawnEvent) {
+                    if (event.entity === body) core.models = null
+                }
+            },
+            plugin,
+        )
+        assertFalse(core.spawnStored(body, location))
+        assertFalse(body.isValid)
+        assertEquals(0, core.trackedAnimals())
+        assertEquals(data.id, codec.read(body.persistentDataContainer)?.id)
+    }
+
+    @Test
+    fun `a renderer disappearing during its availability check cannot bypass admission or validation`() {
+        configureBird()
+        val backend = checkNotNull(core.models)
+        core.models =
+            object : ModelBackend by backend {
+                override fun hasModel(model: NamespacedId): Boolean = error("renderer unavailable")
+            }
+        val player = mock.addPlayer()
+        player.teleport(location)
+        PlayerResourcePackStatusEvent(player, pack, Status.SUCCESSFULLY_LOADED).callEvent()
+        assertNull(core.spawner().spawn(bird, location))
+        assertEquals(ModelStatus.BACKEND_UNAVAILABLE, core.modelReadiness().check(bird, null, player.uniqueId))
+        assertTrue(core.validate().matrix.any { "BACKEND_UNAVAILABLE" in it })
+    }
+
+    @Test
+    fun `invalid pack and colliding model ids keep the last content`() {
+        configureBird()
+        val before = core.snapshot()
+        root.resolve("config.yml").writeText("model_readiness: { pack_id: nope }")
+        assertTrue(core.reload().failed)
+        root.resolve("config.yml").writeText("")
+        val conflicting = HORSE_FILE + "\nmodel: {stages: {adult: {model: 'farm:test_bird'}}}"
+        root.resolve("species/horse.yml").writeText(conflicting)
+        assertTrue(core.reload().failed)
+        assertTrue(before === core.snapshot())
+    }
+
+    @Test
+    fun `a listener removing the materialized carrier cannot leave a successful spawn or a live binding`() {
+        configureBird()
+        val player = mock.addPlayer()
+        player.teleport(location)
+        PlayerResourcePackStatusEvent(player, pack, Status.SUCCESSFULLY_LOADED).callEvent()
+        mock.pluginManager.registerEvents(
+            object : Listener {
+                @EventHandler
+                fun after(event: AnimalMaterialized) {
+                    if (event.species == bird) checkNotNull(mock.getEntity(event.bodyId)).remove()
+                }
+            },
+            plugin,
+        )
+        assertNull(core.spawner().spawn(bird, location))
+        assertEquals(0, core.trackedAnimals())
+    }
+
+    @Test
+    fun `swapping confirmed viewers during materialization rejects the stale carrier and allows a retry`() {
+        configureBird()
+        val first = mock.addPlayer()
+        val second = mock.addPlayer()
+        first.teleport(location)
+        second.teleport(location)
+        PlayerResourcePackStatusEvent(first, pack, Status.SUCCESSFULLY_LOADED).callEvent()
+        val successes = mutableListOf<UUID>()
+        mock.pluginManager.registerEvents(
+            object : Listener {
+                @EventHandler
+                fun after(event: AnimalMaterialized) {
+                    if (event.species != bird) return
+                    PlayerResourcePackStatusEvent(first, pack, Status.DISCARDED).callEvent()
+                    PlayerResourcePackStatusEvent(second, pack, Status.SUCCESSFULLY_LOADED).callEvent()
+                }
+
+                @EventHandler
+                fun spawned(event: AnimalSpawned) {
+                    successes += event.bodyId
+                }
+            },
+            plugin,
+        )
+        assertNull(core.spawner().spawn(bird, location))
+        assertTrue(successes.isEmpty())
+        assertEquals(0, core.trackedAnimals())
+        assertFalse(location.world.entities.any { it.type == EntityType.PIG && it.isValid })
+
+        val retry = checkNotNull(core.spawner().spawn(bird, location))
+        val body = checkNotNull((core.animals() as AnimalBinder).bodyOf(retry))
+        assertEquals(listOf(body.uniqueId), successes)
+        assertFalse(first.canSee(body))
+        assertTrue(second.canSee(body))
+    }
+
+    @Test
+    fun `a fresh pack response after materialization cannot authorize the previous tracker`() {
+        configureBird()
+        val player = mock.addPlayer()
+        player.teleport(location)
+        PlayerResourcePackStatusEvent(player, pack, Status.SUCCESSFULLY_LOADED).callEvent()
+        mock.pluginManager.registerEvents(
+            object : Listener {
+                @EventHandler
+                fun after(event: AnimalMaterialized) {
+                    if (event.species != bird) return
+                    core.models = FakeModelBackend()
+                    PlayerResourcePackStatusEvent(player, pack, Status.SUCCESSFULLY_LOADED).callEvent()
+                }
+            },
+            plugin,
+        )
+        assertNull(core.spawner().spawn(bird, location))
+        assertEquals(0, core.trackedAnimals())
+    }
+
+    @Test
+    fun `native listener pack loss cancels a new carrier`() {
+        configureBird()
+        val player = mock.addPlayer()
+        player.teleport(location)
+        PlayerResourcePackStatusEvent(player, pack, Status.SUCCESSFULLY_LOADED).callEvent()
+        mock.pluginManager.registerEvents(
+            object : Listener {
+                @EventHandler
+                fun before(event: CreatureSpawnEvent) {
+                    if (event.entityType == EntityType.PIG) {
+                        PlayerResourcePackStatusEvent(player, pack, Status.DECLINED).callEvent()
+                    }
+                }
+            },
+            plugin,
+        )
+        assertNull(core.spawner().spawn(bird, location))
+        assertEquals(0, core.trackedAnimals())
+        assertFalse(location.world.entities.any { it.type == EntityType.PIG && it.isValid })
+    }
+
+    @Test
+    @Tag("MA-S01")
+    fun `vanilla spawns without assets while an unconfigured or missing model blocks carriers`() {
+        assertNotNull(spawn())
+        assertNull(core.spawner().spawn(bird, location))
+        configureBird("absent")
+        val player = mock.addPlayer()
+        player.teleport(location)
+        PlayerResourcePackStatusEvent(player, pack, Status.SUCCESSFULLY_LOADED).callEvent()
+        assertNull(core.spawner().spawn(bird, location))
+        assertEquals(1, core.trackedAnimals())
+    }
+
+    @Test
+    @Tag("MA-S12")
+    fun `only a nearby viewer with this pack can admit a carrier and all selected assets must exist`() {
+        configureBird()
+        val player = mock.addPlayer()
+        player.teleport(location)
+        val service = core.spawner()
+        assertNull(service.spawn(bird, location))
+        PlayerResourcePackStatusEvent(player, UUID(1, 3), Status.SUCCESSFULLY_LOADED).callEvent()
+        assertNull(service.spawn(bird, location))
+        for (status in listOf(Status.DECLINED, Status.ACCEPTED, Status.FAILED_DOWNLOAD)) {
+            PlayerResourcePackStatusEvent(player, pack, status).callEvent()
+            assertNull(service.spawn(bird, location))
+        }
+        PlayerResourcePackStatusEvent(player, pack, Status.SUCCESSFULLY_LOADED).callEvent()
+        assertNull(service.spawn(bird, location, "silver"))
+        player.teleport(location.clone().add(300.0, 0.0, 0.0))
+        assertNull(service.spawn(bird, location))
+        player.teleport(location)
+        assertNotNull(service.spawn(bird, location))
+        assertEquals(1, core.trackedAnimals())
+    }
+
+    @Test
+    @Tag("MA-S12")
+    fun `a reload inside the spawn request cannot admit a stale model`() {
+        configureBird()
+        val player = mock.addPlayer()
+        player.teleport(location)
+        PlayerResourcePackStatusEvent(player, pack, Status.SUCCESSFULLY_LOADED).callEvent()
+        mock.pluginManager.registerEvents(
+            object : Listener {
+                @EventHandler
+                fun before(event: AnimalSpawnRequest) {
+                    if (event.spawn.species == bird) core.models = null
+                }
+            },
+            plugin,
+        )
+        assertNull(core.spawner().spawn(bird, location))
+        assertEquals(0, core.trackedAnimals())
+    }
+}
+
+class SpawnerTest : SpawnerFixture() {
+    private val individualKey = NamespacedKey("manimals", "individual")
 
     private fun horses() = location.world.entities.filterIsInstance<Horse>()
 

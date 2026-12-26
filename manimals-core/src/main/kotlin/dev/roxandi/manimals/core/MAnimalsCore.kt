@@ -4,15 +4,20 @@ import dev.roxandi.manimals.api.AnimalControl
 import dev.roxandi.manimals.api.AnimalMemory
 import dev.roxandi.manimals.api.AnimalModule
 import dev.roxandi.manimals.api.Animals
+import dev.roxandi.manimals.api.BodySpec
 import dev.roxandi.manimals.api.CALM
 import dev.roxandi.manimals.api.CardSettings
 import dev.roxandi.manimals.api.CompiledSpecies
+import dev.roxandi.manimals.api.DematerializationCause
 import dev.roxandi.manimals.api.Genetics
 import dev.roxandi.manimals.api.MAnimals
+import dev.roxandi.manimals.api.ModelReadiness
+import dev.roxandi.manimals.api.ModelStatus
 import dev.roxandi.manimals.api.Modules
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.Navigator
 import dev.roxandi.manimals.api.Pedigree
+import dev.roxandi.manimals.api.ProfileAction
 import dev.roxandi.manimals.api.Spawner
 import dev.roxandi.manimals.api.Species
 import dev.roxandi.manimals.api.Texts
@@ -29,7 +34,9 @@ import dev.roxandi.manimals.core.animal.DeathHandler
 import dev.roxandi.manimals.core.animal.GoalController
 import dev.roxandi.manimals.core.animal.Individual
 import dev.roxandi.manimals.core.animal.IndividualCodec
+import dev.roxandi.manimals.core.animal.ModelAccess
 import dev.roxandi.manimals.core.animal.PaperGoalController
+import dev.roxandi.manimals.core.animal.isCarrier
 import dev.roxandi.manimals.core.animal.modelId
 import dev.roxandi.manimals.core.behavior.BehaviorContent
 import dev.roxandi.manimals.core.behavior.BehaviorEffects
@@ -101,6 +108,7 @@ import kotlinx.coroutines.SupervisorJob
 import org.bukkit.Location
 import org.bukkit.entity.Entity
 import org.bukkit.entity.Player
+import org.bukkit.event.HandlerList
 import org.bukkit.inventory.ItemStack
 import org.bukkit.plugin.Plugin
 import java.nio.file.Files
@@ -218,9 +226,15 @@ public class MAnimalsCore(
     /** The text for players, `/ma` and the behaviors use it. */
     public val localization: Localization get() = localizationValue
 
-    /** Draws the animals, once it is set and [redraw] has run; without one they look vanilla. */
-    @Volatile
-    public var models: ModelBackend? = null
+    private val access =
+        ModelAccess(plugin, speciesService) { (snapshot()?.simulation ?: SimulationSettings()).lod.simpleRadius }
+
+    /** A new backend generation invalidates previous viewer evidence. Null while reloading. */
+    public var models: ModelBackend?
+        get() = access.backend
+        set(value) = access.replace(value)
+
+    public override fun modelReadiness(): ModelReadiness = access
 
     /** The database of the pedigree and life journal, open from enable to disable (P3-03). */
     @Volatile
@@ -295,7 +309,10 @@ public class MAnimalsCore(
             flushPeriod = { snapshot()?.flushPeriod ?: DEFAULT_FLUSH_PERIOD },
             log = log,
             mood = { snapshot()?.behavior?.mood ?: MoodSettings() },
-            appearance = Appearance({ models }, { snapshot()?.animation ?: AnimationSettings() }, log),
+            appearance =
+                Appearance({ models }, { snapshot()?.animation ?: AnimationSettings() }, log).also {
+                    it.access = access
+                },
             behaviors = behaviors.takeIf { moduleFiles.enabled("behavior") },
             enabled = moduleFiles::enabled,
             profiles = { snapshot()?.profiles.orEmpty() },
@@ -324,8 +341,48 @@ public class MAnimalsCore(
             axes,
             { binder.bind(it) },
             binder.policies,
+            ::admitCarrier,
             log,
         )
+
+    private fun admitCarrier(
+        data: Individual,
+        at: Location,
+        body: Entity?,
+    ): Boolean {
+        val policy = data.profile
+        val visible = binder.policies.permits(policy, ProfileAction.VISIBILITY, at)
+        val result = access.admit(data, at)
+        if (result != ModelStatus.READY) log("MAnimals: model_readiness ${data.species}: $result")
+        val current = binder.policies.resolve(policy.id, data.species)
+        val ready = visible && result == ModelStatus.READY && current === policy
+        if (body == null) return ready
+        val drawn = ready && body.isValid && binder.readyForAdmission(data, body)
+        if (!drawn) {
+            log("MAnimals: model_readiness ${data.species}: no current visible tracker")
+            binder.release(body, DematerializationCause.REMOVE)
+        }
+        return drawn
+    }
+
+    /** Materialize a new copy only. A reconciled world body bypasses admission. */
+    @Suppress("ReturnCount")
+    public fun spawnStored(
+        body: Entity,
+        at: Location,
+    ): Boolean {
+        if (body.isValid) return false
+        val data = binder.get(body) ?: return false
+        val spec = speciesService.get(data.species) ?: return false
+        if (!body.isCarrier) return spec.body is BodySpec.Vanilla && body.spawnAt(at)
+        if (spec.body !is BodySpec.Carrier || !admitCarrier(data, at, null)) return false
+        body.isVisibleByDefault = false
+        if (!body.spawnAt(at)) return false
+        if (body.isValid) binder.bind(body)
+        if (admitCarrier(data, body.location, body)) return true
+        body.remove()
+        return false
+    }
 
     private val control: CoreControl =
         CoreControl(
@@ -465,7 +522,7 @@ public class MAnimalsCore(
         serverTicks++
         gameClock.advance()
         binder.think(serverTicks)
-        if (moduleFiles.enabled("animation") && !scheduler.independentRegions &&
+        if (!scheduler.independentRegions &&
             serverTicks % ANIMATION_PERIOD == 0L
         ) {
             animate()
@@ -513,6 +570,8 @@ public class MAnimalsCore(
         val snapshot =
             checkNotNull(report.snapshot) { "Invalid MAnimals content; correct the errors above and restart" }
         localizationValue = Localization.of(snapshot.files, log)
+        access.configure(snapshot.modelPackId)
+        plugin.server.pluginManager.registerEvents(access, plugin)
         openDatabase(snapshot.db)
         modules.all().forEach { it.onEnable(snapshot) }
         plugin.server.pluginManager.registerEvents(BodyListener(binder, deaths), plugin)
@@ -565,6 +624,7 @@ public class MAnimalsCore(
         logSummary("reload", report)
         report.snapshot?.let { snapshot ->
             localizationValue = Localization.of(snapshot.files, log)
+            access.configure(snapshot.modelPackId)
             binder.refresh()
             modules.all().forEach { it.onReload(snapshot) }
             devMode.configure(snapshot.devMode) { reload() }
@@ -572,8 +632,8 @@ public class MAnimalsCore(
         return report
     }
 
-    /** Applies the content to the loaded animals again, after the model plugin loaded new models. */
-    public val redraw: () -> Unit get() = binder::refresh
+    /** Invalidate model evidence and redraw in bounded batches after a backend reload. */
+    public val redraw: () -> Unit get() = { synchronized(access) { access.replace(models) } }
 
     /** Runs the pipeline without publishing anything; used by `/ma validate`. */
     public fun validate(): LoadReport = loader.validate()
@@ -591,6 +651,8 @@ public class MAnimalsCore(
         // A running calculation may finish, but the scheduler must discard its result.
         jobs.cancel()
         binder.releaseAll()
+        HandlerList.unregisterAll(access)
+        access.replace(null)
         if (clockLoaded) clockFile.save(gameClock.tick)
         debugTags.removeAll()
         nameplates.removeAll()
