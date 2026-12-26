@@ -357,7 +357,7 @@ public class MAnimalsCore(
         val current = binder.policies.resolve(policy.id, data.species)
         val ready = visible && result == ModelStatus.READY && current === policy
         if (body == null) return ready
-        val drawn = ready && body.isValid && binder.bodyOf(data) === body && binder.trackerOf(data) != null
+        val drawn = ready && body.isValid && binder.readyForAdmission(data, body)
         if (!drawn) {
             log("MAnimals: model_readiness ${data.species}: no current visible tracker")
             binder.release(body, DematerializationCause.REMOVE)
