@@ -175,13 +175,10 @@ internal class IntentApplier(
         val order: (Call, Target?) -> Unit = { goal, target ->
             brain.order = Movement(run(brain, goal, target), activity)
         }
-        val targets = targets(brain, mechanic, targeter)
         if (mechanic.moves) {
-            if (targeter == null || targets.isNotEmpty()) {
-                mechanic.apply(use(brain, call, targets.firstOrNull(), order))
-            }
+            move(brain, mechanic, call, targeter, order)
         } else {
-            targets.forEach { target ->
+            targets(brain, mechanic, targeter).forEach { target ->
                 val entity = target.entity
                 val use = use(brain, call, target, order)
                 when {
@@ -201,6 +198,21 @@ internal class IntentApplier(
                     }
                 }
             }
+        }
+    }
+
+    private fun move(
+        brain: Brain,
+        mechanic: Mechanic,
+        call: Call,
+        targeter: Call?,
+        order: (Call, Target?) -> Unit,
+    ) {
+        if (mechanic is MovementMechanic && targeter?.name == "owner") {
+            order(Call(call.name, call.args + ("target" to "owner"), call.source), null)
+        } else {
+            val target = targets(brain, mechanic, targeter).firstOrNull()
+            if (targeter == null || target != null) mechanic.apply(use(brain, call, target, order))
         }
     }
 

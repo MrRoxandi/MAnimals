@@ -7,10 +7,13 @@ import dev.roxandi.manimals.api.AnimalBirthEvent
 import dev.roxandi.manimals.api.AnimalBondChangeEvent
 import dev.roxandi.manimals.api.AnimalControl
 import dev.roxandi.manimals.api.AnimalModule
+import dev.roxandi.manimals.api.AnimalRecallEvent
 import dev.roxandi.manimals.api.AnimalTameEvent
 import dev.roxandi.manimals.api.Animals
+import dev.roxandi.manimals.api.BodySpec
 import dev.roxandi.manimals.api.BondReasons
 import dev.roxandi.manimals.api.CardSettings
+import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.ContentSnapshot
 import dev.roxandi.manimals.api.CosmeticSlotSpec
 import dev.roxandi.manimals.api.Imprint
@@ -18,27 +21,35 @@ import dev.roxandi.manimals.api.Lod
 import dev.roxandi.manimals.api.MAnimals
 import dev.roxandi.manimals.api.ModuleDataCodec
 import dev.roxandi.manimals.api.Modules
+import dev.roxandi.manimals.api.MovementClass
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.Offspring
 import dev.roxandi.manimals.api.OwnedAnimal
 import dev.roxandi.manimals.api.OwnerIndex
 import dev.roxandi.manimals.api.Parents
+import dev.roxandi.manimals.api.RecallResult
 import dev.roxandi.manimals.api.Reproduction
 import dev.roxandi.manimals.api.SimulationTurn
 import dev.roxandi.manimals.api.Species
 import dev.roxandi.manimals.api.Taming
 import dev.roxandi.manimals.api.Texts
+import dev.roxandi.manimals.api.providers.ProtectionProvider
 import dev.roxandi.manimals.core.registry.CoreRegistries
 import dev.roxandi.manimals.modules.ownership.domain.OwnershipState
 import dev.roxandi.manimals.modules.shared.ModuleRig
 import org.bukkit.Location
 import org.bukkit.Material
 import org.bukkit.entity.Entity
+import org.bukkit.entity.EntityType
 import org.bukkit.entity.Mob
 import org.bukkit.entity.Player
+import org.bukkit.event.EventHandler
+import org.bukkit.event.Listener
 import org.bukkit.event.player.PlayerInteractEntityEvent
 import org.bukkit.inventory.EquipmentSlot
 import org.bukkit.inventory.ItemStack
+import org.bukkit.permissions.Permission
+import org.bukkit.permissions.PermissionDefault
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -55,31 +66,24 @@ import java.util.UUID
 
 private val HORSE = NamespacedId.of("horse")
 
-// MockBukkit has no asynchronous chunk loading or teleporting; these two do the same at once.
 private class QuietWorld : org.mockbukkit.mockbukkit.world.WorldMock() {
     override fun getChunkAtAsync(
         x: Int,
         z: Int,
         gen: Boolean,
         urgent: Boolean,
-    ): java.util.concurrent.CompletableFuture<org.bukkit.Chunk> =
-        java.util.concurrent.CompletableFuture
-            .completedFuture(getChunkAt(x, z))
+    ): java.util.concurrent.CompletableFuture<org.bukkit.Chunk> = error("recall must not load a chunk")
 }
 
 private class QuietHorse(
     server: org.mockbukkit.mockbukkit.ServerMock,
     id: UUID,
 ) : HorseMock(server, id) {
-    override fun teleportAsync(
-        location: Location,
-        cause: org.bukkit.event.player.PlayerTeleportEvent.TeleportCause,
-        vararg teleportFlags: io.papermc.paper.entity.TeleportFlag,
-    ): java.util.concurrent.CompletableFuture<Boolean> {
-        teleport(location)
-        return java.util.concurrent.CompletableFuture
-            .completedFuture(true)
-    }
+    override fun isLeashed() = false
+
+    override fun getWidth() = 1.4
+
+    override fun getHeight() = 1.6
 }
 
 private class Pony(
@@ -165,11 +169,37 @@ private class Rig :
             .RegionServer()
     val server = MockBukkit.mock(regions)
     val world = QuietWorld().also { server.addWorld(it) }
+
+    init {
+        server.pluginManager.addPermission(Permission("manimals.animals", PermissionDefault.TRUE))
+    }
+
     val index = Index()
     val taming = FakeTaming(this)
     val animals = mutableMapOf<UUID, Pair<Pony, QuietHorse>>()
     val data = mutableMapOf<UUID, Any>()
     var now = 0L
+    var denied = false
+    var deniedZ: Int? = null
+
+    fun landing(player: Player) {
+        world.loadChunk(0, 0)
+        player.teleport(Location(world, 8.5, 100.0, 8.5))
+        for (x in 7..9) for (z in 9..11) world.getBlockAt(x, 99, z).type = Material.STONE
+    }
+
+    override fun protection(): ProtectionProvider =
+        object : ProtectionProvider {
+            override val id = NamespacedId.of("test")
+
+            override fun regions(location: Location) = emptySet<String>()
+
+            override fun allowed(
+                flag: String,
+                location: Location,
+                player: Player?,
+            ) = !denied && location.blockZ != deniedZ
+        }
 
     fun add(
         n: Long,
@@ -177,6 +207,7 @@ private class Rig :
     ): Pony {
         val id = UUID(1, n)
         val body = QuietHorse(server, UUID(2, n)).apply { location = Location(world, at, 100.0, 0.0) }
+        world.loadChunk(body.location.blockX shr 4, 0)
         server.registerEntity(body)
         return Pony(id).also { animals[id] = it to body }
     }
@@ -209,7 +240,29 @@ private class Rig :
 
     override fun ownerIndex(): OwnerIndex? = index.takeIf { indexAvailable }
 
-    override fun species(): Species = error("not used")
+    override fun species(): Species =
+        object : Species {
+            override fun all() = listOf(get(HORSE))
+
+            override fun get(id: NamespacedId) =
+                CompiledSpecies(
+                    id,
+                    "Horse",
+                    BodySpec.Vanilla(EntityType.HORSE),
+                    MovementClass.GROUND,
+                    emptyList(),
+                    emptyList(),
+                    emptyMap(),
+                    emptyMap(),
+                    emptySet(),
+                    emptyMap(),
+                    emptyMap(),
+                    breeds = emptyMap(),
+                    cosmeticSlots = emptyMap(),
+                    maxAttached = null,
+                    removedGoals = emptySet(),
+                )
+        }
 
     override fun spawner() = error("not used")
 
@@ -658,6 +711,7 @@ class OwnershipModuleTest {
         assertTrue(module.canImprint(player.uniqueId))
         assertTrue(rig.taming.tame(pony, player.uniqueId, "purchase", 80.0))
         assertEquals(pony.id, module.owned(player.uniqueId).single().id)
+        rig.landing(player)
         var result: Boolean? = null
         module.summon(pony.id, player) { result = it }
         assertEquals(true, result)
@@ -712,10 +766,120 @@ class OwnershipModuleTest {
     }
 
     @Test
-    fun `the whistle calls an owned animal by the index when the trust is high enough`() {
+    fun `a whistle never crosses worlds`() {
+        val rig = Rig()
+        val module = module(rig)
+        val owner = rig.server.addPlayer()
+        val pony = rig.add(1)
+        assertTrue(rig.taming.tame(pony, owner.uniqueId, "feeding", 100.0))
+        owner.teleport(rig.server.addSimpleWorld("other").spawnLocation)
+        val results = mutableListOf<Boolean>()
+        module.summon(pony.id, owner) { results += it }
+        assertEquals(listOf(false), results)
+        assertEquals(rig.world, rig.body(pony)?.world)
+    }
+
+    @Test
+    fun `a whistle respects a region veto and refuses an unsafe landing`() {
+        val rig = Rig()
+        val module = module(rig)
+        val owner = rig.server.addPlayer().apply { teleport(Location(rig.world, 8.0, 100.0, 8.0)) }
+        val pony = rig.add(1)
+        assertTrue(rig.taming.tame(pony, owner.uniqueId, "feeding", 100.0))
+        rig.denied = true
+        val results = mutableListOf<Boolean>()
+        module.summon(pony.id, owner) { results += it }
+        rig.denied = false
+        module.summon(pony.id, owner) { results += it }
+        assertEquals(listOf(false, false), results)
+        assertEquals(0.0, rig.body(pony)?.location?.x)
+    }
+
+    @Test
+    fun `every landing column must be local loaded inside the border and permitted`() {
+        val rig = Rig()
+        val module = module(rig)
+        val owner = rig.server.addPlayer().also(rig::landing)
+        val pony = rig.add(1, at = 5.0)
+        assertTrue(rig.taming.tame(pony, owner.uniqueId, "feeding", 100.0))
+        val results = mutableListOf<RecallResult>()
+        rig.deniedZ = 11
+        module.recall(pony.id, owner) { results += it }
+        rig.deniedZ = null
+        // WorldBorderMock treats size as the radius, putting the edge at z=11.
+        rig.world.worldBorder.setCenter(8.5, 5.0)
+        rig.world.worldBorder.size = 6.0
+        module.recall(pony.id, owner) { results += it }
+        rig.world.worldBorder.size = 100.0
+        rig.regions.foreignChunkX = 0
+        module.recall(pony.id, owner) { results += it }
+        rig.regions.foreignChunkX = null
+        owner.teleport(Location(rig.world, 16.5, 100.0, 8.5))
+        module.recall(pony.id, owner) { results += it }
+        assertEquals(listOf(RecallResult.REGION_DENIED) + List(3) { RecallResult.UNSAFE }, results)
+        assertFalse(rig.world.isChunkLoaded(1, 0))
+        assertEquals(5.0, rig.body(pony)?.location?.x)
+    }
+
+    @Test
+    fun `recall rechecks the exact landing and live bond after a cancellable event`() {
+        val rig = Rig()
+        val module = module(rig, "whistle: { range: 20, cooldown_ticks: 10 }")
+        val owner = rig.server.addPlayer()
+        rig.landing(owner)
+        val pony = rig.add(1)
+        assertTrue(rig.taming.tame(pony, owner.uniqueId, "feeding", 100.0))
+        val body = checkNotNull(rig.body(pony))
+        val initial = body.location
+        var action: (AnimalRecallEvent) -> Unit = { it.isCancelled = true }
+        rig.server.pluginManager.registerEvents(
+            object : Listener {
+                @EventHandler
+                fun recall(event: AnimalRecallEvent) = action(event)
+            },
+            MockBukkit.createMockPlugin(),
+        )
+
+        fun recall(): RecallResult {
+            val results = mutableListOf<RecallResult>()
+            module.recall(pony.id, owner) { results += it }
+            return results.single()
+        }
+        assertEquals(RecallResult.CANCELLED, recall())
+        action = { rig.denied = true }
+        assertEquals(RecallResult.REGION_DENIED, recall())
+        rig.denied = false
+        action = { owner.teleport(owner.location.add(1.0, 0.0, 0.0)) }
+        assertEquals(RecallResult.STALE, recall())
+        rig.landing(owner)
+        action = { rig.world.getBlockAt(8, 101, 10).type = Material.STONE }
+        assertEquals(RecallResult.UNSAFE, recall())
+        rig.landing(owner)
+        rig.world.getBlockAt(8, 101, 10).type = Material.AIR
+        action = { rig.taming.owners[pony.id] = UUID(9, 9) }
+        assertEquals(RecallResult.STALE, recall())
+        assertEquals(initial, body.location)
+        rig.taming.owners[pony.id] = owner.uniqueId
+        action = { assertEquals(RecallResult.BUSY, recall()) }
+        assertEquals(RecallResult.RECALLED, recall())
+        assertEquals(10.5, body.location.z)
+        assertEquals(owner.uniqueId, rig.index.get(pony.id)?.owner)
+        assertEquals(10.5, rig.index.get(pony.id)?.z)
+        assertEquals(RecallResult.COOLDOWN, recall())
+        rig.now += 10
+        rig.world.loadChunk(2, 0)
+        body.teleport(Location(rig.world, 40.0, 100.0, 0.0))
+        assertEquals(RecallResult.OUT_OF_RANGE, recall())
+        rig.animals.clear()
+        assertEquals(RecallResult.UNAVAILABLE, recall())
+        assertEquals(owner.uniqueId, rig.index.get(pony.id)?.owner)
+    }
+
+    @Test
+    fun `the whistle calls a loaded owned animal when the trust is high enough`() {
         val rig = Rig()
         val module = module(rig, "whistle: { trust: 50 }")
-        val owner = rig.server.addPlayer().apply { teleport(Location(rig.world, 10.0, 100.0, 10.0)) }
+        val owner = rig.server.addPlayer().also(rig::landing)
         val stranger = rig.server.addPlayer()
         val pony = rig.add(1, at = 100.0)
         val results = mutableListOf<Boolean>()
@@ -735,7 +899,7 @@ class OwnershipModuleTest {
         module.summon(pony.id, owner) { results += it }
         assertEquals(true, results.last())
         assertEquals(
-            10.0,
+            8.5,
             rig.animals
                 .getValue(pony.id)
                 .second.location.x,

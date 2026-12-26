@@ -6,6 +6,7 @@ import dev.roxandi.manimals.api.MAnimals
 import dev.roxandi.manimals.api.OwnedAnimal
 import dev.roxandi.manimals.api.Ownership
 import dev.roxandi.manimals.api.PetCommandResult
+import dev.roxandi.manimals.api.RecallResult
 import dev.roxandi.manimals.core.i18n.Localization
 import org.bukkit.Server
 import org.bukkit.command.CommandSender
@@ -75,10 +76,16 @@ internal class AnimalsCommand(
         val entry = pick(ownership.owned(sender.uniqueId), args[1]) ?: return text("animals.notOwned", sender)
         val name = label(entry)
         if (sub == "whistle") {
-            ownership.summon(entry.id, sender) { ok ->
+            ownership.recall(entry.id, sender) { result ->
+                val key =
+                    when (result) {
+                        RecallResult.RECALLED -> "animals.called"
+                        RecallResult.FAILED -> "animals.callFailed"
+                        else -> "animals.recall.${result.name.lowercase()}"
+                    }
                 sender.sendMessage(
                     net.kyori.adventure.text.minimessage.MiniMessage.miniMessage().deserialize(
-                        lang().line(if (ok) "animals.called" else "animals.callFailed", sender, mapOf("name" to name)),
+                        lang().line(key, sender, mapOf("name" to name)),
                     ),
                 )
             }

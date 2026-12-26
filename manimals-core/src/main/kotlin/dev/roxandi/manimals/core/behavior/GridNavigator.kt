@@ -72,6 +72,10 @@ internal class CarrierPaths(
         speed: Double,
     ) {
         if (mob.passengers.any { it is Player } || mob.isLeashed) return
+        if (!mob.canTarget(target)) {
+            mob.velocity = Vector()
+            return
+        }
         val animal = services.animals().get(mob) ?: return
         val spec = services.species().get(animal.species) ?: return
         val movement =

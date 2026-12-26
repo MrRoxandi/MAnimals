@@ -15,6 +15,7 @@ import dev.roxandi.manimals.api.MAnimals
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.OwnedAnimal
 import dev.roxandi.manimals.api.Ownership
+import dev.roxandi.manimals.api.RecallResult
 import dev.roxandi.manimals.api.Registries
 import dev.roxandi.manimals.api.ReproductionSpec
 import dev.roxandi.manimals.api.SimulationTurn
@@ -62,8 +63,9 @@ public class OwnershipModule(
     private val plugin: Plugin,
     private val dataFolder: Path? = null,
     private val log: (String) -> Unit = {},
-    private val schedule: (Location, () -> Unit) -> Unit = { _, task -> task() },
-    private val onEntity: (Entity, () -> Unit) -> Unit = { _, task -> task() },
+    // Keep the existing constructor signature; recall now requires both entities to be local.
+    @Suppress("UNUSED_PARAMETER") schedule: (Location, () -> Unit) -> Unit = { _, task -> task() },
+    @Suppress("UNUSED_PARAMETER") onEntity: (Entity, () -> Unit) -> Unit = { _, task -> task() },
     private val runAsync: (() -> Unit) -> Unit = { it() },
     private val isFood: (CompiledSpecies, ItemStack) -> Boolean = { spec, _ ->
         spec.needs.values.any { it.diet.isNotEmpty() }
@@ -76,6 +78,10 @@ public class OwnershipModule(
 
     @Volatile
     private var rules = OwnershipRules()
+
+    @Volatile
+    private var active = false
+    private val recalls = ManualRecall(services, this) { rules.takeIf { active } }
     private val groups = CopyOnWriteArrayList<AccessGroupProvider>()
     private val online = ConcurrentHashMap<UUID, OnlineAnimals>()
     private val hatchlings = ConcurrentHashMap<UUID, UUID>()
@@ -91,6 +97,7 @@ public class OwnershipModule(
 
     override fun onEnable(snapshot: ContentSnapshot) {
         readRules(snapshot)
+        active = true
         plugin.server.pluginManager.registerEvents(this, plugin)
         plugin.server.onlinePlayers.forEach { load(it.uniqueId) }
     }
@@ -98,6 +105,8 @@ public class OwnershipModule(
     override fun onReload(snapshot: ContentSnapshot) = readRules(snapshot)
 
     override fun onDisable() {
+        active = false
+        recalls.clear()
         HandlerList.unregisterAll(this as Listener)
         online.clear()
         hatchlings.clear()
@@ -202,57 +211,22 @@ public class OwnershipModule(
         animal: UUID,
         player: Player,
         done: (Boolean) -> Unit,
-    ) {
-        val cached = online[player.uniqueId]?.list()?.find { it.id == animal }
-        if (cached != null) return summon(cached, player, done)
-        val index = services.ownerIndex() ?: return done(false)
-        runAsync {
-            val entry = runCatching { index.get(animal) }.getOrNull()
-            onEntity(player) {
-                if (entry == null || !player.isOnline) done(false) else summon(entry, player, done)
-            }
-        }
-    }
+    ) = recall(animal, player) { done(it == RecallResult.RECALLED) }
 
-    private fun summon(
-        entry: OwnedAnimal,
-        player: Player,
-        done: (Boolean) -> Unit,
-    ) {
-        val world = entry.world?.let(plugin.server::getWorld) ?: return done(false)
-        val place = Location(world, entry.x, entry.y, entry.z)
-        val actor = player.uniqueId
-        val reply: (Boolean) -> Unit = { ok -> onEntity(player) { done(ok) } }
-        world.getChunkAtAsync(place).whenComplete { chunk, failure ->
-            if (failure != null || chunk == null) return@whenComplete reply(false)
-            onEntity(player) {
-                val destination = player.location
-                schedule(place) { summonFrom(chunk, entry.id, actor, destination, reply) }
-            }
-        }
-    }
-
-    private fun summonFrom(
-        chunk: Chunk,
+    @Suppress("TooGenericExceptionCaught")
+    override fun recall(
         animal: UUID,
-        actor: UUID,
-        destination: Location,
-        reply: (Boolean) -> Unit,
+        player: Player,
+        done: (RecallResult) -> Unit,
     ) {
-        val animals = services.animals()
-        val found =
-            animals.loaded(animal) ?: chunk.entities.firstNotNullOfOrNull {
-                animals.get(it)?.takeIf { candidate -> candidate.id == animal }
-            } ?: return reply(false)
-        val body = control.body(found) ?: return reply(false)
-        if (plugin.server.isOwnedByCurrentRegion(body) && can(found, actor, AccessRights.MANAGE) && whistles(found)) {
-            body.teleportAsync(destination).whenComplete { ok, _ ->
-                if (ok == true) onEntity(body) { savePosition(body) }
-                reply(ok == true)
+        val outcome =
+            try {
+                recalls.move(animal, player, ::savePosition)
+            } catch (failure: RuntimeException) {
+                log("MAnimals: recall of $animal failed: ${failure.message}")
+                RecallResult.FAILED
             }
-        } else {
-            reply(false)
-        }
+        done(outcome)
     }
 
     /** The nearest player must still be local and have a known free slot at hatch time. */
@@ -439,8 +413,6 @@ public class OwnershipModule(
         if (newOwner) index.put(entry) else index.position(entry)
         online[owner]?.put(entry, newOwner)
     }
-
-    private fun whistles(animal: Animal): Boolean = (services.taming()?.trust(animal) ?: 0.0) >= rules.whistleTrust
 
     private fun owner(animal: Animal): UUID? = services.taming()?.owner(animal)
 

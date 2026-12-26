@@ -3,6 +3,7 @@ package dev.roxandi.manimals.api
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.util.UUID
@@ -10,6 +11,24 @@ import java.util.UUID
 class OwnershipApiTest {
     private val entry =
         OwnedAnimal(UUID(1, 1), UUID(2, 2), NamespacedId.of("horse"), "Bella", UUID(3, 3), 1.0, 2.0, 3.0, 4)
+
+    @Test
+    fun `manual recall exposes immutable actor owner and destination and allows veto`() {
+        val animal =
+            object : Animal {
+                override val id = entry.id
+                override val species = entry.species
+            }
+        val actor = UUID(4, 4)
+        val event = AnimalRecallEvent(animal, entry.owner, actor, checkNotNull(entry.world), 1.0, 2.0, 3.0)
+        assertSame(AnimalRecallEvent.getHandlerList(), event.handlers)
+        assertEquals(entry.owner, event.owner)
+        assertEquals(actor, event.player)
+        assertEquals(entry.world, event.world)
+        assertEquals(listOf(1.0, 2.0, 3.0), listOf(event.x, event.y, event.z))
+        event.isCancelled = true
+        assertTrue(event.isCancelled)
+    }
 
     @Test
     fun `legacy indexes receive position writes through put`() {

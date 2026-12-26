@@ -11,6 +11,8 @@ internal data class OwnershipRules(
     val perChunk: Int = 0,
     val flushTicks: Long = 6_000,
     val whistleTrust: Double = 80.0,
+    val whistleRange: Double = 128.0,
+    val whistleCooldown: Long = 200,
     val nameLength: Int = 32,
 )
 

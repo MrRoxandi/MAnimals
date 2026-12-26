@@ -249,6 +249,7 @@ class BehaviorSensesTest {
         assertEquals(listOf("walk 0 7 1.0"), walk(4))
 
         val player = rig.mock.addPlayer()
+        rig.world.loadChunk(0, -1)
         player.teleport(body.location.add(0.0, 0.0, -5.0))
         (body as LivingEntityMock).simulateDamage(1.0, player)
         assertEquals(listOf("walk 0 -5 1.0"), walk(4))

@@ -143,7 +143,7 @@ internal class WorldSnapshotCollector(
             season = season?.season(world)?.lowercase(),
             temperature = season?.temperature(world, location),
             owner = bonded?.owner?.takeIf { owner != null },
-            ownerDistance = owner?.takeIf { it.local() && it.world == world }?.location?.distance(location),
+            ownerDistance = owner?.let { body.ownerTarget(it, guard) }?.at?.distance(location),
             trust = bonded?.trust ?: 0.0,
             regions = guard?.regions(location).orEmpty(),
             deniedFlags =

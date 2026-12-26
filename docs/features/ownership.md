@@ -22,7 +22,7 @@ Addons can supply other groups through `Ownership.addGroups`.
 | `/animals access <animal> add <player> [rights]` | Grants rights; `feed` without a list. |
 | `/animals access <animal> remove <player>` | Takes the access away. |
 | `/animals release <animal>` | The animal becomes wild; owner, access and name go, genes and journal stay. |
-| `/animals whistle <animal>` | Calls the animal to you, even from an unloaded chunk, if its trust is at least `whistle.trust`. |
+| `/animals whistle <animal>` | Calls a loaded animal to a safe spot beside you in the same world. |
 
 An animal is picked by its number in the list or by its name. `/animals` needs `manimals.animals` (everyone by default).
 
@@ -37,8 +37,28 @@ owners_index:
   flush: 5           # minutes between writes of the last position
 whistle:
   trust: 80
+  range: 128           # maximum distance in blocks, including height
+  cooldown_ticks: 200  # per animal after success; 0 disables the cooldown
 ```
 
 A player owns as many animals as the largest `manimals.limit.<n>` permission they have, or `limits.default`. Taming
 and births are refused when the limit of the player or of the chunk is reached. The database table `owners_index`
-holds the owner, species, name and last position of every owned animal; the whistle and `/animals` use it.
+holds the owner, species, name and last position of every owned animal for `/animals`.
+
+## Manual recall
+
+Put `whistle` in `modules/ownership.yaml` to override the defaults. Travel never recalls animals automatically.
+If the body is unloaded, move closer to its last known position and try again. A whistle never loads chunks,
+creates a replacement animal or removes an entry from the list. The cooldown resets on restart.
+
+Both you and the animal must be alive, out of vehicles and in the same world. Dismount any passengers
+and remove the lead first. The server checks [region flags](worldguard.md), the world border and four
+positions beside you at your feet's block height. Leave clear air over a solid, opaque floor across the
+animal's footprint. Aquatic species need water throughout that space.
+
+Add-ons can call `Ownership.recall(animalId, player, done)` on the player's thread. The caller needs
+`manimals.animals`, management rights and enough trust. The built-in service requires local access to
+both entities and the landing. It fires a cancellable `AnimalRecallEvent` with the owner and caller UUIDs
+and proposed coordinates, then rechecks the live bond, access, positions and landing. The callback
+receives a final `RecallResult` on the same thread and can run immediately. Only `RECALLED` means
+success. `Ownership.summon` keeps the boolean callback for existing callers.

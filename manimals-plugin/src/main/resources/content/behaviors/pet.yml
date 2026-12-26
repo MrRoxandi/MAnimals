@@ -10,6 +10,8 @@ regions:
       follow_owner:
         animation: walk
         goal: follow{target=owner, speed=${follow_speed}}
+        transitions:
+          - on: owner_unreachable -> ^stay
       stay:
         animation: idle
         goal: stop
