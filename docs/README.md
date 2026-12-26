@@ -2,6 +2,7 @@
 
 Start with the [installation steps](../README.md#quick-start), then check the
 [model requirements](features/models.md) and [admin commands](administration/commands.md).
+Before replacing a jar, follow [upgrade, backup and rollback](administration/upgrade.md).
 
 ## Add-ons
 

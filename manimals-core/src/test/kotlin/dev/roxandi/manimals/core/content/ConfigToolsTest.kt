@@ -108,6 +108,16 @@ class ConfigToolsTest {
         exportReference(root, registry)
         val reference = root.resolve("docs/dsl.md").readText()
         assertTrue("farm:peck" in reference && "animation" in reference && "name" in reference)
+        for ((word, status) in mapOf(
+            "farm:peck" to "supported",
+            "birth" to "reserved",
+            "owner_near" to "requires_module",
+            "crop" to "requires_provider",
+            "mount" to "requires_module",
+            "throw_rider" to "supported",
+        )) {
+            assertTrue(reference.lines().any { "`$word(" in it && status in it }, word)
+        }
     }
 
     @Test

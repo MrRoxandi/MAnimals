@@ -8,6 +8,7 @@ import dev.roxandi.quill.core.MapNode
 import dev.roxandi.quill.core.PackPatch
 import dev.roxandi.quill.core.RawNode
 import dev.roxandi.quill.core.ScalarNode
+import dev.roxandi.quill.core.ScalarType
 import dev.roxandi.quill.core.Severity
 import dev.roxandi.quill.core.SourcePos
 import dev.roxandi.quill.core.YamlLoader
@@ -33,6 +34,7 @@ internal data class PackInfo(
     val priority: Int,
     val enabled: Boolean,
     val missing: String? = null,
+    val strict: Boolean = false,
 )
 
 private class Pack(
@@ -74,13 +76,15 @@ private fun manifest(
             }.orEmpty()
     val priority = root["priority"]?.let { it.text().toIntOrNull() ?: invalid("invalid priority of $id") } ?: 0
     val requires = root["requires"].fields()
+    val plugins = (requires - "packs").mapKeys { it.key.lowercase() }.mapValues { it.value.text() }
+    val strict = strictWords(root["strict"], plugins["manimals"], diagnostics)
     val assets = root["assets"].fields().mapValues { it.value.text().removeSuffix("/") }
     if (assets.any { (key, path) -> key !in setOf("bettermodel", "craftengine") || !safePath(path) }) {
         invalid("invalid assets of $id")
     }
     return Pack(
-        PackInfo(id, version, authors, priority, enabled),
-        (requires - "packs").mapKeys { it.key.lowercase() }.mapValues { it.value.text() },
+        PackInfo(id, version, authors, priority, enabled, strict = strict),
+        plugins,
         requires["packs"].fields().mapValues { it.value.text() },
         assets,
         entries,
@@ -88,6 +92,18 @@ private fun manifest(
 }
 
 private val constraint = Regex("""(>=|<=|>|<|=)?(\d+(?:\.\d+)*)""")
+
+private fun strictWords(
+    flag: RawNode?,
+    requirement: String?,
+    diagnostics: MutableList<Diagnostic>,
+): Boolean {
+    if (flag != null && (flag !is ScalarNode || flag.type != ScalarType.BOOL)) {
+        diagnostics += Diagnostic(DiagnosticCode.WRONG_VALUE, "strict must be true or false", flag.pos)
+    }
+    val minimum = requirement?.removePrefix(">")?.removePrefix("=")
+    return (flag as? ScalarNode)?.value == "true" || (minimum != null && matches(minimum, ">=0.3.0"))
+}
 
 @Suppress("ReturnCount")
 private fun matches(
@@ -133,6 +149,23 @@ internal class ContentPacks(
     private val diagnostics: MutableList<Diagnostic>,
 ) {
     val info = linkedMapOf<String, PackInfo>()
+
+    fun checkWords() {
+        diagnostics.replaceAll { issue ->
+            val pack =
+                issue.pos.file
+                    .takeIf { it.startsWith("packs/") }
+                    ?.split('/')
+                    ?.get(1)
+            if (issue.code == DiagnosticCode.RESERVED_WORD && info[pack]?.strict == true) {
+                val hint = "use a supported word from /ma docs export"
+                Diagnostic(DiagnosticCode.UNKNOWN_ACTION, issue.message, issue.pos, hint)
+            } else {
+                issue
+            }
+        }
+    }
+
     val files = mutableListOf<ContentFile>()
     private val assets = mutableListOf<PackAsset>()
     private val models = mutableMapOf<String, String>()

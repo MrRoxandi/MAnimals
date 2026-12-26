@@ -8,12 +8,42 @@ command:
   noTarget: "MAnimals: посмотрите на животное или укажите id сущности"
   noBehavior: "MAnimals: у этого животного нет поведения"
   usage: |-
-    MAnimals: /ma <reload|validate|spawn|inspect|debug|behavior|time|pack|schema|docs|new|lang|preview>
+    MAnimals: /ma <reload|validate|spawn|inspect|debug|behavior|time|pack|schema|docs|new|lang|preview|cosmetic>
+    MAnimals: /ma doctor | /ma validate --profile [id] | /ma profile inspect <uuid> | /ma explain <uuid>
+    MAnimals: /ma population list | /ma population inspect|preview <район>
     MAnimals: /ma spawn <вид> [порода] [ген=значение…] [--at мир,x,y,z]
     MAnimals: /ma inspect [сущность] [--source <путь>]
     MAnimals: /ma debug <lod|tag>
     MAnimals: /ma behavior <trace|graph|set|emit>
     MAnimals: /ma time [множитель]
+  validationHint: "Сравните файлы с активными модулями и проверьте модели: /ma validate --profile."
+  population:
+    empty: "Нет активных районов. Проверьте populations/ и выполните /ma validate."
+    vanilla: "Ванильное тело работает без собственной модели."
+    confirmed: "Модель и набор ресурсов этого игрока готовы."
+    pack: "Укажите UUID общего набора в model_readiness.pack_id, перезагрузите настройки и отправьте набор."
+    READY: "Проверка пройдена. При появлении выбор по весам и условия могут отличаться."
+    SPAWNED: "Животное появилось."
+    UNKNOWN_AREA: "Район неизвестен. Проверьте /ma population list."
+    UNAVAILABLE: "Проверьте поток сервера, ревизию контента и сообщения о данных мира в журнале."
+    NO_WORLD: "Проверьте habitat.world и убедитесь, что мир запущен."
+    NO_VIEWER: "В радиусе активации нужен подходящий наблюдатель."
+    TOO_CLOSE: "Отойдите за пределы minimum-distance, оставаясь в радиусе активации."
+    UNLOADED: "Посетите район, чтобы загрузить все чанки под телом."
+    UNSAFE: "Проверьте опору, свободное место, границу мира и соседних существ."
+    CONDITIONS: "Сверьте биом, время и погоду с условиями района."
+    DENIED: "Проверьте ограничения на появление диких животных, вход и видимость."
+    BACKEND_UNAVAILABLE: "Для носителей включите совместимый BetterModel и проверьте успешную загрузку моделей."
+    MISSING_MODEL: "Установите нужные модели и текстуры в BetterModel и перезагрузите его."
+    VIEWER_UNCONFIRMED: "Проверьте pack_id и повторно отправьте общий набор. Игрок рядом должен успешно его загрузить."
+    AREA_FULL: "Проверьте цель, выгруженных животных и резерв района."
+    WORLD_FULL: "Проверьте количество тел во всех районах мира."
+    MODEL_LIMIT: "Проверьте лимит моделей мира и занятые места."
+    COOLDOWN: "Дождитесь nextAttempt по игровым тикам."
+    OVER_BUDGET: "Дождитесь завершения запросов на появление или расчётов симуляции."
+    REJECTED: "Проверьте отмену появления, готовность модели и изменения во время размещения."
+    PROTECTED: "Проверьте владельца, сохранённые данные, пассажиров и недавние взаимодействия."
+    RETIRED: "Животное покинуло популяцию и освободило место."
   tools:
     usage: "MAnimals: /ma schema export, /ma docs export, /ma new species <вид> --from <шаблон>, /ma lang extract, /ma preview [вид]"
     saved: "MAnimals: сохранено в {detail}"

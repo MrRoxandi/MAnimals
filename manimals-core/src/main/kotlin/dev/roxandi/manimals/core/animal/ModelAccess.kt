@@ -22,6 +22,7 @@ import org.bukkit.plugin.Plugin
 import java.util.UUID
 
 /** One publication for the backend and its client evidence, including callbacks from the model thread. */
+@Suppress("TooManyFunctions")
 internal class ModelAccess(
     private val plugin: Plugin,
     private val species: Species,
@@ -128,6 +129,12 @@ internal class ModelAccess(
         species: NamespacedId,
         breed: String?,
         viewer: UUID,
+    ): ModelStatus = diagnose(species, breed, viewer)
+
+    fun diagnose(
+        species: NamespacedId,
+        breed: String?,
+        viewer: UUID?,
     ): ModelStatus {
         val spec = this.species.get(species)
         if (spec == null || !spec.hasBreed(breed)) return ModelStatus.INVALID_SPECIES_OR_BREED
@@ -140,6 +147,11 @@ internal class ModelAccess(
     override fun check(
         animal: Animal,
         viewer: UUID,
+    ): ModelStatus = diagnose(animal, viewer)
+
+    fun diagnose(
+        animal: Animal,
+        viewer: UUID?,
     ): ModelStatus {
         val spec = species.get(animal.species)
         if (spec == null || !spec.hasBreed(animal.breed)) return ModelStatus.INVALID_SPECIES_OR_BREED
@@ -148,12 +160,13 @@ internal class ModelAccess(
 
     private fun check(
         spec: CompiledSpecies,
-        viewer: UUID,
+        viewer: UUID?,
         looks: List<Look>,
     ): ModelStatus {
         val before = state
         val issue = looks.firstNotNullOfOrNull(before.backend::missing)
-        val result = issue ?: pack(viewer)
+        val noViewer = if (before.pack == null) ModelStatus.PACK_UNCONFIGURED else ModelStatus.UNKNOWN
+        val result = issue ?: viewer?.let(::pack) ?: noViewer
         return when {
             before !== state || species.get(spec.id) !== spec -> ModelStatus.STALE
             spec.body is BodySpec.Vanilla && (result != ModelStatus.READY || !allReady) -> ModelStatus.VANILLA

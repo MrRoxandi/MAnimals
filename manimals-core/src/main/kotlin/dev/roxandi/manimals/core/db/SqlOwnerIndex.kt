@@ -27,13 +27,16 @@ private object Owners : Table("owners_index") {
 }
 
 /** The owners index in the table `owners_index`; writes are queued to [Database.writer] (R-OWN-05). */
+@Suppress("TooManyFunctions")
 public class SqlOwnerIndex(
     private val database: Database,
     private val log: (String) -> Unit = {},
 ) : OwnerIndex {
     private val recovery = database.ownerRecovery
     private val companions = SqlCompanions(database)
-    private val failed = mutableMapOf<UUID, OwnerChange>()
+    private val failed = java.util.concurrent.ConcurrentHashMap<UUID, OwnerChange>()
+
+    @Volatile
     private var recoveryFault: Throwable? = null
 
     @Volatile
@@ -48,6 +51,18 @@ public class SqlOwnerIndex(
     }
 
     override fun available(): Boolean = !unavailable && !database.writer.closed
+
+    // A normal read replays the journal. Diagnostics must never initiate that work.
+    internal fun evidence(id: UUID? = null): String {
+        val state =
+            when {
+                recoveryFault != null -> "RECOVERY_FAILED"
+                id != null && failed.containsKey(id) -> "STALE"
+                !available() -> "UNAVAILABLE"
+                else -> "AVAILABLE"
+            }
+        return "$state pending=${failed.size}"
+    }
 
     private fun disable(failure: Throwable) {
         unavailable = true
@@ -66,7 +81,7 @@ public class SqlOwnerIndex(
 
     private fun commit(change: OwnerChange) {
         val id = change.id
-        val replacing = id in failed
+        val replacing = failed.containsKey(id)
         // A crash between SQL commit and cleanup must only ever replay the newer change.
         if (replacing) recovery.save(change)
         runCatching {

@@ -82,6 +82,10 @@ permissions:
       manimals.admin.reload: true
       manimals.admin.grant: true
       manimals.admin.validate: true
+      manimals.admin.doctor: true
+      manimals.admin.profile: true
+      manimals.admin.population: true
+      manimals.admin.explain: true
       manimals.admin.cosmetic: true
       manimals.admin.pack: true
       manimals.admin.spawn: true
@@ -119,6 +123,18 @@ permissions:
     default: op
   manimals.admin.validate:
     description: Validate the content
+    default: op
+  manimals.admin.doctor:
+    description: Check active modules, providers and recovery status
+    default: op
+  manimals.admin.profile:
+    description: Inspect a loaded animal's profile
+    default: op
+  manimals.admin.population:
+    description: Inspect populations and preview admission
+    default: op
+  manimals.admin.explain:
+    description: Explain live behavior, ownership and presentation
     default: op
   manimals.admin.spawn:
     description: Spawn an animal

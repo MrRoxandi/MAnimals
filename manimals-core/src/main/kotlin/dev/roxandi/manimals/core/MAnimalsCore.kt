@@ -228,7 +228,7 @@ public class MAnimalsCore(
     /** The text for players, `/ma` and the behaviors use it. */
     public val localization: Localization get() = localizationValue
 
-    private val access =
+    internal val access =
         ModelAccess(plugin, speciesService) { (snapshot()?.simulation ?: SimulationSettings()).lod.simpleRadius }
 
     /** A new backend generation invalidates previous viewer evidence. Null while reloading. */
@@ -778,6 +778,10 @@ public class MAnimalsCore(
 
     /** The behavior of [entity], or null when it has none; `/ma behavior` uses it. */
     internal fun brainOf(entity: Entity): Brain? = behaviors.brain(entity)
+
+    internal fun diagnosticAnimal(id: UUID): Individual? = binder.diagnosticId(id)?.let(binder::loaded)
+
+    internal fun diagnosticBrain(id: UUID): Brain? = binder.activeBody(id)?.let(::brainOf)
 
     internal fun trackedAnimals(): Int = binder.tracked()
 

@@ -201,7 +201,9 @@ Restore the species under the same file name and run `/ma reload`, or re-enable 
 Frozen animals can still die. A cancelled death leaves the animal, its owner and its cargo intact. A confirmed
 death drops saved bag contents once, removes the animal from the owner's list and records the death when the
 health module and journal are available. Without a species there is no custom loot: vanilla bodies keep their
-usual drops, while carriers give no pig drops or experience. Restoring the species cannot revive a dead animal.
+usual drops. Carrier pig drops and experience are suppressed if the death is uncancelled at `HIGHEST`.
+If another listener later reinstates a cancelled death, MAnimals finalizes the death at `MONITOR`
+without changing loot there. Restoring the species cannot revive a dead animal.
 
 ## Animals in the world
 

@@ -11,6 +11,7 @@ Validation does not install assets. Use only packs you trust to supply model fil
 ```yaml
 id: sky
 version: 1.2.0
+strict: true
 authors: [Ada]
 priority: 10
 requires:
@@ -29,8 +30,14 @@ Run `/ma spawn sky:pony`. A server `species/pony.yml` still defines a separate `
 lowercase letters, digits, `_`, `-` or `.`. `manimals` and `.disabled` are reserved. Do not install
 two copies of the same pack.
 
+Use `strict: true` for new packs. A `requires.manimals` minimum of `0.3.0` or newer
+also enables strict checking automatically, including exact versions. Reserved behavior
+words in a compiled pack source or patch then prevent publication. Older packs without
+that requirement or opt-in and server files get a warning with the source position.
+The pack's own `version` is independent. Check `/ma docs export` before using a word.
+
 Packs use the usual `templates/`, `species/`, `breeds/`, `variants/`, `animations/`, `behaviors/`,
-`cosmetics/`, `tags/`, `lang/` and `curves.yml` layout. IDs are prefixed with the pack ID. Inside a
+`cosmetics/`, `tags/`, `lang/`, `profiles/`, `populations/` and `curves.yml` layout. IDs are prefixed with the pack ID. Inside a
 file, an explicit `id` can be local or qualified. Templates, animation profiles and [curves](curves.md)
 look up local names first, then global names. Use qualified references for pack-specific tags and
 language keys, e.g. `'#sky:grain'` and `sky:pony.name`. Expressions use the same allowlist as server files.

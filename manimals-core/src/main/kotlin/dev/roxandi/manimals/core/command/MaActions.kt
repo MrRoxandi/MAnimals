@@ -14,6 +14,7 @@ import org.bukkit.entity.Entity
 @Suppress("TooManyFunctions")
 internal interface MaActions {
     val tools: MaTools? get() = null
+    val diagnostics: MaDiagnostics? get() = null
 
     fun reload(): LoadReport
 
