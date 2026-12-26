@@ -30,7 +30,9 @@ simulation. Both files define `ambient`. Choose one; use the table's version for
 
 Run `/ma validate` to inspect the effective capabilities, then `/ma reload`.
 Installing a file does not activate a species, spawn bodies or convert existing
-animals. An addon selects the profile explicitly. A malformed profile rejects
+animals. Staff can select a profile with [the spawn command](../administration/commands.md#spawning),
+for example `/ma spawn cow holstein --profile farm` after installing the [dairy cow files](../features/farm.md#dairy-cow).
+Omitting `--profile` selects `legacy`. A malformed profile rejects
 the entire reload. Removing a file freezes its animals until the profile returns.
 Changing a profile to `ephemeral` also freezes bodies with saved ownership,
 cargo, equipment or breeding records. Restore a persistent profile to resume them.

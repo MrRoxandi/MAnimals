@@ -5,11 +5,11 @@
 1. Copy [cow.yml](../examples/optional/species/cow.yml) into `plugins/MAnimals/species/`
    and [farm.yml](../examples/optional/profiles/farm.yml) into `plugins/MAnimals/profiles/`.
    Keep any customizations. Run `/ma validate --profile farm`, then `/ma reload` if validation succeeds.
-2. To select the named `farm` profile, an addon calls
-   `services.spawner().spawnProfile(NamespacedId.of("cow"), pen, "farm")` on the pen's
-   location thread. Check the returned animal before using it. The profile enables needs,
+2. As staff, stand in the pen and run `/ma spawn cow holstein --profile farm`.
+   The [spawn command](../administration/commands.md#spawning) requires `manimals.admin.spawn`
+   or `manimals.admin`. The profile enables needs,
    genetics, health and products where the corresponding modules are active.
-3. As staff, check the animal with `/ma profile inspect <uuid>`. Try an empty bucket
+3. Use the returned UUID in `/ma profile inspect <uuid>` and check for `farm`. Try an empty bucket
    when milk is available. The recipe uses a vanilla cow body and can fall back to its native appearance.
 
 For a manual spawn with the server's `legacy` settings, use `/ma spawn cow holstein`.

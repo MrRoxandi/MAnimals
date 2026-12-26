@@ -84,6 +84,7 @@ internal class FakeActions(
         species: NamespacedId,
         breed: String?,
         genes: Map<String, Double>,
+        profile: String,
         at: Location,
         sender: CommandSender,
     ): List<String> {

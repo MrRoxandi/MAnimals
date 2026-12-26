@@ -39,8 +39,8 @@ Set area worlds, anchors and surfaces for your map. Run `/ma validate` before `/
   your provider and set `model_readiness.pack_id` to its UUID. A nearby player must load that
   pack successfully. Use `/ma population preview city_square` to check admission.
 - **Market:** `profiles/stray.yml` and `populations/market.yml`. The stray uses a native cat.
-- **Farm:** `species/cow.yml` and `profiles/farm.yml`. An addon selects `farm` through
-  `spawnProfile`. `/ma spawn cow` uses the server's `legacy` settings.
+- **Farm:** `species/cow.yml` and `profiles/farm.yml`. In the pen, run
+  `/ma spawn cow holstein --profile farm`. Omitting `--profile` selects `legacy`.
 
 **Upgrading from 0.2.0?** Stop the server and back up your worlds, database and full plugin
 folder together. Server YAML replaces bundled files at the same path. Compare edited files
@@ -58,7 +58,7 @@ Optional: CustomCrops, MarriageMaster, WorldGuard, RealisticSeasons, CraftEngine
 
 | Command | Permission | What it does |
 | --- | --- | --- |
-| `/ma spawn <species> [breed]` | `manimals.admin.spawn` | Spawns an animal |
+| `/ma spawn <species> [breed] [gene=value…] [--profile id] [--at world,x,y,z]` | `manimals.admin.spawn` | Spawns an animal with a loaded profile |
 | `/ma doctor` | `manimals.admin.doctor` | Checks live modules, providers, client pack and owner index |
 | `/ma explain <uuid>` | `manimals.admin.explain` | Shows live behavior and command handlers |
 | `/ma population preview <area>` | `manimals.admin.population` | Checks an area without spawning |

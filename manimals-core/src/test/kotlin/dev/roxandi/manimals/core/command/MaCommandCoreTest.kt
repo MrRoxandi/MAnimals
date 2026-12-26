@@ -262,7 +262,45 @@ class MaCommandCoreTest {
     fun `spawn writes the gene it is given`() {
         val body = spawn()
         val animal = checkNotNull(core.animals().get(body) as? dev.roxandi.manimals.core.animal.Individual)
+        assertEquals("legacy", animal.profile.id)
         assertEquals(0.3, (animal.genes["speed"] as Gene.Number).value, 1e-9)
+    }
+
+    @Test
+    fun `spawn selects a loaded profile alongside a breed and console location`() {
+        val profiles = root.resolve("profiles").createDirectories()
+        profiles.resolve("field.yml").writeText("capabilities: {behavior: true}")
+        root.resolve("species/horse.yml").writeText("$SPECIES\nbreeds: {arab: {name: Arab}}")
+        assertFalse(core.reload().failed)
+        val commands = MaCommands(core, server)
+        val line = "spawn horse arab --profile field --at ${world.name},2,5,3"
+        assertTrue("manimals.admin.spawn" in commands.handle(server.addPlayer(), line).single())
+        val reply = commands.handle(server.consoleSender, line).single()
+        assertTrue("spawned" in reply, reply)
+        val body = world.entities.filterIsInstance<Horse>().single()
+        assertEquals(Location(world, 2.0, 5.0, 3.0), body.location)
+        val animal = checkNotNull(core.animals().get(body))
+        assertEquals("field", animal.profile.id)
+        assertEquals("arab", animal.breed)
+    }
+
+    @Test
+    fun `missing duplicate and unknown spawn profiles never fall back to legacy`() {
+        val commands = MaCommands(core, server)
+        val at = "--at ${world.name},2,5,3"
+        val invalid =
+            listOf(
+                "$at --profile",
+                "--profile $at legacy",
+                "--profile legacy $at --profile legacy",
+                "$at --profile absent",
+                "$at --profile bad:id!",
+            )
+        for (args in invalid) {
+            val reply = commands.handle(server.consoleSender, "spawn horse $args").single()
+            assertTrue("--profile" in reply, reply)
+            assertTrue(world.entities.none { it is Horse }, args)
+        }
     }
 
     @Test

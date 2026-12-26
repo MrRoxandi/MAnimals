@@ -34,7 +34,8 @@ to an unversioned file, saving the original in `.backup/`. It does not merge mis
 
 - Run `/ma validate` and check the replacement lines. For each `lang/en.yml` and `lang/ru.yml`
   replacement, compare the corresponding `content/lang/` file. Merge missing entries such as
-  `pets.empty` and `command.population.NO_WORLD`, keeping the placeholders intact.
+  `pets.empty`, `command.population.NO_WORLD` and `command.spawn.profile`, keeping the placeholders intact.
+  Include `[--profile id]` in `command.usage` and `command.spawn.usage`.
   Review the `collection` messages for the new menu in both languages.
   Update custom help text as needed. A key missing from every selected language is shown literally.
 - Compare `species/cat.yml`, `behaviors/house_cat.yml`, `behaviors/pet.yml` and inherited

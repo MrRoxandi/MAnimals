@@ -41,6 +41,7 @@ internal interface MaActions {
         species: NamespacedId,
         breed: String?,
         genes: Map<String, Double>,
+        profile: String,
         at: Location,
         sender: CommandSender,
     ): List<String>
