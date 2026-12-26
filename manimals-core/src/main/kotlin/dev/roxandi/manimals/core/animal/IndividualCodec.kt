@@ -40,6 +40,8 @@ private val TRAITS = key("traits")
 internal val Entity.hasIndividual: Boolean
     get() = persistentDataContainer.has(INDIVIDUAL)
 
+internal fun Entity.clearIndividual() = persistentDataContainer.remove(INDIVIDUAL)
+
 /** Rewrites the data of one format version into the next, in place. */
 public typealias IndividualMigration = (PersistentDataContainer) -> Unit
 

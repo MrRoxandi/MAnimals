@@ -193,9 +193,14 @@ without either it keeps the vanilla drops of its body. The reason of every death
 [Death and drops](../features/death.md).
 
 ## Removing a species
-Animals of a species that is no longer in the content are frozen: they stay in the world as vanilla entities (carriers
-stay invisible), their data is kept, their time stops, and the server log has a warning. Restore the species file and run `/ma reload` to bring them back.
-Keep the file name: renaming it makes a different species.
+When a species disappears, its animals freeze and the server logs a warning. Their simulation stops, but the
+vanilla bodies stay in the world (carriers stay invisible). Surviving animals keep their data across chunk unloads.
+Restore the species under the same file name and run `/ma reload`, or re-enable its [pack](packs.md), to resume them.
+
+Frozen animals can still die. A cancelled death leaves the animal, its owner and its cargo intact. A confirmed
+death drops saved bag contents once, removes the animal from the owner's list and records the death when the
+health module and journal are available. Without a species there is no custom loot: vanilla bodies keep their
+usual drops, while carriers give no pig drops or experience. Restoring the species cannot revive a dead animal.
 
 ## Animals in the world
 

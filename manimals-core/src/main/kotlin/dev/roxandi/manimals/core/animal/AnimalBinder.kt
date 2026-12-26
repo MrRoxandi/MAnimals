@@ -244,23 +244,71 @@ public class AnimalBinder(
         animal.save(codec, now)
     }
 
+    /** Read a frozen or as yet unbound body without running catch-up during a cancellable event. */
+    internal fun deathData(entity: Entity): Individual? {
+        if (scheduler.independentRegions && !scheduler.owns(entity)) return null
+        val animal = find(entity)
+        val data = if (animal == null) reader.read(entity) else animal.takeUnless { it.finished }?.at(clock.tick)
+        return data?.activeData(enabled)
+    }
+
     /** Tells the modules that the animal of [entity] died, so that they drop what they keep for it. */
     public fun forget(entity: Entity) {
         val animal = find(entity) ?: return
-        if (animal.finished) return
+        finishDeath(entity, animal.data.id) {}
+    }
+
+    internal fun finishDeath(
+        entity: Entity,
+        id: UUID,
+        publish: () -> Unit,
+    ) {
+        val animal = find(entity) ?: bindForDeath(entity, id) ?: return
+        if (animal.finished || animal.data.id != id || byId[id] !== animal) return
+        // Claim before calling listeners: they may trigger another death, and still need access to module data.
         animal.finished = true
-        animal.brain?.let { behaviors?.detach(it) }
-        animal.brain = null
-        val data = animal.at(clock.tick)
-        modules().forEach { it.onForget(data) }
-        byId.remove(data.id, animal)
-        onDeath(entity)
+        try {
+            publish()
+        } finally {
+            animal.brain?.let { closing(id, "detach behavior") { behaviors?.detach(it) } }
+            val data = animal.at(clock.tick)
+            modules().forEach { module -> closing(id, "notify ${module.id} of death") { module.onForget(data) } }
+            // A corpse can remain in the world after the event. Never rebind its old bags or owner.
+            entity.clearIndividual()
+            live.remove(entity.uniqueId, animal)
+            byId.remove(id, animal)
+            changes.add(entity.uniqueId)
+            onDeath(entity)
+        }
+    }
+
+    private fun bindForDeath(
+        entity: Entity,
+        id: UUID,
+    ): LiveAnimal? {
+        val data = reader.read(entity)?.takeIf { it.id == id } ?: return null
+        val animal = LiveAnimal(entity, data, clock.tick, serverTick)
+        return when {
+            byId.putIfAbsent(id, animal) != null -> {
+                null
+            }
+
+            live.putIfAbsent(entity.uniqueId, animal) == null -> {
+                animal
+            }
+
+            else -> {
+                byId.remove(id, animal)
+                null
+            }
+        }
     }
 
     /** Saves the animal of [entity] and forgets it. Call it on the thread of the entity. */
     public fun release(entity: Entity) {
         val animal = find(entity) ?: return
         checkpoint(animal)
+        if (animal.finished) return
         animal.finished = true
         animal.brain?.let { behaviors?.detach(it) }
         live.remove(entity.uniqueId, animal)
@@ -285,7 +333,7 @@ public class AnimalBinder(
         queue.clear()
     }
 
-    // A failing model provider or codec must not prevent other animals from being saved.
+    // One failing hook must not interrupt the remaining cleanup.
     @Suppress("TooGenericExceptionCaught")
     private inline fun closing(
         id: UUID,
@@ -295,7 +343,7 @@ public class AnimalBinder(
         try {
             task()
         } catch (failure: RuntimeException) {
-            log("MAnimals: could not $action for $id during shutdown: $failure")
+            log("MAnimals: could not $action for $id: $failure")
         }
     }
 
