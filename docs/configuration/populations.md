@@ -51,10 +51,13 @@ for every animal you want on the ground.
 Use the same world limits in every file for the world. The model limit counts
 carriers and potentially modeled vanilla animals even during native fallback.
 Lowering a limit stops further admissions. The coordinator leaves existing
-bodies alone. The server services at most one admission per tick across all
-areas and API requests, with at most four candidate probes. Each area gets a
-turn in rotation. Only one request per area can wait for that turn. A full
-simulation budget, queued work or overdue turns pause admission. These are work limits;
+bodies alone. Returning residents and new admissions share one turn per server
+tick. Returning residents take priority, including during startup and when
+missing content becomes available again. Their bodies stay in the world while
+they wait. `metrics().pending` includes these wakeups. A full simulation budget,
+queued simulation work or overdue turns pause both wakeups and admissions.
+New admissions rotate through the areas, probing up to four candidates per
+turn. Only one request per area can wait for that turn. These are work limits;
 the time spent by a provider or listener can vary.
 
 Checks include `manimals-wild-spawn`, profile spawn, entry and visibility
@@ -69,8 +72,8 @@ it does not guarantee that the spawn point is out of sight.
 
 For a **vanilla** body only, add a top-level `convert: [NATURAL]`, `[SPAWNER]`
 or both. Each world, entity type and reason must identify exactly one area.
-The native spawn must be on an anchor. The coordinator checks the uncancelled
-spawn again in its admission turn. It binds the original body in place with
+The native spawn must be on an anchor to enter the queue. The coordinator
+checks the location and cancellation again in its turn. It binds the original body in place with
 its native UUID and spawn reason. Custom spawns, existing individuals, marked,
 named, ridden, leashed, equipped or tamed bodies are excluded. A refused
 conversion leaves the vanilla body with its provider.
@@ -79,7 +82,9 @@ conversion leaves the vanilla body with its provider.
 
 Only admitted individuals occupy slots. The world stores each slot under
 `manimals:population/<animal UUID>` with its body UUID, area, anchor, model
-reservation and source. Back up the entire world including its data and
+reservation, source, group and species. Model reservations follow the resident
+species across area changes. Older slots reserve a model until their body
+returns and supplies the species. Back up the entire world including its data and
 entities together. Unload and freeze keep the reservation. A confirmed
 death, retirement or explicit promotion to a persistent profile releases it.
 Missing or mismatched bodies stay reserved to prevent duplicate creation.

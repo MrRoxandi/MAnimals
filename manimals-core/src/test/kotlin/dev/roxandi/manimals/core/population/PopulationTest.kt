@@ -1,20 +1,29 @@
 package dev.roxandi.manimals.core.population
 
+import com.destroystokyo.paper.event.entity.EntityAddToWorldEvent
+import com.destroystokyo.paper.event.entity.EntityRemoveFromWorldEvent
+import dev.roxandi.manimals.api.AnimalMaterialized
 import dev.roxandi.manimals.api.AnimalSpawnRequest
 import dev.roxandi.manimals.api.PopulationReason
 import dev.roxandi.manimals.api.ProfileAction
+import dev.roxandi.manimals.core.MAnimalsCore
 import dev.roxandi.manimals.core.animal.AnimalBinder
 import dev.roxandi.manimals.core.animal.SpawnerFixture
 import dev.roxandi.manimals.core.content.exportSchemas
 import dev.roxandi.manimals.testkit.FakeModelBackend
 import net.kyori.adventure.text.Component
 import org.bukkit.Material
+import org.bukkit.NamespacedKey
+import org.bukkit.damage.DamageSource
+import org.bukkit.damage.DamageType
 import org.bukkit.entity.Horse
 import org.bukkit.event.EventHandler
 import org.bukkit.event.Listener
 import org.bukkit.event.entity.CreatureSpawnEvent
+import org.bukkit.event.entity.EntityDeathEvent
 import org.bukkit.event.player.PlayerResourcePackStatusEvent
 import org.bukkit.event.player.PlayerResourcePackStatusEvent.Status
+import org.bukkit.persistence.PersistentDataType
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
@@ -24,14 +33,15 @@ import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import java.util.UUID
 import kotlin.io.path.createParentDirectories
+import kotlin.io.path.deleteExisting
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
 
-class PopulationTest : SpawnerFixture() {
-    private val service get() = core.populations()
-    private val world get() = location.world
-    private val file get() = root.resolve("populations/plaza.yml").createParentDirectories()
-    private val yaml get() =
+abstract class PopulationFixture : SpawnerFixture() {
+    protected val service get() = core.populations()
+    protected val world get() = location.world
+    protected val file get() = root.resolve("populations/plaza.yml").createParentDirectories()
+    protected val yaml get() =
         """
         profile: ambient
         species: manimals:horse
@@ -53,7 +63,7 @@ class PopulationTest : SpawnerFixture() {
           respawn-delay: 2t
         """.trimIndent()
 
-    private fun configure(text: String = yaml) {
+    protected fun configure(text: String = yaml) {
         val profile = root.resolve("profiles/ambient.yml").createParentDirectories()
         profile.writeText("lifecycle: ephemeral\ncapabilities: {}")
         file.writeText(text)
@@ -62,11 +72,13 @@ class PopulationTest : SpawnerFixture() {
         world.time = 1000
     }
 
-    private fun floor() {
+    protected fun floor() {
         world.loadChunk(1, 0)
         for (x in 22..30) for (z in 6..10) world.getBlockAt(x, 4, z).type = Material.STONE
     }
+}
 
+class PopulationTest : PopulationFixture() {
     @Test
     fun `population schema and atomic validation`() {
         configure()
@@ -140,6 +152,10 @@ class PopulationTest : SpawnerFixture() {
             core.runServerTick()
             assertEquals(PopulationReason.AREA_FULL, service.preview("plaza"))
             bodies.forEach(binder::bind)
+            assertEquals(0, service.inspect("plaza")?.active)
+            core.runServerTick()
+            assertEquals(1, service.inspect("plaza")?.active)
+            repeat(4) { core.runServerTick() }
             assertEquals(2, service.inspect("plaza")?.active)
             assertEquals(ids.toSet(), service.flock(ids.last()).toSet())
         }
@@ -155,6 +171,195 @@ class PopulationTest : SpawnerFixture() {
         binder.forget(bodies.last())
         assertEquals(0, service.inspect("plaza")?.worldOccupied)
         assertTrue(world.persistentDataContainer.keys.none { it.key.startsWith("population/") })
+    }
+
+    private fun residents(): List<Horse> {
+        configure(yaml.replace("1..2", "2..2"))
+        floor()
+        mock.addPlayer().teleport(location)
+        repeat(10) { core.runServerTick() }
+        return world.entities.filterIsInstance<Horse>().also { assertEquals(2, it.size) }
+    }
+
+    private fun budget(count: Int) {
+        root.resolve("config.yml").writeText("simulation: {budget: {max_animals: $count}}")
+        assertFalse(core.reload().failed)
+    }
+
+    @Test
+    fun `returning residents wait before materialization even on lookup and reload while legacy binds immediately`() {
+        val bodies = residents()
+        val binder = core.animals() as AnimalBinder
+        val permanent = spawn()
+        val legacy = checkNotNull(binder.bodyOf(permanent))
+        val events = mutableListOf<UUID>()
+        mock.pluginManager.registerEvents(
+            object : Listener {
+                @EventHandler
+                fun bound(event: AnimalMaterialized) {
+                    events.add(event.id)
+                }
+            },
+            plugin,
+        )
+        (bodies + legacy).forEach(binder::release)
+        budget(0)
+        repeat(2) {
+            bodies.forEach { body ->
+                EntityAddToWorldEvent(body, world).callEvent()
+                binder.get(body)
+            }
+        }
+        binder.bind(legacy)
+        budget(0)
+        repeat(4) { core.runServerTick() }
+        assertEquals(listOf(permanent.id), events)
+        assertEquals(2, service.metrics().pending)
+        assertEquals(2, service.inspect("plaza")?.dormant)
+        assertTrue(bodies.all { it.isValid })
+        budget(64)
+        assertEquals(0, service.inspect("plaza")?.active)
+        core.runServerTick()
+        assertEquals(1, service.inspect("plaza")?.active)
+        repeat(8) { core.runServerTick() }
+        assertEquals(3, events.distinct().size)
+        assertEquals(2, service.inspect("plaza")?.active)
+        assertEquals(0, service.metrics().pending)
+    }
+
+    @Test
+    fun `a legacy turn consuming the last simulation slot holds the returning batch`() {
+        val bodies = residents()
+        val binder = core.animals() as AnimalBinder
+        bodies.forEach(binder::release)
+        budget(1)
+        spawn()
+        bodies.forEach(binder::bind)
+        core.runServerTick()
+        assertEquals(1, binder.lastServed)
+        assertTrue(service.metrics().degraded)
+        assertEquals(2, service.metrics().pending)
+        assertEquals(0, service.inspect("plaza")?.active)
+        budget(64)
+        core.runServerTick()
+        assertEquals(1, service.inspect("plaza")?.active)
+    }
+
+    @Test
+    fun `old slots reserve conservatively until the returning body proves its species`() {
+        val bodies = residents()
+        val pdc = world.persistentDataContainer
+        val key = NamespacedKey("manimals", "population/${checkNotNull(core.animals().get(bodies.first())).id}")
+        val value = checkNotNull(pdc.get(key, PersistentDataType.STRING))
+        pdc.set(key, PersistentDataType.STRING, value.lines().take(6).joinToString("\n"))
+        core.onDisable()
+        cores.remove(core)
+        core = MAnimalsCore(plugin, root, goals = { _, _ -> }) { logs += it }.also { cores += it }
+        core.onLoad(emptyList())
+        core.onEnable()
+        assertEquals(1, service.inspect("plaza")?.worldModels)
+        repeat(5) { core.runServerTick() }
+        assertEquals(0, service.inspect("plaza")?.worldModels)
+        assertEquals("manimals:horse", pdc.get(key, PersistentDataType.STRING)?.substringAfterLast('\n'))
+    }
+
+    @Test
+    fun `restoring a missing profile after a cold bind cannot skip the thaw budget`() {
+        val bodies = residents()
+        val binder = core.animals() as AnimalBinder
+        bodies.forEach(binder::release)
+        file.deleteExisting()
+        root.resolve("profiles/ambient.yml").deleteExisting()
+        budget(0)
+        bodies.forEach(binder::bind)
+        configure()
+        repeat(3) { core.runServerTick() }
+        assertEquals(0, service.inspect("plaza")?.active)
+        assertEquals(2, service.metrics().pending)
+        budget(64)
+        core.runServerTick()
+        assertEquals(1, service.inspect("plaza")?.active)
+    }
+
+    @Test
+    fun `startup and thaw share the wake budget even with the area removed`() {
+        val bodies = residents()
+        core.onDisable()
+        cores.remove(core)
+        file.deleteExisting()
+        root.resolve("config.yml").writeText("simulation: {budget: {max_animals: 0}}")
+        core = MAnimalsCore(plugin, root, goals = { _, _ -> }) { logs += it }.also { cores += it }
+        core.onLoad(emptyList())
+        core.onEnable()
+        assertEquals(0, core.trackedAnimals())
+        assertEquals(2, service.metrics().pending)
+        budget(64)
+        core.runServerTick()
+        assertEquals(1, core.trackedAnimals())
+        repeat(6) { core.runServerTick() }
+        assertEquals(2, core.trackedAnimals())
+        val species = root.resolve("species/horse.yml")
+        val original = species.readText()
+        species.deleteExisting()
+        budget(0)
+        species.writeText(original)
+        budget(0)
+        assertEquals(2, service.metrics().pending)
+        assertTrue(bodies.all { it.isValid })
+        budget(64)
+        core.runServerTick()
+        assertEquals(1, service.metrics().pending)
+        repeat(5) { core.runServerTick() }
+        assertEquals(0, service.metrics().pending)
+    }
+
+    @Test
+    fun `remove and death invalidate pending restores before the next admission turn`() {
+        val bodies = residents()
+        val binder = core.animals() as AnimalBinder
+        bodies.forEach(binder::release)
+        bodies.forEach(binder::bind)
+        assertEquals(2, service.metrics().pending)
+        EntityRemoveFromWorldEvent(bodies.first(), world).callEvent()
+        val source = DamageSource.builder(DamageType.GENERIC).build()
+        EntityDeathEvent(bodies.last(), source, mutableListOf(), 0).callEvent()
+        assertEquals(0, service.metrics().pending)
+        assertEquals(1, service.inspect("plaza")?.dormant)
+        repeat(6) { core.runServerTick() }
+        assertEquals(0, core.trackedAnimals())
+    }
+
+    @Test
+    fun `forgetting an unbound resident cancels its pending restore`() {
+        val body = residents().first()
+        val binder = core.animals() as AnimalBinder
+        binder.release(body)
+        binder.bind(body)
+        assertEquals(1, service.metrics().pending)
+        binder.forget(body)
+        assertEquals(0, service.metrics().pending)
+        core.runServerTick()
+        assertNull(binder.get(body))
+        assertEquals(1, service.inspect("plaza")?.worldOccupied)
+    }
+
+    @Test
+    fun `wake and new placement share one turn even when a request is already waiting`() {
+        configure()
+        floor()
+        mock.addPlayer().teleport(location)
+        core.runServerTick()
+        val body = world.entities.filterIsInstance<Horse>().single()
+        val binder = core.animals() as AnimalBinder
+        binder.release(body)
+        binder.bind(body)
+        val request = service.spawnPopulation("plaza").toCompletableFuture()
+        core.runServerTick()
+        assertEquals(1, core.trackedAnimals())
+        assertFalse(request.isDone)
+        repeat(6) { core.runServerTick() }
+        assertTrue(request.isDone)
+        assertEquals(2, core.trackedAnimals())
     }
 
     @Test
@@ -173,6 +378,63 @@ class PopulationTest : SpawnerFixture() {
         assertEquals(PopulationReason.MODEL_LIMIT, service.preview("plaza"))
     }
 
+    @Test
+    fun `resident species hold model slots after removal and reassignment of their area`() {
+        val bodies = residents()
+        (core.animals() as AnimalBinder).release(bodies.first())
+        val source = root.resolve("species/horse.yml")
+        val original = source.readText()
+        root.resolve("species/pony.yml").writeText(original)
+        val modeled = original + "\nmodel: { stages: { adult: { model: horse_model } } }"
+        source.writeText(modeled)
+        root.resolve("species/mare.yml").writeText(modeled)
+        file.deleteExisting()
+        val larger = yaml.replace("max-per-world: 2", "max-per-world: 4") + "\n  max-models-per-world: 2"
+        file.resolveSibling("park.yml").writeText(larger.replace("horse", "mare"))
+        repeat(2) {
+            assertFalse(core.reload().failed)
+            assertEquals(2, service.inspect("park")?.worldModels)
+            assertEquals(PopulationReason.MODEL_LIMIT, service.preview("park"))
+            file.writeText(larger.replace("horse", "pony"))
+        }
+    }
+
+    @Test
+    fun `promotion during admission preserves the next singleton group delay`() {
+        configure(yaml.replace("1..2", "1..1"))
+        floor()
+        mock.addPlayer().teleport(location)
+        core.runServerTick()
+        val first = checkNotNull(core.animals().get(world.entities.filterIsInstance<Horse>().single()))
+        var promoted = false
+        mock.pluginManager.registerEvents(
+            object : Listener {
+                @EventHandler
+                fun before(event: AnimalSpawnRequest) {
+                    if (!promoted) promoted = core.profiles().change(first, "legacy")
+                }
+            },
+            plugin,
+        )
+        repeat(2) { core.runServerTick() }
+        assertTrue(promoted)
+        assertEquals(PopulationReason.COOLDOWN, service.preview("plaza"))
+        val binder = core.animals() as AnimalBinder
+        checkNotNull(binder.bodyOf(first)).teleport(location.clone().add(100.0, 0.0, 0.0))
+        repeat(2) { core.runServerTick() }
+        val view = checkNotNull(service.inspect("plaza"))
+        assertEquals(2, view.active)
+        assertEquals(view.evaluatedAt + 2, view.nextAttempt)
+        val ids =
+            world.entities
+                .filterIsInstance<Horse>()
+                .mapNotNull { binder.get(it)?.id }
+                .filter { it != first.id }
+        ids.forEach { assertEquals(listOf(it), service.flock(it)) }
+    }
+}
+
+class PlacementTest : PopulationFixture() {
     @Test
     fun `zero wakeups and invalid limits cannot accidentally create an animal`() {
         root.resolve("config.yml").writeText("simulation: {budget: {max_animals: 0}}")
@@ -472,6 +734,39 @@ class PopulationTest : SpawnerFixture() {
             "active=${view.active}, pending=${metrics.pending}, retired=${metrics.retired}, last=${view.reason}",
         )
         assertEquals(1, service.inspect("plaza")?.active)
+    }
+
+    @Test
+    fun `remote vanilla spawns cannot consume a turn for a local conversion or automatic placement`() {
+        configure("${yaml.replace("1..2", "2..2")}\nconvert: [NATURAL]")
+        floor()
+        mock.addPlayer().teleport(location)
+        val reason = CreatureSpawnEvent.SpawnReason.NATURAL
+        val remote = world.spawn(location.clone().add(100.0, 0.0, 0.0), Horse::class.java, reason) {}
+        assertEquals(0, service.metrics().pending)
+        val local = world.spawn(location.clone().add(24.5, 0.0, 8.5), Horse::class.java, reason) {}
+        core.runServerTick()
+        assertNotNull(core.animals().get(local))
+        repeat(6) {
+            CreatureSpawnEvent(remote, reason).callEvent()
+            core.runServerTick()
+        }
+        assertNull(core.animals().get(remote))
+        assertEquals(2, service.inspect("plaza")?.active)
+    }
+
+    @Test
+    fun `a vanilla candidate that moved off the anchor stays native`() {
+        configure("$yaml\nconvert: [NATURAL]")
+        floor()
+        mock.addPlayer().teleport(location)
+        val at = location.clone().add(24.5, 0.0, 8.5)
+        val native = world.spawn(at, Horse::class.java, CreatureSpawnEvent.SpawnReason.NATURAL) {}
+        assertEquals(1, service.metrics().pending)
+        native.teleport(location)
+        core.runServerTick()
+        assertNull(core.animals().get(native))
+        assertEquals(0, core.trackedAnimals())
     }
 
     @Test

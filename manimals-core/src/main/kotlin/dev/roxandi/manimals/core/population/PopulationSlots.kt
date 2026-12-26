@@ -6,7 +6,9 @@ import dev.roxandi.manimals.api.AnimalLifecycle
 import dev.roxandi.manimals.api.AnimalMaterialized
 import dev.roxandi.manimals.api.AnimalProfileChanged
 import dev.roxandi.manimals.api.DematerializationCause
+import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.core.animal.AnimalBinder
+import dev.roxandi.manimals.core.animal.ResidentWakeups
 import dev.roxandi.manimals.core.behavior.MAX_FLOCK_SIZE
 import org.bukkit.NamespacedKey
 import org.bukkit.Server
@@ -19,7 +21,8 @@ import org.bukkit.persistence.PersistentDataType
 import java.util.UUID
 
 private const val PREFIX = "population/"
-private const val FIELDS = 6
+private const val LEGACY_FIELDS = 6
+private const val FIELDS = 7
 private const val GROUP_INDEX = 5
 
 internal class Slot(
@@ -31,6 +34,7 @@ internal class Slot(
     val model: Boolean,
     val source: String,
     val group: UUID,
+    var species: NamespacedId?,
 ) {
     val key = NamespacedKey("manimals", "$PREFIX$id")
     var pending = false
@@ -46,19 +50,21 @@ internal class PopulationSlots(
     private val changed: (String) -> Unit,
 ) : Listener {
     val all = mutableMapOf<UUID, Slot>()
+    val wakeups = ResidentWakeups(::release) { id, body -> all[id]?.body == body.uniqueId }
     private val active = linkedMapOf<UUID, Slot>()
     private val blocked = mutableSetOf<String>()
     private val byArea = mutableMapOf<Pair<String, String>, Int>()
     private val awake = mutableMapOf<Pair<String, String>, Int>()
     private val bodies = mutableMapOf<String, Int>()
     private val models = mutableMapOf<String, Int>()
-    private var modeled = emptySet<String>()
+    private var modeled = emptyMap<NamespacedId, Boolean>()
     private val groups = mutableMapOf<UUID, MutableSet<UUID>>()
 
-    private fun Slot.needsModel() = model || area in modeled
+    // Older slots have no species until the matching body returns. Reserve conservatively.
+    private fun Slot.needsModel() = species?.let { modeled[it] ?: model } ?: true
 
-    fun configureModels(areas: Set<String>) {
-        modeled = areas
+    fun configureModels(species: Map<NamespacedId, Boolean>) {
+        modeled = species
         models.clear()
         for (slot in all.values) if (slot.needsModel()) models.merge(slot.world, 1, Int::plus)
     }
@@ -109,7 +115,8 @@ internal class PopulationSlots(
         world: World,
     ) {
         track(slot)
-        val value = listOf(slot.body, slot.area, slot.anchor, slot.model, slot.source, slot.group).joinToString("\n")
+        val fields = listOf(slot.body, slot.area, slot.anchor, slot.model, slot.source, slot.group, slot.species)
+        val value = fields.joinToString("\n")
         world.persistentDataContainer.set(slot.key, PersistentDataType.STRING, value)
     }
 
@@ -123,11 +130,12 @@ internal class PopulationSlots(
             runCatching {
                 val id = UUID.fromString(key.key.removePrefix(PREFIX))
                 val fields = checkNotNull(data.get(key, PersistentDataType.STRING)).split('\n')
-                require(fields.size == FIELDS)
+                require(fields.size == FIELDS || fields.size == LEGACY_FIELDS)
                 val (body, area, anchor, model, source) = fields
                 val group = UUID.fromString(fields[GROUP_INDEX])
                 val bodyId = UUID.fromString(body)
-                track(Slot(id, bodyId, world.name, area, anchor, model.toBooleanStrict(), source, group))
+                val species = if (fields.size == FIELDS) checkNotNull(NamespacedId.parse(fields.last())) else null
+                track(Slot(id, bodyId, world.name, area, anchor, model.toBooleanStrict(), source, group, species))
             }.onFailure { blocked.add(world.name) }
         }
     }
@@ -135,7 +143,10 @@ internal class PopulationSlots(
     @EventHandler(ignoreCancelled = true, priority = org.bukkit.event.EventPriority.MONITOR)
     fun unloaded(event: WorldUnloadEvent) {
         val name = event.world.name
-        all.values.filter { it.world == name }.forEach { groups.remove(it.group) }
+        all.values.filter { it.world == name }.forEach {
+            wakeups.discard(it.body)
+            groups.remove(it.group)
+        }
         all.values.removeIf { it.world == name }
         active.values.removeIf { it.world == name }
         blocked.remove(name)
@@ -159,7 +170,13 @@ internal class PopulationSlots(
     @EventHandler
     fun bound(event: AnimalMaterialized) {
         val slot = all[event.id] ?: return
-        if (slot.body == event.bodyId) activate(slot)
+        if (slot.body != event.bodyId) return
+        if (slot.species == null) {
+            slot.species = event.species
+            if (!slot.needsModel()) models.merge(slot.world, -1, Int::plus)
+            server.getWorld(slot.world)?.let { admit(slot, it) }
+        }
+        activate(slot)
     }
 
     @EventHandler
@@ -173,6 +190,7 @@ internal class PopulationSlots(
 
     private fun release(id: UUID) {
         val slot = all.remove(id) ?: return
+        wakeups.discard(slot.body)
         deactivate(id)
         groups.computeIfPresent(slot.group) { _, ids -> ids.also { it.remove(id) }.takeIf { it.isNotEmpty() } }
         byArea.computeIfPresent(slot.world to slot.area) { _, n -> (n - 1).takeIf { it > 0 } }

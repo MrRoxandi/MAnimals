@@ -658,6 +658,47 @@ internal class AnimalAppearanceTest : BinderFixture() {
 
 internal class AnimalBinderTest : BinderFixture() {
     @Test
+    fun `a resident with ordinary module state waits but a saved ownership section stays frozen`() {
+        val body = ambientBody()
+        unload(body)
+        val original = saved(body)
+        val section = body.persistentDataContainer.adapterContext.newPersistentDataContainer()
+        val wakes = ResidentWakeups { _, _ -> true }
+        binder.wakeups = wakes
+        codec.write(body.persistentDataContainer, original.copy(sections = mapOf(recorder.id to section)))
+        add(body)
+        assertEquals(1, wakes.size)
+        binder.release(body)
+        val ownership = NamespacedId.of("ownership")
+        codec.write(body.persistentDataContainer, original.copy(sections = mapOf(ownership to section)))
+        add(body)
+        assertEquals(0, wakes.size)
+        assertNull(binder.loaded(original.id))
+        assertEquals(1, binder.tracked())
+    }
+
+    @Test
+    fun `a queued restore cannot bind a replacement individual or defer its legacy profile`() {
+        val body = spawn()
+        unload(body)
+        val original = saved(body)
+        val ambient = AnimalProfile("ambient", lifecycle = AnimalLifecycle.EPHEMERAL)
+        codec.write(body.persistentDataContainer, original.copy(profile = ambient))
+        val wakes = ResidentWakeups { _, _ -> true }
+        binder.wakeups = wakes
+        add(body)
+        assertEquals(1, wakes.size)
+        assertNull(binder.loaded(original.id))
+        val replacement = original.copy(id = UUID.randomUUID())
+        codec.write(body.persistentDataContainer, replacement)
+        wakes.runOne()
+        assertEquals(0, binder.tracked())
+        add(body)
+        assertEquals(replacement.id, binder.loaded(replacement.id)?.id)
+        assertEquals(0, wakes.size)
+    }
+
+    @Test
     fun `removal in a materialization hook cannot reverse events or leave a later cache active`() {
         val spawned = checkNotNull(spawner.spawnBody(HORSE, location, null, emptyMap()))
         val body = spawned.body
