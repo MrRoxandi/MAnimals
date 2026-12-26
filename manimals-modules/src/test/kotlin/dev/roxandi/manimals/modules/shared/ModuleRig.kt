@@ -181,6 +181,10 @@ internal open class ModuleRig :
     var ownerBound = false
     var skinOwner: UUID? = null
     val skinned = mutableListOf<String?>()
+    var now = 0L
+
+    override fun gameTick(): Long = now
+
     var bodyOf: Mob? = null
     var enabledIds: Set<String> = emptySet()
     var stages: List<dev.roxandi.manimals.api.StageSpec> = emptyList()

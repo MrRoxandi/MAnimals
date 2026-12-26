@@ -176,7 +176,8 @@ class MaCommandCoreTest {
         executor.executeCommand(sender, "ma time 2").join()
         executor.executeCommand(sender, "ma schema export").join()
         assertTrue(root.resolve(".schema/species.json").exists())
-        assertTrue("command-trust" in root.resolve(".schema/profiles.json").readText())
+        val schema = root.resolve(".schema/profiles.json").readText()
+        assertTrue(listOf("command-trust", "pet", "play").all { "\"$it\"" in schema })
         for (line in listOf("doctor", "validate --profile legacy", "population list")) {
             executor.executeCommand(sender, "ma $line").join()
         }

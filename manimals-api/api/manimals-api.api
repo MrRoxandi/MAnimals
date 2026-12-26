@@ -2605,7 +2605,12 @@ public abstract interface class dev/roxandi/manimals/api/Skins {
 	public abstract fun available (Ldev/roxandi/manimals/api/Animal;Lorg/bukkit/entity/Player;)Ljava/util/Set;
 	public abstract fun grant (Ldev/roxandi/manimals/api/Animal;Ljava/lang/String;)Z
 	public abstract fun grant-qI9Gb_Y (Lorg/bukkit/entity/Player;Ljava/lang/String;Ljava/lang/String;)Z
+	public fun grantUntil (Ldev/roxandi/manimals/api/Animal;Ljava/lang/String;J)Z
 	public abstract fun set (Ldev/roxandi/manimals/api/Animal;Lorg/bukkit/entity/Player;Ljava/lang/String;)Ljava/lang/String;
+}
+
+public final class dev/roxandi/manimals/api/Skins$DefaultImpls {
+	public static fun grantUntil (Ldev/roxandi/manimals/api/Skins;Ldev/roxandi/manimals/api/Animal;Ljava/lang/String;J)Z
 }
 
 public final class dev/roxandi/manimals/api/SpawnCause : java/lang/Enum {

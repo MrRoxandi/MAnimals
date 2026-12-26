@@ -45,6 +45,42 @@ class SkinsModuleTest {
     private val pinto = CompiledSkin("pinto", null)
 
     @Test
+    @Tag("R-SKIN-02")
+    fun `temporary grant survives until expiry and never shortens a permanent grant`() {
+        val rig = rig(black, pinto)
+        val module = module(rig)
+        val player = rig.server.addPlayer()
+        assertFalse(module.grantUntil(rig.pony, "missing", 3))
+        assertFalse(module.grantUntil(rig.pony, "black", 0))
+        assertTrue(module.grantUntil(rig.pony, "black", 3))
+        assertTrue(module.grantUntil(rig.pony, "black", 1))
+        assertTrue(module.grantUntil(rig.pony, "pinto", 1))
+        assertTrue(module.grant(rig.pony, "pinto"))
+        assertNull(module.set(rig.pony, player, "black"))
+        rig.now = 2
+        module.onSimulate(turn(rig.pony))
+        assertEquals(setOf("pinto", "black"), module.available(rig.pony, player))
+        rig.now = 3
+        assertEquals(setOf("pinto"), module.available(rig.pony, player))
+        module.onSimulate(turn(rig.pony))
+        assertEquals(listOf("black", null), rig.skinned)
+    }
+
+    @Test
+    fun `a player who owns the coat keeps it when the animal trial ends`() {
+        val rig = rig(black)
+        val module = module(rig)
+        val player = rig.server.addPlayer()
+        rig.skinOwner = player.uniqueId
+        assertTrue(module.grantUntil(rig.pony, "black", 1))
+        assertNull(module.set(rig.pony, player, "black"))
+        assertTrue(module.grant(player, HORSE, "black"))
+        rig.now = 1
+        module.onMaterialize(rig.pony)
+        assertEquals(listOf("black"), rig.skinned)
+    }
+
+    @Test
     fun `disabling skins hides previous grants and blocks new ones`() {
         val rig = rig(black, pinto)
         val module = module(rig)

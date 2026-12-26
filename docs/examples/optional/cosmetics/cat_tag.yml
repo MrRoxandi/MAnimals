@@ -1,0 +1,4 @@
+items: [minecraft:name_tag]
+slot: tag
+render:
+  species: {cat: {mode: part, part: tag/brass}}

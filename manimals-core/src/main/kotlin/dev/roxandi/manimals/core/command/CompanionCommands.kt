@@ -58,7 +58,7 @@ internal class CompanionCommands(
                 val current = sender !is Player || (sender.isOnline && server.getPlayer(sender.uniqueId) === sender)
                 current && sender.hasPermission("manimals.admin.grant") && actor?.current() != false
             }
-        report(sender, actor, stage)
+        report(sender, actor, stage, "manimals.admin.grant")
         return null
     }
 
@@ -82,7 +82,7 @@ internal class CompanionCommands(
                             "pets.line",
                             "id" to it.id.toString(),
                             "species" to it.species.value,
-                            "status" to it.status.name,
+                            "status" to core.localization.line("collection.${it.status.name.lowercase()}", player),
                         )
                     }
                 }
@@ -103,9 +103,9 @@ internal class CompanionCommands(
             if (!player.hasPermission("manimals.starter")) return "ownership.denied"
             val stage =
                 pets.grantIf(player, NamespacedId.of("cat"), DEFAULT_PROFILE, "starter:${player.uniqueId}") {
-                    player.hasPermission("manimals.starter")
+                    player.hasPermission("manimals.starter") && player.hasPermission("manimals.animals")
                 }
-            report(player, actor, stage)
+            report(player, actor, stage, "manimals.starter")
             return null
         }
         val raw = args.getOrNull(1)?.takeIf { it.length == ID_LENGTH } ?: return "pets.usage"
@@ -141,10 +141,12 @@ internal class CompanionCommands(
         sender: CommandSender,
         actor: ActorSession?,
         stage: CompletionStage<CompanionResult>,
+        permission: String = "manimals.animals",
     ) {
         stage.thenAccept { result ->
             deliver(sender) {
-                if (actor?.current() == false) return@deliver
+                if (actor?.current() == false || !sender.hasPermission(permission)) return@deliver
+                if (permission == "manimals.starter" && !sender.hasPermission("manimals.animals")) return@deliver
                 val recall = result.recall
                 val key =
                     when (recall) {

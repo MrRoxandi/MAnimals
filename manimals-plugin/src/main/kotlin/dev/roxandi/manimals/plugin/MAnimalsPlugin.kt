@@ -2,8 +2,10 @@ package dev.roxandi.manimals.plugin
 
 import dev.roxandi.manimals.adapter.bettermodel.BetterModelBackend
 import dev.roxandi.manimals.adapter.bettermodel.onBetterModelReload
+import dev.roxandi.manimals.adapter.inventory.AnimalCard
 import dev.roxandi.manimals.api.MAnimals
 import dev.roxandi.manimals.api.ModelStatus
+import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.core.MAnimalsCore
 import dev.roxandi.manimals.core.animal.Individual
 import dev.roxandi.manimals.core.command.MaCommands
@@ -80,16 +82,22 @@ internal fun commands(
 ): MaCommands {
     val builtin = core.storage() as? StorageModule
     if (builtin != null) core.isStoring = builtin.isStoring
-    return MaCommands(core, server) { animal, player, done ->
-        val storage = core.storage()
-        if (storage is StorageModule && animal is Individual) {
-            storage.storeAsync(animal, player, {
-                (core.animals().loaded(animal.id) as? Individual)?.copy(loadedTicks = 0)
-            }) { ok -> core.scheduler.runOnEntity(player) { done(ok) } }
-        } else {
-            done(storage?.store(animal, player) != null)
+    val router =
+        MaCommands(core, server) { animal, player, done ->
+            val storage = core.storage()
+            if (storage is StorageModule && animal is Individual) {
+                storage.storeAsync(animal, player, {
+                    (core.animals().loaded(animal.id) as? Individual)?.copy(loadedTicks = 0)
+                }) { ok -> core.scheduler.runOnEntity(player) { done(ok) } }
+            } else {
+                done(storage?.store(animal, player) != null)
+            }
         }
+    router.openCollection = { player ->
+        val card = core.modules().get(NamespacedId.of("adapter/inventory")) as? AnimalCard
+        card?.openCollection(player) == true
     }
+    return router
 }
 
 /** The Cloud manager and the commands, filled by the bootstrap and by [MAnimalsPlugin]. */

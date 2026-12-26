@@ -39,6 +39,7 @@ import org.bukkit.entity.Mob
 import org.bukkit.entity.Player
 import org.bukkit.inventory.ItemStack
 import java.util.UUID
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentLinkedQueue
 
 // The random streams of an animal for its behavior and for its goals.
@@ -57,7 +58,9 @@ private const val FULL_SATISFACTION = 100.0
 // Server ticks between two looks at the `when` conditions of a full-detail animal (R-SIM-01).
 private const val CONDITION_TICKS = 5L
 
-private class CommandTicket : PetCommandResult.Accepted(UUID.randomUUID()) {
+internal class CommandTicket : PetCommandResult.Accepted(UUID.randomUUID()) {
+    val finished = CompletableFuture<PetCommandExecution>()
+
     @Volatile
     override var execution = PetCommandExecution.PENDING
 }
@@ -202,6 +205,7 @@ internal class Brain(
             completed.player,
             ticket.execution,
         ).callEvent()
+        ticket.finished.complete(ticket.execution)
     }
 
     private val runtime =

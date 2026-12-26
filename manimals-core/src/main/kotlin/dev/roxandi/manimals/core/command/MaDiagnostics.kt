@@ -1,12 +1,12 @@
 package dev.roxandi.manimals.core.command
 
 import dev.roxandi.manimals.api.ModelStatus
-import dev.roxandi.manimals.api.PetCommands
 import dev.roxandi.manimals.api.PopulationReason
 import dev.roxandi.manimals.api.PopulationView
 import dev.roxandi.manimals.core.MAnimalsCore
 import dev.roxandi.manimals.core.animal.CoreIdentities
 import dev.roxandi.manimals.core.content.LoadReport
+import dev.roxandi.manimals.core.content.commandNames
 import dev.roxandi.manimals.core.content.contentId
 import dev.roxandi.manimals.core.content.summary
 import dev.roxandi.manimals.core.db.SqlOwnerIndex
@@ -132,7 +132,7 @@ internal class MaDiagnostics(
             val brain = core.diagnosticBrain(data.id)
             val state = brain?.snapshot()?.regions?.mapValues { it.value.lastOrNull()?.path }
             add("species=${source?.pos} behavior=${source?.get("behavior")?.pos} active=$state")
-            val handlers = PetCommands.ALL.filter { brain?.handlesCommand(it) == true }
+            val handlers = profile.commandNames().filter { brain?.handlesCommand(it) == true }
             add("pet=${profile.allows("pet")} live handlers=$handlers (before access and trust checks)")
             add("live owner=${core.taming()?.owner(data)} trust=${core.taming()?.trust(data)}")
             add(index(data.id))

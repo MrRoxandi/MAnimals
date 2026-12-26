@@ -56,6 +56,7 @@ class BuiltinContentTest {
             val texts = Localization.of(published.files)
             assertEquals(setOf("command.denied"), texts.keys("en"))
             assertEquals(texts.keys("en"), texts.keys("ru"))
+            assertEquals(texts.keys("en"), plugin.core.localization.keys("en"))
             val migrated = custom.replace("command:", "config-version: 1\ncommand:")
             overrides.forEach { assertEquals(migrated, it.readText()) }
             val active = commands.handle(plugin.server.consoleSender, "validate")
@@ -95,6 +96,36 @@ class BuiltinContentTest {
                     assertTrue("\n  manimals.admin.$sub:" in manifest)
                 }
             }
+        }
+    }
+
+    @Test
+    @Tag("validateContent")
+    fun `starter reacts to affection and play and pigeons share alarm then return to their roost`() {
+        withContent(includeExamples = false) { snapshot ->
+            val world = SimWorld(seed = 5)
+            val cat = world.add("cat", behavior(snapshot, "cat"), animalValues())
+            val pigeon = world.add("bird", behavior(snapshot, "pigeon"), animalValues())
+
+            fun fire(
+                id: String,
+                event: String,
+                name: String,
+            ) = world.tick(mapOf(id to listOf(BehaviorEvent(event, mapOf("name" to name)))))
+            fire("cat", "command", "pet")
+            assertEquals("activity/purr", cat.runtime.activePath("activity"))
+            fire("cat", "command", "play")
+            assertEquals("activity/play", cat.runtime.activePath("activity"))
+            world.tick(mapOf("bird" to listOf(BehaviorEvent("player_near", mapOf("r" to 3.0)))))
+            assertEquals("activity/alarm", pigeon.runtime.activePath("activity"))
+            world.ticks(2)
+            assertEquals("activity/launch", pigeon.runtime.activePath("activity"))
+            fire("bird", "marker", "liftoff")
+            assertEquals("activity/flee", pigeon.runtime.activePath("activity"))
+            world.ticks(61)
+            assertEquals("activity/return", pigeon.runtime.activePath("activity"))
+            fire("bird", "signal", "depart")
+            assertEquals("activity/launch", pigeon.runtime.activePath("activity"))
         }
     }
 

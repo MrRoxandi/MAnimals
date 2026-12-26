@@ -257,8 +257,10 @@ internal abstract class CompanionFixture : CompanionBodies {
             },
             plugin,
         )
-        enable()
+        startCore()
     }
+
+    protected open fun startCore() = enable()
 
     protected fun enable(extra: (MAnimalsCore) -> List<AnimalModule> = { emptyList() }) {
         core = MAnimalsCore(plugin, goals = GoalController { _, _ -> }, effects = NoEffects)

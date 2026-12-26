@@ -20,6 +20,7 @@ import dev.roxandi.manimals.engine.config.closest
 import dev.roxandi.quill.core.SchemaRegistry
 
 private val ROOT = setOf("id", "lifecycle", "capabilities", "policies", "species")
+private val PROFILE_COMMANDS = PetCommands.ALL.toSet() + setOf("pet", "play")
 private val POLICIES =
     setOf(
         "damage",
@@ -41,6 +42,9 @@ internal val persistentCapabilities = setOf("taming", "ownership", "storage", "b
 
 internal fun NamespacedId.key() = value.removePrefix("manimals:")
 
+internal fun AnimalProfile.commandNames(): List<String> =
+    PROFILE_COMMANDS.filter { it in PetCommands.ALL || it in commandTrust }
+
 private inline fun <reified T : Enum<T>> choices() =
     enumValues<T>().associateBy { it.name.lowercase().replace('_', '-') }
 
@@ -57,7 +61,7 @@ internal fun SchemaRegistry.registerAnimalProfiles() {
             key("offline-simulation", choice("simulate", "paused"))
             key("summon", choice("disabled", "same-world-safe"))
             key("whistle-trust", decimal())
-            key("command-trust") { PetCommands.ALL.forEach { key(it, decimal()) } }
+            key("command-trust") { PROFILE_COMMANDS.forEach { key(it, decimal()) } }
             key("start-trust", decimal())
             key("max-active-per-owner", int())
             key("departure", choice("stay", "dismiss"))
@@ -183,7 +187,7 @@ internal class ProfileCompiler(
         val policy = section(root, "policies")
         val commands = policy?.let { section(it, "command-trust") }
         checkKeys(policy, POLICIES)
-        checkKeys(commands, PetCommands.ALL.toSet())
+        checkKeys(commands, PROFILE_COMMANDS)
         val recall = option(policy?.get("summon"), "disabled", "same-world-safe")
         validate(root, requested, lifecycle, policy, recall)
         val base =

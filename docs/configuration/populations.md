@@ -15,10 +15,46 @@ and admission returns `UNAVAILABLE`.
 2. Set `habitat.world` to the exact world name. Replace every anchor with the
    coordinates of an air block just above a solid floor. Specify the floor
    materials under `surfaces`. Leave space around each landing.
-3. For the bundled pigeon prepare the [models and client pack](../features/models.md)
-   and set `model_readiness.pack_id`. A vanilla species can run without BetterModel.
-4. Run `/ma validate`, then `/ma reload`. Visit in clear daylight, between
+3. The pigeon species and `birds/pigeon` animation profile are built in. Its
+   four [model files](../models/) are optional assets. Install `pigeon_rock.bbmodel`,
+   `pigeon_silver.bbmodel`, `pigeon_fantail.bbmodel` and `pigeon_pied.bbmodel`
+   together in `plugins/BetterModel/models/`. Run `/bettermodel reload`. Build
+   the [client pack](../features/models.md#client-pack) and set `model_readiness.pack_id`
+   in `config.yml` to the actual distributed UUID. Use a fresh UUID on changes.
+4. Run `/ma validate`, then `/ma reload`. Send the pack through your provider
+   and resend it after each BetterModel reload. Wait for a nearby player's
+   successful load of that exact UUID. Visit in clear daylight, between
    12 and 48 blocks from the points. The destination chunks must already be loaded.
+
+Approach a group. A passerby within three blocks or a group within six can
+startle a bird. It signals `depart` to `@flock{r=12}`. Watch for launch
+(`liftoff` at tick 4, timeout at 10), flight, return to its own safe roost
+and the landing animation. Ground pecking uses `contact` at tick 6 and
+leaves food intact. Night and weather changes trigger a return. A transport
+addon can call `services.control().emit(bird, "signal", mapOf("name" to "transport"))`
+on the animal thread to raise the alarm; use `"noise"` to request a return.
+These signals require an external source. On upgraded servers, check any
+`behaviors/dove.yml` override for the alarm, launch and return handlers;
+keep the marker and timeout and merge `move_to{target=roost}` with failure exits.
+
+### Add a market and a farm
+
+Keep the [starter cat](../features/companions.md) active. Copy the
+[stray profile](../examples/optional/profiles/stray.yml) and
+[market area](../examples/optional/populations/market.yml) to the same
+directories as the square examples. Adjust the world and awning anchor.
+The market admits one safe, adoptable native cat. Use `/animals adopt <id>`
+within six blocks with a free active slot. An addon can get the animal ID
+from `services.animals().get(entity)?.id`. Adoption keeps the same individual.
+
+For livestock, install the [farm profile](../examples/optional/profiles/farm.yml)
+and [cow](../examples/optional/species/cow.yml) under `profiles/` and `species/`.
+Back up existing files and merge customizations by hand. Validate and reload.
+On the pen's location thread, use
+`services.spawner().spawnProfile(NamespacedId.of("cow"), pen, "farm")`.
+This cow has genes, health, needs and bucket milk. Unload and revisit the
+chunks: the cat, resident pigeon and cow should keep their IDs and roles.
+Installing these examples does not convert your existing animals.
 
 ## Area settings
 
