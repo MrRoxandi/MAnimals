@@ -1,9 +1,11 @@
 package dev.roxandi.manimals.core.behavior
 
 import dev.roxandi.manimals.api.BehaviorStateType
+import dev.roxandi.manimals.api.BehaviorStatus
 import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.Herd
 import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.api.NavigationLimits
 import dev.roxandi.manimals.api.PetCommandExecution
 import dev.roxandi.manimals.api.Registry
 import dev.roxandi.manimals.api.providers.CropProvider
@@ -15,6 +17,7 @@ import dev.roxandi.manimals.core.animal.Individual
 import dev.roxandi.manimals.core.content.Tags
 import dev.roxandi.manimals.core.feeding.Feeding
 import dev.roxandi.manimals.core.placeholder.UnknownPlaceholders
+import dev.roxandi.manimals.core.population.PopulationDirector
 import dev.roxandi.manimals.core.scheduler.AnimalScheduler
 import dev.roxandi.manimals.core.stations.Stations
 import dev.roxandi.manimals.engine.behavior.BehaviorEvent
@@ -61,6 +64,8 @@ public class Behaviors(
     private val log: (String) -> Unit,
 ) {
     private val brains = ConcurrentHashMap<UUID, Brain>()
+    private val simplified = linkedSetOf<Brain>()
+    private val steering = setOf("wander", "follow", "flee", "move_to")
 
     private val warned = ConcurrentHashMap.newKeySet<String>()
 
@@ -105,6 +110,14 @@ public class Behaviors(
 
     internal fun brain(entity: Entity): Brain? = brains[entity.uniqueId]?.takeIf { it.body === entity }
 
+    internal fun population(
+        director: PopulationDirector,
+        paths: CarrierPaths,
+    ) {
+        targeters.population = director
+        targeters.paths = paths
+    }
+
     /** How many behaviors run now; a test uses it to see that a cancelled spawn has none. */
     internal fun running(): Int = brains.size
 
@@ -132,6 +145,8 @@ public class Behaviors(
             return null
         }
         if (old != null) {
+            if (!scheduler.independentRegions) simplified.remove(old)
+            if (old.carrier && old.movement != null) effects.halt(body)
             old.animal = animal
             old.species = species
             old.rebind(behavior)
@@ -167,8 +182,9 @@ public class Behaviors(
         if (!brains.remove(brain.body.uniqueId, brain)) return
         flocks.remove(brain)
         brain.revision++
+        if (!scheduler.independentRegions) simplified.remove(brain)
+        if ((brain.carrier && brain.movement != null) || brain.homeOrder != null) effects.halt(brain.body)
         brain.finishCommand(PetCommandExecution.FAILED_STALE)
-        if (brain.homeOrder != null) effects.halt(brain.body)
         brain.coded.keys
             .toList()
             .forEach { applier.leave(brain, it) }
@@ -185,6 +201,7 @@ public class Behaviors(
         brain.revision++
         if (!awake) {
             brain.homeOrder = null
+            if (!scheduler.independentRegions) simplified.remove(brain)
             brain.finishCommand(PetCommandExecution.FAILED_STALE)
             applier.interruptFollow(brain)
             effects.halt(brain.body)
@@ -200,7 +217,8 @@ public class Behaviors(
         if (!brain.awake || brains[brain.body.uniqueId] !== brain) return
         flocks.index(brain)
         brain.fullDetail = full
-        if (brain.carrier) applier.move(brain)
+        if (full && !scheduler.independentRegions) simplified.remove(brain)
+        if (brain.carrier && brain !in simplified) applier.move(brain)
         if (brain.deciding || brain.decidedAt == clock.tick) return
         brain.decidedAt = clock.tick
         brain.deciding = true
@@ -214,6 +232,26 @@ public class Behaviors(
             brain.deciding = false
             warn("MAnimals: cannot prepare behavior of ${brain.species.id}: $e")
         }
+    }
+
+    // Crowd decisions can be a second apart. Revalidate each steering step at server cadence.
+    internal fun steerSimple(active: (UUID) -> Boolean) {
+        for (brain in simplified.take(NavigationLimits.STEPS)) {
+            if (!simplified.remove(brain) || !brain.steering()) continue
+            simplified.add(brain)
+            if (active(brain.animal.id)) applier.move(brain)
+        }
+    }
+
+    private fun Brain.steering(): Boolean {
+        val run = movement?.run ?: return false
+        val moving = run.status == BehaviorStatus.RUNNING && run.call.name in steering
+        return moving && awake && body.isValid
+    }
+
+    private fun track(brain: Brain) {
+        if (scheduler.independentRegions || effects !is PaperEffects || !brain.carrier) return
+        if (!brain.fullDetail && brain.steering()) simplified.add(brain) else simplified.remove(brain)
     }
 
     // Timers advance between world scans. An incoming event needs a fresh snapshot for its guards.
@@ -248,6 +286,7 @@ public class Behaviors(
                 brain.finishCommand(null, events)
                 if (brain.awake && brain.revision == revision && brains[brain.body.uniqueId] === brain) {
                     applier.apply(brain, intents, active)
+                    track(brain)
                 }
             }
         } catch (e: RuntimeException) {

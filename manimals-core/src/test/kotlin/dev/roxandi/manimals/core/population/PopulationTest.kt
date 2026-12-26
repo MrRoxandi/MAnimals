@@ -11,6 +11,9 @@ import dev.roxandi.manimals.core.animal.AnimalBinder
 import dev.roxandi.manimals.core.animal.SpawnerFixture
 import dev.roxandi.manimals.core.content.exportSchemas
 import dev.roxandi.manimals.testkit.FakeModelBackend
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import net.kyori.adventure.text.Component
 import org.bukkit.Material
 import org.bukkit.NamespacedKey
@@ -766,6 +769,14 @@ class PlacementTest : PopulationFixture() {
             core.runServerTick()
             mock.scheduler.performTicks(2)
             mock.scheduler.waitAsyncTasksFinished()
+        }
+        runBlocking {
+            withTimeout(5_000) {
+                while (service.metrics().pending > 0) {
+                    delay(1)
+                    mock.scheduler.performOneTick()
+                }
+            }
         }
         assertNotNull(core.animals().loaded(permanent.id))
         assertTrue(animals.first().isValid)

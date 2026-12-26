@@ -14,6 +14,9 @@ public interface MAnimals {
     /** Replace the navigator of unmounted carriers. Null restores the built-in navigator. */
     public fun navigator(navigator: Navigator?) {}
 
+    /** Behavior navigation counters. Absent on older hosts. */
+    public fun navigation(): NavigationMetrics? = null
+
     /** The current tick of the persistent game clock, including the configured time scale. */
     public fun gameTick(): Long = 0L
 

@@ -2,10 +2,12 @@ package dev.roxandi.manimals.core.behavior
 
 import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.Homes
+import dev.roxandi.manimals.api.ProfileAction
 import dev.roxandi.manimals.api.StationUse
 import dev.roxandi.manimals.api.providers.CropProvider
 import dev.roxandi.manimals.api.providers.ProtectionFlags
 import dev.roxandi.manimals.api.providers.ProtectionProvider
+import dev.roxandi.manimals.core.population.PopulationDirector
 import dev.roxandi.manimals.core.scheduler.nearby
 import dev.roxandi.manimals.core.scheduler.regionized
 import dev.roxandi.manimals.core.stations.Station
@@ -33,6 +35,8 @@ internal class Target(
     val station: Station? = null,
     val owner: UUID? = null,
     val home: UUID? = null,
+    val roost: Boolean = false,
+    val anchor: String? = null,
 ) {
     constructor(entity: Entity) : this(entity, entity.location)
 }
@@ -44,6 +48,15 @@ internal fun Mob.canTarget(at: Location): Boolean =
         world.isChunkLoaded(at.blockX shr CHUNK_SHIFT, at.blockZ shr CHUNK_SHIFT)
 
 private val HAZARDS = setOf(Material.LAVA, Material.FIRE, Material.SOUL_FIRE, Material.POWDER_SNOW)
+
+internal fun Brain.allowsStep(
+    at: Location,
+    protection: ProtectionProvider?,
+): Boolean {
+    if (!permits(ProfileAction.ENTER, at.clone())) return false
+    return !species.movement.airborne ||
+        (permits(ProfileAction.FLIGHT, at.clone()) && protection?.allowed(ProtectionFlags.FLY, at.clone()) != false)
+}
 
 @Suppress("ReturnCount")
 internal fun Mob.ownerTarget(
@@ -75,6 +88,70 @@ internal class Targeters(
 ) {
     /** The quality of a drink at a water station. */
     val waterQuality: Int get() = stations()?.waterQuality ?: DEFAULT_WATER_QUALITY
+    var population: PopulationDirector? = null
+    var paths: CarrierPaths? = null
+
+    @Suppress("ReturnCount")
+    fun roost(
+        brain: Brain,
+        name: String?,
+    ): Target? {
+        val mob = brain.body
+        if (regionized || !mob.local()) return null
+        val at = population?.landing(brain.animal.id, mob, name) ?: return null
+        return if (mob.canTarget(at) && permitted(brain, at)) Target(null, at, roost = true, anchor = name) else null
+    }
+
+    fun permitted(
+        brain: Brain,
+        at: Location,
+    ): Boolean = brain.allowsStep(at, protection())
+
+    fun inRange(
+        brain: Brain,
+        receiver: Brain?,
+        args: Map<String, Any>,
+    ): Boolean {
+        if (!brain.awake || receiver?.awake != true || !receiver.body.isValid) return false
+        val at = receiver.body.location
+        val radius = radius(args)
+        return brain.body.canTarget(at) && brain.body.location.distanceSquared(at) <= radius * radius &&
+            population?.neighbor(receiver.animal.id) === receiver.body
+    }
+
+    @Suppress("ReturnCount")
+    private fun flock(
+        brain: Brain,
+        radius: Double,
+    ): List<Target> {
+        val director = population ?: return emptyList()
+        val budget = paths ?: return emptyList()
+        val id = brain.animal.id
+        val mob = brain.body
+        if (regionized || !mob.local() || director.neighbor(id) !== mob) return emptyList()
+        if (!budget.flocks.take(budget.tick, id)) return emptyList()
+        val here = mob.location
+        return director
+            .flock(id)
+            .asSequence()
+            .take(MAX_FLOCK_SIZE)
+            .filter { it != id }
+            .mapNotNull(director::neighbor)
+            .filter { it.local() && it.isValid && !it.isDead && it.world == here.world }
+            .map(::Target)
+            .filter { it.at.distanceSquared(here) <= radius * radius && mob.canTarget(it.at) }
+            .filter { permitted(brain, it.at) }
+            .sortedBy { it.at.distanceSquared(here) }
+            .toList()
+    }
+
+    private fun herd(
+        brain: Brain,
+        radius: Double,
+    ): List<Target> {
+        if (!settings().herdEnabled || !brain.animal.profile.allows("herd")) return emptyList()
+        return around(brain, radius) { speciesOf(it)?.id == brain.species.id && herdMember(it) }.map(::Target)
+    }
 
     /** An empty list when there is nobody. */
     @Suppress("CyclomaticComplexMethod")
@@ -106,14 +183,15 @@ internal class Targeters(
             }
 
             "herd" -> {
-                if (settings().herdEnabled && brain.animal.profile.allows("herd")) {
-                    around(
-                        brain,
-                        radius(args),
-                    ) { speciesOf(it)?.id == brain.species.id && herdMember(it) }.map(::Target)
-                } else {
-                    emptyList()
-                }
+                herd(brain, radius(args))
+            }
+
+            "flock" -> {
+                flock(brain, radius(args))
+            }
+
+            "roost" -> {
+                listOfNotNull(roost(brain, args["name"] as? String))
             }
 
             "nearest" -> {

@@ -96,7 +96,7 @@ internal class Flocks(
             } ?: return
         brain.threat = danger
         events += alarm(brain, herd).copy(name = "danger")
-        if (flock.warnedAt == clock.tick) return
+        if (flock == null || flock.warnedAt == clock.tick) return
         flock.warnedAt = clock.tick
         flock.members.filter { it !== brain }.forEach { member ->
             scheduler.runOnEntityLater(member.body, 1) {
@@ -119,7 +119,9 @@ internal class Flocks(
     private fun connect(
         start: Brain,
         herd: Herd,
-    ): Flock {
+    ): Flock? {
+        val paths = targeters.paths
+        if (paths != null && !paths.flocks.take(paths.tick, start.animal.id)) return null
         val members = collect(start)
         val flock = Flock(clock.tick, members)
         val candidates = members.map(current).filter { it.stage != null || start.species.stages.isEmpty() }

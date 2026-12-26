@@ -1,8 +1,10 @@
 package dev.roxandi.manimals.core.behavior
 
 import com.destroystokyo.paper.event.entity.EntityAddToWorldEvent
+import dev.roxandi.manimals.api.AnimalPathEvent
 import dev.roxandi.manimals.api.HomeAnchor
 import dev.roxandi.manimals.api.Homes
+import dev.roxandi.manimals.api.PathResult
 import dev.roxandi.manimals.api.PetCommandExecution
 import dev.roxandi.manimals.api.PetCommandResult
 import dev.roxandi.manimals.api.providers.ProtectionFlags
@@ -12,6 +14,8 @@ import dev.roxandi.manimals.engine.behavior.BehaviorEvent
 import io.mockk.every
 import io.mockk.mockk
 import org.bukkit.entity.Mob
+import org.bukkit.event.EventHandler
+import org.bukkit.event.Listener
 import org.bukkit.event.world.EntitiesUnloadEvent
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -73,9 +77,10 @@ class OwnerBondTest {
                   stay:
                     goal: stop
                   following:
-                    goal: follow{target=owner}
+                    goal: follow{target=owner, distance=3, speed=1.0}
                     transitions:
                       - on: owner_unreachable -> stay
+                      - on: owner_leave -> stay
                 interrupts:
                   - on: command{name=follow} -> ^following
             """
@@ -183,13 +188,27 @@ class OwnerBondTest {
     @Test
     fun `home arrival requires the assigned block and releases the order`() {
         val (rig, body) = goingHome { true }
+        val outcomes = mutableListOf<PathResult>()
+        val manager = rig.mock.pluginManager
+        manager.registerEvents(
+            object : Listener {
+                @EventHandler
+                fun path(event: AnimalPathEvent) {
+                    outcomes += event.result
+                }
+            },
+            checkNotNull(manager.getPlugin("MAnimals")),
+        )
         body.teleport(org.bukkit.Location(rig.world, 6.5, 5.0, 0.5))
         rig.effects.tickGoals()
         assertEquals("walk 7 0 1.0", rig.effects.done.last())
+        assertTrue(outcomes.isEmpty())
         body.teleport(org.bukkit.Location(rig.world, 7.5, 5.0, 0.5))
         rig.effects.tickGoals()
         assertTrue(brain(rig, body).inbox.any { it.name == "goal_done" })
         assertEquals(null, brain(rig, body).homeOrder)
+        rig.effects.tickGoals()
+        assertEquals(listOf(PathResult.Reached), outcomes)
     }
 
     @Test
@@ -199,6 +218,21 @@ class OwnerBondTest {
         rig.effects.tickGoals()
         assertEquals("halt", rig.effects.done.last())
         assertTrue(brain(rig, body).inbox.any { it.name == "goal_failed" })
+    }
+
+    @Test
+    fun `a movement check that removes the home cannot send a pet to the old destination`() {
+        val (rig, body) = goingHome { true }
+        val brain = brain(rig, body)
+        brain.permits = { _, _ ->
+            rig.homes = null
+            true
+        }
+        rig.effects.done.clear()
+        repeat(2) { rig.effects.tickGoals() }
+        assertFalse(rig.effects.done.any { it.startsWith("walk") })
+        assertEquals(1, brain.inbox.count { it.name == "goal_failed" })
+        assertEquals(null, brain.homeOrder)
     }
 
     @Test
@@ -212,6 +246,50 @@ class OwnerBondTest {
         rig.effects.tickGoals()
         assertEquals("halt", rig.effects.done.last())
         assertTrue(brain(rig, body).inbox.any { it.name == "goal_failed" })
+    }
+
+    @Test
+    fun `a logout inside the final entry check cannot restart a cancelled walk`() {
+        val (rig, body, owner) = following()
+        val brain = brain(rig, body)
+        brain.permits = { _, _ ->
+            rig.behaviors.raise(body, BehaviorEvent("owner_leave"))
+            owner.disconnect()
+            true
+        }
+        repeat(3) { rig.effects.tickGoals() }
+        assertFalse(rig.effects.done.any { it.startsWith("walk") })
+        assertEquals(1, brain.inbox.count { it.name == "goal_failed" })
+    }
+
+    @Test
+    fun `a reload cannot revive an interrupted owner goal with no failure transition`() {
+        val behavior =
+            """
+            regions:
+              activity:
+                states:
+                  following:
+                    goal: move_to{target=owner}
+            """
+        val rig = BehaviorRig(mutableMapOf("species/cow.yml" to horse(behavior))).also { this.rig = it }
+        assertFalse(rig.load().failed)
+        val body = rig.spawn("cow", 0.5, 0.5)
+        val owner = rig.mock.addPlayer().also { it.teleport(body.location.add(8.0, 0.0, 0.0)) }
+        rig.bond = { Bond(owner.uniqueId, 80.0) }
+        rig.run()
+        rig.effects.tickGoals()
+        assertTrue(
+            rig.effects.done
+                .last()
+                .startsWith("walk"),
+        )
+        rig.behaviors.raise(body, BehaviorEvent("owner_leave"))
+        rig.effects.done.clear()
+        assertFalse(rig.reload(emptyMap()).failed)
+        rig.run()
+        rig.effects.tickGoals()
+        assertFalse(rig.effects.done.any { it.startsWith("walk") })
     }
 
     @Test

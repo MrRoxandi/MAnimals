@@ -73,7 +73,7 @@ internal class IntentApplier(
         val entered = state?.let { brain.entered.getValue(it.path) } ?: 0L
         // A state that is entered again (`on: goal_done -> patrol`) starts its goal again, so the finished run goes.
         val now = brain.goal
-        val same = now != null && state?.path == now.path && state.goal === now.run.call && entered == now.entered
+        val same = now != null && state?.path == now.path && entered == now.entered && now.run.matches(state.goal)
         if (!same) {
             brain.goal = state?.let { Movement(run(brain, checkNotNull(it.goal), null), it.path, entered) }
         }
@@ -92,7 +92,7 @@ internal class IntentApplier(
         if (run.status != BehaviorStatus.RUNNING) return
         when (run.tick()) {
             BehaviorStatus.DONE -> brain.inbox += BehaviorEvent("goal_done")
-            BehaviorStatus.FAILED -> brain.inbox += BehaviorEvent("goal_failed")
+            BehaviorStatus.FAILED -> if (!run.interrupted) brain.inbox += BehaviorEvent("goal_failed")
             BehaviorStatus.RUNNING -> Unit
         }
     }
@@ -209,7 +209,7 @@ internal class IntentApplier(
 
                     else -> {
                         scheduler.runOnEntity(entity) {
-                            if (current(use, mechanic)) mechanic.apply(use)
+                            if (current(use, mechanic, targeter)) mechanic.apply(use)
                         }
                     }
                 }
@@ -220,10 +220,13 @@ internal class IntentApplier(
     private fun current(
         use: MechanicUse,
         mechanic: Mechanic,
+        targeter: Call?,
     ): Boolean {
         val entity = use.target?.entity ?: return false
         val receiver = brainOf(entity)
-        return brainOf(use.self.body) === use.self && receiver === use.brain && receiver?.allowed(mechanic) != false
+        val inRange = targeter?.name != "flock" || targeters.inRange(use.self, receiver, targeter.args)
+        val bound = brainOf(use.self.body) === use.self && receiver === use.brain
+        return bound && inRange && receiver?.allowed(mechanic) != false
     }
 
     private fun move(

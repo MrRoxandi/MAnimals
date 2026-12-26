@@ -131,6 +131,7 @@ class BehaviorRunTest {
     @Test
     fun `the goal of a state runs as an AI goal and leaves with the state`() {
         val rig = rig(HERD)
+        rig.world.loadChunk(-1, 0)
         val hurt = rig.spawn("horse")
         rig.run()
         rig.hit(hurt)

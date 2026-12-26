@@ -394,6 +394,21 @@ public final class dev/roxandi/manimals/api/AnimalOwnershipTransfer$Companion {
 	public final fun getHandlerList ()Lorg/bukkit/event/HandlerList;
 }
 
+public final class dev/roxandi/manimals/api/AnimalPathEvent : org/bukkit/event/Event {
+	public static final field Companion Ldev/roxandi/manimals/api/AnimalPathEvent$Companion;
+	public fun <init> (Ljava/util/UUID;Ljava/util/UUID;Ldev/roxandi/manimals/api/PathResult;Ldev/roxandi/manimals/api/Cell;)V
+	public final fun getBodyId ()Ljava/util/UUID;
+	public final fun getDestination ()Ldev/roxandi/manimals/api/Cell;
+	public static final fun getHandlerList ()Lorg/bukkit/event/HandlerList;
+	public fun getHandlers ()Lorg/bukkit/event/HandlerList;
+	public final fun getId ()Ljava/util/UUID;
+	public final fun getResult ()Ldev/roxandi/manimals/api/PathResult;
+}
+
+public final class dev/roxandi/manimals/api/AnimalPathEvent$Companion {
+	public final fun getHandlerList ()Lorg/bukkit/event/HandlerList;
+}
+
 public abstract class dev/roxandi/manimals/api/AnimalPostEvent : dev/roxandi/manimals/api/AnimalEvent {
 	public fun <init> (Ldev/roxandi/manimals/api/Animal;)V
 }
@@ -1605,6 +1620,7 @@ public abstract interface class dev/roxandi/manimals/api/MAnimals {
 	public fun modelReadiness ()Ldev/roxandi/manimals/api/ModelReadiness;
 	public fun models ()Ldev/roxandi/manimals/api/providers/ModelBackend;
 	public abstract fun modules ()Ldev/roxandi/manimals/api/Modules;
+	public fun navigation ()Ldev/roxandi/manimals/api/NavigationMetrics;
 	public fun navigator (Ldev/roxandi/manimals/api/Navigator;)V
 	public fun ownerIndex ()Ldev/roxandi/manimals/api/OwnerIndex;
 	public fun ownership ()Ldev/roxandi/manimals/api/Ownership;
@@ -1634,6 +1650,7 @@ public final class dev/roxandi/manimals/api/MAnimals$DefaultImpls {
 	public static fun lifeJournal (Ldev/roxandi/manimals/api/MAnimals;)Ldev/roxandi/manimals/api/LifeJournal;
 	public static fun modelReadiness (Ldev/roxandi/manimals/api/MAnimals;)Ldev/roxandi/manimals/api/ModelReadiness;
 	public static fun models (Ldev/roxandi/manimals/api/MAnimals;)Ldev/roxandi/manimals/api/providers/ModelBackend;
+	public static fun navigation (Ldev/roxandi/manimals/api/MAnimals;)Ldev/roxandi/manimals/api/NavigationMetrics;
 	public static fun navigator (Ldev/roxandi/manimals/api/MAnimals;Ldev/roxandi/manimals/api/Navigator;)V
 	public static fun ownerIndex (Ldev/roxandi/manimals/api/MAnimals;)Ldev/roxandi/manimals/api/OwnerIndex;
 	public static fun ownership (Ldev/roxandi/manimals/api/MAnimals;)Ldev/roxandi/manimals/api/Ownership;
@@ -1761,6 +1778,34 @@ public final class dev/roxandi/manimals/api/NamespacedId$Companion {
 	public final fun of-VVR7WMQ (Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
 	public final fun of-bTD3L5o (Ljava/lang/String;)Ljava/lang/String;
 	public final fun parse-0C8pblg (Ljava/lang/String;)Ljava/lang/String;
+}
+
+public final class dev/roxandi/manimals/api/NavigationLimits {
+	public static final field BLOCKS I
+	public static final field FLOCKS I
+	public static final field INSTANCE Ldev/roxandi/manimals/api/NavigationLimits;
+	public static final field NODES I
+	public static final field SEARCHES I
+	public static final field STEPS I
+}
+
+public final class dev/roxandi/manimals/api/NavigationMetrics {
+	public fun <init> (JJIJJ)V
+	public final fun component1 ()J
+	public final fun component2 ()J
+	public final fun component3 ()I
+	public final fun component4 ()J
+	public final fun component5 ()J
+	public final fun copy (JJIJJ)Ldev/roxandi/manimals/api/NavigationMetrics;
+	public static synthetic fun copy$default (Ldev/roxandi/manimals/api/NavigationMetrics;JJIJJILjava/lang/Object;)Ldev/roxandi/manimals/api/NavigationMetrics;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDeferred ()J
+	public final fun getFlockDeferred ()J
+	public final fun getFlockScans ()J
+	public final fun getPending ()I
+	public final fun getSearches ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public abstract interface class dev/roxandi/manimals/api/Navigator {
@@ -1961,6 +2006,16 @@ public final class dev/roxandi/manimals/api/Parents {
 	public final fun getSire ()Ljava/util/UUID;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/roxandi/manimals/api/PathResult : java/lang/Enum {
+	public static final field Blocked Ldev/roxandi/manimals/api/PathResult;
+	public static final field Deferred Ldev/roxandi/manimals/api/PathResult;
+	public static final field NoPath Ldev/roxandi/manimals/api/PathResult;
+	public static final field Reached Ldev/roxandi/manimals/api/PathResult;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/roxandi/manimals/api/PathResult;
+	public static fun values ()[Ldev/roxandi/manimals/api/PathResult;
 }
 
 public abstract interface class dev/roxandi/manimals/api/Pedigree {

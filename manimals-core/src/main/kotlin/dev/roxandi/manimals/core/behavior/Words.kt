@@ -121,6 +121,8 @@ private val WORKING_TARGETERS =
         word("prey") { optional("r", NUMBER) },
         word("attacker"),
         word("herd") { optional("r", NUMBER) },
+        word("flock") { optional("r", NUMBER) },
+        word("roost") { optional("name", TEXT) },
         word("nearest") {
             optional("species", TEXT)
             optional("tag", TAG)
@@ -171,6 +173,7 @@ private val WORKING_EVENTS =
         },
         word("sound") { optional("type", wordChoice("thunder")) },
         word("player_near") { required("r", NUMBER) },
+        word("player_group") { required("r", NUMBER) },
         word("petted"),
         word("brushed"),
         word("rp") {
@@ -188,6 +191,7 @@ private val WORKING_EVENTS =
         word("thunder"),
         word("goal_done"),
         word("goal_failed"),
+        word("no_path"),
         word("stage_change"),
         word("mount"),
         word("dismount"),
