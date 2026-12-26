@@ -193,6 +193,7 @@ private val WORKING_EVENTS =
         word("command") { optional("name", TEXT) },
         word("owner_join"),
         word("owner_leave"),
+        word("owner_unreachable"),
         word("herd_leader_changed"),
         word("danger") { optional("defend", ValueType.BOOL) },
         word("marker") { required("name", TEXT) },

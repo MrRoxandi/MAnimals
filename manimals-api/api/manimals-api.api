@@ -295,6 +295,24 @@ public abstract class dev/roxandi/manimals/api/AnimalPreEvent : dev/roxandi/mani
 	public fun setCancelled (Z)V
 }
 
+public final class dev/roxandi/manimals/api/AnimalRecallEvent : dev/roxandi/manimals/api/AnimalPreEvent {
+	public static final field Companion Ldev/roxandi/manimals/api/AnimalRecallEvent$Companion;
+	public static final field HANDLER_LIST Lorg/bukkit/event/HandlerList;
+	public fun <init> (Ldev/roxandi/manimals/api/Animal;Ljava/util/UUID;Ljava/util/UUID;Ljava/util/UUID;DDD)V
+	public static final fun getHandlerList ()Lorg/bukkit/event/HandlerList;
+	public fun getHandlers ()Lorg/bukkit/event/HandlerList;
+	public final fun getOwner ()Ljava/util/UUID;
+	public final fun getPlayer ()Ljava/util/UUID;
+	public final fun getWorld ()Ljava/util/UUID;
+	public final fun getX ()D
+	public final fun getY ()D
+	public final fun getZ ()D
+}
+
+public final class dev/roxandi/manimals/api/AnimalRecallEvent$Companion {
+	public final fun getHandlerList ()Lorg/bukkit/event/HandlerList;
+}
+
 public final class dev/roxandi/manimals/api/AnimalTameEvent : dev/roxandi/manimals/api/AnimalPreEvent {
 	public static final field Companion Ldev/roxandi/manimals/api/AnimalTameEvent$Companion;
 	public static final field HANDLER_LIST Lorg/bukkit/event/HandlerList;
@@ -1389,6 +1407,7 @@ public abstract interface class dev/roxandi/manimals/api/Ownership {
 	public abstract fun limit (Lorg/bukkit/entity/Player;)I
 	public abstract fun owned (Ljava/util/UUID;)Ljava/util/List;
 	public fun ownedState (Ljava/util/UUID;)Ldev/roxandi/manimals/api/OwnerRead;
+	public fun recall (Ljava/util/UUID;Lorg/bukkit/entity/Player;Lkotlin/jvm/functions/Function1;)V
 	public abstract fun release (Ldev/roxandi/manimals/api/Animal;)Z
 	public abstract fun rename (Ldev/roxandi/manimals/api/Animal;Ljava/lang/String;)Z
 	public abstract fun revoke (Ldev/roxandi/manimals/api/Animal;Ljava/util/UUID;)Z
@@ -1399,6 +1418,7 @@ public abstract interface class dev/roxandi/manimals/api/Ownership {
 public final class dev/roxandi/manimals/api/Ownership$DefaultImpls {
 	public static fun getOwned (Ldev/roxandi/manimals/api/Ownership;Ljava/util/UUID;)Ljava/util/concurrent/CompletionStage;
 	public static fun ownedState (Ldev/roxandi/manimals/api/Ownership;Ljava/util/UUID;)Ldev/roxandi/manimals/api/OwnerRead;
+	public static fun recall (Ldev/roxandi/manimals/api/Ownership;Ljava/util/UUID;Lorg/bukkit/entity/Player;Lkotlin/jvm/functions/Function1;)V
 	public static synthetic fun summon$default (Ldev/roxandi/manimals/api/Ownership;Ljava/util/UUID;Lorg/bukkit/entity/Player;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
 }
 
@@ -1555,6 +1575,25 @@ public final class dev/roxandi/manimals/api/ProductSpec {
 	public final fun getTool ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/roxandi/manimals/api/RecallResult : java/lang/Enum {
+	public static final field BUSY Ldev/roxandi/manimals/api/RecallResult;
+	public static final field CANCELLED Ldev/roxandi/manimals/api/RecallResult;
+	public static final field COOLDOWN Ldev/roxandi/manimals/api/RecallResult;
+	public static final field DENIED Ldev/roxandi/manimals/api/RecallResult;
+	public static final field FAILED Ldev/roxandi/manimals/api/RecallResult;
+	public static final field LOW_TRUST Ldev/roxandi/manimals/api/RecallResult;
+	public static final field OUT_OF_RANGE Ldev/roxandi/manimals/api/RecallResult;
+	public static final field RECALLED Ldev/roxandi/manimals/api/RecallResult;
+	public static final field REGION_DENIED Ldev/roxandi/manimals/api/RecallResult;
+	public static final field STALE Ldev/roxandi/manimals/api/RecallResult;
+	public static final field UNAVAILABLE Ldev/roxandi/manimals/api/RecallResult;
+	public static final field UNSAFE Ldev/roxandi/manimals/api/RecallResult;
+	public static final field WRONG_WORLD Ldev/roxandi/manimals/api/RecallResult;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/roxandi/manimals/api/RecallResult;
+	public static fun values ()[Ldev/roxandi/manimals/api/RecallResult;
 }
 
 public abstract interface class dev/roxandi/manimals/api/Registries {
@@ -2223,6 +2262,8 @@ public final class dev/roxandi/manimals/api/providers/ProtectionFlags {
 	public static final field DAMAGE Ljava/lang/String;
 	public static final field FLY Ljava/lang/String;
 	public static final field INSTANCE Ldev/roxandi/manimals/api/providers/ProtectionFlags;
+	public static final field PET_ENTER Ljava/lang/String;
+	public static final field RECALL Ljava/lang/String;
 	public static final field RIDE Ljava/lang/String;
 	public static final field THEFT Ljava/lang/String;
 	public static final field WILD_SPAWN Ljava/lang/String;

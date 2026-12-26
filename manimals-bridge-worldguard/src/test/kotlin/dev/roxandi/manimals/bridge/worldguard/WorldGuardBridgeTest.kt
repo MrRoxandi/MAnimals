@@ -34,6 +34,8 @@ class WorldGuardBridgeTest {
                 "manimals-wild-spawn",
                 "manimals-damage",
                 "manimals-theft",
+                "manimals-pet-enter",
+                "manimals-recall",
             ),
             ProtectionFlags.ALL,
         )

@@ -119,7 +119,13 @@ That compiles a behavior of its own for the `baby` stage; the other stages run t
 
 `@crop{r, ripe}` is the nearest planting of the [CustomCrops bridge](crops.md), ripe by default.
 
-`@owner`, `@rider`, `@target`, `@mate`, `@young` and `@parent` find nobody yet.
+`@owner` and `@players{owner_only=true}` require a live, reachable owner in the same world.
+An owner-directed `follow`, `move_to` or `look_at` stops and emits `owner_unreachable` and
+`goal_failed` if the owner disappears, changes worlds or enters a blocked location.
+The `pet` template switches to `stay`; send a new command to resume following.
+[Manual recall](ownership.md#manual-recall) is a separate action.
+
+`@rider`, `@target`, `@mate`, `@young` and `@parent` find nobody yet.
 
 ### Herds and predators
 
@@ -154,8 +160,9 @@ item still goes to feeding and to the animal first.
 `night`, `time`, `weather`, `biome`, `block_below`, `light`, `sheltered`, `in_water`, `ridden`, `age`, `gene(...)`,
 `bravery`, `aggression`, `sociability`, `curiosity`, `docility`, `emotion(...)`, `near(tag, r)` and
 `holding(item|#tag)` have values. `holding` is true when a player around holds the item in either hand; the item is
-`minecraft:apple`, the id of another provider, or a tag of [`tags/items.yml`](../configuration/tags.md). Needs,
-stage, trust and owners are not there yet; the console says so when a condition first asks for one. With
+`minecraft:apple`, the id of another provider, or a tag of [`tags/items.yml`](../configuration/tags.md).
+`owner_online` checks presence, while `owner_near(r)` also requires a reachable location within `r` blocks.
+Use `trust` for the animal's bond with its owner. With
 PlaceholderAPI installed, `papi('%…%')` is the value of a placeholder for the rider of the animal; see
 [Localization and placeholders](../configuration/localization.md). With RealisticSeasons installed, `season` is the
 season of the world (`spring`, `summer`, `autumn`, `winter`) and `temperature` its temperature where the animal stands,

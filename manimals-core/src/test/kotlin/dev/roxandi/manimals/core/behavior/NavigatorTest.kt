@@ -21,6 +21,30 @@ import org.junit.jupiter.api.Test
 @Tag("R-RIDE-12")
 class NavigatorTest {
     @Test
+    fun `the Paper adapter clears an existing route instead of sending a bad destination`() {
+        val mob = mockk<Mob>(relaxed = true)
+        val pathfinder = mob.pathfinder
+        val effects = PaperEffects(mockk(), mockk())
+        effects.walk(mob, Location(mockk<World>(), 1.0, 5.0, 2.0), 1.0)
+        effects.walk(mob, Location(mob.world, 1.0, Double.POSITIVE_INFINITY, 2.0), 1.0)
+        verify(exactly = 2) { pathfinder.stopPathfinding() }
+        verify(exactly = 0) { pathfinder.moveTo(any<Location>(), any<Double>()) }
+    }
+
+    @Test
+    fun `a carrier stops before routing invalid coordinates or another world`() {
+        val mob = mockk<Mob>(relaxed = true)
+        val api = mockk<MAnimals>(relaxed = true)
+        val paths = CarrierPaths(api)
+        paths.navigator =
+            dev.roxandi.manimals.api
+                .Navigator { _, _, _ -> error("invalid route") }
+        paths.steer(mob, Location(mob.world, Double.NaN, 5.0, 0.5), 1.0)
+        paths.steer(mob, Location(mockk<World>(), 0.5, 5.0, 0.5), 1.0)
+        verify(exactly = 2) { mob.velocity = Vector() }
+    }
+
+    @Test
     fun `a wide flier avoids a blocked wing and stops at unloaded chunks`() {
         val api = mockk<MAnimals>(relaxed = true)
         val world = mockk<World>()
@@ -37,6 +61,7 @@ class NavigatorTest {
         every { mob.height } returns 2.0
         every { mob.server.isOwnedByCurrentRegion(world, any<Int>(), any<Int>()) } returns true
         every { world.maxHeight } returns 20
+        every { world.worldBorder.isInside(any()) } returns true
         every { world.minHeight } returns 0
         every { world.isChunkLoaded(any<Int>(), any<Int>()) } returns true
         val air = mockk<Block> { every { isPassable } returns true }

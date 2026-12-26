@@ -77,7 +77,15 @@ public class Behaviors(
             protection,
         )
 
-    private val targeters = Targeters({ speciesOf(it) }, settings, stations, crops) { tags().ofEntity(it) }
+    private val targeters =
+        Targeters(
+            { speciesOf(it) },
+            settings,
+            stations,
+            crops,
+            protection,
+            { bond(it.body)?.owner },
+        ) { tags().ofEntity(it) }
     private val flocks = Flocks(::brain, targeters, scheduler, clock) { current(it) }
     private val applier =
         IntentApplier(

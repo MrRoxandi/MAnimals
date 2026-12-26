@@ -16,6 +16,8 @@ All flags except `manimals-theft` are `allow` by default. Theft requires an expl
 | `manimals-wild-spawn` | natural spawn of the animals of a species |
 | `manimals-damage` | damage that players (and their arrows) deal to animals |
 | `manimals-theft` | [leading away another player's animal](roleplay.md#passports-and-brands) without a passport |
+| `manimals-pet-enter` | targeting the owner at their location and recalling to the caller's area |
+| `manimals-recall` | [manual recall](ownership.md#manual-recall) at the animal, caller and landing |
 
 ## Species
 

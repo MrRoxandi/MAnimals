@@ -6,6 +6,7 @@ import dev.roxandi.manimals.core.scheduler.nearby
 import dev.roxandi.manimals.core.scheduler.ownsSightLine
 import dev.roxandi.manimals.core.scheduler.regionized
 import dev.roxandi.manimals.core.stations.Station
+import dev.roxandi.manimals.engine.behavior.BehaviorEvent
 import dev.roxandi.manimals.engine.behavior.Call
 import org.bukkit.Location
 import org.bukkit.Material
@@ -57,6 +58,9 @@ internal class GoalRun(
     private var stationPoint: Station? = null
 
     private val speed = number("speed", 1.0)
+    private val targetsOwner =
+        fixed?.owner != null || (fixed == null && (call.args["target"] as? String)?.removePrefix("@") == "owner")
+    private val expectedOwner = fixed?.owner ?: brain.world?.owner
 
     private fun number(
         key: String,
@@ -88,6 +92,12 @@ internal class GoalRun(
         otherwise: String,
         reach: Double = 0.0,
     ): Target? {
+        if (targetsOwner) {
+            val owner = targeters.find(brain, "owner", emptyMap(), now()).firstOrNull()
+            if (owner != null && owner.owner == expectedOwner) return owner
+            brain.inbox += BehaviorEvent("owner_unreachable")
+            return null
+        }
         // A target of a mechanic is followed where it goes.
         if (fixed != null) {
             val entity = fixed.entity ?: return fixed
@@ -268,6 +278,7 @@ internal class GoalRun(
         val reach = number("r", brain.settings().fleeRadius)
         val altitude = escapeY ?: (brain.body.location.y + number("height", 0.0)).also { escapeY = it }
         val threat = target("threat", reach)
+        if (targetsOwner && threat == null) return BehaviorStatus.FAILED
         if (threat != null && threat.at.world == brain.body.world) {
             if (distance(threat.at) >= reach) return BehaviorStatus.DONE
             val away =
@@ -309,6 +320,7 @@ internal class GoalRun(
 
     private fun follow(): BehaviorStatus {
         val target = target("herd") ?: return BehaviorStatus.FAILED
+        if (!brain.body.canTarget(target.at)) return BehaviorStatus.FAILED
         if (distance(target.at) >
             number("distance", brain.settings().followDistance)
         ) {
@@ -322,7 +334,8 @@ internal class GoalRun(
     private fun moveTo(): BehaviorStatus {
         // The place is taken once: an animal sent to a block goes to that block.
         val place = point ?: target("self")?.takeIf { it.entity != brain.body }?.at ?: return BehaviorStatus.FAILED
-        point = place
+        if (!brain.body.canTarget(place)) return BehaviorStatus.FAILED
+        if (!targetsOwner) point = place
         if (distance(place) <= number("distance", ARRIVED)) return BehaviorStatus.DONE
         if (++ticks > PATIENCE) return BehaviorStatus.FAILED
         walk(place)

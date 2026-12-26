@@ -3,13 +3,17 @@ package dev.roxandi.manimals.core.behavior
 import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.StationUse
 import dev.roxandi.manimals.api.providers.CropProvider
+import dev.roxandi.manimals.api.providers.ProtectionFlags
+import dev.roxandi.manimals.api.providers.ProtectionProvider
 import dev.roxandi.manimals.core.scheduler.nearby
 import dev.roxandi.manimals.core.scheduler.regionized
 import dev.roxandi.manimals.core.stations.Station
 import dev.roxandi.manimals.core.stations.Stations
 import org.bukkit.Location
+import org.bukkit.Material
 import org.bukkit.entity.Entity
 import org.bukkit.entity.LivingEntity
+import org.bukkit.entity.Mob
 import org.bukkit.entity.Player
 import org.bukkit.util.Vector
 import java.util.UUID
@@ -26,8 +30,31 @@ internal class Target(
     val at: Location,
     /** The station when a station targeter found it (R-STN-01). */
     val station: Station? = null,
+    val owner: UUID? = null,
 ) {
     constructor(entity: Entity) : this(entity, entity.location)
+}
+
+internal fun Mob.canTarget(at: Location): Boolean =
+    at.x.isFinite() && at.y.isFinite() && at.z.isFinite() && at.world == world &&
+        at.y >= world.minHeight && at.y < world.maxHeight && world.worldBorder.isInside(at) &&
+        (!regionized || server.isOwnedByCurrentRegion(at)) &&
+        world.isChunkLoaded(at.blockX shr CHUNK_SHIFT, at.blockZ shr CHUNK_SHIFT)
+
+private val HAZARDS = setOf(Material.LAVA, Material.FIRE, Material.SOUL_FIRE, Material.POWDER_SNOW)
+
+@Suppress("ReturnCount")
+internal fun Mob.ownerTarget(
+    player: Player,
+    guard: ProtectionProvider?,
+): Target? {
+    if (!player.local() || !player.isOnline) return null
+    if (!player.isValid || player.isDead) return null
+    val at = player.location
+    if (!canTarget(at) || guard?.allowed(ProtectionFlags.PET_ENTER, at, player) == false) return null
+    val type = at.block.type
+    if (type.isSolid || type in HAZARDS) return null
+    return Target(player, at, owner = player.uniqueId)
 }
 
 /** The targeters of the actions (`@herd{r=8}`). Call them on the thread of the animal. */
@@ -38,6 +65,8 @@ internal class Targeters(
     private val stations: () -> Stations? = { null },
     /** The plantings of the crop bridge (R-BRG-05); null without the bridge. */
     private val crops: () -> CropProvider? = { null },
+    private val protection: () -> ProtectionProvider? = { null },
+    private val currentOwner: (Brain) -> UUID? = { it.world?.owner },
     private val extraTags: (String) -> Set<String> = { emptySet() },
 ) {
     /** The quality of a drink at a water station. */
@@ -131,8 +160,11 @@ internal class Targeters(
         radius: Double?,
     ): Target? {
         val seen = brain.world ?: return null
-        val player = seen.owner?.let(brain.body.server::getPlayer)?.takeIf { it.local() } ?: return null
-        return Target(player).takeIf { radius == null || (seen.ownerDistance ?: Double.MAX_VALUE) <= radius }
+        val id = seen.owner ?: return null
+        if (seen.ownerDistance == null || currentOwner(brain) != id) return null
+        val player = brain.body.server.getPlayer(id) ?: return null
+        val target = brain.body.ownerTarget(player, protection()) ?: return null
+        return target.takeIf { radius == null || it.at.distanceSquared(brain.body.location) <= radius * radius }
     }
 
     private fun one(

@@ -1,6 +1,7 @@
 package dev.roxandi.manimals.api
 
 import org.bukkit.entity.Player
+import org.bukkit.event.HandlerList
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionStage
@@ -149,13 +150,58 @@ public interface Ownership {
     /** Adds a group provider such as a family. */
     public fun addGroups(provider: AccessGroupProvider)
 
-    /**
-     * Calls the animal to [player]: loads its chunk from the index if needed and teleports it. [done] gets the
-     * result on the thread that owns the player.
-     */
+    /** Compatibility entry point. The built-in service reports true only for [RecallResult.RECALLED]. */
     public fun summon(
         animal: UUID,
         player: Player,
         done: (Boolean) -> Unit = {},
     )
+
+    /**
+     * Manual same-world recall of a loaded body. Invoke on [player]'s thread; [done] runs there once and may
+     * run inline. Implementations without safe recall fail closed. Never loads chunks or materializes animals.
+     */
+    public fun recall(
+        animal: UUID,
+        player: Player,
+        done: (RecallResult) -> Unit,
+    ): Unit = done(RecallResult.UNAVAILABLE)
+}
+
+/** Final result of a manual [Ownership.recall]. Only [RECALLED] means the existing body moved. */
+public enum class RecallResult {
+    RECALLED,
+    UNAVAILABLE,
+    DENIED,
+    LOW_TRUST,
+    WRONG_WORLD,
+    OUT_OF_RANGE,
+    COOLDOWN,
+    BUSY,
+    REGION_DENIED,
+    UNSAFE,
+    CANCELLED,
+    STALE,
+    FAILED,
+}
+
+/** Manual recall by [player], before moving the body. The destination is immutable; cancel to veto it. */
+public class AnimalRecallEvent(
+    animal: Animal,
+    public val owner: UUID,
+    public val player: UUID,
+    public val world: UUID,
+    public val x: Double,
+    public val y: Double,
+    public val z: Double,
+) : AnimalPreEvent(animal) {
+    override fun getHandlers(): HandlerList = HANDLER_LIST
+
+    public companion object {
+        @JvmField
+        public val HANDLER_LIST: HandlerList = HandlerList()
+
+        @JvmStatic
+        public fun getHandlerList(): HandlerList = HANDLER_LIST
+    }
 }

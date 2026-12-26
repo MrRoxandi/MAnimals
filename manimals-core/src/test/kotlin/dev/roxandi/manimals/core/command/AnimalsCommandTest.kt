@@ -12,6 +12,7 @@ import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.OwnedAnimal
 import dev.roxandi.manimals.api.OwnerRead
 import dev.roxandi.manimals.api.Ownership
+import dev.roxandi.manimals.api.RecallResult
 import dev.roxandi.manimals.api.Spawner
 import dev.roxandi.manimals.api.Species
 import dev.roxandi.manimals.api.Taming
@@ -43,7 +44,7 @@ private class FakeOwnership(
 ) : Ownership {
     val calls = mutableListOf<String>()
     var works = true
-    var summoned = true
+    var recallResult = RecallResult.UNAVAILABLE
     var manage = true
     var result: OwnerRead? = null
 
@@ -85,7 +86,13 @@ private class FakeOwnership(
         animal: UUID,
         player: Player,
         done: (Boolean) -> Unit,
-    ) = done(summoned)
+    ) = error("the player needs a typed reason")
+
+    override fun recall(
+        animal: UUID,
+        player: Player,
+        done: (RecallResult) -> Unit,
+    ) = done(recallResult)
 }
 
 private class ServicesStub(
@@ -263,14 +270,16 @@ class AnimalsCommandTest {
     }
 
     @Test
-    fun `an animal that is not loaded must be whistled`() {
+    fun `whistle distinguishes an unloaded animal from a world mismatch`() {
         val (command, player, fake) = setup(FakeOwnership(mutableListOf(entry("Bella"))), load = false)
         assertTrue(command.handle(player, listOf("release", "1")).single().isNotBlank())
         assertEquals(emptyList<String>(), fake?.calls)
         assertEquals(emptyList<String>(), command.handle(player, listOf("whistle", "1")))
-        fake!!.summoned = false
+        val recipient = player as org.mockbukkit.mockbukkit.entity.PlayerMock
+        assertTrue("loaded" in checkNotNull(recipient.nextMessage()))
+        fake!!.recallResult = RecallResult.WRONG_WORLD
         assertEquals(emptyList<String>(), command.handle(player, listOf("whistle", "bella")))
-        assertTrue(text(emptyList()).isEmpty())
+        assertTrue("world" in checkNotNull(recipient.nextMessage()))
     }
 
     private class FakePet(
