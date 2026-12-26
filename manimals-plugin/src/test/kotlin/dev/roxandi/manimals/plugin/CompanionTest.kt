@@ -67,6 +67,16 @@ import java.util.UUID
 import java.util.concurrent.CompletionStage
 
 private fun File.strayMarket(world: World) {
+    resolve("species").mkdirs()
+    resolve("species/cat.yml").writeText(
+        """
+        name: Market cat
+        body: {type: CAT, movement: ground}
+        behavior: {extends: [house_cat]}
+        taming: [feeding]
+        breeds: {alley: {name: Alley, variants: {patch: {weight: 1}}}}
+        """.trimIndent(),
+    )
     resolve("profiles").mkdirs()
     resolve("profiles/stray.yml").writeText(
         "lifecycle: ephemeral\ncapabilities: {behavior: true}\npolicies: {adoption: allow}",
@@ -76,6 +86,7 @@ private fun File.strayMarket(world: World) {
         """
         profile: stray
         species: manimals:cat
+        breeds: {alley: 1}
         habitat:
           world: ${world.name}
           anchors: {stall: {x: 24, y: 100, z: 8}}
@@ -482,6 +493,7 @@ internal class CompanionTest : CompanionFixture() {
         val request = area.spawnPopulation("market").await()
         val id = checkNotNull(request.id) { request.toString() }
         val stray = checkNotNull(binder.loaded(id))
+        assertEquals("patch", stray.variant)
         val source = checkNotNull(core.control().body(stray))
         other.teleport(source.location.add(150.0, 0.0, 0.0))
         player.teleport(source.location)
@@ -493,6 +505,8 @@ internal class CompanionTest : CompanionFixture() {
         assertEquals(CompanionOutcome.STALE, cancelled.await().outcome)
         assertFalse(pets.managed(id))
         assertEquals(1, area.inspect("market")?.worldOccupied)
+        drain()
+        assertEquals(1, area.metrics().pending)
         player.teleport(source.location)
         assertEquals(CompanionOutcome.OK, pets.adopt(player, id, "companion").await().outcome)
         assertEquals(0, area.inspect("market")?.worldOccupied)
@@ -500,7 +514,7 @@ internal class CompanionTest : CompanionFixture() {
         assertEquals(CompanionOutcome.OK, pets.dismiss(player, id).await().outcome)
         player.teleport(Location(world, 8.5, 100.0, 8.5))
         assertEquals(CompanionOutcome.OK, pets.activate(player, id).await().outcome)
-        assertEquals(stray.variant, checkNotNull(binder.loaded(id)).variant)
+        assertEquals("patch", checkNotNull(binder.loaded(id)).variant)
     }
 
     @Test
