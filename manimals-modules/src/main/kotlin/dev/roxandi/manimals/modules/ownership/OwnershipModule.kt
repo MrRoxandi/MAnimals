@@ -2,6 +2,7 @@ package dev.roxandi.manimals.modules.ownership
 
 import dev.roxandi.manimals.api.AccessGroupProvider
 import dev.roxandi.manimals.api.AccessRights
+import dev.roxandi.manimals.api.ActorSession
 import dev.roxandi.manimals.api.Animal
 import dev.roxandi.manimals.api.AnimalBirthEvent
 import dev.roxandi.manimals.api.AnimalBondChangeEvent
@@ -248,7 +249,7 @@ public class OwnershipModule(
         val revision = reads.revision(animal) ?: reads.revision(animal, player.uniqueId)
         val actor = services.identities()?.session(player.uniqueId)
         onEntity(player) {
-            done(actor?.current() != false && tryRecall(animal, player) { it == revision } == RecallResult.RECALLED)
+            done(tryRecall(animal, player, actor) { it == revision } == RecallResult.RECALLED)
         }
     }
 
@@ -257,7 +258,7 @@ public class OwnershipModule(
         player: Player,
         done: (RecallResult) -> Unit,
     ) {
-        done(tryRecall(animal, player) { true })
+        done(tryRecall(animal, player, services.identities()?.session(player.uniqueId)) { true })
     }
 
     override fun landing(
@@ -275,10 +276,11 @@ public class OwnershipModule(
     private fun tryRecall(
         animal: UUID,
         player: Player,
+        actor: ActorSession?,
         acceptsRevision: (Long) -> Boolean,
     ): RecallResult =
         try {
-            recalls.move(animal, player, ::savePosition, acceptsRevision)
+            recalls.move(animal, player, actor, ::savePosition, acceptsRevision)
         } catch (failure: RuntimeException) {
             log("MAnimals: recall of $animal failed: ${failure.message}")
             RecallResult.FAILED

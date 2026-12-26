@@ -1,6 +1,7 @@
 package dev.roxandi.manimals.modules.ownership
 
 import dev.roxandi.manimals.api.AccessRights
+import dev.roxandi.manimals.api.ActorSession
 import dev.roxandi.manimals.api.Animal
 import dev.roxandi.manimals.api.AnimalRecallEvent
 import dev.roxandi.manimals.api.BodySpec
@@ -41,13 +42,15 @@ internal class ManualRecall(
     fun move(
         id: UUID,
         player: Player,
+        actor: ActorSession?,
         save: (Mob) -> Unit,
         acceptsRevision: (Long) -> Boolean,
     ): RecallResult {
         if (!pending.add(id)) return RecallResult.BUSY
         try {
             val rules = settings() ?: return RecallResult.UNAVAILABLE
-            val animal = services.animals().loaded(id) ?: return missing(player, id, acceptsRevision)
+            if (actor?.current() == false) return RecallResult.STALE
+            val animal = services.animals().loaded(id) ?: return missing(player, id, actor, acceptsRevision)
             if (animal.id != id) return RecallResult.STALE
             val body = services.control().body(animal) ?: return RecallResult.UNAVAILABLE
             if (!body.server.isOwnedByCurrentRegion(body)) return RecallResult.UNAVAILABLE
@@ -55,7 +58,7 @@ internal class ManualRecall(
             val record = record(owner, id) ?: return RecallResult.UNAVAILABLE
             if (record.status != OwnerStatus.ACTIVE) return RecallResult.UNAVAILABLE
             if (!acceptsRevision(record.revision)) return RecallResult.STALE
-            val request = Request(animal, body, player, record, rules)
+            val request = Request(animal, body, player, record, rules, actor)
             val result = request.execute()
             if (result == RecallResult.RECALLED) {
                 val now = services.gameTick()
@@ -77,10 +80,12 @@ internal class ManualRecall(
     private fun missing(
         player: Player,
         id: UUID,
+        actor: ActorSession?,
         acceptsRevision: (Long) -> Boolean,
     ): RecallResult {
         val record = record(player.uniqueId, id) ?: return RecallResult.UNAVAILABLE
         if (!acceptsRevision(record.revision)) return RecallResult.STALE
+        if (actor?.allows(id) == false) return RecallResult.DENIED
         if (record.status != OwnerStatus.STORED && reads.revision(id, player.uniqueId) == record.revision) {
             reads.detached(id, OwnerStatus.UNKNOWN)
         }
@@ -112,10 +117,10 @@ internal class ManualRecall(
         val player: Player,
         val record: OwnerRecord,
         val rules: OwnershipRules,
+        val actor: ActorSession?,
     ) {
         private val owner = record.entry.owner
         private val profile = animal.profile
-        private val actor = services.identities()?.session(player.uniqueId)
 
         fun execute(): RecallResult {
             checkAccess()?.let { return it }

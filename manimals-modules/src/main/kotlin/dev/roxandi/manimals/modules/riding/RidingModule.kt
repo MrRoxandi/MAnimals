@@ -2,6 +2,7 @@ package dev.roxandi.manimals.modules.riding
 
 import com.destroystokyo.paper.event.entity.EntityRemoveFromWorldEvent
 import dev.roxandi.manimals.api.AccessRights
+import dev.roxandi.manimals.api.ActorSession
 import dev.roxandi.manimals.api.Animal
 import dev.roxandi.manimals.api.AnimalDismountEvent
 import dev.roxandi.manimals.api.AnimalInputEvent
@@ -114,8 +115,13 @@ public class RidingModule(
         var cooldown: Long = 0,
     )
 
+    private class Seat(
+        val body: UUID,
+        val actor: ActorSession?,
+    )
+
     private val reserves = ConcurrentHashMap<UUID, Energy>()
-    private val mounts = ConcurrentHashMap<UUID, UUID>()
+    private val mounts = ConcurrentHashMap<UUID, Seat>()
     private val rides = ConcurrentHashMap<UUID, Ride>()
     private val inputs = ConcurrentHashMap<UUID, RideInput>()
 
@@ -202,7 +208,7 @@ public class RidingModule(
             MountCheck(
                 rideable = spec != null,
                 grownUp = species?.stages.isNullOrEmpty() || canRide(animal.stage ?: "adult", stage?.rideable),
-                mayRide = services.ownership()?.can(animal, player.uniqueId, AccessRights.RIDE) != false,
+                mayRide = mayRide(animal, player.uniqueId),
                 regionOpen = open(animal, player),
                 trust = trust,
                 minTrust = spec?.minTrust ?: 0.0,
@@ -212,15 +218,27 @@ public class RidingModule(
         )
     }
 
+    private fun mayRide(
+        animal: Animal,
+        player: UUID,
+        actor: ActorSession? = null,
+    ): Boolean = services.ownership()?.can(animal, player, AccessRights.RIDE) != false && actor?.current() != false
+
     override fun mount(
         animal: Animal,
         player: Player,
     ): String? {
+        val actor = services.identities()?.session(player.uniqueId)
         check(animal, player)?.let { return it }
         val body = control.body(animal) ?: return RideReasons.NOT_RIDEABLE
         if (!AnimalMountEvent(animal, player).callEvent() || !control.allows(animal, "riding") ||
-            !body.addPassenger(player)
+            !mayRide(animal, player.uniqueId, actor)
         ) {
+            return RideReasons.CANCELLED
+        }
+        if (!body.addPassenger(player)) return RideReasons.CANCELLED
+        if (!mayRide(animal, player.uniqueId, actor)) {
+            body.removePassenger(player)
             return RideReasons.CANCELLED
         }
         val ride =
@@ -236,7 +254,7 @@ public class RidingModule(
             }
         ride.seated += player.uniqueId
         leashed.remove(animal.id)
-        mounts[player.uniqueId] = body.uniqueId
+        mounts[player.uniqueId] = Seat(body.uniqueId, actor)
         if (ride.seated.size == 1) control.emit(animal, "mount")
         return null
     }
@@ -293,7 +311,7 @@ public class RidingModule(
         player: Player,
     ): Boolean {
         val ride = rides[animal.id]?.takeIf { control.allows(animal, "riding") } ?: return false
-        if (ride.driver != player.uniqueId) return false
+        if (ride.driver != player.uniqueId || !authorized(animal, player.uniqueId)) return false
         val species = services.species().get(animal.species) ?: return false
         val key = species.riding?.input?.get("ability_1") ?: "SWAP_HANDS"
         if (key != "SWAP_HANDS") return false
@@ -312,7 +330,7 @@ public class RidingModule(
         plugin.server.getPlayer(id)?.takeIf { plugin.server.isOwnedByCurrentRegion(it) }
 
     private fun mounted(player: Player): Animal? {
-        val id = mounts[player.uniqueId] ?: return null
+        val id = mounts[player.uniqueId]?.body ?: return null
         val body = plugin.server.getEntity(id) ?: return null
         return services.animals().get(body)?.takeIf { it.profile.allows("riding") }
     }
@@ -323,9 +341,23 @@ public class RidingModule(
         input: RideInput,
         animal: Animal? = mounted(player),
     ) {
-        if (animal == null || !control.allows(animal, "riding")) return
+        if (animal == null || !control.allows(animal, "riding") || !authorized(animal, player.uniqueId)) return
         inputs[player.uniqueId] = input
         if (rides[animal.id]?.driver == player.uniqueId) AnimalInputEvent(animal, player, input).callEvent()
+    }
+
+    private fun authorized(
+        animal: Animal,
+        rider: UUID,
+    ): Boolean {
+        val seat = mounts[rider] ?: return false
+        val body = control.body(animal) ?: return false
+        if (body.uniqueId != seat.body) return false
+        if (mayRide(animal, rider, seat.actor)) return true
+        val player = localPlayer(rider) ?: return false
+        body.removePassenger(player)
+        left(animal, player)
+        return false
     }
 
     override fun register(
@@ -399,7 +431,12 @@ public class RidingModule(
         body: Mob,
         ride: Ride,
     ) {
-        val input = inputs[ride.driver] ?: RideInput.NONE
+        val driver = ride.driver
+        if (ride.seated.size > 1) {
+            ride.seated.toList().forEach { if (it != driver) authorized(animal, it) }
+        }
+        if (!authorized(animal, driver)) return
+        val input = inputs[driver] ?: RideInput.NONE
         val spec = services.species().get(animal.species)?.riding ?: return dismount(animal)
         val energy = ride.energy
         val gait = gaitOf(input, energy.stamina.exhausted)
@@ -409,12 +446,12 @@ public class RidingModule(
         val flying = ride.controller == "flying" || ride.controller == "hover"
         val result = controller(ride.controller).step(RideState(ride.speed, ride.yaw), input, context)
         val next = if (flying) permitted(body, ride, result) else result
-        spend(animal, energy, context, flying, next)
         val turn = Math.IEEEremainder(next.yaw - ride.yaw, FULL_TURN).coerceIn(-TURN_RATE, TURN_RATE)
         val drift = if (!flying && gait == GALLOP) turn * DRIFT_SHARE else 0.0
+        if (!move(animal, body, next, input.jump, next.yaw - drift, driver)) return
+        spend(animal, energy, context, flying, next)
         ride.speed = next.speed
         ride.yaw = next.yaw
-        move(animal, body, next, input.jump, next.yaw - drift)
         val pitch = Math.toDegrees(-atan2(body.velocity.y, context.top)).coerceIn(-MAX_PITCH, MAX_PITCH)
         control.ridingPose(animal, animation(ride.controller, gait, next), pitch, -turn)
     }
@@ -544,19 +581,23 @@ public class RidingModule(
         state: RideState,
         jump: Boolean,
         headingYaw: Double = state.yaw,
-    ) {
+        driver: UUID? = null,
+    ): Boolean {
         val (x, z) = heading(headingYaw, state.speed)
         val up = if (jump && body.isOnGround) jumpPower(animal.geneNumbers["jump"] ?: 0.0) else body.velocity.y
         val at = body.location.add(x, state.vertical ?: up, z)
         val policies = services.profiles()
-        if (policies?.permits(animal.profile, ProfileAction.ENTER, at) == false ||
-            (state.vertical != null && policies?.permits(animal.profile, ProfileAction.FLIGHT, at) == false)
-        ) {
+        val blocked =
+            policies?.permits(animal.profile, ProfileAction.ENTER, at) == false ||
+                (state.vertical != null && policies?.permits(animal.profile, ProfileAction.FLIGHT, at) == false)
+        if (driver != null && (rides[animal.id]?.driver != driver || !authorized(animal, driver))) return false
+        if (blocked) {
             body.velocity = Vector(0.0, minOf(body.velocity.y, 0.0), 0.0)
-            return
+        } else {
+            body.setRotation(state.yaw.toFloat(), 0f)
+            body.velocity = Vector(x, state.vertical ?: up, z)
         }
-        body.setRotation(state.yaw.toFloat(), 0f)
-        body.velocity = Vector(x, state.vertical ?: up, z)
+        return true
     }
 
     // R-RIDE-02: the first step that names a controller wins.
