@@ -241,6 +241,21 @@ class CarrierAdmissionTest : SpawnerFixture() {
     }
 
     @Test
+    fun `explicit wildcard points to its variant file unless a common appearance replaces it`() {
+        configureBird()
+        val variants = root.resolve("variants/drake").createDirectories()
+        val wildcard = """stages: {"*": {model: missing}}"""
+        variants.resolve("gray.yml").writeText("weight: 2\n$wildcard")
+        variants.resolve("blue.yml").writeText("$wildcard\nmodel: missing_blue")
+        val report = core.validate()
+        assertFalse(report.failed, report.diagnostics.toString())
+        val gray = report.matrix.single { "model_readiness manimals:missing:" in it }
+        val blue = report.matrix.single { "model_readiness manimals:missing_blue:" in it }
+        assertTrue("MISSING_MODEL" in gray && "variants/drake/gray.yml:2:23" in gray, gray)
+        assertTrue("MISSING_MODEL" in blue && "variants/drake/blue.yml:2:8" in blue, blue)
+    }
+
+    @Test
     fun `equal invalid model ids in separate variants retain both source positions`() {
         configureBird()
         val variants = root.resolve("variants/drake").createDirectories()

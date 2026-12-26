@@ -106,7 +106,8 @@ internal class ModelNames(
 
         fun List<MapNode>.looks(stages: Map<String, StageAppearance>) {
             for ((name, look) in stages) {
-                val sources = if (name == "*") this else child("stages").child(name)
+                val explicit = child("stages").child(name)
+                val sources = if (name == "*") this + explicit else explicit
                 sources.stage(look.model, look.textures, pos)
             }
         }
