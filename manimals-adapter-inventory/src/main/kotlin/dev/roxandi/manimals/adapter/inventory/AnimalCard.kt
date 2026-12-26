@@ -240,11 +240,13 @@ private const val VET = "manimals.vet"
 private fun MAnimals.ownerRevision(
     owner: UUID,
     id: UUID,
-): Long? =
-    (ownership()?.ownedState(owner) as? OwnerRead.Ready)
-        ?.list
-        ?.find { it.entry.id == id && it.entry.owner == owner && it.status == OwnerStatus.ACTIVE }
-        ?.revision
+): Long? {
+    val records = (ownership()?.ownedState(owner) as? OwnerRead.Ready)?.list.orEmpty()
+    val record = records.find { it.entry.id == id && it.entry.owner == owner } ?: return null
+    // The default Ownership.ownedState wraps legacy UUID entries as UNKNOWN, revision zero.
+    val legacy = record.status == OwnerStatus.UNKNOWN && record.revision == 0L && companions()?.managed(id) != true
+    return record.revision.takeIf { record.status == OwnerStatus.ACTIVE || legacy }
+}
 
 internal data class CardData(
     val name: String,

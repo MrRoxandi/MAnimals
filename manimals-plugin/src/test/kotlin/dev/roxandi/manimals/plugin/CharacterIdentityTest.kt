@@ -8,7 +8,9 @@ import dev.roxandi.manimals.api.CharacterIdentity
 import dev.roxandi.manimals.api.CompanionOutcome
 import dev.roxandi.manimals.api.CompanionRead
 import dev.roxandi.manimals.api.IdentityProvider
+import dev.roxandi.manimals.api.MAnimals
 import dev.roxandi.manimals.api.OwnerStatus
+import dev.roxandi.manimals.api.Ownership
 import dev.roxandi.manimals.api.OwnershipLifecycle
 import dev.roxandi.manimals.api.PetCommandExecution
 import dev.roxandi.manimals.api.PetCommandResult
@@ -216,6 +218,45 @@ internal class CharacterIdentityTest : CompanionFixture() {
         switch(first)
         assertEquals(listOf(legacy.id), visible())
         assertEquals(2, collection().size)
+    }
+
+    @Test
+    fun `a scoped card rejects a legacy observation during selection and delivery`() {
+        core.onDisable()
+        plugin.dataFolder.resolve("config.yml").writeText("card: {gui: false, chat: true}")
+        val pending = ArrayDeque<() -> Unit>()
+        lateinit var card: AnimalCard
+        var legacy = false
+        enable { host ->
+            val services =
+                object : MAnimals by host {
+                    override fun ownership(): Ownership? {
+                        val actual = host.ownership() ?: return null
+                        return if (legacy) {
+                            object : Ownership by actual {
+                                override fun ownedState(player: UUID) = super<Ownership>.ownedState(player)
+                            }
+                        } else {
+                            actual
+                        }
+                    }
+                }
+            card = AnimalCard(plugin, services, { it() }, { _, show -> pending.add(show) }, { error(it) })
+            listOf(card)
+        }
+        identities.register(provider)
+        switch(first)
+        val id = grant("scoped-card").id
+        assertEquals(CompanionOutcome.OK, pets.activate(player, id).await().outcome)
+        val body = checkNotNull(core.control().body(checkNotNull(binder.loaded(id))))
+        player.isSneaking = true
+        generateSequence(player::nextMessage).toList()
+        card.clicked(PlayerInteractEntityEvent(player, body))
+        legacy = true
+        pending.removeFirst().invoke()
+        assertNull(player.nextMessage())
+        card.clicked(PlayerInteractEntityEvent(player, body))
+        assertTrue(pending.isEmpty())
     }
 
     @Test
