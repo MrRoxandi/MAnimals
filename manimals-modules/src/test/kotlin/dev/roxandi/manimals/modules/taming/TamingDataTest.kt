@@ -1,7 +1,8 @@
 package dev.roxandi.manimals.modules.taming
 
-import dev.roxandi.manimals.modules.taming.TamingData
 import dev.roxandi.manimals.modules.taming.domain.TamingState
+import org.bukkit.NamespacedKey
+import org.bukkit.persistence.PersistentDataType
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
@@ -30,8 +31,6 @@ class TamingDataTest {
                 lastCheck = 5,
                 absentSince = 6,
                 lastTreat = 7,
-                breakCount = 2,
-                breakAt = 8,
                 fleeDay = 9,
                 lastHit = 10,
                 imprintDone = true,
@@ -39,6 +38,16 @@ class TamingDataTest {
         TamingData.encode(state, box)
         assertEquals(state, TamingData.decode(1, box))
         assertEquals(TamingState(), TamingData.decode(1, container()))
+    }
+
+    @Test
+    fun `version one drops anonymous holds while keeping the bond`() {
+        val box = container()
+        val state = TamingState(owner = UUID(1, 2), trust = 12.0, imprintDone = true)
+        TamingData.encode(state, box)
+        box.set(NamespacedKey("manimals", "break_count"), PersistentDataType.INTEGER, 2)
+        box.set(NamespacedKey("manimals", "break_at"), PersistentDataType.LONG, 8)
+        assertEquals(state, TamingData.decode(1, box))
     }
 
     @Test

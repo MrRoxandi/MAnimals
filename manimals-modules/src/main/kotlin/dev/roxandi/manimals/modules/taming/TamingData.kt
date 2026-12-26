@@ -21,8 +21,6 @@ internal object TamingData : ModuleDataCodec<TamingState> {
         into.set(key("last_check"), PersistentDataType.LONG, value.lastCheck)
         into.set(key("absent_since"), PersistentDataType.LONG, value.absentSince)
         into.set(key("last_treat"), PersistentDataType.LONG, value.lastTreat)
-        into.set(key("break_count"), PersistentDataType.INTEGER, value.breakCount)
-        into.set(key("break_at"), PersistentDataType.LONG, value.breakAt)
         into.set(key("flee_day"), PersistentDataType.LONG, value.fleeDay)
         into.set(key("last_hit"), PersistentDataType.LONG, value.lastHit)
         into.set(key("imprint_done"), PersistentDataType.BOOLEAN, value.imprintDone)
@@ -42,8 +40,6 @@ internal object TamingData : ModuleDataCodec<TamingState> {
             lastCheck = from.getOrDefault(key("last_check"), PersistentDataType.LONG, d.lastCheck),
             absentSince = from.getOrDefault(key("absent_since"), PersistentDataType.LONG, d.absentSince),
             lastTreat = from.getOrDefault(key("last_treat"), PersistentDataType.LONG, d.lastTreat),
-            breakCount = from.getOrDefault(key("break_count"), PersistentDataType.INTEGER, d.breakCount),
-            breakAt = from.getOrDefault(key("break_at"), PersistentDataType.LONG, d.breakAt),
             fleeDay = from.getOrDefault(key("flee_day"), PersistentDataType.LONG, d.fleeDay),
             lastHit = from.getOrDefault(key("last_hit"), PersistentDataType.LONG, d.lastHit),
             imprintDone = from.getOrDefault(key("imprint_done"), PersistentDataType.BOOLEAN, d.imprintDone),

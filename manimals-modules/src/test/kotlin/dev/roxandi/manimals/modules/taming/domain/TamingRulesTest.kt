@@ -38,32 +38,58 @@ class TamingRulesTest {
         assertEquals(3, breakingHolds(rules, 0.5))
         assertEquals(5, breakingHolds(rules, 0.0))
         assertEquals(1, breakingHolds(rules.copy(breakingDifficulty = 0.0), 0.5))
-        var state = TamingState()
-        var done = false
-        for (now in listOf(0L, 50L)) {
-            hold(state, now, rules, 0.5).also {
-                state = it.first
-                done = it.second
-            }
-        }
-        assertFalse(done)
-        // The window passed: the count starts again.
-        hold(state, 500, rules, 0.5).also {
-            state = it.first
-            done = it.second
-        }
-        assertFalse(done)
-        assertEquals(1, state.breakCount)
-        hold(state, 520, rules, 0.5).also {
-            state = it.first
-            done = it.second
-        }
-        hold(state, 540, rules, 0.5).also {
-            state = it.first
-            done = it.second
-        }
-        assertTrue(done)
-        assertEquals(0, state.breakCount)
+        val sessions = BreakingSessions()
+        val animal = UUID(0, 2)
+
+        fun hold(now: Long) = sessions.hold(animal, owner, 1, now, rules.breakingWindow, 3)
+
+        assertEquals(Hold.HOLDING, hold(0))
+        assertEquals(Hold.HOLDING, hold(50))
+        assertEquals(Hold.HOLDING, hold(500))
+        assertEquals(Hold.HOLDING, hold(520))
+        assertEquals(Hold.READY, hold(540))
+        assertEquals(Hold.COOLDOWN, hold(541))
+        assertEquals(Hold.HOLDING, hold(640))
+    }
+
+    @Test
+    @Tag("R-TAME-03")
+    fun `only the same player and live body can continue and cooldown survives a switch`() {
+        val sessions = BreakingSessions()
+        val animal = UUID(0, 2)
+        val other = UUID(0, 3)
+        assertEquals(Hold.HOLDING, sessions.hold(animal, owner, 1, 0, 5, 2))
+        assertEquals(Hold.HOLDING, sessions.hold(animal, other, 1, 1, 5, 2))
+        assertEquals(Hold.HOLDING, sessions.hold(animal, other, 2, 2, 5, 2))
+        assertEquals(Hold.READY, sessions.hold(animal, other, 2, 7, 5, 2))
+        sessions.interrupt(animal, other)
+        sessions.quit(other)
+        assertEquals(Hold.COOLDOWN, sessions.hold(animal, owner, 2, 8, 5, 2))
+        assertEquals(Hold.READY, sessions.hold(UUID(0, 4), owner, 3, 8, 5, 1))
+        sessions.clear()
+        assertEquals(Hold.HOLDING, sessions.hold(animal, owner, 2, 9, 5, 2))
+        sessions.interrupt(animal, other)
+        assertEquals(Hold.READY, sessions.hold(animal, owner, 2, 10, 5, 2))
+    }
+
+    @Test
+    @Tag("R-TAME-03")
+    fun `a later click in another region cannot hide an expired attempt`() {
+        val sessions = BreakingSessions()
+        val animal = UUID(0, 2)
+        sessions.hold(UUID(0, 3), owner, 1, 21, 5, 2)
+        sessions.hold(animal, owner, 2, 20, 5, 2)
+        assertEquals(Hold.HOLDING, sessions.hold(animal, owner, 2, 26, 5, 2))
+    }
+
+    @Test
+    @Tag("R-TAME-03")
+    fun `even a zero window prevents another completion in the same tick`() {
+        val sessions = BreakingSessions()
+        val animal = UUID(0, 2)
+        assertEquals(Hold.READY, sessions.hold(animal, owner, 1, 0, 0, 1))
+        assertEquals(Hold.COOLDOWN, sessions.hold(animal, owner, 1, 0, 0, 1))
+        assertEquals(Hold.READY, sessions.hold(animal, owner, 1, 1, 0, 1))
     }
 
     @Test
