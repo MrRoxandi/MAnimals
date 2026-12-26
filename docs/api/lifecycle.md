@@ -44,7 +44,9 @@ Make cleanup safe even if a module only ran during catch-up.
 Repeated notifications for the same binding and compatible reloads produce no extra
 pair. Missing content freezes the animal. Unloading an already frozen body produces no
 second dematerialization. Restoring content activates it once. Profile changes have their
-own `AnimalProfileChanged` notification.
+own `AnimalProfileChanged` notification. During a profile change or checkpoint,
+`profiles().change` returns `false` for a nested change on the same animal. Reacquire
+the animal after the transition before requesting another change.
 
 ## Explicit retirement
 
