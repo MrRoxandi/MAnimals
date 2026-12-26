@@ -46,6 +46,7 @@ internal fun tamingModule(
     core: MAnimalsCore,
 ): AnimalModule =
     TamingModule(core, plugin, plugin.dataFolder.toPath(), plugin.logger::warning).also { module ->
+        core.onHandFeed = { animal, player -> if (core.taming() === module) module.interruptBreaking(animal, player) }
         core.onTreat = { animal, player -> if (core.taming() === module) module.accept(animal, player) }
     }
 

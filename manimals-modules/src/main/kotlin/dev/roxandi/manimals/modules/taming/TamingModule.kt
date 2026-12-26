@@ -161,12 +161,17 @@ public class TamingModule(
         return true
     }
 
+    /** Feeding consumes the click before the modules receive it through [onInteract]. */
+    public fun interruptBreaking(
+        animal: Animal,
+        player: UUID,
+    ) = breaking.interrupt(animal.id, player)
+
     /** A favourite accepted from a hand. The animal snapshot still has the satisfaction from before the meal. */
     public fun accept(
         animal: Animal,
         player: UUID,
     ) {
-        breaking.interrupt(animal.id, player)
         val current = state(animal) ?: return
         if (current.owner == player) {
             treat(current, services.gameTick(), rules)?.let { change(animal, current, it, BondReasons.CARE) }
@@ -186,7 +191,7 @@ public class TamingModule(
         val actor = player.uniqueId
         val body = if (item.type.isAir && wild(animal, TamingMethods.BREAKING) != null) control.body(animal) else null
         if (body == null || !canHold(player, body)) {
-            breaking.interrupt(animal.id, actor)
+            interruptBreaking(animal, actor)
             return false
         }
         val settings = rules

@@ -370,6 +370,9 @@ public class MAnimalsCore(
             treated = { animal, player -> onTreat(animal, player) },
         )
 
+    /** Every accepted hand feeding, before the favourite-only [onTreat] callback. */
+    public var onHandFeed: (dev.roxandi.manimals.api.Animal, UUID) -> Unit by feeding::onHandFeed
+
     private val deaths =
         DeathHandler(
             binder,

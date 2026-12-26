@@ -115,7 +115,7 @@ class HandFeedingTest {
             """
             body: {type: carrier, movement: ground, hitbox: {width: 1, height: 1}}
             taming: [feeding, breaking]
-            needs: {hunger: {diet: ['#grain'], favorite: grain}}
+            needs: {hunger: {diet: ['#grain', '#seeds'], favorite: grain}}
             """.trimIndent(),
         )
         val probe =
@@ -213,6 +213,35 @@ class HandFeedingTest {
         assertEquals(20.0, taming.trust(cat))
         assertTrue(pet.command(cat, player.uniqueId, "sit"))
         assertTrue(offers.isEmpty())
+    }
+
+    @Test
+    @Tag("R-TAME-03")
+    fun `accepted ordinary food interrupts breaking without a taming roll or trust gain`() {
+        val body = bind(true)
+        val pony = checkNotNull(core.animals().get(body))
+        val taming = checkNotNull(core.taming())
+
+        fun click() = assertFalse(PlayerInteractEntityEvent(player, body).callEvent())
+
+        click()
+        player.inventory.setItemInMainHand(ItemStack(Material.WHEAT_SEEDS))
+        click()
+        assertTrue(player.inventory.itemInMainHand.type.isAir)
+        assertEquals(50.0, core.control().needs(pony)[NamespacedId.of("hunger")])
+        assertEquals(listOf(Material.AIR), offers)
+        assertNull(taming.owner(pony))
+        repeat(2) { click() }
+        assertNull(taming.owner(pony))
+        click()
+        assertEquals(player.uniqueId, taming.owner(pony))
+
+        player.inventory.setItemInMainHand(ItemStack(Material.WHEAT_SEEDS))
+        click()
+        assertEquals(18.0, taming.trust(pony))
+        player.inventory.setItemInMainHand(ItemStack(Material.WHEAT))
+        click()
+        assertEquals(20.0, taming.trust(pony))
     }
 
     @Test

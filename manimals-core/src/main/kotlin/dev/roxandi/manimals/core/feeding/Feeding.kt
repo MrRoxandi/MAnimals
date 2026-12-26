@@ -49,6 +49,8 @@ public class Feeding(
     private val remembered: (Animal, UUID) -> Unit = { _, _ -> },
     private val treated: (Animal, UUID) -> Unit = { _, _ -> },
 ) {
+    internal var onHandFeed: (Animal, UUID) -> Unit = { _, _ -> }
+
     /** The food [stack] is for [species], or null when it is not in its diet. */
     @Suppress("ReturnCount")
     public fun food(
@@ -85,6 +87,7 @@ public class Feeding(
         val food = food(spec, stack) ?: return false
         feed(animal, food)
         if (player != null) {
+            onHandFeed(animal, player)
             if (food.favorite) treated(animal, player)
             remembered(animal, player)
         }

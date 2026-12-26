@@ -20,7 +20,8 @@ taming: [feeding, breaking]
 
 One player must complete all the holds. If another player starts, their first hold replaces the previous
 player's progress. A gap longer than `taming.breaking.window`, quitting, or trying to hold with an item in
-your main hand ends your sequence. Breaking uses no items or inventory space.
+your main hand ends your sequence. This includes feeding the animal any food it accepts, even if it is
+not a favourite. Breaking uses no items or inventory space.
 
 The final hold fires `AnimalTameEvent`. If a listener cancels it, the animal stays wild and nobody can start
 another sequence for one window (five seconds by default, at least one tick). Clicking during that time does not extend the wait.
