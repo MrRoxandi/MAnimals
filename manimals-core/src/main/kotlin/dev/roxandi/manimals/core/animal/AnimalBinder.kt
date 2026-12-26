@@ -113,6 +113,7 @@ private class LiveAnimal(
     var transitions: ArrayDeque<() -> Unit>? = null
     var death = false
     var saving: NamespacedId? = null
+    var changingProfile = false
     var protectedUntil = Long.MIN_VALUE
     val retirement = AtomicReference<CompletableFuture<RetirementResult>?>()
     var turnFailed = false
@@ -140,7 +141,7 @@ private class LiveAnimal(
     var lastZ: Double = 0.0
 
     fun canChange(next: AnimalProfile): Boolean {
-        val ready = !finished && loading == null && since != null
+        val ready = !finished && loading == null && saving == null && since != null
         if (!ready || !body.isValid || body.isDead) return false
         // A persistent body with dormant state must never become eligible for automatic retirement.
         val retiring = next.lifecycle == AnimalLifecycle.EPHEMERAL && data.profile.lifecycle != next.lifecycle
@@ -187,9 +188,10 @@ private class LiveAnimal(
     }
 
     fun detach(behaviors: Behaviors?) {
-        brain?.let { behaviors?.detach(it) }
+        val previous = brain
         brain = null
         lookedAt = null
+        previous?.let { behaviors?.detach(it) }
     }
 
     fun deactivate(
@@ -371,16 +373,18 @@ private fun LiveAnimal.inOrder(action: () -> Unit) {
 }
 
 private class BodyLifecycle(
-    private val modules: LoadedModules,
+    val modules: LoadedModules,
     private val codec: IndividualCodec,
     private val onUnbind: (Entity) -> Unit,
     private val log: (String) -> Unit,
-    private val behaviors: Behaviors?,
+    val behaviors: Behaviors?,
     private val appearance: Appearance,
 ) {
     val live = ConcurrentHashMap<UUID, LiveAnimal>()
     val byId = ConcurrentHashMap<UUID, LiveAnimal>()
     val changes = ConcurrentLinkedQueue<UUID>()
+
+    fun ownership(): OwnershipLifecycle? = modules().firstNotNullOfOrNull { it as? OwnershipLifecycle }
 
     fun register(animal: LiveAnimal): LiveAnimal? {
         val id = animal.data.id
@@ -409,8 +413,7 @@ private class BodyLifecycle(
             closing(id, "strip model") { appearance.strip(animal.body) }
             dematerialize(animal, cause)
             if (byId[id] === animal) {
-                val ownership = modules().firstNotNullOfOrNull { it as? OwnershipLifecycle }
-                closing(id, "detach ownership") { ownership?.detached(id, OwnerStatus.UNLOADED) }
+                closing(id, "detach ownership") { ownership()?.detached(id, OwnerStatus.UNLOADED) }
             }
             remove(animal)
         }
@@ -515,7 +518,9 @@ private class ActiveProfiles(
     private val species: Species,
     private val owned: (UUID) -> LiveAnimal?,
     private val storing: (UUID) -> Boolean,
-    private val transition: (LiveAnimal, AnimalProfile) -> Unit,
+    private val lifecycle: BodyLifecycle,
+    private val clock: GameClock,
+    private val apply: (LiveAnimal) -> Unit,
 ) : AnimalProfiles {
     private val restrictions = CopyOnWriteArrayList<RegionRestriction>()
 
@@ -550,15 +555,50 @@ private class ActiveProfiles(
         id: String,
     ): Boolean {
         val live = owned(animal.id) ?: return false
+        if (live.changingProfile) return false
         val before = current(animal) ?: return false
         val next = resolve(id, live.data.species) ?: return false
         if (before !== animal.profile || before.id == id || !live.canChange(next)) return false
-        val here = live.body.location
-        if (!permits(next, ProfileAction.CHANGE, here) || !permits(next, ProfileAction.ENTER, here)) return false
-        if (current(animal) !== before || storing(animal.id) || !live.canChange(next)) return false
-        transition(live, next)
+        // Restrictions, checkpoints and stale command listeners can all call change synchronously.
+        live.changingProfile = true
+        try {
+            val here = live.body.location
+            if (!permits(next, ProfileAction.CHANGE, here) || !permits(next, ProfileAction.ENTER, here)) return false
+            if (current(animal) !== before || storing(animal.id) || !live.canChange(next)) return false
+            if (!transition(live, next)) return false
+        } finally {
+            live.changingProfile = false
+        }
         AnimalProfileChanged(animal.id, before, next).callEvent()
         return true
+    }
+
+    @Suppress("ReturnCount")
+    private fun transition(
+        live: LiveAnimal,
+        next: AnimalProfile,
+    ): Boolean {
+        val before = live.data.profile
+
+        fun valid(policy: AnimalProfile): Boolean =
+            owned(live.data.id) === live &&
+                current(live.data) === policy &&
+                resolve(next.id, live.data.species) === next
+
+        lifecycle.save(live, clock.tick)
+        if (!valid(before)) return false
+        live.deactivate(next, lifecycle.modules)
+        if (!valid(before)) return false
+        live.detach(lifecycle.behaviors)
+        if (!valid(before) || live.brain != null) return false
+        live.data = live.data.copy(profile = next)
+        live.simulatedAt = clock.tick
+        apply(live)
+        if (!valid(next)) return false
+        lifecycle.save(live, clock.tick)
+        if (!valid(next)) return false
+        lifecycle.ownership()?.bound(live.data)
+        return valid(next)
     }
 }
 
@@ -662,7 +702,7 @@ public class AnimalBinder(
 
     private val reader = AnimalReader(species, codec, log, profiles)
     private val retirements = Retirements(scheduler, recorded, claimRetirement, ::retire)
-    private val active = ActiveProfiles(reader, species, ::owned, storing, ::transition)
+    private val active = ActiveProfiles(reader, species, ::owned, storing, lifecycle, clock, ::apply)
     internal val policies: AnimalProfiles get() = active
 
     internal fun current(animal: Animal): AnimalProfile? = active.current(animal)
@@ -672,20 +712,6 @@ public class AnimalBinder(
         val profile = get(body)?.profile
         return profile?.damage == DamagePolicy.NORMAL &&
             policies.permits(profile, ProfileAction.HARM, body.location)
-    }
-
-    private fun transition(
-        live: LiveAnimal,
-        next: AnimalProfile,
-    ) {
-        lifecycle.save(live, clock.tick)
-        live.deactivate(next, modules)
-        live.detach(behaviors)
-        live.data = live.data.copy(profile = next)
-        live.simulatedAt = clock.tick
-        apply(live)
-        lifecycle.save(live, clock.tick)
-        ownership()?.bound(live.data)
     }
 
     /** How many animals the last [think] served. */
@@ -858,7 +884,7 @@ public class AnimalBinder(
                 val previous = animal.data.profile.takeIf { animal.since != null }
                 apply(animal)
                 val changed = previous?.allows("ownership") != animal.data.profile.allows("ownership")
-                if (changed && animal.since != null) ownership()?.bound(animal.data)
+                if (changed && animal.since != null) lifecycle.ownership()?.bound(animal.data)
                 lifecycle.materialize(animal, MaterializationCause.THAW)
             }
         }
@@ -1120,8 +1146,6 @@ public class AnimalBinder(
     private fun owned(id: UUID): LiveAnimal? =
         byId[id]?.takeIf { !scheduler.independentRegions || scheduler.owns(it.body) }
 
-    private fun ownership(): OwnershipLifecycle? = modules().firstNotNullOfOrNull { it as? OwnershipLifecycle }
-
     @Suppress("ReturnCount")
     private fun track(entity: Entity): LiveAnimal? {
         val raw = reader.read(entity) ?: return null
@@ -1131,7 +1155,7 @@ public class AnimalBinder(
         val events = catchUp(animal)
         return animal.takeUnless { it.finished }?.also {
             apply(it)
-            if (it.since != null) ownership()?.bound(it.data)
+            if (it.since != null) lifecycle.ownership()?.bound(it.data)
             it.brain?.inbox?.addAll(events)
             val cause = if (raw.seenAt == null) MaterializationCause.SPAWN else MaterializationCause.RESTORE
             lifecycle.materialize(it, cause)
@@ -1242,7 +1266,7 @@ public class AnimalBinder(
         if (spec == null) {
             animal.deactivate(null, modules)
             lifecycle.save(animal, clock.tick)
-            if (animal.since != null) ownership()?.detached(animal.data.id, OwnerStatus.UNKNOWN)
+            if (animal.since != null) lifecycle.ownership()?.detached(animal.data.id, OwnerStatus.UNKNOWN)
             animal.since = null
             animal.detach(behaviors)
             appearance.strip(animal.body)

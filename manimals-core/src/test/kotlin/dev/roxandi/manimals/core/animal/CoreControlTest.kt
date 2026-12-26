@@ -1,7 +1,10 @@
 package dev.roxandi.manimals.core.animal
 
+import dev.roxandi.manimals.api.Animal
 import dev.roxandi.manimals.api.AnimalCommandAccepted
 import dev.roxandi.manimals.api.AnimalCommandCompleted
+import dev.roxandi.manimals.api.AnimalModule
+import dev.roxandi.manimals.api.AnimalProfileChanged
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.PetCommandExecution
 import dev.roxandi.manimals.api.PetCommandFailure
@@ -32,17 +35,148 @@ private const val SPECIES =
             idle: { after: 1h -> idle }
     """
 
-class CoreControlTest {
-    @Test
-    fun `a replacement brain keeps the command submitted by a reload completion listener`() {
-        val custom =
-            SPECIES + """
+private const val STAY =
+    SPECIES + """
       triggers:
         - on: command{name=stay}
           do: [ "sound{s=quiet}" ]
-        """
-        val profile = "capabilities: {behavior: true, taming: true, ownership: true, pet: true}"
-        val files = mutableMapOf("species/horse.yml" to custom, "profiles/pet.yml" to profile)
+    """
+
+private const val PET = "capabilities: {behavior: true, taming: true, ownership: true, pet: true}"
+
+class CoreControlTest {
+    @Test
+    fun `detaching for a quiet profile cannot strand a command from a stale completion listener`() {
+        val files =
+            mutableMapOf(
+                "species/horse.yml" to STAY,
+                "profiles/quiet.yml" to "capabilities: {}",
+                "profiles/pet.yml" to PET,
+            )
+        BehaviorRig(files).use { rig ->
+            assertFalse(rig.load().failed)
+            val body = rig.spawn("horse")
+            val animal = checkNotNull(rig.binder.get(body))
+            val control = rig.control()
+            val first = control.enqueuePetCommand(animal, "stay") { true } as PetCommandResult.Accepted
+            val completed = mutableListOf<AnimalCommandCompleted>()
+            val changes = mutableListOf<String>()
+            var nested: Boolean? = null
+            var submitted: PetCommandResult? = null
+            rig.mock.pluginManager.registerEvents(
+                object : Listener {
+                    @EventHandler
+                    fun completed(e: AnimalCommandCompleted) {
+                        completed += e
+                        if (e.commandId != first.commandId) return
+                        val current = checkNotNull(rig.binder.loaded(animal.id))
+                        nested = rig.binder.policies.change(current, "pet")
+                        val latest = checkNotNull(rig.binder.loaded(animal.id))
+                        submitted = control.enqueuePetCommand(latest, "stay") { true }
+                    }
+
+                    @EventHandler
+                    fun changed(e: AnimalProfileChanged) {
+                        changes += e.current.id
+                    }
+                },
+                MockBukkit.createMockPlugin(),
+            )
+            assertTrue(rig.binder.policies.change(animal, "quiet"))
+            rig.run(20)
+            assertEquals(listOf(first.commandId), completed.map { it.commandId })
+            assertEquals(PetCommandExecution.FAILED_STALE, completed.single().execution)
+            assertEquals(PetCommandResult.Rejected(PetCommandFailure.UNAVAILABLE), submitted)
+            assertEquals(false, nested)
+            assertEquals(listOf("quiet"), changes)
+            assertNull(rig.behaviors.brain(body))
+            val quiet = checkNotNull(rig.binder.loaded(animal.id))
+            assertEquals("quiet", quiet.profile.id)
+            assertTrue(rig.binder.policies.change(quiet, "pet"))
+            assertEquals(listOf("quiet", "pet"), changes)
+        }
+    }
+
+    @Test
+    fun `neither checkpoint of a profile change can start a nested change`() {
+        val files = mutableMapOf("species/horse.yml" to SPECIES, "profiles/quiet.yml" to "capabilities: {}")
+        BehaviorRig(files).use { rig ->
+            assertFalse(rig.load().failed)
+            val body = rig.spawn("horse")
+            val animal = checkNotNull(rig.binder.get(body))
+            val attempts = mutableListOf<Pair<String, Boolean>>()
+            rig.modules +=
+                object : AnimalModule {
+                    override val id = NamespacedId.of("checkpoint")
+
+                    override fun onCheckpoint(animal: Animal) {
+                        val target = if (animal.profile.id == "legacy") "quiet" else "legacy"
+                        attempts += animal.profile.id to rig.binder.policies.change(animal, target)
+                    }
+                }
+            assertTrue(rig.binder.policies.change(animal, "quiet"))
+            assertEquals(listOf("legacy" to false, "quiet" to false), attempts)
+            assertEquals("quiet", checkNotNull(rig.binder.loaded(animal.id)).profile.id)
+            assertNull(rig.behaviors.brain(body))
+        }
+    }
+
+    @Test
+    fun `a checkpoint reload that replaces the target policy leaves the current profile intact`() {
+        val files = mutableMapOf("species/horse.yml" to SPECIES, "profiles/pet.yml" to PET)
+        BehaviorRig(files).use { rig ->
+            assertFalse(rig.load().failed)
+            val body = rig.spawn("horse")
+            val animal = checkNotNull(rig.binder.get(body))
+            val original = checkNotNull(rig.behaviors.brain(body))
+            rig.modules +=
+                object : AnimalModule {
+                    override val id = NamespacedId.of("reload")
+
+                    override fun onCheckpoint(animal: Animal) {
+                        check(!rig.reload(mapOf("profiles/pet.yml" to "capabilities: {}")).failed)
+                    }
+                }
+            assertFalse(rig.binder.policies.change(animal, "pet"))
+            assertEquals("legacy", checkNotNull(rig.binder.loaded(animal.id)).profile.id)
+            assertTrue(original === rig.behaviors.brain(body))
+        }
+    }
+
+    @Test
+    fun `unloading during the initial checkpoint aborts the profile change and attachment`() {
+        val files = mutableMapOf("species/horse.yml" to SPECIES, "profiles/pet.yml" to PET)
+        BehaviorRig(files).use { rig ->
+            assertFalse(rig.load().failed)
+            val body = rig.spawn("horse")
+            val animal = checkNotNull(rig.binder.get(body))
+            rig.modules +=
+                object : AnimalModule {
+                    override val id = NamespacedId.of("unload")
+
+                    override fun onCheckpoint(animal: Animal) {
+                        rig.binder.release(body)
+                    }
+                }
+            assertFalse(rig.binder.policies.change(animal, "pet"))
+            assertNull(rig.binder.loaded(animal.id))
+            assertNull(rig.behaviors.brain(body))
+        }
+    }
+
+    @Test
+    fun `a reload inside detach keeps its replacement brain and aborts the interrupted change`() {
+        replacementCommand(reloadDuringDetach = true)
+    }
+
+    @Test
+    fun `a replacement brain keeps the command submitted by a reload completion listener`() {
+        replacementCommand(reloadDuringDetach = false)
+    }
+
+    private fun replacementCommand(reloadDuringDetach: Boolean) {
+        val files = mutableMapOf("species/horse.yml" to STAY, "profiles/pet.yml" to PET)
+        if (reloadDuringDetach) files["profiles/quiet.yml"] = "capabilities: {}"
         BehaviorRig(files).use { rig ->
             assertFalse(rig.load().failed)
             val body = rig.spawn("horse")
@@ -57,19 +191,27 @@ class CoreControlTest {
                     fun completed(e: AnimalCommandCompleted) {
                         completions += e
                         if (e.commandId != first.commandId) return
-                        val current = checkNotNull(rig.binder.loaded(animal.id))
-                        check(rig.binder.policies.change(current, "pet"))
+                        if (reloadDuringDetach) {
+                            check(!rig.reload(emptyMap()).failed)
+                        } else {
+                            val current = checkNotNull(rig.binder.loaded(animal.id))
+                            check(rig.binder.policies.change(current, "pet"))
+                        }
                         val pet = checkNotNull(rig.binder.loaded(animal.id))
                         replacement = control.enqueuePetCommand(pet, "stay") { true } as PetCommandResult.Accepted
                     }
                 },
                 MockBukkit.createMockPlugin(),
             )
-            assertFalse(rig.reload(emptyMap()).failed)
-            val current = checkNotNull(rig.binder.loaded(animal.id))
-            assertEquals("pet", current.profile.id)
+            if (reloadDuringDetach) {
+                assertFalse(rig.binder.policies.change(animal, "quiet"))
+            } else {
+                assertFalse(rig.reload(emptyMap()).failed)
+            }
             rig.run(20)
             assertEquals(PetCommandExecution.EXECUTED, replacement.execution)
+            val current = checkNotNull(rig.binder.loaded(animal.id))
+            assertEquals(if (reloadDuringDetach) "legacy" else "pet", current.profile.id)
             rig.binder.release(body)
             assertEquals(listOf(first.commandId, replacement.commandId), completions.map { it.commandId })
             assertEquals(
@@ -82,13 +224,7 @@ class CoreControlTest {
 
     @Test
     fun `a command submitted by a stale completion listener still requires validation`() {
-        val custom =
-            SPECIES + """
-      triggers:
-        - on: command{name=stay}
-          do: [ "sound{s=quiet}" ]
-        """
-        BehaviorRig(mutableMapOf("species/horse.yml" to custom)).use { rig ->
+        BehaviorRig(mutableMapOf("species/horse.yml" to STAY)).use { rig ->
             assertFalse(rig.load().failed)
             val animal = checkNotNull(rig.binder.get(rig.spawn("horse")))
             val completions = mutableListOf<PetCommandExecution>()
