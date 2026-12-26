@@ -37,6 +37,8 @@ import org.bukkit.event.EventPriority
 import org.bukkit.event.HandlerList
 import org.bukkit.event.Listener
 import org.bukkit.event.player.PlayerChangedWorldEvent
+import org.bukkit.event.player.PlayerInteractAtEntityEvent
+import org.bukkit.event.player.PlayerInteractEntityEvent
 import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.inventory.InventoryHolder
 import org.bukkit.plugin.Plugin
@@ -64,7 +66,14 @@ internal class CoreCompanions(
     private val codec = IndividualCodec()
     private val bodies = core.companionBodies
     private val ownership get() = core.ownership() as? CompanionOwnership
-    private val checking = mutableSetOf<UUID>()
+
+    // Keep dismissal guarded through synchronous callbacks until ledger.pending takes over.
+    private val checking = mutableMapOf<UUID, Boolean>()
+    val ready: Boolean get() = ledger.ready
+
+    fun assigned(id: UUID) {
+        ledger.pending[id]?.assigned = true
+    }
 
     fun close() {
         HandlerList.unregisterAll(this)
@@ -75,14 +84,33 @@ internal class CoreCompanions(
 
     fun busy(id: UUID): Boolean = ledger.pending.containsKey(id)
 
+    fun dismissing(id: UUID): Boolean =
+        checking[id] == true ||
+            ledger.pending[id]?.let { it.before != null && it.next.state == PetState.DISMISSED } == true
+
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    fun interacting(event: PlayerInteractEntityEvent) {
+        if (checking.isEmpty() && ledger.pending.isEmpty()) return
+        val animal = binder.get(event.rightClicked) ?: return
+        if (dismissing(animal.id)) event.isCancelled = true
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    fun targeted(event: PlayerInteractAtEntityEvent) = interacting(event)
+
     override fun reserved(owner: UUID): Int = ledger.pending.values.count { it.newSlot && it.next.owner == owner }
+
+    override fun reserved(
+        owner: UUID,
+        animal: UUID,
+    ): Boolean = ledger.pending[animal]?.let { it.newSlot && it.next.owner == owner } == true
 
     fun accepts(
         data: Individual,
         entity: Entity,
     ): Boolean {
         // A preloaded owned body can arrive before the writer has read the collection.
-        if (!ledger.ready && data.profile.id != "legacy" && NamespacedId.of("taming") in data.sections) {
+        if (data.awaitingCollection(this)) {
             ledger.loaded.thenAccept { ready ->
                 if (ready && !ledger.closed) {
                     core.scheduler.runOnEntity(entity) {
@@ -102,8 +130,27 @@ internal class CoreCompanions(
     override fun getOwned(owner: UUID): CompletionStage<CompanionRead> {
         val result = CompletableFuture<CompanionRead>()
         val stage = ledger.watch(result, CompanionRead.Unavailable)
+        if (ledger.closed) return stage
+        if (ledger.ready) {
+            readOwned(owner, result)
+        } else {
+            ledger.loaded.thenAccept { ready ->
+                if (ready) {
+                    core.scheduler.runGlobal { if (!ledger.closed) readOwned(owner, result) }
+                } else {
+                    result.complete(CompanionRead.Unavailable)
+                }
+            }
+        }
+        return stage
+    }
+
+    private fun readOwned(
+        owner: UUID,
+        result: CompletableFuture<CompanionRead>,
+    ) {
         val reads = core.ownership()?.getOwned(owner)
-        if (reads == null || !ledger.ready) {
+        if (reads == null) {
             result.complete(CompanionRead.Unavailable)
         } else {
             reads.whenComplete { read, failure ->
@@ -124,7 +171,6 @@ internal class CoreCompanions(
                 }
             }
         }
-        return stage
     }
 
     private fun entry(
@@ -182,6 +228,7 @@ internal class CoreCompanions(
 
     private fun request(
         id: UUID,
+        dismissal: Boolean = false,
         run: (Reply) -> Unit,
     ): CompletionStage<CompanionResult> {
         val result = Reply()
@@ -191,7 +238,7 @@ internal class CoreCompanions(
             result.fail(id, Code.UNAVAILABLE)
         } else if (ledger.rows[id]?.state == PetState.PENDING) {
             result.fail(id, Code.UNCERTAIN)
-        } else if (ledger.pending.containsKey(id) || !checking.add(id)) {
+        } else if (ledger.pending.containsKey(id) || checking.putIfAbsent(id, dismissal) != null) {
             result.fail(id, Code.BUSY)
         } else {
             try {
@@ -461,16 +508,22 @@ internal class CoreCompanions(
         val policy = profile(next)?.takeIf { it.allowRecall } ?: return reply.fail(id, Code.DENIED)
         val newSlot = owner != recipientId
 
-        fun valid(): Boolean =
-            core.profiles().permits(animal.profile, ProfileAction.CHANGE, body.location) &&
-                core.protection()?.allowed(ProtectionFlags.PET_ENTER, body.location, recipient) != false &&
-                player.current() && recipient.current() && !core.isStoring(id) && body.free() &&
+        fun valid(destination: Boolean = false): Boolean {
+            val here = body.location
+            val profiles = core.profiles()
+            if (!profiles.permits(animal.profile, ProfileAction.CHANGE, here)) return false
+            if (core.protection()?.allowed(ProtectionFlags.PET_ENTER, here.clone(), recipient) == false) return false
+            if (destination && !profiles.permits(policy, ProfileAction.CHANGE, here)) return false
+            if (destination && !profiles.permits(policy, ProfileAction.ENTER, here)) return false
+            return body.location == here && player.current() && recipient.current() && !core.isStoring(id) &&
+                body.free() &&
                 body.world == player.world && body.location.distanceSquared(player.location) <= REACH_SQUARED &&
                 binder.binding(id) === binding && binder.current(animal) === animal.profile &&
                 profile(next) === policy && core.ownerIndex()?.available() == true &&
                 (!adoptable || (body as? Tameable)?.isTamed != true) &&
                 core.taming()?.owner(animal) == owner && (!newSlot || fits(recipient)) &&
                 records(player.uniqueId)?.find { it.entry.id == id }?.revision == previous?.revision
+        }
         if (!valid()) return reply.fail(id, Code.STALE)
         // A location veto can synchronously claim the last slot for another animal.
         quota(recipient, policy, newSlot, true)?.let { return reply.fail(id, it) }
@@ -488,8 +541,8 @@ internal class CoreCompanions(
                 if (!valid()) return@PetChange Code.STALE
                 val changed =
                     binder.assign(animal, policy.id) {
-                        if (!valid()) return@assign null
-                        edit.apply(it, body)?.also { ledger.pending[id]?.assigned = true }
+                        if (!valid(destination = true)) return@assign null
+                        edit.apply(it, body)
                     }
                 if (!changed) return@PetChange Code.STALE
                 if (!adoption && binder.binding(id) === binding) {
@@ -506,7 +559,7 @@ internal class CoreCompanions(
     override fun dismiss(
         player: Player,
         animal: UUID,
-    ): CompletionStage<CompanionResult> = request(animal) { reply -> dismiss(player, animal, false, reply) }
+    ): CompletionStage<CompanionResult> = request(animal, dismissal = true) { dismiss(player, animal, false, it) }
 
     private fun dismiss(
         player: Player,
@@ -586,7 +639,7 @@ internal class CoreCompanions(
     ) {
         ledger.rows.values.filter { it.owner == player.uniqueId && it.state == PetState.ACTIVE }.forEach { row ->
             if (profile(row)?.dismissOnDeparture == true) {
-                request(row.id) { dismiss(player, row.id, quit, it) }.thenAccept {
+                request(row.id, dismissal = true) { dismiss(player, row.id, quit, it) }.thenAccept {
                     if (it.outcome != Code.OK) log("Companion ${row.id} remained reserved: ${it.outcome}")
                 }
             }

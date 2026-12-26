@@ -18,12 +18,14 @@ import dev.roxandi.manimals.api.OwnerRecord
 import dev.roxandi.manimals.api.OwnerStatus
 import dev.roxandi.manimals.api.Ownership
 import dev.roxandi.manimals.api.OwnershipLifecycle
+import dev.roxandi.manimals.api.ProfileAction
 import dev.roxandi.manimals.api.RecallResult
 import dev.roxandi.manimals.api.Registries
 import dev.roxandi.manimals.api.Taming
 import dev.roxandi.manimals.core.MAnimalsCore
 import dev.roxandi.manimals.core.command.MaCommands
 import dev.roxandi.manimals.core.db.Database
+import dev.roxandi.manimals.core.db.indexedOwner
 import io.mockk.mockk
 import org.bukkit.Location
 import org.bukkit.NamespacedKey
@@ -33,10 +35,12 @@ import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
 import org.bukkit.event.Listener
 import org.bukkit.event.player.PlayerChangedWorldEvent
+import org.bukkit.event.player.PlayerInteractAtEntityEvent
 import org.bukkit.permissions.Permission
 import org.bukkit.permissions.PermissionDefault
 import org.bukkit.persistence.PersistentDataContainer
 import org.bukkit.persistence.PersistentDataType
+import org.bukkit.util.Vector
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -51,6 +55,8 @@ import org.mockbukkit.mockbukkit.entity.CatMock
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionStage
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 private class OwnerCodec(
     name: String,
@@ -300,6 +306,97 @@ class CoreCompanionsTest {
         mock.registerEntity(body)
         binder.bind(body)
         return data
+    }
+
+    @Test
+    fun `collection read waits for initial SQL load and shutdown releases waiting readers`() {
+        val id = grant("before-load").id
+        val db = database()
+
+        fun service() = CoreCompanions(core, binder, core.spawner() as CoreSpawner, db, plugin) {}
+        val gate = CountDownLatch(1)
+        db.writer.submit { gate.await(10, TimeUnit.SECONDS) }
+        val loading = service()
+        val closing = service()
+        try {
+            val query = loading.getOwned(player.uniqueId)
+            val interrupted = closing.getOwned(player.uniqueId)
+            assertFalse(query.toCompletableFuture().isDone)
+            closing.close()
+            assertEquals(CompanionRead.Unavailable, interrupted.toCompletableFuture().get(1, TimeUnit.SECONDS))
+            gate.countDown()
+            assertEquals(id, (query.await() as CompanionRead.Ready).entries.single().id)
+        } finally {
+            gate.countDown()
+            loading.close()
+            closing.close()
+        }
+    }
+
+    @Test
+    fun `promotion rechecks destination veto after assignment callbacks`() {
+        val source = street()
+        var entered = false
+        var denied = false
+        core.profiles().restrict { profile, action, _ ->
+            if (entered && profile.id == "street") denied = true
+            if (action == ProfileAction.ENTER && profile.id == "companion") {
+                entered = true
+                !denied
+            } else {
+                true
+            }
+        }
+        assertEquals(CompanionOutcome.STALE, pets.adopt(player, source.id, "companion").await().outcome)
+        assertTrue(denied)
+        assertEquals("street", binder.loaded(source.id)?.profile?.id)
+        assertFalse(pets.managed(source.id))
+    }
+
+    @Test
+    fun `terminal death supersedes a failed position before owner index reconciliation`() {
+        val path = plugin.dataFolder.resolve("profiles/companion.yml")
+        path.writeText(path.readText().replace("recovery-ticks: 25, ", ""))
+        assertFalse(core.reload().failed)
+        val id = grant("gone").id
+        assertEquals(CompanionOutcome.OK, activate(id))
+        val db = database()
+        val index = checkNotNull(core.ownerIndex())
+        val entry = checkNotNull(index.get(id))
+        db.read {
+            exec("CREATE TRIGGER offline BEFORE UPDATE ON owners_index BEGIN SELECT RAISE(FAIL, 'offline'); END")
+        }
+        index.position(entry.copy(x = 9.0))
+        db.read { exec("DROP TRIGGER offline") }
+        assertFalse(index.available())
+        binder.forget(checkNotNull(binder.bodyOf(checkNotNull(binder.loaded(id)))))
+        db.read { assertNull(indexedOwner(id)) }
+        assertNull(index.get(id))
+        assertTrue(index.of(player.uniqueId).isEmpty())
+        assertEquals(CompanionStatus.DECEASED, status())
+    }
+
+    @Test
+    fun `targeted interactions are blocked only during dismissal`() {
+        val id = grant("interact").id
+        assertEquals(CompanionOutcome.OK, activate(id))
+        val animal = checkNotNull(binder.loaded(id))
+        val body = checkNotNull(binder.bodyOf(animal))
+
+        fun click() = PlayerInteractAtEntityEvent(player, body, Vector()).callEvent()
+        assertTrue(click())
+        var checks = 0
+        var checkpointClick: Boolean? = null
+        core.profiles().restrict { _, action, _ ->
+            if (action == ProfileAction.CHANGE && ++checks == 2) checkpointClick = click()
+            true
+        }
+        val pending = pets.dismiss(player, id)
+        assertEquals(false, checkpointClick)
+        assertFalse(click())
+        owners.detached(id, OwnerStatus.UNKNOWN)
+        assertEquals(CompanionOutcome.STALE, pending.await().outcome)
+        assertTrue(click())
     }
 
     @Test

@@ -6,14 +6,17 @@ import dev.roxandi.manimals.api.AnimalRecallEvent
 import dev.roxandi.manimals.api.AnimalSpawnFailed
 import dev.roxandi.manimals.api.AnimalSpawnRequest
 import dev.roxandi.manimals.api.AnimalSpawned
+import dev.roxandi.manimals.api.AnimalTameEvent
 import dev.roxandi.manimals.api.CompanionOutcome
 import dev.roxandi.manimals.api.CompanionRead
+import dev.roxandi.manimals.api.CompanionResult
 import dev.roxandi.manimals.api.CompanionStatus
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.OwnerRead
 import dev.roxandi.manimals.api.OwnerStatus
 import dev.roxandi.manimals.api.OwnershipChanged
 import dev.roxandi.manimals.api.OwnershipLifecycle
+import dev.roxandi.manimals.api.ProfileAction
 import dev.roxandi.manimals.api.SpawnFailure
 import dev.roxandi.manimals.api.providers.ModelBackend
 import dev.roxandi.manimals.api.providers.ModelTracker
@@ -25,6 +28,7 @@ import dev.roxandi.manimals.core.animal.Individual
 import dev.roxandi.manimals.core.animal.IndividualCodec
 import dev.roxandi.manimals.modules.BuiltinModules
 import dev.roxandi.manimals.modules.ownership.OwnershipModule
+import dev.roxandi.manimals.modules.products.ProductsModule
 import dev.roxandi.manimals.testkit.FakeModelBackend
 import org.bukkit.Location
 import org.bukkit.Material
@@ -36,8 +40,10 @@ import org.bukkit.entity.Mob
 import org.bukkit.entity.Pig
 import org.bukkit.event.EventHandler
 import org.bukkit.event.Listener
+import org.bukkit.event.player.PlayerInteractEntityEvent
 import org.bukkit.event.player.PlayerResourcePackStatusEvent
 import org.bukkit.event.player.PlayerResourcePackStatusEvent.Status
+import org.bukkit.inventory.ItemStack
 import org.bukkit.permissions.Permission
 import org.bukkit.permissions.PermissionDefault
 import org.bukkit.persistence.PersistentDataType
@@ -215,7 +221,7 @@ class CompanionTest {
                 OwnershipModule(core, plugin) + petModule(plugin, core) + storageModule(plugin, core),
         )
         core.onEnable()
-        drain()
+        if (core.ownerIndex() != null) drain()
     }
 
     @AfterEach
@@ -596,5 +602,181 @@ class CompanionTest {
         assertEquals(CompanionOutcome.UNAVAILABLE, pets.dismiss(player, id).await().outcome)
         assertEquals(CompanionStatus.ACTIVE, collection().single().status)
         assertTrue(checkNotNull(core.control().body(checkNotNull(binder.loaded(id)))).isValid)
+    }
+
+    private fun producer(): UUID {
+        val root = plugin.dataFolder
+        root.resolve("profiles").mkdirs()
+        root.resolve("profiles/farm.yml").writeText(
+            "capabilities: {behavior: true, taming: true, ownership: true, pet: true, needs: true, products: true}\n" +
+                "policies: {max-active-per-owner: 1, summon: same-world-safe}",
+        )
+        root.resolve("species").mkdirs()
+        root.resolve("species/producer.yml").writeText(
+            "body: {type: CAT, movement: ground}\nproducts:\n" +
+                "  milk: {item: minecraft:milk_bucket, tool: minecraft:bucket, cooldown: 5s, consume_tool: true}",
+        )
+        assertFalse(core.reload().failed)
+        val species = NamespacedId.of("producer")
+        val id = pets.grant(player, species, "farm", "milk").await().id
+        assertEquals(CompanionOutcome.OK, pets.activate(player, id).await().outcome)
+        player.inventory.setItemInMainHand(ItemStack(Material.BUCKET))
+        return id
+    }
+
+    private fun collect(id: UUID) {
+        val body = checkNotNull(core.control().body(checkNotNull(binder.loaded(id))))
+        assertFalse(PlayerInteractEntityEvent(player, body).callEvent())
+    }
+
+    @Test
+    fun `second CHANGE callback cannot collect from a checkpointed companion or dismiss it twice`() {
+        val id = producer()
+        var checks = 0
+        var nested: CompletionStage<CompanionResult>? = null
+        core.profiles().restrict { _, action, _ ->
+            if (action == ProfileAction.CHANGE && ++checks == 2) {
+                nested = pets.dismiss(player, id)
+                collect(id)
+            }
+            true
+        }
+        val pending = pets.dismiss(player, id)
+        assertEquals(CompanionOutcome.BUSY, checkNotNull(nested).await().outcome)
+        assertFalse(player.inventory.contains(Material.MILK_BUCKET))
+        assertEquals(Material.BUCKET, player.inventory.itemInMainHand.type)
+        assertEquals(CompanionOutcome.OK, pending.await().outcome)
+        assertEquals(CompanionOutcome.OK, pets.activate(player, id).await().outcome)
+        collect(id)
+        assertTrue(player.inventory.contains(Material.MILK_BUCKET))
+    }
+
+    @Test
+    fun `denial and snapshot failure release the dismissal guard`() {
+        val id = producer()
+        val live = checkNotNull(binder.loaded(id))
+        var checks = 0
+        val veto = core.profiles().restrict { _, action, _ -> action != ProfileAction.CHANGE || ++checks != 2 }
+        veto.use { assertEquals(CompanionOutcome.STALE, pets.dismiss(player, id).await().outcome) }
+        assertTrue(core.control().allows(live, "products"))
+        failSave = true
+        assertEquals(CompanionOutcome.UNAVAILABLE, pets.dismiss(player, id).await().outcome)
+        failSave = false
+        collect(id)
+        assertTrue(player.inventory.contains(Material.MILK_BUCKET))
+        assertEquals(CompanionOutcome.OK, pets.dismiss(player, id).await().outcome)
+        assertEquals(CompanionOutcome.OK, pets.activate(player, id).await().outcome)
+        player.inventory.setItemInMainHand(ItemStack(Material.BUCKET))
+        collect(id)
+        assertEquals(Material.BUCKET, player.inventory.itemInMainHand.type)
+    }
+
+    @Test
+    fun `collecting while dismissal waits for SQL cannot duplicate a product on restore`() {
+        val id = producer()
+        val species = NamespacedId.of("producer")
+        val pending = pets.dismiss(player, id)
+        collect(id)
+        assertFalse(player.inventory.contains(Material.MILK_BUCKET))
+        assertEquals(Material.BUCKET, player.inventory.itemInMainHand.type)
+        val products = core.modules().get(NamespacedId.of("products")) as ProductsModule
+        val milk = checkNotNull(core.species().get(species)).products.getValue("milk")
+        assertFalse(core.control().allows(checkNotNull(binder.loaded(id)), "manimals:products"))
+        assertNull(products.act(checkNotNull(binder.loaded(id)), milk))
+        assertEquals(CompanionOutcome.OK, pending.await().outcome)
+        assertEquals(CompanionOutcome.OK, pets.activate(player, id).await().outcome)
+        collect(id)
+        assertTrue(player.inventory.contains(Material.MILK_BUCKET))
+        assertNull(products.act(checkNotNull(binder.loaded(id)), milk))
+    }
+
+    @Test
+    fun `transfer cannot overwrite a trust change from the last assignment restriction`() {
+        val id = grant("trust").id
+        assertEquals(CompanionOutcome.OK, pets.activate(player, id).await().outcome)
+        val taming = checkNotNull(core.taming())
+        val live = checkNotNull(binder.loaded(id))
+        val trust = taming.trust(live)
+        var entered = false
+        var changed = false
+        core.profiles().restrict { _, action, _ ->
+            if (entered && action == ProfileAction.CHANGE && !changed) {
+                changed = true
+                taming.addTrust(live, 7.0, "test")
+            }
+            if (action == ProfileAction.ENTER) entered = true
+            true
+        }
+        val transfer = pets.transfer(player, id, other).await()
+        assertTrue(changed)
+        assertEquals(trust + 7.0, taming.trust(live))
+        assertEquals(CompanionOutcome.STALE, transfer.outcome)
+        assertEquals(player.uniqueId, taming.owner(live))
+        assertEquals(listOf(id), changes)
+        assertEquals(CompanionOutcome.OK, pets.transfer(player, id, other).await().outcome)
+        assertEquals(trust + 7.0, taming.trust(checkNotNull(binder.loaded(id))))
+    }
+
+    @Test
+    fun `legacy transfer cannot spend a same owner promotion at the recipient limit`() {
+        other.addAttachment(plugin, "manimals.limit.0", true)
+        val ownership = checkNotNull(core.ownership())
+        assertEquals(0, ownership.limit(other))
+        val source = body().apply { location = player.location }
+        val id = UUID.randomUUID()
+        codec.write(source.persistentDataContainer, Individual(id, cat, null, 2, emptyMap()))
+        server.registerEntity(source)
+        binder.bind(source)
+        val live = checkNotNull(binder.loaded(id))
+        val taming = checkNotNull(core.taming())
+        assertTrue(taming.tame(live, player.uniqueId, "feeding"))
+        var promotion: CompletionStage<CompanionResult>? = null
+        server.pluginManager.registerEvents(
+            object : Listener {
+                @EventHandler
+                fun promote(event: AnimalTameEvent) {
+                    if (event.method == "transfer") promotion = pets.adopt(player, id, "companion")
+                }
+            },
+            plugin,
+        )
+        assertFalse(taming.transfer(live, player.uniqueId, other.uniqueId))
+        assertTrue(pets.managed(id))
+        assertFalse(pets.reserved(other.uniqueId, id))
+        assertFalse(pets.reserved(player.uniqueId, id))
+        assertEquals(CompanionOutcome.OK, checkNotNull(promotion).await().outcome)
+        assertEquals(player.uniqueId, taming.owner(checkNotNull(binder.loaded(id))))
+        assertTrue(ownership.owned(other.uniqueId).isEmpty())
+    }
+
+    @Test
+    fun `database startup failure freezes a companion bond until a healthy restart`() {
+        val id = grant("outage").id
+        assertEquals(CompanionOutcome.OK, pets.activate(player, id).await().outcome)
+        val live = checkNotNull(binder.loaded(id))
+        val original = checkNotNull(core.control().body(live))
+        core.onDisable()
+        val config = plugin.dataFolder.resolve("config.yml")
+        plugin.dataFolder.resolve("blocked").writeText("file")
+        config.writeText("db: {file: blocked/unreachable.db}")
+        enable()
+        assertNull(core.ownerIndex())
+        binder.bind(original)
+        assertNull(binder.loaded(id))
+        assertNull(binder.get(original))
+        assertFalse(checkNotNull(core.taming()).abandon(live))
+        assertFalse(checkNotNull(core.taming()).transfer(live, player.uniqueId, other.uniqueId))
+        val legacy = body().apply { location = player.location }
+        val ordinary = Individual(UUID.randomUUID(), cat, null, 2, emptyMap())
+        codec.write(legacy.persistentDataContainer, ordinary)
+        server.registerEntity(legacy)
+        binder.bind(legacy)
+        assertEquals(ordinary.id, binder.loaded(ordinary.id)?.id)
+        core.onDisable()
+        config.delete()
+        enable()
+        binder.bind(original)
+        assertEquals(player.uniqueId, core.taming()?.owner(checkNotNull(binder.loaded(id))))
+        assertEquals(CompanionOutcome.BUSY, pets.activate(player, id).await().outcome)
     }
 }

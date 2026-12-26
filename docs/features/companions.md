@@ -15,7 +15,7 @@ is also on by default. Disable it if you supply pets only through shops or staff
 | `pets` | List companion IDs, species and states. `/animals` also lists ordinary owned animals and their last known locations. |
 | `activate <id>` | Bring out a dismissed companion or one that has finished recovering. |
 | `recall <id>` | Move a loaded companion using the [whistle rules](ownership.md). |
-| `dismiss <id>` | Save a loaded companion and free its active slot. Remove passengers and leads first. |
+| `dismiss <id>` | Save a loaded companion and free its active slot. Remove passengers and leads first. Interactions and product collection pause until the save finishes. |
 | `adopt <id>` | Promote your loaded animal or adopt an eligible stray within six blocks. The animal keeps its ID, appearance and progress. |
 | `transfer <id> <player>` | Give a nearby active companion to an online player. Personal access grants are cleared. |
 | `grant <player> <species> <key> [profile]` | Staff with `manimals.admin.grant` can grant a dismissed companion. Use a unique key per grant. The default profile is `companion`. |
@@ -46,6 +46,10 @@ The default allows one active companion. Dismiss it before activating another.
 The database upgrade adds `companions` alongside `stored_animals`. Existing
 saddles retain their tokens. Use one storage mechanism per animal.
 
+If the database cannot open, the server leaves bodies with a non-legacy profile
+and saved taming data untouched. Restore database access and restart so the
+server can verify their identity and ownership. Legacy animals remain available.
+
 ## Shops and population addons
 
 After confirming payment, call `services.companions()?.grant(player, species, "companion", key)`
@@ -59,6 +63,9 @@ grant; `REPLAYED` identifies the same purchase. Fulfill payment only once. For
 `BUSY` or a lost response check again with the same key. Hold `UNCERTAIN` for
 reconciliation. Handle other failures in the shop, including refunding a
 rejected sale. An unavailable service or query cannot confirm ownership.
+`getOwned(owner)` stays pending while the collection loads. Only `Ready` can
+confirm an empty collection. When checking a quota, `reserved(owner, id)` tells
+you whether that specific animal already counts toward `reserved(owner)`.
 
 For a stray, enable `adoption: allow` under its source profile's `policies`
 and use `adopt(player, id, "companion")`. Use `managed(id)` to exclude reserved

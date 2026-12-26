@@ -32,6 +32,7 @@ public class SqlOwnerIndex(
     private val log: (String) -> Unit = {},
 ) : OwnerIndex {
     private val recovery = database.ownerRecovery
+    private val companions = SqlCompanions(database)
     private val failed = mutableMapOf<UUID, OwnerChange>()
     private var recoveryFault: Throwable? = null
 
@@ -68,15 +69,18 @@ public class SqlOwnerIndex(
         val replacing = id in failed
         // A crash between SQL commit and cleanup must only ever replay the newer change.
         if (replacing) recovery.save(change)
-        runCatching { database.onWriter { applyChange(change, verify = replacing) } }
-            .onSuccess {
-                if (replacing) clear(id)
-            }.onFailure {
-                unavailable = true
-                if (!replacing) recovery.save(change)
-                failed[id] = change
-                log("MAnimals: owner index write failed for $id; will retry on read: ${it.message}")
+        runCatching {
+            database.onWriter {
+                applyChange(if (replacing) change.replay(companions) else change, verify = replacing)
             }
+        }.onSuccess {
+            if (replacing) clear(id)
+        }.onFailure {
+            unavailable = true
+            if (!replacing) recovery.save(change)
+            failed[id] = change
+            log("MAnimals: owner index write failed for $id; will retry on read: ${it.message}")
+        }
     }
 
     private fun clear(id: UUID) {
@@ -89,7 +93,7 @@ public class SqlOwnerIndex(
             check(recoveryFault == null) { "Owner index recovery failed: $recoveryFault" }
             val result =
                 database.onWriter {
-                    failed.values.forEach { applyChange(it, verify = true) }
+                    failed.values.forEach { applyChange(it.replay(companions), verify = true) }
                     query()
                 }
             if (failed.isNotEmpty()) {
@@ -127,6 +131,10 @@ public class SqlOwnerIndex(
                 ?.let { checkNotNull(entry(it)) { "Unreadable owner index row for $animal" } }
         }
 }
+
+// A terminal companion transaction can supersede an earlier journaled position, even across a crash.
+private fun OwnerChange.replay(companions: SqlCompanions): OwnerChange =
+    if (entry != null && companions.get(id)?.state == PetState.DECEASED) OwnerChange(id) else this
 
 private fun OwnedAnimal.change(preserveSince: Boolean): OwnerChange {
     val truncated = name?.take(MAX_NAME)

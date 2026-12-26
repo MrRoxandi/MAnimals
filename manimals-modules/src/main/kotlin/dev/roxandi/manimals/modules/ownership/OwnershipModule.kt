@@ -295,7 +295,7 @@ public class OwnershipModule(
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public fun taming(event: AnimalTameEvent) {
-        val reserved = services.companions()?.managed(event.animal.id) == true
+        val reserved = services.companions()?.reserved(event.player, event.animal.id) == true
         if (!allowedTaming(event, reserved)) {
             event.isCancelled = true
             return

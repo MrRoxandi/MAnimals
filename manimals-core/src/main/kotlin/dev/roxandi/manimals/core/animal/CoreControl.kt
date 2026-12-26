@@ -44,6 +44,16 @@ internal class CoreControl(
 ) : AnimalControl {
     override fun profile(animal: Animal) = animals.current(animal)
 
+    override fun allows(
+        animal: Animal,
+        capability: String,
+    ): Boolean =
+        super.allows(animal, capability) &&
+            (
+                capability.removePrefix("manimals:") != "products" ||
+                    animals.companionLifecycle?.dismissing(animal.id) != true
+            )
+
     override fun body(animal: Animal) = animals.bodyOf(animal)
 
     override fun save(animal: Animal) {

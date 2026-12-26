@@ -7,10 +7,17 @@ import java.util.UUID
 
 internal class Reservation(
     var pending: Boolean = true,
+    val recipient: UUID? = null,
+    val incoming: UUID? = null,
 ) : Companions {
     override fun managed(animal: UUID) = pending
 
-    override fun reserved(owner: UUID) = if (pending) 1 else 0
+    override fun reserved(owner: UUID) = if (pending && owner == recipient) 1 else 0
+
+    override fun reserved(
+        owner: UUID,
+        animal: UUID,
+    ) = reserved(owner) == 1 && incoming == animal
 
     override fun getOwned(owner: UUID) = error("unused")
 

@@ -44,6 +44,7 @@ import dev.roxandi.manimals.core.registry.CoreRegistries
 import dev.roxandi.manimals.modules.ownership.domain.OwnershipState
 import dev.roxandi.manimals.modules.shared.ModuleRig
 import dev.roxandi.manimals.modules.shared.RegionPolicy
+import dev.roxandi.manimals.modules.shared.Reservation
 import org.bukkit.Location
 import org.bukkit.Material
 import org.bukkit.entity.Entity
@@ -228,7 +229,7 @@ private class Rig :
         return Pony(id).also { animals[id] = it to body }
     }
 
-    var reservation: dev.roxandi.manimals.modules.shared.Reservation? = null
+    var reservation: Reservation? = null
 
     override fun companions() = reservation
 
@@ -377,14 +378,24 @@ abstract class OwnershipFixture {
 
 class OwnershipIndexTest : OwnershipFixture() {
     @Test
+    fun `a managed animal cannot borrow another incoming slot for a legacy transfer`() {
+        val rig = Rig()
+        module(rig, "limits: { default: 1 }")
+        val recipient = rig.server.addPlayer().uniqueId
+        val incoming = rig.add(1)
+        val promoted = rig.add(2)
+        rig.reservation = Reservation(recipient = recipient, incoming = incoming.id)
+        assertFalse(AnimalTameEvent(promoted, recipient, "transfer").callEvent())
+        assertTrue(AnimalTameEvent(incoming, recipient, "transfer").callEvent())
+    }
+
+    @Test
     fun `adoption occupies the last slot once and recovery retains the index`() {
         val rig = Rig()
         val module = module(rig, "limits: { default: 1 }")
         val owner = rig.server.addPlayer().uniqueId
         val pony = rig.add(1)
-        val reservation =
-            dev.roxandi.manimals.modules.shared
-                .Reservation()
+        val reservation = Reservation(recipient = owner, incoming = pony.id)
         rig.reservation = reservation
         pony.profile = AnimalProfile("street")
         assertFalse(module.canImprint(owner))

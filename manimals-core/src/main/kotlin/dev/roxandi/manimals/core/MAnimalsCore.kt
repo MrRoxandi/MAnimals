@@ -540,12 +540,13 @@ public class MAnimalsCore(
         access.configure(snapshot.modelPackId)
         plugin.server.pluginManager.registerEvents(access, plugin)
         openDatabase(snapshot.db)
-        modules.all().forEach { it.onEnable(snapshot) }
+        // Register the dismissal guard before modules can consume a LOWEST interaction.
         databaseValue?.let { db ->
             val pets = CoreCompanions(this, binder, spawnerService, db, plugin, log)
             binder.companionLifecycle = pets
             plugin.server.pluginManager.registerEvents(pets, plugin)
         }
+        modules.all().forEach { it.onEnable(snapshot) }
         plugin.server.pluginManager.registerEvents(BodyListener(binder, deaths), plugin)
         if (moduleFiles.enabled("behavior") || moduleFiles.enabled("feeding")) {
             val food = feeding.takeIf { moduleFiles.enabled("feeding") }

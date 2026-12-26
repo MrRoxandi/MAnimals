@@ -15,7 +15,8 @@ internal fun verifyCompanions(db: Database) {
     val id = UUID.randomUUID()
     val owner = UUID.randomUUID()
     val row = PetRow(id, owner, NamespacedId.of("cat"), "companion", key = "test:$id")
-    val data = byteArrayOf(1, 0, -1, 2)
+    // Exceed MariaDB's 65,535-byte BLOB limit and check for silent truncation in lenient mode.
+    val data = ByteArray(128 * 1024 + 1) { it.toByte() }
     db.read {
         assertTrue(table.replace(null, row, data))
         assertFalse(table.replace(null, row, data))
@@ -27,6 +28,9 @@ internal fun verifyCompanions(db: Database) {
         assertFalse(table.replace(row, row.copy(revision = 3)))
         assertEquals(pending, table.get(id))
         assertArrayEquals(data, table.data(id))
+        val updated = data.reversedArray()
+        assertTrue(table.replace(pending, row.copy(revision = 3), updated))
+        assertArrayEquals(updated, table.data(id))
     }
 }
 

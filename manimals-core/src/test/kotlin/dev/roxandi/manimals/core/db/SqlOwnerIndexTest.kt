@@ -140,6 +140,43 @@ class SqlOwnerIndexTest {
         assertEquals(listOf(latest), reopened.of(latest.owner))
     }
 
+    private fun terminalDeath(animal: OwnedAnimal) {
+        val db = checkNotNull(database)
+        db.read {
+            exec("DROP TRIGGER offline")
+            val terminal = PetRow(animal.id, owner, animal.species, "pet", state = PetState.DECEASED)
+            assertTrue(SqlCompanions(db).replace(null, terminal))
+            applyChange(OwnerChange(animal.id), true)
+        }
+    }
+
+    @Test
+    fun `a position replacing a failed journal record also respects terminal death`() {
+        val index = index()
+        val animal = entry(1)
+        index.put(animal)
+        failUpdates()
+        index.position(animal)
+        terminalDeath(animal)
+        index.position(animal.copy(x = 8.0))
+        assertNull(index.get(animal.id))
+    }
+
+    @Test
+    fun `restart never replays a position over a committed terminal companion deletion`() {
+        val index = index()
+        val animal = entry(1)
+        index.put(animal)
+        index.put(entry(2))
+        failUpdates()
+        index.position(animal.copy(x = 55.0))
+        index.position(entry(2, "Hazel"))
+        terminalDeath(animal)
+        assertFalse(index.available())
+        assertEquals(listOf(entry(2, "Hazel")), restart().of(owner))
+        assertNull(restart().get(animal.id))
+    }
+
     @Test
     fun `a failed removal survives restart without dropping an unrelated owner row`() {
         val index = index()
