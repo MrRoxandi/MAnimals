@@ -62,17 +62,15 @@ internal class IntentApplier(
         }
     }
 
-    // The deepest `goal:` of the first region that has one, `activity` first.
     private fun goals(
         brain: Brain,
         active: Map<String, List<State>>,
     ) {
         val activity = brain.activityPath(active)
         if (brain.order?.path != activity) brain.order = null
-        val ordered = active.entries.sortedBy { it.key != "activity" }
-        val state = ordered.firstNotNullOfOrNull { (_, chain) -> chain.lastOrNull { it.goal != null } }
+        val state = active.goalState()
         val had = brain.movement
-        val entered = state?.let { brain.entered[it.path] } ?: 0L
+        val entered = state?.let { brain.entered.getValue(it.path) } ?: 0L
         // A state that is entered again (`on: goal_done -> patrol`) starts its goal again, so the finished run goes.
         val now = brain.goal
         val same = now != null && state?.path == now.path && state.goal === now.run.call && entered == now.entered

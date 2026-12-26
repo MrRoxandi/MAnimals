@@ -67,6 +67,12 @@ private class PendingCommand(
 
 private fun commandEvent(name: String) = BehaviorEvent("command", mapOf("name" to name))
 
+// The deepest goal in the first region with one, giving activity precedence.
+internal fun Map<String, List<State>>.goalState(): State? {
+    val ordered = entries.sortedBy { it.key != ACTIVITY }
+    return ordered.firstNotNullOfOrNull { (_, chain) -> chain.lastOrNull { it.goal != null } }
+}
+
 /** Who hurt or scared an animal, and until when it remembers. */
 internal class Memory(
     val entity: Entity,
@@ -232,13 +238,17 @@ internal class Brain(
 
     fun snapshot(): BehaviorSnapshot = synchronized(lock) { runtime.snapshot() }
 
+    private fun activeStates() = runtime.behavior.regions.associate { it.name to runtime.activeStates(it.name) }
+
+    private fun entryTicks() = buildMap { runtime.behavior.regions.forEach { putAll(runtime.entryTicks(it.name)) } }
+
     // A snapshot can retain a follow state even when its movement has not been applied yet.
     fun activeOwnerFollow(): Pair<State, Long>? =
         synchronized(lock) {
-            val state = runtime.activeStates(ACTIVITY).lastOrNull { it.goal != null } ?: return null
+            val state = activeStates().goalState() ?: return null
             val goal = checkNotNull(state.goal)
             if (goal.name != "follow" || !goal.targetsOwner()) return null
-            state to runtime.entryTicks(ACTIVITY).getValue(state.path)
+            state to entryTicks().getValue(state.path)
         }
 
     fun rebind(behavior: CompiledBehavior) {
@@ -309,8 +319,8 @@ internal class Brain(
                 val result = if (receipt.handled) PetCommandExecution.EXECUTED else PetCommandExecution.FAILED_IGNORED
                 finishCommand(result, events)
             }
-            entered = buildMap { runtime.behavior.regions.forEach { putAll(runtime.entryTicks(it.name)) } }
-            intents to runtime.behavior.regions.associate { it.name to runtime.activeStates(it.name) }
+            entered = entryTicks()
+            intents to activeStates()
         }
 
     /** Adds [amount] to the emotion [type], which the `emotion` mechanic and a behavior do (R-EMO-03). */
