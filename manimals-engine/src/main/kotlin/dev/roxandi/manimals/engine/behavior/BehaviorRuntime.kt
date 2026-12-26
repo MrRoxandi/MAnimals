@@ -171,6 +171,21 @@ class BehaviorRuntime(
         pending += event
     }
 
+    /** Look at active handlers only. Guards, timers and chance belong to the actual decision. */
+    fun handles(event: BehaviorEvent): Boolean {
+        fun List<Transition>.accepts(): Boolean =
+            any { transition -> (transition.trigger as? Trigger.On)?.let { matches(it.event, event) } == true }
+
+        return behavior.triggers.any { it.actions.isNotEmpty() && matches(it.event, event) } ||
+            regions.values.any { state ->
+                state.waiting == null &&
+                    (
+                        state.region.interrupts.accepts() || state.region.transitions.accepts() ||
+                            state.chain.any { it.state.interrupts.accepts() || it.state.transitions.accepts() }
+                    )
+            }
+    }
+
     /** The scores of the last utility choice, by state path; empty before the first one. */
     fun chooseScores(): Map<String, Double> = lastChoose.toMap()
 
@@ -197,6 +212,13 @@ class BehaviorRuntime(
     fun tick(
         events: List<BehaviorEvent> = emptyList(),
         checkConditions: Boolean = true,
+    ): List<Intent> = tick(events, checkConditions, null)
+
+    /** Observe one event in [events] while preserving the normal tick order. */
+    fun tick(
+        events: List<BehaviorEvent>,
+        checkConditions: Boolean = true,
+        receipt: EventReceipt?,
     ): List<Intent> {
         val intents = ArrayList<Intent>()
         vars.advance()
@@ -215,7 +237,7 @@ class BehaviorRuntime(
             behavior.regions.forEach { region ->
                 regions[region.name]?.let { step(it, batch, intents, local, checkConditions) }
             }
-            reactions(batch, intents, local)
+            reactions(batch, intents, local, receipt)
             batch = local
             pass++
         } while (batch.isNotEmpty() && pass < MAX_EVENT_PASSES)
@@ -227,6 +249,12 @@ class BehaviorRuntime(
         }
         tickActions(intents)
         delayedActions(intents)
+        if (receipt != null) {
+            regions.values.forEach { state ->
+                if (receipt.event in state.used) receipt.handled = true
+                state.held.removeIf { it === receipt.event }
+            }
+        }
         return intents
     }
 
@@ -788,11 +816,17 @@ class BehaviorRuntime(
         events: List<BehaviorEvent>,
         intents: MutableList<Intent>,
         local: MutableList<BehaviorEvent>,
+        receipt: EventReceipt?,
     ) {
         if (events.isEmpty()) return
         behavior.triggers.forEach { reaction ->
             if (events.any { matches(reaction.event, it) } && reaction.guard?.test(context) != false) {
                 perform(reaction.actions, intents, local)
+                if (receipt != null && reaction.actions.isNotEmpty() && events.any { it === receipt.event } &&
+                    matches(reaction.event, receipt.event)
+                ) {
+                    receipt.handled = true
+                }
             }
         }
     }

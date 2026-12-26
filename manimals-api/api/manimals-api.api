@@ -134,8 +134,10 @@ public abstract interface class dev/roxandi/manimals/api/AnimalControl {
 	public abstract fun damage (Ldev/roxandi/manimals/api/Animal;DLjava/lang/String;)V
 	public abstract fun emit (Ldev/roxandi/manimals/api/Animal;Ljava/lang/String;Ljava/util/Map;)V
 	public static synthetic fun emit$default (Ldev/roxandi/manimals/api/AnimalControl;Ldev/roxandi/manimals/api/Animal;Ljava/lang/String;Ljava/util/Map;ILjava/lang/Object;)V
+	public fun enqueuePetCommand (Ldev/roxandi/manimals/api/Animal;Ljava/lang/String;Lkotlin/jvm/functions/Function0;)Ldev/roxandi/manimals/api/PetCommandResult;
 	public fun equipment (Ldev/roxandi/manimals/api/Animal;Ljava/util/List;)V
 	public fun farm (Ldev/roxandi/manimals/api/Animal;)Ljava/lang/String;
+	public fun handlesPetCommand (Ldev/roxandi/manimals/api/Animal;Ljava/lang/String;)Z
 	public fun health (Ldev/roxandi/manimals/api/Animal;)D
 	public fun inState (Ldev/roxandi/manimals/api/Animal;Ljava/lang/String;)Z
 	public fun modelOf-0C8pblg (Ldev/roxandi/manimals/api/Animal;)Ljava/lang/String;
@@ -158,8 +160,10 @@ public abstract interface class dev/roxandi/manimals/api/AnimalControl {
 public final class dev/roxandi/manimals/api/AnimalControl$DefaultImpls {
 	public static fun body (Ldev/roxandi/manimals/api/AnimalControl;Ldev/roxandi/manimals/api/Animal;)Lorg/bukkit/entity/Mob;
 	public static synthetic fun emit$default (Ldev/roxandi/manimals/api/AnimalControl;Ldev/roxandi/manimals/api/Animal;Ljava/lang/String;Ljava/util/Map;ILjava/lang/Object;)V
+	public static fun enqueuePetCommand (Ldev/roxandi/manimals/api/AnimalControl;Ldev/roxandi/manimals/api/Animal;Ljava/lang/String;Lkotlin/jvm/functions/Function0;)Ldev/roxandi/manimals/api/PetCommandResult;
 	public static fun equipment (Ldev/roxandi/manimals/api/AnimalControl;Ldev/roxandi/manimals/api/Animal;Ljava/util/List;)V
 	public static fun farm (Ldev/roxandi/manimals/api/AnimalControl;Ldev/roxandi/manimals/api/Animal;)Ljava/lang/String;
+	public static fun handlesPetCommand (Ldev/roxandi/manimals/api/AnimalControl;Ldev/roxandi/manimals/api/Animal;Ljava/lang/String;)Z
 	public static fun health (Ldev/roxandi/manimals/api/AnimalControl;Ldev/roxandi/manimals/api/Animal;)D
 	public static fun inState (Ldev/roxandi/manimals/api/AnimalControl;Ldev/roxandi/manimals/api/Animal;Ljava/lang/String;)Z
 	public static fun modelOf-0C8pblg (Ldev/roxandi/manimals/api/AnimalControl;Ldev/roxandi/manimals/api/Animal;)Ljava/lang/String;
@@ -1396,7 +1400,58 @@ public final class dev/roxandi/manimals/api/PersonalityAxis$DefaultImpls {
 
 public abstract interface class dev/roxandi/manimals/api/Pet {
 	public abstract fun available (Ldev/roxandi/manimals/api/Animal;)Ljava/util/Set;
+	public fun available (Ldev/roxandi/manimals/api/Animal;Ljava/util/UUID;)Ljava/util/Set;
 	public abstract fun command (Ldev/roxandi/manimals/api/Animal;Ljava/util/UUID;Ljava/lang/String;)Z
+	public fun submit (Ldev/roxandi/manimals/api/Animal;Ljava/util/UUID;Ljava/lang/String;)Ldev/roxandi/manimals/api/PetCommandResult;
+}
+
+public final class dev/roxandi/manimals/api/Pet$DefaultImpls {
+	public static fun available (Ldev/roxandi/manimals/api/Pet;Ldev/roxandi/manimals/api/Animal;Ljava/util/UUID;)Ljava/util/Set;
+	public static fun submit (Ldev/roxandi/manimals/api/Pet;Ldev/roxandi/manimals/api/Animal;Ljava/util/UUID;Ljava/lang/String;)Ldev/roxandi/manimals/api/PetCommandResult;
+}
+
+public final class dev/roxandi/manimals/api/PetCommandExecution : java/lang/Enum {
+	public static final field EXECUTED Ldev/roxandi/manimals/api/PetCommandExecution;
+	public static final field FAILED_ERROR Ldev/roxandi/manimals/api/PetCommandExecution;
+	public static final field FAILED_IGNORED Ldev/roxandi/manimals/api/PetCommandExecution;
+	public static final field FAILED_STALE Ldev/roxandi/manimals/api/PetCommandExecution;
+	public static final field PENDING Ldev/roxandi/manimals/api/PetCommandExecution;
+	public static final field UNTRACKED Ldev/roxandi/manimals/api/PetCommandExecution;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/roxandi/manimals/api/PetCommandExecution;
+	public static fun values ()[Ldev/roxandi/manimals/api/PetCommandExecution;
+}
+
+public final class dev/roxandi/manimals/api/PetCommandFailure : java/lang/Enum {
+	public static final field BUSY Ldev/roxandi/manimals/api/PetCommandFailure;
+	public static final field DENIED Ldev/roxandi/manimals/api/PetCommandFailure;
+	public static final field LOW_TRUST Ldev/roxandi/manimals/api/PetCommandFailure;
+	public static final field UNAVAILABLE Ldev/roxandi/manimals/api/PetCommandFailure;
+	public static final field UNHANDLED Ldev/roxandi/manimals/api/PetCommandFailure;
+	public static final field UNKNOWN Ldev/roxandi/manimals/api/PetCommandFailure;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/roxandi/manimals/api/PetCommandFailure;
+	public static fun values ()[Ldev/roxandi/manimals/api/PetCommandFailure;
+}
+
+public abstract interface class dev/roxandi/manimals/api/PetCommandResult {
+}
+
+public class dev/roxandi/manimals/api/PetCommandResult$Accepted : dev/roxandi/manimals/api/PetCommandResult {
+	public fun <init> (Ljava/util/UUID;)V
+	public final fun getCommandId ()Ljava/util/UUID;
+	public fun getExecution ()Ldev/roxandi/manimals/api/PetCommandExecution;
+}
+
+public final class dev/roxandi/manimals/api/PetCommandResult$Rejected : dev/roxandi/manimals/api/PetCommandResult {
+	public fun <init> (Ldev/roxandi/manimals/api/PetCommandFailure;)V
+	public final fun component1 ()Ldev/roxandi/manimals/api/PetCommandFailure;
+	public final fun copy (Ldev/roxandi/manimals/api/PetCommandFailure;)Ldev/roxandi/manimals/api/PetCommandResult$Rejected;
+	public static synthetic fun copy$default (Ldev/roxandi/manimals/api/PetCommandResult$Rejected;Ldev/roxandi/manimals/api/PetCommandFailure;ILjava/lang/Object;)Ldev/roxandi/manimals/api/PetCommandResult$Rejected;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getReason ()Ldev/roxandi/manimals/api/PetCommandFailure;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class dev/roxandi/manimals/api/PetCommands {

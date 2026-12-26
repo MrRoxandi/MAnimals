@@ -52,6 +52,18 @@ class BehaviorRuntimeWaitTest {
     }
 
     @Test
+    fun `a tracked event that lost to an animation wait cannot replay later`() {
+        val event = BehaviorEvent("damaged")
+        val receipt = EventReceipt(event)
+        test.runtime.tick(listOf(BehaviorEvent("petted"), event), receipt = receipt)
+        assertEquals(false, receipt.handled)
+        assertEquals(false, test.runtime.handles(event))
+        test.ticks(3)
+        assertEquals("activity/idle", test.path())
+        assertEquals(true, test.runtime.handles(event))
+    }
+
+    @Test
     fun `events of the wait are delivered after it`() {
         test.tick(BehaviorEvent("petted"))
         test.tick(BehaviorEvent("damaged"))

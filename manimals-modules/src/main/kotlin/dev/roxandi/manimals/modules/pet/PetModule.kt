@@ -7,6 +7,8 @@ import dev.roxandi.manimals.api.ContentSnapshot
 import dev.roxandi.manimals.api.MAnimals
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.Pet
+import dev.roxandi.manimals.api.PetCommandFailure
+import dev.roxandi.manimals.api.PetCommandResult
 import dev.roxandi.manimals.modules.pet.config.petRules
 import dev.roxandi.manimals.modules.pet.domain.PetRules
 import dev.roxandi.manimals.modules.pet.domain.allowed
@@ -23,6 +25,7 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
 /** Commands by trust, and `owner_join` and `owner_leave` for the animals of a player (R-TAME-06). */
+@Suppress("TooManyFunctions")
 public class PetModule(
     private val services: MAnimals,
     private val plugin: Plugin,
@@ -58,17 +61,64 @@ public class PetModule(
         HandlerList.unregisterAll(this as Listener)
     }
 
-    override fun available(animal: Animal): Set<String> = available(rules, trust(animal))
+    private fun live(animal: Animal): Animal? =
+        if (active) {
+            services.animals().loaded(animal.id)?.takeIf { it.species == animal.species && it.stage == animal.stage }
+        } else {
+            null
+        }
+
+    private fun manages(
+        animal: Animal,
+        player: UUID,
+    ): Boolean = services.ownership()?.can(animal, player, AccessRights.MANAGE) == true
+
+    override fun available(animal: Animal): Set<String> = commands(animal, null)
+
+    override fun available(
+        animal: Animal,
+        player: UUID,
+    ): Set<String> = commands(animal, player)
+
+    private fun commands(
+        animal: Animal,
+        player: UUID?,
+    ): Set<String> {
+        val current =
+            live(animal)?.takeIf {
+                services.taming()?.owner(it) != null && (player == null || manages(it, player))
+            } ?: return emptySet()
+        return available(rules, trust(current)).filterTo(linkedSetOf()) {
+            services.control().handlesPetCommand(current, it)
+        }
+    }
 
     override fun command(
         animal: Animal,
         player: UUID,
         name: String,
-    ): Boolean {
-        val may = services.ownership()?.can(animal, player, AccessRights.MANAGE) == true
-        if (!may || !allowed(rules, name, trust(animal))) return false
-        services.control().emit(animal, "command", mapOf("name" to name))
-        return true
+    ): Boolean = submit(animal, player, name) is PetCommandResult.Accepted
+
+    override fun submit(
+        animal: Animal,
+        player: UUID,
+        name: String,
+    ): PetCommandResult {
+        val current = live(animal) ?: return PetCommandResult.Rejected(PetCommandFailure.UNAVAILABLE)
+        val owner = services.taming()?.owner(current)
+        val settings = rules
+
+        fun valid(): Boolean {
+            val latest = live(current) ?: return false
+            return services.taming()?.owner(latest) == owner && manages(latest, player) &&
+                allowed(rules, name, trust(latest))
+        }
+        return when {
+            owner == null || !manages(current, player) -> PetCommandResult.Rejected(PetCommandFailure.DENIED)
+            name !in settings.thresholds -> PetCommandResult.Rejected(PetCommandFailure.UNKNOWN)
+            !allowed(settings, name, trust(current)) -> PetCommandResult.Rejected(PetCommandFailure.LOW_TRUST)
+            else -> services.control().enqueuePetCommand(current, name, ::valid)
+        }
     }
 
     @EventHandler

@@ -5,6 +5,7 @@ import dev.roxandi.manimals.api.Animal
 import dev.roxandi.manimals.api.MAnimals
 import dev.roxandi.manimals.api.OwnedAnimal
 import dev.roxandi.manimals.api.Ownership
+import dev.roxandi.manimals.api.PetCommandResult
 import dev.roxandi.manimals.core.i18n.Localization
 import org.bukkit.Server
 import org.bukkit.command.CommandSender
@@ -204,10 +205,17 @@ internal class AnimalsCommand(
     ): List<String> {
         val pet = core.pet() ?: return text("animals.off", sender)
         if (order.isBlank()) {
-            return text("animals.commands", sender, "name" to name, "list" to pet.available(animal).joinToString())
+            val list = pet.available(animal, sender.uniqueId)
+            val key = if (list.isEmpty()) "animals.noCommands" else "animals.commands"
+            return text(key, sender, "name" to name, "list" to list.joinToString())
         }
+        val key =
+            when (val result = pet.submit(animal, sender.uniqueId, order.lowercase())) {
+                is PetCommandResult.Accepted -> "animals.command.queued"
+                is PetCommandResult.Rejected -> "animals.command.${result.reason.name.lowercase()}"
+            }
         return text(
-            if (pet.command(animal, sender.uniqueId, order.lowercase())) "animals.ordered" else "animals.notObeyed",
+            key,
             sender,
             "name" to name,
             "command" to order,

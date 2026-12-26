@@ -14,15 +14,52 @@ public object PetCommands {
     public val ALL: List<String> = listOf(FOLLOW, STAY, SIT, HOME, GUARD)
 }
 
-/** Commands to a tame animal by the trust it has in its owner (R-TAME-06). */
+/** Why a live pet command was not queued. */
+public enum class PetCommandFailure { UNKNOWN, UNAVAILABLE, UNHANDLED, DENIED, LOW_TRUST, BUSY }
+
+/** EXECUTED means the behavior took a transition or ran a reaction. Movement can still fail afterwards. */
+public enum class PetCommandExecution { UNTRACKED, PENDING, EXECUTED, FAILED_STALE, FAILED_IGNORED, FAILED_ERROR }
+
+public sealed interface PetCommandResult {
+    public data class Rejected(
+        public val reason: PetCommandFailure,
+    ) : PetCommandResult
+
+    /** Keep the ticket to read [execution] later, without blocking. Legacy providers may leave it UNTRACKED. */
+    public open class Accepted(
+        public val commandId: UUID,
+    ) : PetCommandResult {
+        public open val execution: PetCommandExecution get() = PetCommandExecution.UNTRACKED
+    }
+}
+
+/** Commands to a tame animal. Call on the animal's thread. */
 public interface Pet {
-    /** The commands that [animal] obeys now, by its trust. */
+    /** Commands with a live handler and enough trust, before checking the caller's access. */
     public fun available(animal: Animal): Set<String>
 
-    /** Gives [name] to [animal] for [player], who must manage it. False when not allowed or not obeyed yet. */
+    /** Commands [player] may request. Legacy providers may require a separate management check. */
+    public fun available(
+        animal: Animal,
+        player: UUID,
+    ): Set<String> = available(animal)
+
+    /** True when queued. Use [submit] to distinguish admission from execution. */
     public fun command(
         animal: Animal,
         player: UUID,
         name: String,
     ): Boolean
+
+    /** Requests one command. A rejection emits no event. */
+    public fun submit(
+        animal: Animal,
+        player: UUID,
+        name: String,
+    ): PetCommandResult =
+        if (command(animal, player, name)) {
+            PetCommandResult.Accepted(UUID.randomUUID())
+        } else {
+            PetCommandResult.Rejected(PetCommandFailure.DENIED)
+        }
 }

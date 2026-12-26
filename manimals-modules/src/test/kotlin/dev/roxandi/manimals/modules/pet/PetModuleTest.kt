@@ -12,6 +12,9 @@ import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.OwnedAnimal
 import dev.roxandi.manimals.api.OwnerIndex
 import dev.roxandi.manimals.api.Ownership
+import dev.roxandi.manimals.api.PetCommandFailure
+import dev.roxandi.manimals.api.PetCommandResult
+import dev.roxandi.manimals.api.PetCommands
 import dev.roxandi.manimals.api.Taming
 import net.kyori.adventure.text.Component
 import org.bukkit.Location
@@ -52,6 +55,8 @@ private class Rig :
     val world = server.addSimpleWorld("farm")
     val emitted = mutableListOf<Pair<UUID, String>>()
     val orders = mutableListOf<Map<String, Any>>()
+    var handlers = PetCommands.ALL.toSet()
+    lateinit var validOrder: () -> Boolean
     var trust = 60.0
     var manage = true
     var owner: UUID = UUID(5, 5)
@@ -84,6 +89,22 @@ private class Rig :
     override fun get(entity: Entity): Animal? = pony.takeIf { entity.uniqueId == UUID(2, 1) }
 
     override fun loaded(id: UUID): Animal? = pony.takeIf { it.id == id }
+
+    override fun handlesPetCommand(
+        animal: Animal,
+        name: String,
+    ) = name in handlers
+
+    override fun enqueuePetCommand(
+        animal: Animal,
+        name: String,
+        valid: () -> Boolean,
+    ): PetCommandResult {
+        if (name !in handlers) return PetCommandResult.Rejected(PetCommandFailure.UNHANDLED)
+        validOrder = valid
+        emit(animal, "command", mapOf("name" to name))
+        return PetCommandResult.Accepted(UUID(1, 2))
+    }
 
     override fun emit(
         animal: Animal,
@@ -242,6 +263,63 @@ class PetModuleTest {
         assertFalse(module.command(rig.pony, rig.owner, "guard"))
         assertTrue(module.command(rig.pony, rig.owner, "sit"))
         assertEquals(listOf(mapOf("name" to "guard"), mapOf("name" to "sit")), rig.orders)
+    }
+
+    @Test
+    fun `the live handler set intersects trust and management rights`() {
+        val rig = Rig()
+        val module = module(rig)
+        rig.handlers = setOf("guard", "work")
+        assertEquals(setOf("guard"), module.available(rig.pony, rig.owner))
+
+        fun rejection(name: String) = (module.submit(rig.pony, rig.owner, name) as PetCommandResult.Rejected).reason
+
+        assertEquals(PetCommandFailure.UNKNOWN, rejection("work"))
+        assertEquals(PetCommandFailure.UNHANDLED, rejection("follow"))
+        rig.trust = 49.0
+        assertEquals(PetCommandFailure.LOW_TRUST, rejection("guard"))
+        rig.trust = 60.0
+        rig.manage = false
+        assertTrue(module.available(rig.pony, rig.owner).isEmpty())
+        assertEquals(PetCommandFailure.DENIED, rejection("guard"))
+        assertTrue(rig.orders.isEmpty())
+    }
+
+    @Test
+    fun `the dispatch check rejects transferred pets revoked access and lost trust`() {
+        val rig = Rig()
+        val module = module(rig)
+        assertTrue(module.command(rig.pony, rig.owner, "follow"))
+        assertTrue(rig.validOrder())
+        rig.manage = false
+        assertFalse(rig.validOrder())
+        rig.manage = true
+        rig.trust = 19.0
+        assertFalse(rig.validOrder())
+        rig.trust = 20.0
+        rig.owner = UUID(3, 5)
+        assertFalse(rig.validOrder())
+    }
+
+    @Test
+    fun `a stale animal cannot receive an order even when its old permissions allow it`() {
+        val rig = Rig()
+        val module = module(rig)
+        val stale = Pony(UUID(7, 7))
+        assertFalse(module.command(stale, rig.owner, "sit"))
+        assertTrue(module.available(stale).isEmpty())
+        assertTrue(rig.emitted.isEmpty())
+    }
+
+    @Test
+    fun `an unknown command and a disabled service never emit orders`() {
+        val rig = Rig()
+        val module = module(rig)
+        assertFalse(module.command(rig.pony, rig.owner, "work"))
+        module.onDisable()
+        assertFalse(module.command(rig.pony, rig.owner, "follow"))
+        assertTrue(module.available(rig.pony).isEmpty())
+        assertTrue(rig.emitted.isEmpty())
     }
 
     @Test

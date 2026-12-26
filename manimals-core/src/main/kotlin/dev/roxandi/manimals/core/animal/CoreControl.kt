@@ -5,6 +5,8 @@ import dev.roxandi.manimals.api.AnimalControl
 import dev.roxandi.manimals.api.CALM
 import dev.roxandi.manimals.api.ModuleDataCodec
 import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.api.PetCommandFailure
+import dev.roxandi.manimals.api.PetCommandResult
 import dev.roxandi.manimals.api.ProductSpec
 import dev.roxandi.manimals.core.behavior.Behaviors
 import dev.roxandi.manimals.core.products.ProductDelivery
@@ -113,6 +115,25 @@ internal class CoreControl(
     ) {
         animals.emit(animal, BehaviorEvent(event, args))
     }
+
+    private fun commandBrain(animal: Animal) =
+        body(animal)
+            ?.takeIf { it.isValid && !it.isDead }
+            ?.let(behaviors::brain)
+            ?.takeIf { it.awake && it.animal.id == animal.id }
+            ?.takeIf { it.animal.species == animal.species && it.animal.stage == animal.stage }
+
+    override fun handlesPetCommand(
+        animal: Animal,
+        name: String,
+    ): Boolean = commandBrain(animal)?.handlesCommand(name) == true
+
+    override fun enqueuePetCommand(
+        animal: Animal,
+        name: String,
+        valid: () -> Boolean,
+    ): PetCommandResult =
+        commandBrain(animal)?.enqueueCommand(name, valid) ?: PetCommandResult.Rejected(PetCommandFailure.UNAVAILABLE)
 
     override fun damage(
         animal: Animal,
