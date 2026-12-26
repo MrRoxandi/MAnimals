@@ -191,7 +191,8 @@ internal class Brain(
                 pending
             }
         val ticket = completed.ticket
-        if (ticket.execution == PetCommandExecution.EXECUTED) {
+        // A decision may already have executed when sleep or rebind cancels its entity-thread effects.
+        if (result == null && ticket.execution == PetCommandExecution.EXECUTED) {
             homeOrder = completed.valid.takeIf { completed.name == "home" }
         }
         AnimalCommandCompleted(

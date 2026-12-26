@@ -58,7 +58,7 @@ public class InteractionModule(
     override val id = NamespacedId.of("rp-interactions")
     override val requires = setOf(MemoryData.id)
     private val workers = Workers(services, nearbyEntities)
-    private var routes: RoutedClicks? = null
+    private var routes = RoutedClicks(services) { null }
 
     @Volatile internal var settings = RpRules()
 
@@ -81,7 +81,7 @@ public class InteractionModule(
 
     override fun onReload(snapshot: ContentSnapshot) {
         settings = RpRules(snapshot.settings(plugin.dataFolder.toPath()), plugin.logger::warning)
-        routes?.definitions = snapshot.interactions
+        routes.definitions = snapshot.interactions
     }
 
     override fun onDisable() = HandlerList.unregisterAll(this as Listener)
@@ -92,9 +92,9 @@ public class InteractionModule(
     }
 
     private fun route(event: PlayerInteractEntityEvent): Boolean =
-        routes?.dispatch(event, ::hit) { animal, player, item, zone, definition ->
+        routes.dispatch(event, ::hit) { animal, player, item, zone, definition ->
             act(animal, player, item, zone, definition)
-        } == true
+        }
 
     @EventHandler(ignoreCancelled = true)
     @Suppress("ReturnCount")
@@ -175,9 +175,7 @@ public class InteractionModule(
     ): Boolean {
         val action = route?.action ?: fallback(animal, item) ?: return false
         val body = services.control().body(animal) ?: return false
-        if (route == null && services.ownership()?.can(animal, player.uniqueId, AccessRights.MANAGE) != true) {
-            return true
-        }
+        if (route == null && !routes.allowsDefault(body, player, animal)) return true
         val records = memory() ?: return false
         val values = mapOf("player" to player.name, "zone" to zone)
         val apply = { perform(action, animal, player, body, item) }
@@ -201,7 +199,7 @@ public class InteractionModule(
         val action = gestures[item.type] ?: return null
         if (animal.profile.id == "legacy") return action
         return action.takeIf {
-            it in neutral && routes?.definitions.orEmpty().none { route -> route.profile == animal.profile.id }
+            it in neutral && routes.definitions.none { route -> route.profile == animal.profile.id }
         }
     }
 

@@ -139,10 +139,11 @@ internal class ManualRecall(
             if (source != body.location || here != player.location) return RecallResult.STALE
             checkPlaces(source, here)?.let { return it }
             val checked = Landing(body, spec, player, services.protection(), ::permitted)
-            if (!checked.safe(at)) return checked.failure
+            if (!checked.admitted(at)) return checked.failure
             // Landing invokes protection callbacks, which can change the actor or the bond.
             checkAccess()?.let { return it }
-            if (source != body.location || here != player.location || !at.available(player)) return RecallResult.STALE
+            if (source != body.location || here != player.location) return RecallResult.STALE
+            if (!checked.clear(at)) return RecallResult.UNSAFE
             // A queued teleport could outlive the bond, the destination or the checked chunk.
             if (!body.teleport(at)) return RecallResult.FAILED
             if (!current() || body.location.toVector() != at.toVector() || body.world != at.world) {
@@ -257,38 +258,47 @@ internal class Landing(
             center.clone().subtract(0.0, 0.0, step),
             center.clone().add(step, 0.0, 0.0),
             center.clone().subtract(step, 0.0, 0.0),
-        ).firstOrNull(::safe)
+        ).firstOrNull { admitted(it) && clear(it) }
     }
 
-    fun safe(at: Location): Boolean {
+    private inline fun columns(
+        at: Location,
+        check: (Location, Int) -> Boolean,
+    ): Boolean {
         if (width !in Double.MIN_VALUE..MAX_SIZE || height !in Double.MIN_VALUE..MAX_SIZE) return false
         if (!at.available(player)) return false
         val radius = ceil((width - 1) * HALF).toInt()
         val top = at.blockY + ceil(height).toInt() - 1
         if (at.blockY <= at.world.minHeight || top >= at.world.maxHeight) return false
         return (-radius..radius).all { x ->
-            (-radius..radius).all { z -> clear(at.clone().add(x.toDouble(), 0.0, z.toDouble()), top) }
+            (-radius..radius).all { z -> check(at.clone().add(x.toDouble(), 0.0, z.toDouble()), top) }
         }
     }
 
-    private fun clear(
-        at: Location,
-        top: Int,
-    ): Boolean {
-        if (!at.available(player)) return false
-        val world = at.world
-        val floor = world.getBlockAt(at.blockX, at.blockY - 1, at.blockZ).type
-        val supported = floor.isOccluding && floor.isSolid && floor != Material.MAGMA_BLOCK
-        return (aquatic || supported) &&
-            (at.blockY..top).all { y ->
-                at.y = y.toDouble()
-                if (!permitted(at) || guard?.permits(at, player) == false) {
+    fun admitted(at: Location): Boolean =
+        columns(at) { point, top ->
+            (point.blockY..top).all { y ->
+                point.y = y.toDouble()
+                if (!point.available(player)) return false
+                if (!permitted(point) || guard?.permits(point, player) == false) {
                     failure = RecallResult.REGION_DENIED
                     return false
                 }
-                if (!at.available(player)) return false
-                val type = world.getBlockAt(at.blockX, y, at.blockZ).type
-                if (aquatic) type == Material.WATER else type.isAir
+                true
             }
-    }
+        }
+
+    // No callbacks in this pass: the last veto listener can change even the first column.
+    fun clear(at: Location): Boolean =
+        columns(at) { point, top ->
+            if (!point.available(player)) return false
+            val world = point.world
+            val floor = world.getBlockAt(point.blockX, point.blockY - 1, point.blockZ).type
+            val supported = floor.isOccluding && floor.isSolid && floor != Material.MAGMA_BLOCK
+            (aquatic || supported) &&
+                (point.blockY..top).all { y ->
+                    val type = world.getBlockAt(point.blockX, y, point.blockZ).type
+                    if (aquatic) type == Material.WATER else type.isAir
+                }
+        }
 }
