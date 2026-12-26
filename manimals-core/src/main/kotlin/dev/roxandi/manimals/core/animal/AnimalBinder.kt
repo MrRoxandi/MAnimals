@@ -1313,6 +1313,7 @@ public class AnimalBinder(
     ): LiveAnimal? {
         val data = reader.binding(entity, expected, wakeups) { id, until -> track(entity, id, until) } ?: return null
         val animal = lifecycle.register(LiveAnimal(entity, data, clock.tick, serverTick, protectedUntil)) ?: return null
+        wakeups?.takeProtection(entity, data.id)?.let { animal.protectedUntil = it }
         val events = catchUp(animal)
         return animal.takeUnless { it.finished }?.also {
             apply(it)
