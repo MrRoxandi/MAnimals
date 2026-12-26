@@ -33,9 +33,18 @@ private class FakePlate : TagDisplay {
     val shown: Boolean get() = lines.isNotEmpty() && !removed
 }
 
+private class Observer(
+    server: ServerMock,
+    name: String,
+) : PlayerMock(server, name) {
+    var clear = true
+
+    override fun hasLineOfSight(other: Entity): Boolean = clear
+}
+
 class NameplatesTest {
     private lateinit var server: ServerMock
-    private lateinit var player: PlayerMock
+    private lateinit var player: Observer
     private lateinit var plate: FakePlate
     private lateinit var plates: Nameplates
     private var rows: List<String>? = listOf("Cow", "* ########")
@@ -45,7 +54,7 @@ class NameplatesTest {
     fun setUp() {
         server = MockBukkit.mock()
         val world = server.addSimpleWorld("world")
-        player = server.addPlayer()
+        player = Observer(server, "Alice").also(server::addPlayer)
         player.teleport(Location(world, 0.0, 5.0, 0.0))
         world.spawnEntity(Location(world, 1.0, 5.0, 0.0), EntityType.COW)
         plate = FakePlate()
@@ -61,7 +70,7 @@ class NameplatesTest {
 
     @Test
     fun `multiple observers share a plate and a dead display is replaced`() {
-        val other = server.addPlayer()
+        val other = Observer(server, "Bob").also(server::addPlayer)
         other.teleport(player.location)
         player.isSneaking = true
         other.isSneaking = true
@@ -79,6 +88,13 @@ class NameplatesTest {
         shared.tick()
         assertTrue(original.removed)
         assertTrue(displays.size == 2 && displays.last().shown)
+
+        player.clear = false
+        shared.tick()
+        assertTrue(displays.size == 2 && displays.last().shown)
+        other.clear = false
+        shared.tick()
+        assertTrue(displays.all { it.removed })
     }
 
     @Test
