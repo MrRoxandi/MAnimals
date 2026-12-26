@@ -11,7 +11,8 @@ internal class ResidentWakeups(
     private class Pending(
         val body: Entity,
         val id: UUID,
-        val resume: () -> Unit,
+        val resume: (Long) -> Unit,
+        var protectedUntil: Long,
     )
 
     private val pending = linkedMapOf<UUID, Pending>()
@@ -20,14 +21,24 @@ internal class ResidentWakeups(
     fun defer(
         body: Entity,
         id: UUID,
-        resume: () -> Unit,
+        resume: (Long) -> Unit,
     ): Boolean {
         if (!resident(id, body)) return false
-        pending[body.uniqueId] = Pending(body, id, resume)
+        val deadline = find(body)?.takeIf { it.id == id }?.protectedUntil ?: Long.MIN_VALUE
+        pending[body.uniqueId] = Pending(body, id, resume, deadline)
         return true
     }
 
-    fun pendingId(body: Entity): UUID? = pending[body.uniqueId]?.takeIf { it.body === body }?.id
+    private fun find(body: Entity) = pending[body.uniqueId]?.takeIf { it.body === body }
+
+    fun pendingId(body: Entity): UUID? = find(body)?.id
+
+    fun protect(
+        body: Entity,
+        until: Long,
+    ) {
+        find(body)?.protectedUntil = until
+    }
 
     fun cancel(body: Entity) {
         if (pendingId(body) != null) discard(body.uniqueId)
@@ -52,6 +63,6 @@ internal class ResidentWakeups(
         val body = next.body
         discard(body.uniqueId)
         if (!body.isValid || body.isDead || !body.location.isChunkLoaded) return
-        if (resident(next.id, body)) next.resume()
+        if (resident(next.id, body)) next.resume(next.protectedUntil)
     }
 }

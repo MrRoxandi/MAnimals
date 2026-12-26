@@ -658,6 +658,63 @@ internal class AnimalAppearanceTest : BinderFixture() {
 
 internal class AnimalBinderTest : BinderFixture() {
     @Test
+    fun `freezing a previously served body removes its turns until thaw`() {
+        val body = ambientBody()
+        binder.think(1)
+        assertEquals(1, binder.lastServed)
+        content.remove(HORSE)
+        binder.refresh()
+        binder.think(2)
+        assertEquals(0, binder.lastServed)
+        assertEquals(0, binder.backlog)
+        content[HORSE] = horse
+        binder.refresh()
+        binder.think(3)
+        assertEquals(1, binder.lastServed)
+        assertNotNull(binder.get(body))
+    }
+
+    @Test
+    fun `queued interaction protection expires from the click and survives repeated lookups`() {
+        val body = ambientBody()
+        val id = live(body).id
+        unload(body)
+        val wakes = ResidentWakeups { _, _ -> true }
+        binder.wakeups = wakes
+        binder.think(10)
+        add(body)
+        PlayerInteractEntityEvent(mock.addPlayer(), body).callEvent()
+        binder.think(100)
+        repeat(3) { live(body) }
+        wakes.runOne()
+        binder.think(209)
+        assertEquals(RetirementResult.PROTECTED, binder.retire(id).toCompletableFuture().join())
+        binder.think(210)
+        assertEquals(RetirementResult.RETIRED, binder.retire(id).toCompletableFuture().join())
+    }
+
+    @Test
+    fun `queued interaction protection does not follow another individual or body`() {
+        val first = ambientBody()
+        val second = ambientBody()
+        unload(first)
+        unload(second)
+        val original = saved(first)
+        val replacement = original.copy(id = UUID.randomUUID())
+        val wakes = ResidentWakeups { _, _ -> true }
+        binder.wakeups = wakes
+        add(first)
+        PlayerInteractEntityEvent(mock.addPlayer(), first).callEvent()
+        codec.write(first.persistentDataContainer, replacement)
+        codec.write(second.persistentDataContainer, original)
+        add(first)
+        add(second)
+        repeat(2) { wakes.runOne() }
+        assertEquals(RetirementResult.RETIRED, binder.retire(replacement.id).toCompletableFuture().join())
+        assertEquals(RetirementResult.RETIRED, binder.retire(original.id).toCompletableFuture().join())
+    }
+
+    @Test
     fun `a resident with ordinary module state waits but a saved ownership section stays frozen`() {
         val body = ambientBody()
         unload(body)
