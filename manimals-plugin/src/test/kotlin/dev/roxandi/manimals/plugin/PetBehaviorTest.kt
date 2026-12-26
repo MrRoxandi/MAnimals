@@ -57,6 +57,18 @@ class PetBehaviorTest {
     }
 
     @Test
+    fun `a leave and join in the same decision end a follow command`() {
+        val (world, horse) = horse()
+        command(world, "follow")
+        world.send("horse", BehaviorEvent("owner_leave"))
+        world.send("horse", BehaviorEvent("owner_join"))
+        world.tick()
+        assertEquals("activity/stay", horse.runtime.activePath("activity"))
+        command(world, "follow")
+        assertEquals("activity/follow_owner", horse.runtime.activePath("activity"))
+    }
+
+    @Test
     fun `lost owner stops follow and a join does not restart it`() {
         val (world, horse) = horse()
         command(world, "follow")

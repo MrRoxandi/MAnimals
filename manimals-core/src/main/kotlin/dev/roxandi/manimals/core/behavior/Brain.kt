@@ -232,6 +232,15 @@ internal class Brain(
 
     fun snapshot(): BehaviorSnapshot = synchronized(lock) { runtime.snapshot() }
 
+    // A snapshot can retain a follow state even when its movement has not been applied yet.
+    fun activeOwnerFollow(): Pair<State, Long>? =
+        synchronized(lock) {
+            val state = runtime.activeStates(ACTIVITY).lastOrNull { it.goal != null } ?: return null
+            val goal = checkNotNull(state.goal)
+            if (goal.name != "follow" || !goal.targetsOwner()) return null
+            state to runtime.entryTicks(ACTIVITY).getValue(state.path)
+        }
+
     fun rebind(behavior: CompiledBehavior) {
         synchronized(lock) {
             revision++

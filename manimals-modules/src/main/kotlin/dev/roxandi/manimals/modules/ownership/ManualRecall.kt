@@ -41,6 +41,7 @@ internal class ManualRecall(
         id: UUID,
         player: Player,
         save: (Mob) -> Unit,
+        acceptsRevision: (Long) -> Boolean,
     ): RecallResult {
         if (!pending.add(id)) return RecallResult.BUSY
         try {
@@ -52,6 +53,7 @@ internal class ManualRecall(
             val owner = services.taming()?.owner(animal) ?: return RecallResult.DENIED
             val record = record(owner, id) ?: return RecallResult.UNAVAILABLE
             if (record.status != OwnerStatus.ACTIVE) return RecallResult.UNAVAILABLE
+            if (!acceptsRevision(record.revision)) return RecallResult.STALE
             val request = Request(animal, body, player, record, rules)
             val result = request.execute()
             if (result == RecallResult.RECALLED) {
@@ -76,7 +78,9 @@ internal class ManualRecall(
         id: UUID,
     ): RecallResult {
         val record = record(player.uniqueId, id) ?: return RecallResult.UNAVAILABLE
-        if (record.status != OwnerStatus.STORED && reads.current(record)) reads.detached(id, OwnerStatus.UNKNOWN)
+        if (record.status != OwnerStatus.STORED && reads.revision(id, player.uniqueId) == record.revision) {
+            reads.detached(id, OwnerStatus.UNKNOWN)
+        }
         return RecallResult.UNAVAILABLE
     }
 
@@ -112,7 +116,7 @@ internal class ManualRecall(
 
         private fun current(): Boolean {
             val live = services.animals().loaded(animal.id) ?: return false
-            return reads.current(record) && settings() === rules &&
+            return reads.revision(animal.id, owner) == record.revision && settings() === rules &&
                 live.species == animal.species && live.stage == animal.stage &&
                 services.control().body(live) === body && services.taming()?.owner(live) == owner
         }
@@ -218,15 +222,16 @@ private class Landing(
         top: Int,
     ): Boolean {
         if (!at.available(player)) return false
-        if (guard?.permits(at, player) == false) {
-            failure = RecallResult.REGION_DENIED
-            return false
-        }
         val world = at.world
         val floor = world.getBlockAt(at.blockX, at.blockY - 1, at.blockZ).type
         val supported = floor.isOccluding && floor.isSolid && floor != Material.MAGMA_BLOCK
         return (aquatic || supported) &&
             (at.blockY..top).all { y ->
+                at.y = y.toDouble()
+                if (guard?.permits(at, player) == false) {
+                    failure = RecallResult.REGION_DENIED
+                    return false
+                }
                 val type = world.getBlockAt(at.blockX, y, at.blockZ).type
                 if (aquatic) type == Material.WATER else type.isAir
             }

@@ -29,6 +29,8 @@ private const val STATION_RADIUS = 16.0
 // A walk that takes longer than this, in goal ticks, is given up: the place cannot be reached.
 private const val PATIENCE = 100
 
+internal fun Call.targetsOwner(): Boolean = (args["target"] as? String)?.removePrefix("@") == "owner"
+
 /**
  * One run of a goal (`goal: flee{speed=1.6}` or a movement mechanic). [tick] is called on the thread of the animal
  * while the goal is wanted, and not any more once it answered [BehaviorStatus.DONE] or [BehaviorStatus.FAILED].
@@ -58,9 +60,15 @@ internal class GoalRun(
     private var stationPoint: Station? = null
 
     private val speed = number("speed", 1.0)
-    private val targetsOwner =
-        fixed?.owner != null || (fixed == null && (call.args["target"] as? String)?.removePrefix("@") == "owner")
+    private val targetsOwner = fixed?.owner != null || (fixed == null && call.targetsOwner())
     private val expectedOwner = fixed?.owner ?: brain.world?.owner
+    private var ownerEntityId: Int? = null
+
+    fun cancelOwnerFollow(): Boolean {
+        if (!targetsOwner || call.name != "follow" || status != BehaviorStatus.RUNNING) return false
+        status = BehaviorStatus.FAILED
+        return true
+    }
 
     private fun number(
         key: String,
@@ -320,15 +328,40 @@ internal class GoalRun(
 
     private fun follow(): BehaviorStatus {
         val target = target("herd") ?: return BehaviorStatus.FAILED
-        if (!brain.body.canTarget(target.at)) return BehaviorStatus.FAILED
-        if (distance(target.at) >
-            number("distance", brain.settings().followDistance)
-        ) {
+        if (!brain.body.canTarget(target.at)) return followFailed()
+        if (targetsOwner) {
+            val id = target.entity?.entityId ?: return followFailed()
+            if (ownerEntityId != null && ownerEntityId != id) return followFailed()
+            ownerEntityId = id
+        }
+        val distance = distance(target.at)
+        if (distance > number("distance", brain.settings().followDistance)) {
+            if (targetsOwner && stalled(target.at, distance)) return followFailed()
             walk(target.at)
         } else {
+            point = null
+            ticks = 0
             effects.halt(brain.body)
         }
         return BehaviorStatus.RUNNING
+    }
+
+    private fun followFailed(): BehaviorStatus {
+        if (targetsOwner) brain.inbox += BehaviorEvent("owner_unreachable")
+        return BehaviorStatus.FAILED
+    }
+
+    // Measure the body's progress towards the current target, so owner movement alone cannot reset the limit.
+    private fun stalled(
+        target: Location,
+        distance: Double,
+    ): Boolean {
+        val previous = point
+        if (previous == null || previous.world != target.world || previous.distance(target) - distance >= HALF) {
+            point = brain.body.location
+            ticks = 0
+        }
+        return ++ticks > PATIENCE
     }
 
     private fun moveTo(): BehaviorStatus {

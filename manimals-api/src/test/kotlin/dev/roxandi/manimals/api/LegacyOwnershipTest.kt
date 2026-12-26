@@ -75,7 +75,7 @@ class LegacyOwnershipTest {
     }
 }
 
-private class LegacyOwnership(
+internal class LegacyOwnership(
     private val entries: List<OwnedAnimal>,
 ) : Ownership {
     override fun owned(player: UUID) = entries.filter { it.owner == player }
@@ -114,7 +114,7 @@ private class LegacyOwnership(
         animal: UUID,
         player: Player,
         done: (Boolean) -> Unit,
-    ) = done(false)
+    ) = done(true)
 }
 
 private class LegacyTaming : Taming {

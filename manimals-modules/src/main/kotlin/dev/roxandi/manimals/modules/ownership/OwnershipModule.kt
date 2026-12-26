@@ -68,7 +68,7 @@ public class OwnershipModule(
     private val log: (String) -> Unit = {},
     // Keep the existing constructor signature; recall now requires both entities to be local.
     @Suppress("UNUSED_PARAMETER") schedule: (Location, () -> Unit) -> Unit = { _, task -> task() },
-    @Suppress("UNUSED_PARAMETER") onEntity: (Entity, () -> Unit) -> Unit = { _, task -> task() },
+    private val onEntity: (Entity, () -> Unit) -> Unit = { _, task -> task() },
     private val runAsync: (() -> Unit) -> Unit = { it() },
     private val isFood: (CompiledSpecies, ItemStack) -> Boolean = { spec, _ ->
         spec.needs.values.any { it.diet.isNotEmpty() }
@@ -226,23 +226,33 @@ public class OwnershipModule(
         animal: UUID,
         player: Player,
         done: (Boolean) -> Unit,
-    ) = recall(animal, player) { done(it == RecallResult.RECALLED) }
+    ) {
+        val revision = reads.revision(animal)
+        onEntity(player) {
+            done(tryRecall(animal, player) { it == revision } == RecallResult.RECALLED)
+        }
+    }
 
-    @Suppress("TooGenericExceptionCaught")
     override fun recall(
         animal: UUID,
         player: Player,
         done: (RecallResult) -> Unit,
     ) {
-        val outcome =
-            try {
-                recalls.move(animal, player, ::savePosition)
-            } catch (failure: RuntimeException) {
-                log("MAnimals: recall of $animal failed: ${failure.message}")
-                RecallResult.FAILED
-            }
-        done(outcome)
+        done(tryRecall(animal, player) { true })
     }
+
+    @Suppress("TooGenericExceptionCaught")
+    private fun tryRecall(
+        animal: UUID,
+        player: Player,
+        acceptsRevision: (Long) -> Boolean,
+    ): RecallResult =
+        try {
+            recalls.move(animal, player, ::savePosition, acceptsRevision)
+        } catch (failure: RuntimeException) {
+            log("MAnimals: recall of $animal failed: ${failure.message}")
+            RecallResult.FAILED
+        }
 
     /** The nearest player must still be local and have a known free slot at hatch time. */
     public fun canImprint(owner: UUID): Boolean {

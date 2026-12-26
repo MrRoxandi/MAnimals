@@ -78,11 +78,13 @@ creates a replacement animal or removes an entry from the list. The cooldown res
 Both you and the animal must be alive, out of vehicles and in the same world. Dismount any passengers
 and remove the lead first. The server checks [region flags](worldguard.md), the world border and four
 positions beside you at your feet's block height. Leave clear air over a solid, opaque floor across the
-animal's footprint. Aquatic species need water throughout that space.
+animal's footprint. Aquatic species need water throughout that space. Both `manimals-recall`
+and `manimals-pet-enter` must allow every block the animal will occupy, including head height.
 
 Add-ons can call `Ownership.recall(animalId, player, done)` on the player's thread. The caller needs
 `manimals.animals`, management rights and enough trust. The built-in service requires local access to
 both entities and the landing. It fires a cancellable `AnimalRecallEvent` with the owner and caller UUIDs
 and proposed coordinates, then rechecks the live bond, access, positions and landing. The callback
 receives a final `RecallResult` on the same thread and can run immediately. Only `RECALLED` means
-success. `Ownership.summon` keeps the boolean callback for existing callers.
+success. The built-in `Ownership.summon` schedules both the recall and its boolean callback
+on the player's thread.

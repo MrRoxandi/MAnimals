@@ -136,6 +136,9 @@ public class Behaviors(
         val brain = Brain(body, animal, species, behavior, clock, settings, placeholders, ::warn, tags, feeding, update)
         brain.perceiveAt = clock.tick
         brain.inbox += BehaviorEvent(if (born) "spawn" else "load")
+        if (!born && animal.behavior?.behaviorId == behavior.id && applier.interruptFollow(brain)) {
+            effects.halt(body)
+        }
         brains[body.uniqueId] = brain
         if (!brain.carrier) {
             brain.release =
@@ -172,6 +175,7 @@ public class Behaviors(
         brain.revision++
         if (!awake) {
             brain.finishCommand(PetCommandExecution.FAILED_STALE)
+            applier.interruptFollow(brain)
             effects.halt(brain.body)
         }
     }
@@ -241,7 +245,9 @@ public class Behaviors(
         entity: Entity,
         event: BehaviorEvent,
     ) {
-        brain(entity)?.inbox?.add(event)
+        val brain = brain(entity) ?: return
+        brain.inbox.add(event)
+        if (event.name == "owner_leave" && applier.interruptFollow(brain)) effects.halt(brain.body)
     }
 
     private fun describe(intent: Intent): String =

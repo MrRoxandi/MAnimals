@@ -307,6 +307,8 @@ class BehaviorSensesTest {
         assertEquals(listOf("walk -2 0 1.0"), tick().also { assertEquals("activity/flee", rig.state(body)) })
         player.teleport(body.location.add(9.0, 0.0, 0.0))
         tick()
+        // Only owner follow has a limit on consecutive attempts without progress.
+        repeat(110) { rig.effects.tickGoals() }
         assertEquals(listOf("walk 9 0 1.0"), tick())
         assertEquals("activity/follow", rig.state(body))
         rig.behaviors.raise(body, BehaviorEvent("petted"))

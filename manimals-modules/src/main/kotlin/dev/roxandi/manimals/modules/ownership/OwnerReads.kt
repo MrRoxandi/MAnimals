@@ -3,7 +3,6 @@ package dev.roxandi.manimals.modules.ownership
 import dev.roxandi.manimals.api.OwnedAnimal
 import dev.roxandi.manimals.api.OwnerIndex
 import dev.roxandi.manimals.api.OwnerRead
-import dev.roxandi.manimals.api.OwnerRecord
 import dev.roxandi.manimals.api.OwnerStatus
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
@@ -62,8 +61,10 @@ internal class OwnerReads(
     fun get(owner: UUID): CompletionStage<OwnerRead> =
         lookup(owner)?.result() ?: CompletableFuture.completedStage(OwnerRead.Unavailable)
 
-    fun current(record: OwnerRecord): Boolean =
-        sessions[record.entry.owner]?.revision(record.entry.id) == record.revision
+    fun revision(
+        id: UUID,
+        owner: UUID? = active[id],
+    ): Long? = owner?.let { sessions[it]?.revision(id) }
 
     @Suppress("ReturnCount")
     private fun lookup(owner: UUID): OnlineAnimals? {

@@ -116,7 +116,6 @@ class MAnimalsPluginTest {
             val pet = requireNotNull(plugin.core.pet())
             val owner = UUID(2, 2)
             val owned = requireNotNull(plugin.core.ownership()).getOwned(owner).toCompletableFuture()
-            server.scheduler.performOneTick()
             assertInstanceOf(OwnerRead.Ready::class.java, owned.get(5, TimeUnit.SECONDS))
             val world = server.addSimpleWorld("farm")
             val body = world.spawnEntity(world.spawnLocation, EntityType.CAT)
