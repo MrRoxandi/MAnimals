@@ -3,6 +3,7 @@
 package dev.roxandi.manimals.core.species
 
 import dev.roxandi.manimals.api.MovementClass
+import dev.roxandi.manimals.core.content.registerAnimalProfiles
 import dev.roxandi.manimals.core.population.registerPopulations
 import dev.roxandi.quill.core.SchemaRegistry
 import dev.roxandi.quill.core.SchemaScope
@@ -121,6 +122,7 @@ private fun SchemaRegistry.registerCosmetics() {
 /** Registers the sections of a species file that the core reads. */
 internal fun SchemaRegistry.registerSpecies() {
     registerPopulations()
+    registerAnimalProfiles()
     registerCosmetics()
     registerProfiles()
     schema("species") {

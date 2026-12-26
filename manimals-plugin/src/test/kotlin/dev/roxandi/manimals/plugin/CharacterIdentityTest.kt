@@ -43,6 +43,23 @@ internal class CharacterIdentityTest : CompanionFixture() {
     private val actors = mutableMapOf<UUID, CharacterIdentity>()
     private val provider = IdentityProvider { actors[it] }
 
+    @Test
+    fun `doctor distinguishes an identity provider from the account fallback without looking up players`() {
+        val commands = MaCommands(core, plugin.server)
+
+        fun report() = commands.handle(plugin.server.consoleSender, "doctor").joinToString()
+        assertTrue("identities=account" in report())
+        var calls = 0
+        val observing =
+            IdentityProvider {
+                calls++
+                null
+            }
+        identities.register(observing).use { assertTrue("identities=registered" in report()) }
+        assertEquals(0, calls)
+        assertTrue("identities=account" in report())
+    }
+
     private fun switch(
         character: UUID,
         account: UUID = player.uniqueId,

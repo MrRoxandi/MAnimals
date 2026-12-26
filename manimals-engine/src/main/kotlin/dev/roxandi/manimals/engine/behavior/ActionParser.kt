@@ -402,6 +402,11 @@ internal class ActionParser(
         args: List<ActionArgument>,
         callAt: SourcePos,
     ): Map<String, Any> {
+        if (words.reserved(word.id)) reserved(word.id, callAt)
+        if (words === registries.goals || (words === registries.mechanics && word.id == "goal")) {
+            val target = args.firstOrNull { it.name == "target" }?.value as? ScalarNode
+            if (target != null && registries.targeters.reserved(target.value)) reserved("@${target.value}", target.pos)
+        }
         val result = LinkedHashMap<String, Any>()
         val handled = HashSet<String>()
         args.forEach { arg ->
@@ -423,6 +428,13 @@ internal class ActionParser(
             if (field.required && name !in handled) missing(callAt, name)
         }
         return result
+    }
+
+    private fun reserved(
+        name: String,
+        pos: SourcePos,
+    ) {
+        diagnostics += Diagnostic(DiagnosticCode.RESERVED_WORD, "\"$name\" is reserved and has no effect", pos)
     }
 
     private fun value(

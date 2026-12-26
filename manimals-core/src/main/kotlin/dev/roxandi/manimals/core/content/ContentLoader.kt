@@ -18,6 +18,7 @@ import dev.roxandi.manimals.core.db.DatabaseSettings
 import dev.roxandi.manimals.core.db.dbSettings
 import dev.roxandi.manimals.core.feeding.FeedingSettings
 import dev.roxandi.manimals.core.feeding.feedingSettings
+import dev.roxandi.manimals.core.i18n.flatten
 import dev.roxandi.manimals.core.items.CoreItemProviders
 import dev.roxandi.manimals.core.population.Habitat
 import dev.roxandi.manimals.core.population.HabitatCompiler
@@ -71,6 +72,7 @@ public class LoadReport(
     public val keysChecked: Boolean = true,
     public val matrix: List<String> = emptyList(),
     public val candidates: Map<NamespacedId, CompiledSpecies> = emptyMap(),
+    internal val profileMatrix: Map<String, List<String>> = emptyMap(),
 ) {
     /** True when at least one error keeps the content from being published. */
     public val failed: Boolean get() = diagnostics.any { it.severity == Severity.ERROR }
@@ -191,11 +193,8 @@ public class ContentLoader(
         diagnostics: MutableList<Diagnostic>,
     ): LoadReport {
         val edits = dataRoot?.let { ConfigFiles(it) }
-        val files =
-            mergeSources().map { source ->
-                val upgraded = edits?.plan(source) ?: source
-                if (publish) upgraded else source
-            } + batch.files
+        val details = mutableListOf<String>().takeUnless { publish }
+        val files = preparedSources(edits, details) + batch.files
         val (curveFiles, categoryFiles) = files.partition { it.category.isEmpty() }
         val curves = curves(curveFiles, diagnostics)
         val parsed = parse(categoryFiles, diagnostics)
@@ -209,7 +208,7 @@ public class ContentLoader(
         val patches = PatchApplier(batch.targeted(parsed.mapValues { it.value.file }), patchSink, batch.info.keys)
         diagnostics += patchSink.diagnostics
         val templates = parsed.values.filter { it.file.category == "templates" }.associate { it.file.id to it.root }
-        val settings = mergedSettings(diagnostics, edits)
+        val settings = mergedSettings(diagnostics, edits, details)
         val packId = modelPackId(settings, diagnostics)
         val devMode = flag(settings?.get("dev-mode"), "dev-mode", diagnostics)
         val travel = flag((settings?.get("whistle") as? MapNode)?.get("on_travel"), "whistle.on_travel", diagnostics)
@@ -239,7 +238,8 @@ public class ContentLoader(
         }
         val tags = TagResolver(items, diagnostics).resolve(tagFiles(merged))
         val species = withTemplates(compiler.compile(compilable, diagnostics), templates, parsed)
-        val profiles = ProfileCompiler(modules, implementations, diagnostics).compile(compilable, species)
+        val policies = ProfileCompiler(modules, implementations, diagnostics)
+        val profiles = policies.compile(compilable, species)
         val populations =
             HabitatCompiler(
                 species,
@@ -249,7 +249,7 @@ public class ContentLoader(
             ).compile(compilable)
         val interactions = InteractionCompiler(items, profiles, diagnostics).compile(settings)
         val cosmetics = loadCosmetics(compilable, diagnostics, dataRoot?.let(::CosmeticTuning))
-        val names = ModelNames(diagnostics)
+        val names = ModelNames(diagnostics, compilable)
         species.values.forEach(names::validate)
         cosmetics.values.forEach(names::validate)
         val matrix =
@@ -257,7 +257,7 @@ public class ContentLoader(
                 emptyList()
             } else {
                 val models = backend()
-                names.report(models, packId) +
+                policies.matrix(details.orEmpty()) + names.report(models, packId) +
                     cosmeticMatrix(species.values, cosmetics.values, models, diagnostics) +
                     profiles.values
                         .filter {
@@ -266,6 +266,7 @@ public class ContentLoader(
             }
         val behaviorContent = BehaviorSources(behaviorFiles(parsed), curves, constants, patches)
         val compiled = compileBehaviors(behaviorContent, species.values, compilable, params, diagnostics)
+        batch.checkWords()
         val errors = diagnostics.any { it.severity == Severity.ERROR }
         val snapshot =
             if (publish && !errors) {
@@ -308,7 +309,8 @@ public class ContentLoader(
                 null
             }
         val report = finish(diagnostics, snapshot)
-        return LoadReport(report.diagnostics, snapshot, report.keysChecked, matrix, species)
+        val profileMatrix = details?.let { profileMatrix(profiles, merged, species, compiled) }.orEmpty()
+        return LoadReport(report.diagnostics, snapshot, report.keysChecked, matrix, species, profileMatrix)
     }
 
     private fun activeSpecies(species: Map<NamespacedId, CompiledSpecies>): Map<NamespacedId, CompiledSpecies> =
@@ -366,14 +368,28 @@ public class ContentLoader(
         return behaviors?.compile(content, sections, diagnostics) ?: CompiledBehaviors(emptyMap())
     }
 
-    private fun mergeSources(): List<ContentFile> {
+    private fun preparedSources(
+        edits: ConfigFiles?,
+        details: MutableList<String>?,
+    ): List<ContentFile> =
+        mergeSources(details).map { source ->
+            val upgraded = edits?.plan(source) ?: source
+            if (details == null) upgraded else source
+        }
+
+    private fun mergeSources(details: MutableList<String>?): List<ContentFile> {
         val byKey = LinkedHashMap<String, ContentFile>()
         // Kept as they are: ignored files to be reported, and every `curves.yml`, which merge curve by curve.
         val others = ArrayList<ContentFile>()
         sources.forEach { source ->
             source.files().forEach {
                 val replaces = it.extension == "yml" && it.category.isNotEmpty()
-                if (replaces) byKey["${it.category}/${it.id}"] = it else others += it
+                if (replaces) {
+                    val replaced = byKey.put("${it.category}/${it.id}", it)
+                    details?.addAll(replacements(replaced, it))
+                } else {
+                    others += it
+                }
             }
         }
         return byKey.values.toList() + others
@@ -528,9 +544,10 @@ public class ContentLoader(
     private fun mergedSettings(
         diagnostics: MutableList<Diagnostic>,
         edits: ConfigFiles?,
+        details: MutableList<String>?,
     ): MapNode? {
         val defaults = settings(diagnostics, edits)
-        return modules?.settings(defaults, diagnostics) ?: defaults
+        return modules?.settings(defaults, diagnostics, details) ?: defaults
     }
 
     /** The tree of `config.yml`; a broken config is a diagnostic like any other. */
@@ -586,6 +603,27 @@ public class ContentLoader(
         private val TEMPLATED: Set<String> = setOf("species", "templates")
     }
 }
+
+private fun replacements(
+    bundled: ContentFile?,
+    file: ContentFile,
+): List<String> {
+    if (bundled?.origin != FileOrigin.BUILTIN || file.origin != FileOrigin.SERVER) return emptyList()
+
+    fun keys(source: ContentFile) = mapping(source.path, source.text)?.let { flatten(it).keys }.orEmpty()
+    return buildList {
+        add("${file.path}: server file overrides bundled content")
+        if (file.category == "lang") {
+            val missing = keys(bundled) - keys(file)
+            if (missing.isNotEmpty()) {
+                add("${file.path}: compare content/${file.path} in the plugin jar and merge missing keys manually")
+                missing.chunked(KEYS_PER_LINE).forEach { add("${file.path}: missing keys: ${it.joinToString()}") }
+            }
+        }
+    }
+}
+
+private const val KEYS_PER_LINE = 8
 
 private fun flag(
     node: dev.roxandi.manimals.engine.config.RawNode?,

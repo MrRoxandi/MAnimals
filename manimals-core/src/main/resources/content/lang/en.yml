@@ -8,12 +8,42 @@ command:
   noTarget: "MAnimals: point at an animal or give its entity id"
   noBehavior: "MAnimals: this animal has no behavior"
   usage: |-
-    MAnimals: /ma <reload|validate|spawn|inspect|debug|behavior|time|pack|schema|docs|new|lang|preview>
+    MAnimals: /ma <reload|validate|spawn|inspect|debug|behavior|time|pack|schema|docs|new|lang|preview|cosmetic>
+    MAnimals: /ma doctor | /ma validate --profile [id] | /ma profile inspect <uuid> | /ma explain <uuid>
+    MAnimals: /ma population list | /ma population inspect|preview <area>
     MAnimals: /ma spawn <species> [breed] [gene=value…] [--at world,x,y,z]
     MAnimals: /ma inspect [entity] [--source <path>]
     MAnimals: /ma debug <lod|tag>
     MAnimals: /ma behavior <trace|graph|set|emit>
     MAnimals: /ma time [multiplier]
+  validationHint: "Run /ma validate --profile to compare pending files with active modules and check model assets."
+  population:
+    empty: "No active areas. Check populations/ and run /ma validate."
+    vanilla: "The native body works without a custom display."
+    confirmed: "The model and this viewer's pack are ready."
+    pack: "Set model_readiness.pack_id to the combined pack UUID, reload and send the pack."
+    READY: "Admission checks passed. Weighted choices and live conditions may differ."
+    SPAWNED: "The animal was admitted."
+    UNKNOWN_AREA: "Unknown area. Check /ma population list."
+    UNAVAILABLE: "Check the server thread, content revision and world data in the log."
+    NO_WORLD: "Check habitat.world and make sure that world is running."
+    NO_VIEWER: "Bring an eligible viewer within the activation radius."
+    TOO_CLOSE: "Move outside minimum-distance while staying in range."
+    UNLOADED: "Visit the area so the entire footprint is loaded."
+    UNSAFE: "Check floor, clearance, border and nearby occupants."
+    CONDITIONS: "Check biome, time and weather against habitat requirements."
+    DENIED: "Check wild spawn, entry and visibility restrictions."
+    BACKEND_UNAVAILABLE: "For carriers, enable compatible BetterModel and confirm a successful model reload."
+    MISSING_MODEL: "Install the referenced model and texture assets in BetterModel, then reload it."
+    VIEWER_UNCONFIRMED: "Check pack_id and resend the combined pack. A nearby player must load it successfully."
+    AREA_FULL: "Check the target, dormant animals and area reservations."
+    WORLD_FULL: "Check body occupancy across all areas in this world."
+    MODEL_LIMIT: "Check the world model cap and reserved slots."
+    COOLDOWN: "Wait until nextAttempt in game ticks."
+    OVER_BUDGET: "Wait for pending admissions or simulation work to finish."
+    REJECTED: "Check spawn vetoes, model readiness and changes during placement."
+    PROTECTED: "Check ownership, saved data, passengers and recent interactions."
+    RETIRED: "The animal retired and released its slot."
   tools:
     usage: "MAnimals: /ma schema export, /ma docs export, /ma new species <id> --from <template>, /ma lang extract, /ma preview [species]"
     saved: "MAnimals: saved {detail}"

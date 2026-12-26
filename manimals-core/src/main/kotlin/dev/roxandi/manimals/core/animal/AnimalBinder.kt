@@ -983,6 +983,9 @@ public class AnimalBinder(
         return data?.let { reader.spec(it)?.let { spec -> data.view(spec) } }
     }
 
+    internal fun diagnosticId(id: UUID): UUID? =
+        owned(id)?.data?.id ?: live[id]?.takeIf { scheduler.owns(it.body) }?.data?.id
+
     override fun loaded(id: UUID): Individual? {
         val animal = owned(id)?.takeIf { it.since != null && !it.finished } ?: return null
         val data = animal.at(clock.tick)

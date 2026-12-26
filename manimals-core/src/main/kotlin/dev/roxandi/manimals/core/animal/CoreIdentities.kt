@@ -22,6 +22,8 @@ internal class CoreIdentities(
 
     private val registration = AtomicReference(Registration())
 
+    val hasProvider: Boolean get() = registration.get().provider != null
+
     override fun register(provider: IdentityProvider): AutoCloseable {
         val before = registration.get()
         val installed = Registration(provider)

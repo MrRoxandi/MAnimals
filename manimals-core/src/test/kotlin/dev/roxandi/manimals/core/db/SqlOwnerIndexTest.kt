@@ -60,8 +60,12 @@ class SqlOwnerIndexTest {
         assertTrue(runCatching { reopened.of(transfer.owner) }.isFailure)
         assertFalse(reopened.available())
         checkNotNull(database).read { exec("DROP TRIGGER offline") }
+        assertTrue("pending=2" in reopened.evidence(transfer.id))
+        assertTrue("STALE" in reopened.evidence(transfer.id))
+        assertFalse(reopened.available())
         assertEquals(listOf(transfer), reopened.of(transfer.owner))
         assertTrue(reopened.available())
+        assertTrue("pending=0" in reopened.evidence(transfer.id))
         assertEquals(listOf(renamed), restart().of(owner))
     }
 

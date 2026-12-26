@@ -12,6 +12,8 @@ import dev.roxandi.manimals.engine.behavior.WordOf
 import dev.roxandi.manimals.engine.behavior.WordsListOf
 import dev.roxandi.manimals.engine.behavior.WordsOf
 import dev.roxandi.manimals.engine.config.IdResolver
+import dev.roxandi.manimals.engine.expr.ArgType
+import dev.roxandi.manimals.engine.expr.FunctionRegistry
 import dev.roxandi.quill.core.JsonSchemaExporter
 import dev.roxandi.quill.core.MapNode
 import dev.roxandi.quill.core.ScalarNode
@@ -49,12 +51,96 @@ private fun BehaviorWord.signature(): String {
             val optional = if (field.required) "" else "?"
             "$key$optional: ${field.type.describe()}"
         }
-    return "- `$id($parameters)`" + plugin?.let { " — requires $it" }.orEmpty()
+    return "`$id($parameters)`"
 }
+
+private val requiredModules =
+    mapOf(
+        "Mechanics" to
+            mapOf(
+                "need" to "needs",
+                "emotion" to "emotions",
+                "eat" to "feeding",
+                "animation" to "animation",
+                "tint" to "animation",
+                "bone_visible" to "animation",
+            ),
+        "Targeters" to
+            mapOf(
+                "owner" to "taming",
+                "home" to "ownership",
+                "herd" to "herd",
+                "leader" to "herd",
+                "station" to "stations",
+            ),
+        "Goals" to mapOf("use_station" to "stations", "eat" to "feeding", "graze" to "feeding"),
+        "Events" to
+            mapOf(
+                "mount" to "riding",
+                "dismount" to "riding",
+                "ability" to "riding",
+                "product" to "products",
+                "command" to "pet",
+                "owner_join" to "pet",
+                "owner_leave" to "pet",
+                "owner_unreachable" to "taming",
+                "brushed" to "rp-interactions",
+                "petted" to "rp-interactions",
+                "rp" to "rp-interactions",
+                "herd_leader_changed" to "herd",
+                "danger" to "herd",
+                "marker" to "animation",
+                "stage_change" to "growth",
+                "need_low" to "needs",
+                "need_critical" to "needs",
+                "fed" to "feeding",
+                "drank" to "feeding",
+            ),
+        "Expressions" to
+            mapOf(
+                "trust" to "taming",
+                "owner_online" to "taming",
+                "owner_near" to "taming",
+                "need" to "needs",
+                "emotion" to "emotions",
+                "trait" to "genetics",
+                "gene" to "genetics",
+                "bravery" to "personality",
+                "docility" to "personality",
+                "curiosity" to "personality",
+                "aggression" to "personality",
+                "sociability" to "personality",
+            ),
+    )
+
+private fun status(
+    section: String,
+    id: String,
+    provider: String?,
+    reserved: Boolean = false,
+): String {
+    val module = requiredModules[section]?.get(id)
+    return when {
+        reserved -> "reserved"
+        provider != null -> "requires_provider: $provider"
+        module != null -> "requires_module: $module"
+        else -> "supported"
+    }
+}
+
+private fun ArgType.describe(): String =
+    when (this) {
+        is ArgType.Name -> kind
+        ArgType.Text -> "text"
+        ArgType.Itemed -> "item or tag"
+        ArgType.Number -> "number"
+        ArgType.Target -> "target"
+    }
 
 internal fun exportReference(
     root: Path,
     registries: CoreRegistries,
+    modules: Collection<String> = emptyList(),
 ) {
     val words = coreBehaviorRegistries(registries.behaviorStates)
     val sections =
@@ -68,13 +154,24 @@ internal fun exportReference(
     val reference =
         buildString {
             appendLine("# MAnimals DSL")
-            appendLine("\n`?` marks an optional argument. Registered words can include inactive integrations.")
+            appendLine("\n`?` marks an optional argument. All behaviors require behavior.")
+            appendLine("Reserved words have no effect. Check active modules and providers with `/ma doctor`.")
             sections.forEach { (title, registry) ->
                 appendLine("\n## $title\n")
                 registry.ids.sorted().forEach { id ->
-                    appendLine(checkNotNull(registry.find(id)).signature())
+                    val word = checkNotNull(registry.find(id))
+                    appendLine("- ${word.signature()} — ${status(title, id, word.plugin, registry.reserved(id))}")
                 }
             }
+            appendLine("\n## Expressions\n")
+            FunctionRegistry { false }.signatures().sortedBy { it.name }.forEach { function ->
+                val args = function.args.joinToString { it.describe() }
+                val name = if (args.isEmpty()) function.name else "${function.name}($args)"
+                val state = status("Expressions", function.name, function.plugin)
+                appendLine("- `$name`: ${function.result} — $state")
+            }
+            appendLine("\n## Profile capabilities\n")
+            (capabilities + modules).sorted().forEach { appendLine("- `$it`") }
             appendLine("\n## Needs\n")
             registries.needs
                 .all()

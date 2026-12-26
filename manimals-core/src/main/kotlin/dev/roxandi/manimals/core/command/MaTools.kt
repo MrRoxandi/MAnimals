@@ -4,6 +4,7 @@ import dev.roxandi.manimals.core.MAnimalsCore
 import dev.roxandi.manimals.core.content.exportReference
 import dev.roxandi.manimals.core.content.exportSchemas
 import dev.roxandi.manimals.core.content.extractLanguage
+import dev.roxandi.manimals.core.content.key
 import dev.roxandi.manimals.core.content.newSpecies
 import net.kyori.adventure.text.minimessage.MiniMessage
 import org.bukkit.command.CommandSender
@@ -42,7 +43,7 @@ internal class MaTools(
                 }
 
                 sub == "docs" && args == listOf("export") -> {
-                    exportReference(core.contentRoot, core.registries)
+                    exportReference(core.contentRoot, core.registries, core.modules.all().map { it.id.key() })
                     message("saved", "docs/dsl.md")
                 }
 

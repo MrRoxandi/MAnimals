@@ -1,5 +1,11 @@
 # Behavior
 
+Run `/ma docs export` to generate `plugins/MAnimals/docs/dsl.md` from this server's registries.
+`supported` means an implementation exists. `requires_module` names a module to enable
+for the server and profile. `requires_provider` names an integration. `reserved` words do
+nothing and fail [strict pack validation](../configuration/packs.md). Check `/ma doctor`
+for registrations and `/ma validate --profile` for effective capabilities.
+
 An animal whose species has a `behavior:` section decides what to do a few times a second while a player is near
 it. Further away it decides less often, and with no player within 96 blocks it does not decide at all; see
 [`simulation`](../configuration/config.md). Behaviors are state
@@ -56,6 +62,8 @@ movement mechanics and `leap` the targeter says where to.
 | `eat` | `r`; eats one dropped item of the diet (see [Feeding](feeding.md)) |
 | `jump`, `leap` | `power` |
 | `emotion` | `type`, `add`; raises the emotion of the animal or of the target by `add` (0…1) |
+| `need` | `type`, `add`; changes the named need on the receiving animal |
+| `throw_rider` | `chance` (always by default); ejects passengers |
 | `signal` | `name`; the receiver gets the event `signal:<name>` and learns who the sender fears |
 | `goto` | `state` |
 | `cooldown` | `state`, `time` |
@@ -64,9 +72,7 @@ movement mechanics and `leap` the targeter says where to.
 | `command` | `cmd`, run **by the console** once per target. Check what content packs run. |
 | `eat_crop`, `fertilize`, `till` | no arguments; the planting or the ground at the target. They need the [CustomCrops bridge](crops.md). |
 
-`need`, `trust`, `give_item`, `drop`, `loot`, `place_block`, `break_block`, `damage`, `heal`, `effect`,
-`chat_emote`, `throw_rider` and `notify_owner` are accepted and do nothing yet. A load names the words of this kind
-that your behaviors use, targeters and events included.
+The `trust` action is reserved. The `trust` condition below reads the current bond.
 
 `goto`, `cooldown` and `var` change only the animal itself: another targeter than `@self` is an error. To reach other
 animals, send a `signal`.
@@ -159,8 +165,11 @@ To make outside mobs trigger alarms, add their entity types to `predator` in
 RealisticSeasons installed, `season_change` is raised when the season of the world turns; `from` and `to` are
 `spring`, `summer`, `autumn` and `winter`. See [Seasons](seasons.md).
 
-`tag` is one of the `tags` of a species. The other events of the examples (`petted`, `mount`, ...) load but are
-not raised yet.
+`tag` is one of the `tags` of a species. [RP interactions](roleplay.md) raise `rp`, `petted`
+and `brushed`. [Riding](riding.md) raises `mount`, `dismount` and `ability`.
+The pet module sends `command`, `owner_join` and `owner_leave`. For example,
+`on: command{name=sit} -> ^sit` requires a reachable `sit` state. Use
+`/ma explain <uuid>` to see which commands the live behavior can handle.
 
 A Shift+right-click with an empty hand opens the [animal card](card.md) instead of doing nothing; a click with an
 item still goes to feeding and to the animal first.

@@ -7,6 +7,7 @@ import dev.roxandi.manimals.api.providers.ModelBackend
 import dev.roxandi.manimals.api.providers.ModelTracker
 import dev.roxandi.manimals.core.animal.Individual
 import dev.roxandi.manimals.core.animal.IndividualCodec
+import dev.roxandi.manimals.core.command.MaCommands
 import dev.roxandi.manimals.modules.storage.StorageModule
 import dev.roxandi.manimals.testkit.FakeModelBackend
 import org.bukkit.Location
@@ -126,6 +127,11 @@ class ModelReadinessTest {
                         model: NamespacedId,
                     ): ModelTracker? = models.spawnTracker(entity, NamespacedId.of("test_bird"))
                 }
+            val commands = MaCommands(core, server)
+            player.addAttachment(plugin, "manimals.admin.doctor", true)
+            val before = commands.handle(player, "doctor")
+            assertTrue(before.any { "viewer=UNKNOWN" in it })
+            assertTrue(before.any { "resend" in it })
             PlayerResourcePackStatusEvent(
                 player,
                 pack,
@@ -138,6 +144,11 @@ class ModelReadinessTest {
             assets.remove("pigeon_pied")
             assertEquals(ModelStatus.MISSING_TEXTURES, readiness.check(bird, "fantail", player.uniqueId))
             assertEquals(ModelStatus.READY, readiness.check(bird, "rock", player.uniqueId))
+            val lines = commands.handle(server.consoleSender, "validate --profile companion")
+            val issue = lines.single { "model_readiness manimals:pigeon_pied:" in it }
+            assertTrue("MISSING_TEXTURES" in issue && "species/pigeon.yml:" in issue, issue)
+            assertTrue("reload" in issue, issue)
+            assertTrue(commands.handle(player, "doctor").any { "viewer=READY" in it })
         } finally {
             MockBukkit.unmock()
         }

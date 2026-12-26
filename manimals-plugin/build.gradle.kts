@@ -121,16 +121,26 @@ tasks.register<Zip>("foliaSmokeJar") {
     }
 }
 
+// The runtime sees a single content/ tree. Keep relocated classes off the test classpath.
+val packagedContent by tasks.registering(Sync::class) {
+    val jar = tasks.shadowJar.flatMap { it.archiveFile }
+    from(zipTree(jar)) { include("content/**") }
+    into(layout.buildDirectory.dir("packagedContent"))
+}
+
+tasks.withType<Test>().configureEach {
+    classpath = files(packagedContent) + classpath
+    val jar = tasks.shadowJar.flatMap { it.archiveFile }
+    inputs.file(jar)
+    doFirst { systemProperty("plugin.jar", jar.get().asFile.absolutePath) }
+}
+
 // ShadedJarTest runs the relocated libraries from the built jar.
 tasks.test {
     val addon = project(":addon-truffles").tasks.named<Jar>("jar").flatMap { it.archiveFile }
     inputs.file(addon)
     doFirst { systemProperty("addon.jar", addon.get().asFile.absolutePath) }
     inputs.dir(rootProject.layout.projectDirectory.dir("docs/configuration/profiles"))
-    dependsOn(tasks.shadowJar)
-    val jar = tasks.shadowJar.flatMap { it.archiveFile }
-    inputs.file(jar)
-    doFirst { systemProperty("plugin.jar", jar.get().asFile.absolutePath) }
 }
 
 tasks.assemble {

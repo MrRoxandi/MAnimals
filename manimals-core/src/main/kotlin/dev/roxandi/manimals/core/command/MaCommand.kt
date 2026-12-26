@@ -1,6 +1,8 @@
 package dev.roxandi.manimals.core.command
 
+import dev.roxandi.manimals.core.content.LoadReport
 import dev.roxandi.manimals.core.i18n.Localization
+import net.kyori.adventure.text.minimessage.MiniMessage
 import org.bukkit.Server
 import org.bukkit.command.CommandSender
 
@@ -58,27 +60,17 @@ internal class MaCommand(
         sender: CommandSender,
         args: List<String>,
     ): List<String> {
-        if (!sender.hasPermission(ROOT) &&
-            (args.size < 2 || !sender.hasPermission("$ROOT.${args[0]}"))
-        ) {
-            return emptyList()
+        if (args.size < 2) {
+            return (SUBCOMMANDS + "help").filter {
+                it.startsWith(args.firstOrNull().orEmpty()) &&
+                    (sender.hasPermission(ROOT) || (it != "help" && sender.hasPermission("$ROOT.$it")))
+            }
         }
-        return when (args.size) {
-            0, 1 -> {
-                (SUBCOMMANDS + "help").filter { it.startsWith(args.firstOrNull().orEmpty()) }
-            }
-
-            2 -> {
-                suggestArgument(args[0], args[1])
-            }
-
-            else -> {
-                if (args.dropLast(1) == listOf("behavior", "graph")) {
-                    targets.speciesIds(args.last())
-                } else {
-                    actions.packSuggestions(args)
-                }
-            }
+        return when {
+            !sender.hasPermission(ROOT) && !sender.hasPermission("$ROOT.${args[0]}") -> emptyList()
+            args.size == 2 -> suggestArgument(args[0], args[1])
+            args.dropLast(1) == listOf("behavior", "graph") -> targets.speciesIds(args.last())
+            else -> actions.diagnostics?.suggest(args) ?: actions.packSuggestions(args)
         }
     }
 
@@ -86,9 +78,14 @@ internal class MaCommand(
         sub: String,
         prefix: String,
     ): List<String> {
+        if (sub in listOf("validate", "spawn", "preview")) {
+            val flag = listOf("--profile").filter { sub == "validate" && it.startsWith(prefix) }
+            return targets.speciesIds(prefix) + flag
+        }
         val options =
             when (sub) {
-                "validate", "spawn", "preview" -> return targets.speciesIds(prefix)
+                "profile" -> listOf("inspect")
+                "population" -> listOf("list", "inspect", "preview")
                 "docs", "schema" -> listOf("export")
                 "lang" -> listOf("extract")
                 "new" -> listOf("species")
@@ -118,7 +115,7 @@ internal class MaCommand(
             "debug" -> inspect.debug(sender, rest)
             "behavior" -> behavior.run(sender, rest)
             "time" -> time(rest, sender)
-            else -> replies.usage(sender)
+            else -> actions.diagnostics?.run(sub, rest, sender) ?: replies.usage(sender)
         }
 
     private fun tune(
@@ -145,25 +142,35 @@ internal class MaCommand(
         rest: List<String>,
         sender: CommandSender,
     ): List<String> {
+        val profile = rest.firstOrNull() == "--profile"
+        if (rest.size > (if (profile) 2 else 1)) return replies.usage(sender)
         val report = actions.validate()
-        val lines = replies.report(report, "command.validate.ok", "command.validate.failed", sender) + report.matrix
-        val asked = rest.firstOrNull() ?: return lines
+        val details = actions.diagnostics?.validation(report, sender, profile, rest.getOrNull(1)).orEmpty()
+        val lines =
+            replies.report(report, "command.validate.ok", "command.validate.failed", sender) +
+                (report.matrix + details).map(MiniMessage.miniMessage()::escapeTags)
+        return if (profile || rest.isEmpty()) lines else lines + speciesResult(rest.first(), report, sender)
+    }
+
+    private fun speciesResult(
+        asked: String,
+        report: LoadReport,
+        sender: CommandSender,
+    ): List<String> {
         val id = arguments.speciesId(asked)
-        val extra =
-            when {
-                id == null -> {
-                    listOf(replies.line("command.validate.notSpecies", sender, "id" to asked))
-                }
-
-                id in report.candidates -> {
-                    listOf(replies.line("command.validate.compiled", sender, "id" to id.toString()))
-                }
-
-                else -> {
-                    listOf(replies.line("command.validate.notCompiled", sender, "id" to id.toString()))
-                }
+        return when {
+            id == null -> {
+                listOf(replies.line("command.validate.notSpecies", sender, "id" to asked))
             }
-        return lines + extra
+
+            id in report.candidates -> {
+                listOf(replies.line("command.validate.compiled", sender, "id" to id.toString()))
+            }
+
+            else -> {
+                listOf(replies.line("command.validate.notCompiled", sender, "id" to id.toString()))
+            }
+        }
     }
 
     private fun time(
@@ -183,6 +190,6 @@ internal class MaCommand(
         const val ROOT = "manimals.admin"
         val SUBCOMMANDS =
             listOf("reload", "validate", "spawn", "inspect", "debug", "behavior", "time", "cosmetic", "pack") +
-                TOOL_COMMANDS
+                TOOL_COMMANDS + DIAGNOSTICS
     }
 }

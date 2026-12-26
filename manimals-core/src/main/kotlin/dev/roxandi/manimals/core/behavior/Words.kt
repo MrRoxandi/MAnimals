@@ -41,8 +41,10 @@ private class Noted(
     private val kind: String,
     private val used: MutableSet<String>,
 ) : BehaviorWords by words {
+    override fun reserved(id: String): Boolean = inert.any { it.id == id }
+
     override fun find(id: String): BehaviorWord? {
-        if (inert.any { it.id == id }) used += "$kind$id"
+        if (reserved(id)) used += "$kind$id"
         return words.find(id)
     }
 }

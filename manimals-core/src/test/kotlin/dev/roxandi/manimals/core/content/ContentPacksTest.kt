@@ -58,6 +58,18 @@ class ContentPacksTest {
         )
 
     @Test
+    fun `strict words follow the plugin minimum separately from the pack version`() {
+        pack("older", "requires: {manimals: '>=0.2.0'}")
+        pack("maximum", "requires: {manimals: '<=0.4.0'}")
+        pack("modern", "requires: {MAnimals: '>=0.3.0'}")
+        pack("current", "requires: {manimals: '0.4.0'}")
+        pack("opted", "strict: true")
+        val batch = ContentPacks(root.resolve("packs"), null, mutableListOf())
+        batch.read { mapOf("manimals" to "0.4.0") }
+        assertEquals(setOf("modern", "current", "opted"), batch.info.filterValues { it.strict }.keys)
+    }
+
+    @Test
     fun `without BetterModel a mixed pack loads vanilla content and leaves the model directory alone`() {
         root = root.resolve("MAnimals").createDirectories()
         pack("sky", "assets: {bettermodel: models/, craftengine: items/}")

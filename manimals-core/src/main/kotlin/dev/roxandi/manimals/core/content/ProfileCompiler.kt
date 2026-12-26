@@ -16,6 +16,8 @@ import dev.roxandi.manimals.engine.config.MapNode
 import dev.roxandi.manimals.engine.config.RawNode
 import dev.roxandi.manimals.engine.config.ScalarNode
 import dev.roxandi.manimals.engine.config.ScalarType
+import dev.roxandi.manimals.engine.config.closest
+import dev.roxandi.quill.core.SchemaRegistry
 
 private val ROOT = setOf("id", "lifecycle", "capabilities", "policies", "species")
 private val POLICIES =
@@ -37,7 +39,33 @@ private val ID = Regex("([a-z0-9_.-]+:)?[a-z0-9_./-]+")
 private const val MAX_TRUST = 100.0
 internal val persistentCapabilities = setOf("taming", "ownership", "storage", "bags", "reproduction", "cosmetics")
 
-private fun NamespacedId.key() = value.removePrefix("manimals:")
+internal fun NamespacedId.key() = value.removePrefix("manimals:")
+
+private inline fun <reified T : Enum<T>> choices() =
+    enumValues<T>().associateBy { it.name.lowercase().replace('_', '-') }
+
+internal fun SchemaRegistry.registerAnimalProfiles() {
+    schema("profiles") {
+        key("id", text())
+        key("species", list(text()))
+        key("lifecycle", choice(*choices<AnimalLifecycle>().keys.toTypedArray()))
+        key("capabilities", map(bool()), required = true)
+        key("policies") {
+            key("damage", choice(*choices<DamagePolicy>().keys.toTypedArray()))
+            key("forage", choice(*choices<ForagePolicy>().keys.toTypedArray()))
+            key("lod", choice(*choices<LodPolicy>().keys.toTypedArray()))
+            key("offline-simulation", choice("simulate", "paused"))
+            key("summon", choice("disabled", "same-world-safe"))
+            key("whistle-trust", decimal())
+            key("command-trust") { PetCommands.ALL.forEach { key(it, decimal()) } }
+            key("start-trust", decimal())
+            key("max-active-per-owner", int())
+            key("departure", choice("stay", "dismiss"))
+            key("recovery-ticks", int())
+            key("adoption", choice("deny", "allow"))
+        }
+    }
+}
 
 @Suppress("TooManyFunctions")
 internal class ProfileCompiler(
@@ -96,6 +124,13 @@ internal class ProfileCompiler(
                 it == "taming" && ("ownership" !in provided || "ownership" !in available)
             },
         )
+
+    fun matrix(details: List<String>): List<String> =
+        if (modules.isEmpty() && details.isEmpty()) {
+            details
+        } else {
+            details + "active capabilities: ${enabled.sorted().joinToString()}"
+        }
 
     private fun effective(candidates: Set<String>) =
         candidates.toMutableSet().apply {
@@ -223,14 +258,26 @@ internal class ProfileCompiler(
             val key = name.removePrefix("manimals:")
             val node = entry.value
             when {
-                key !in known || !seen.add(key) -> error(node, "unknown or repeated capability $name")
-                node !is ScalarNode || node.type != ScalarType.BOOL -> error(node, "expected true or false for $name")
-                node.value.toBoolean() -> requested += key
+                key !in known || !seen.add(key) -> {
+                    val suggestion = closest(key, known - key)?.let { "; did you mean $it?" }.orEmpty()
+                    error(entry.key, "unknown or repeated capability $name$suggestion")
+                }
+
+                node !is ScalarNode || node.type != ScalarType.BOOL -> {
+                    error(node, "expected true or false for $name")
+                }
+
+                node.value.toBoolean() -> {
+                    requested += key
+                }
             }
         }
         requested.forEach { key ->
             val missing = dependencies[key].orEmpty() - requested
-            if (missing.isNotEmpty()) error(root, "$key requires ${missing.joinToString()}")
+            if (missing.isNotEmpty()) {
+                val at = flags?.get(key) ?: flags?.get("manimals:$key") ?: root
+                error(at, "$key requires ${missing.joinToString()}")
+            }
         }
         return requested
     }
@@ -276,7 +323,7 @@ internal class ProfileCompiler(
         default: T,
     ): T {
         if (node == null) return default
-        val options = enumValues<T>().associateBy { it.name.lowercase().replace('_', '-') }
+        val options = choices<T>()
         val result = options[text(node)]
         if (result == null) error(node, "expected one of ${options.keys.joinToString()}")
         return result ?: default

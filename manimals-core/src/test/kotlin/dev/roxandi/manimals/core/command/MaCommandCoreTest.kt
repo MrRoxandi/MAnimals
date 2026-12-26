@@ -51,6 +51,72 @@ private val SPECIES =
 
 class MaCommandCoreTest {
     @Test
+    fun `diagnostics distinguish live policy providers and pending switches without publishing`() {
+        val commands = MaCommands(core, server)
+        val sender = server.consoleSender
+        val player = server.addPlayer()
+        val horse = spawn()
+        val id = checkNotNull(core.animals().get(horse)).id
+        val revision = core.revision
+        root
+            .resolve("modules")
+            .createDirectories()
+            .resolve("behavior.yaml")
+            .writeText("enabled: false")
+        root
+            .resolve("profiles")
+            .createDirectories()
+            .resolve("field.yml")
+            .writeText("capabilities: {behavior: true}")
+        for (line in listOf("doctor", "profile inspect $id", "population list", "explain $id", "validate --profile")) {
+            assertTrue(commands.handle(player, line).single().contains("manimals.admin.${line.substringBefore(' ')}"))
+        }
+        val doctor = commands.handle(sender, "doctor").joinToString()
+        assertTrue("owners_index" in doctor && "BACKEND_UNAVAILABLE" in doctor && "minecraft" in doctor, doctor)
+        assertTrue("pack_id" in doctor && "protection" in doctor, doctor)
+        val pending = commands.handle(sender, "validate --profile field").joinToString()
+        assertTrue("profile field: behavior" in pending && "profiles/field.yml:" in pending, pending)
+        assertTrue("behavior" in pending && "restart" in pending && "configured=false" in pending, pending)
+        assertTrue("unknown profile" in commands.handle(sender, "validate --profile absent").joinToString())
+        assertTrue(commands.suggest(sender, "validate --p").contains("--profile"))
+        assertTrue(commands.suggest(sender, "validate --profile le").contains("legacy"))
+        val profile = commands.handle(sender, "profile inspect $id").joinToString()
+        assertTrue("legacy" in profile && "behavior" in profile && "$id" in profile, profile)
+        val explain = commands.handle(sender, "explain ${horse.uniqueId}").joinToString()
+        assertTrue("VANILLA" in explain && "owners_index" in explain && "horse.yml:" in explain, explain)
+        assertEquals(revision, core.revision)
+        assertFalse("field" in checkNotNull(core.snapshot()).profiles)
+    }
+
+    @Test
+    fun `reserved words warn at legacy sources but reject a strict pack and retain the revision`() {
+        val text = SPECIES.replace("- on: petted -> walk", "- { on: birth, do: [ 'damage @rider' ], to: walk }")
+        val file = root.resolve("species/horse.yml")
+        file.writeText(text)
+        val legacy = core.reload()
+        assertFalse(legacy.failed, legacy.diagnostics.toString())
+        val warnings = legacy.diagnostics.filter { "reserved" in it.message }
+        assertEquals(3, warnings.size, legacy.diagnostics.toString())
+        assertTrue(warnings.all { it.pos.file == "species/horse.yml" && it.pos.line > 1 })
+        val pack = root.resolve("packs/check").createDirectories()
+        val manifest = pack.resolve("pack.yml")
+        manifest.writeText("id: check\nversion: 1")
+        pack
+            .resolve("species")
+            .createDirectories()
+            .resolve("test.yml")
+            .writeText(text)
+        assertFalse(core.reload().failed)
+        val revision = core.revision
+        manifest.writeText("id: check\nversion: 1\nstrict: true")
+        val strict = core.validate()
+        assertTrue(strict.failed, strict.diagnostics.toString())
+        assertEquals(3, strict.diagnostics.count { "reserved" in it.message && it.pos.file.startsWith("packs/check/") })
+        assertTrue(core.reload().failed)
+        assertEquals(revision, core.revision)
+    }
+
+    @Test
     fun `author commands validate the pending files without publishing or bypassing permissions`() {
         val commands = MaCommands(core, server)
         val sender = server.consoleSender
@@ -99,11 +165,19 @@ class MaCommandCoreTest {
         executor.executeCommand(sender, "ma time 2").join()
         executor.executeCommand(sender, "ma schema export").join()
         assertTrue(root.resolve(".schema/species.json").exists())
+        assertTrue("command-trust" in root.resolve(".schema/profiles.json").readText())
+        for (line in listOf("doctor", "validate --profile legacy", "population list")) {
+            executor.executeCommand(sender, "ma $line").join()
+        }
         executor.executeCommand(sender, "ma time").join()
         assertEquals(2.0, core.timeScale)
         val suggestions = manager.suggestionFactory().suggestImmediately(sender, "ma debug ").list()
         assertEquals(setOf("lod", "tag"), suggestions.map { it.suggestion() }.toSet())
+        val profiles = manager.suggestionFactory().suggestImmediately(sender, "ma validate --profile le").list()
+        assertTrue(profiles.any { it.suggestion().endsWith("legacy") }, profiles.toString())
         val horse = spawn()
+        executor.executeCommand(sender, "ma profile inspect ${horse.uniqueId}").join()
+        executor.executeCommand(sender, "ma explain ${horse.uniqueId}").join()
         val inspector = server.addPlayer()
         inspector.addAttachment(plugin, "manimals.admin.inspect", true)
         executor.executeCommand(inspector, "ma inspect ${horse.uniqueId} --source genes.speed").join()
@@ -111,6 +185,11 @@ class MaCommandCoreTest {
         assertTrue(lines.any { "source genes.speed" in it && "horse.yml" in it }, lines.toString())
         val player = server.addPlayer()
         val factory = manager.suggestionFactory()
+        assertTrue(factory.suggestImmediately(player, "ma validate --profile le").list().isEmpty())
+        assertTrue(factory.suggestImmediately(player, "ma population ").list().isEmpty())
+        player.addAttachment(plugin, "manimals.admin.doctor", true)
+        executor.executeCommand(player, "ma doctor").join()
+        assertTrue(generateSequence { player.nextMessage() }.any { "owners_index" in it })
         assertTrue(factory.suggestImmediately(player, "ma spawn ho").list().isEmpty())
         player.addAttachment(plugin, "manimals.admin.spawn", true)
         val matches = factory.suggestImmediately(player, "ma spawn ho").list()

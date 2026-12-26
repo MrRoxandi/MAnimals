@@ -22,6 +22,7 @@ enum class DiagnosticCode(
     UNKNOWN_TARGET("MA-BHV-010", Severity.ERROR),
     UNKNOWN_ACTION("MA-BHV-011", Severity.ERROR),
     MISSING_ANIMATION("MA-BHV-012", Severity.WARNING),
+    RESERVED_WORD("MA-BHV-013", Severity.WARNING),
     INSTANT_CYCLE("MA-BHV-020", Severity.ERROR),
     UNREACHABLE_STATE("MA-BHV-030", Severity.WARNING),
     DEAD_END("MA-BHV-031", Severity.WARNING),

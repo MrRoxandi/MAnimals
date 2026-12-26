@@ -25,6 +25,7 @@ internal class CoreMaActions(
     private val lang: () -> Localization = { core.localization },
 ) : MaActions {
     override val tools = MaTools(core)
+    override val diagnostics = MaDiagnostics(core)
 
     override fun reload(): LoadReport = core.reload()
 

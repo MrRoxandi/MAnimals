@@ -80,6 +80,11 @@ conversion leaves the vanilla body with its provider.
 
 ## Lifecycle and diagnosis
 
+Run `/ma population list`, `/ma population inspect city_square` and
+`/ma population preview city_square` with `manimals.admin.population`.
+See [population diagnostics](../administration/commands.md#population-diagnostics)
+for the difference between the last decision and a read-only preview.
+
 Only admitted individuals occupy slots. The world stores each slot under
 `manimals:population/<animal UUID>` with its body UUID, area, anchor, model
 reservation, source, group and species. Model reservations follow the resident
