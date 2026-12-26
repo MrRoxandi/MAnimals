@@ -74,22 +74,21 @@ public class SqlPedigree(
         detail: String,
     ) {
         val note = detail.ifBlank { "born ${species.value}${breed?.let { " $it" }.orEmpty()}" }
-        database.write {
-            Lineage.upsert {
-                it[Lineage.child] = child.toString()
-                it[Lineage.sire] = sire?.toString()
-                it[Lineage.dam] = dam?.toString()
-                it[Lineage.species] = species.value
-                it[Lineage.breed] = breed
-                it[bornTick] = tick
+        database.record(child, sire, dam) {
+            database.write {
+                Lineage.upsert {
+                    it[Lineage.child] = child.toString()
+                    it[Lineage.sire] = sire?.toString()
+                    it[Lineage.dam] = dam?.toString()
+                    it[Lineage.species] = species.value
+                    it[Lineage.breed] = breed
+                    it[bornTick] = tick
+                }
+                insertJournal(child, tick, JournalKind.BIRTH, note)
+                sire?.let { insertJournal(it, tick, JournalKind.OFFSPRING, "child $child") }
+                dam?.let { insertJournal(it, tick, JournalKind.OFFSPRING, "child $child") }
             }
-            insertJournal(child, tick, JournalKind.BIRTH, note)
-            sire?.let { insertJournal(it, tick, JournalKind.OFFSPRING, "child $child") }
-            dam?.let { insertJournal(it, tick, JournalKind.OFFSPRING, "child $child") }
         }
-        database.onAnimalRecord(child)
-        sire?.let(database.onAnimalRecord)
-        dam?.let(database.onAnimalRecord)
     }
 
     override fun note(
@@ -98,8 +97,7 @@ public class SqlPedigree(
         kind: JournalKind,
         detail: String,
     ) {
-        database.write { insertJournal(animal, tick, kind, detail) }
-        database.onAnimalRecord(animal)
+        database.record(animal) { database.write { insertJournal(animal, tick, kind, detail) } }
     }
 
     override fun journal(

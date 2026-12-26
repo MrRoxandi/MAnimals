@@ -34,6 +34,53 @@ private const val SPECIES =
 
 class CoreControlTest {
     @Test
+    fun `a replacement brain keeps the command submitted by a reload completion listener`() {
+        val custom =
+            SPECIES + """
+      triggers:
+        - on: command{name=stay}
+          do: [ "sound{s=quiet}" ]
+        """
+        val profile = "capabilities: {behavior: true, taming: true, ownership: true, pet: true}"
+        val files = mutableMapOf("species/horse.yml" to custom, "profiles/pet.yml" to profile)
+        BehaviorRig(files).use { rig ->
+            assertFalse(rig.load().failed)
+            val body = rig.spawn("horse")
+            val animal = checkNotNull(rig.binder.get(body))
+            val control = rig.control()
+            val first = control.enqueuePetCommand(animal, "stay") { true } as PetCommandResult.Accepted
+            val completions = mutableListOf<AnimalCommandCompleted>()
+            lateinit var replacement: PetCommandResult.Accepted
+            rig.mock.pluginManager.registerEvents(
+                object : Listener {
+                    @EventHandler
+                    fun completed(e: AnimalCommandCompleted) {
+                        completions += e
+                        if (e.commandId != first.commandId) return
+                        val current = checkNotNull(rig.binder.loaded(animal.id))
+                        check(rig.binder.policies.change(current, "pet"))
+                        val pet = checkNotNull(rig.binder.loaded(animal.id))
+                        replacement = control.enqueuePetCommand(pet, "stay") { true } as PetCommandResult.Accepted
+                    }
+                },
+                MockBukkit.createMockPlugin(),
+            )
+            assertFalse(rig.reload(emptyMap()).failed)
+            val current = checkNotNull(rig.binder.loaded(animal.id))
+            assertEquals("pet", current.profile.id)
+            rig.run(20)
+            assertEquals(PetCommandExecution.EXECUTED, replacement.execution)
+            rig.binder.release(body)
+            assertEquals(listOf(first.commandId, replacement.commandId), completions.map { it.commandId })
+            assertEquals(
+                listOf(PetCommandExecution.FAILED_STALE, PetCommandExecution.EXECUTED),
+                completions.map { it.execution },
+            )
+            assertNull(rig.behaviors.brain(body))
+        }
+    }
+
+    @Test
     fun `a command submitted by a stale completion listener still requires validation`() {
         val custom =
             SPECIES + """

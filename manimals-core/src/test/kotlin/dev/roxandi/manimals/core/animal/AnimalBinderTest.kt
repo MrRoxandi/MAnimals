@@ -247,6 +247,7 @@ internal abstract class BinderFixture {
     protected val logs = mutableListOf<String>()
     protected val models = FakeModelBackend()
     protected val recorder = TurnRecorder()
+    protected val modules = mutableListOf<AnimalModule>(recorder)
     private val ambient = AnimalProfile("ambient", lifecycle = AnimalLifecycle.EPHEMERAL)
 
     protected lateinit var mock: ServerMock
@@ -282,7 +283,7 @@ internal abstract class BinderFixture {
             Appearance({ models }) { logs += it },
             // The tests run the animals at full detail; the levels of detail have their own tests (LodTest).
             simulation = { SimulationSettings(lod = LodSettings(fullRadius = Double.POSITIVE_INFINITY)) },
-            modules = { listOf(recorder) },
+            modules = { modules },
             profiles = { mapOf("legacy" to AnimalProfile.LEGACY, "ambient" to ambient) },
         )
 
@@ -646,6 +647,68 @@ internal class AnimalAppearanceTest : BinderFixture() {
 
 internal class AnimalBinderTest : BinderFixture() {
     @Test
+    fun `removal in a materialization hook cannot reverse events or leave a later cache active`() {
+        val spawned = checkNotNull(spawner.spawnBody(HORSE, location, null, emptyMap()))
+        val body = spawned.body
+        val id = spawned.animal.id
+        val cache = mutableSetOf<UUID>()
+        var lateBinds = 0
+        modules +=
+            object : AnimalModule {
+                override val id = NamespacedId.of("remove")
+
+                override fun onMaterialize(animal: Animal) {
+                    body.remove()
+                    binder.release(body)
+                    cache += animal.id
+                }
+
+                override fun onDematerialize(animal: Animal) {
+                    cache -= animal.id
+                }
+            }
+        modules +=
+            object : AnimalModule {
+                override val id = NamespacedId.of("late")
+
+                override fun onMaterialize(animal: Animal) {
+                    lateBinds++
+                }
+            }
+        binder.bind(body)
+        assertEquals(listOf("$id:SPAWN", "$id:UNLOAD"), recorder.events)
+        assertEquals(listOf("bind", "unbind"), recorder.hooks)
+        assertEquals(0, lateBinds)
+        assertTrue(cache.isEmpty())
+        assertNull(binder.loaded(id))
+    }
+
+    @Test
+    fun `a native pig saddle survives retirement after interaction protection expires`() {
+        val pig = NamespacedId.of("pig")
+        content[pig] = species(pig, BodySpec.Vanilla(EntityType.PIG))
+        val body = ambientBody(pig) as Pig
+        val id = live(body).id
+        PlayerInteractEntityEvent(mock.addPlayer(), body).callEvent()
+        body.setSaddle(true)
+        binder.think(10_000)
+        assertEquals(RetirementResult.PROTECTED, binder.retire(id).toCompletableFuture().join())
+        assertTrue(body.isValid && body.hasSaddle())
+        body.setSaddle(false)
+        assertEquals(RetirementResult.RETIRED, binder.retire(id).toCompletableFuture().join())
+    }
+
+    @Test
+    fun `native carried equipment protects an otherwise empty animal`() {
+        val body = ambientBody()
+        val id = live(body).id
+        body.equipment.setItemInMainHand(ItemStack(Material.DIAMOND))
+        assertEquals(RetirementResult.PROTECTED, binder.retire(id).toCompletableFuture().join())
+        assertEquals(Material.DIAMOND, body.equipment.itemInMainHand.type)
+        assertTrue(body.isValid)
+    }
+
+    @Test
     fun `freeze thaw and repeated body notifications only publish real transitions`() {
         val body = spawn()
         val id = live(body).id
@@ -671,9 +734,9 @@ internal class AnimalBinderTest : BinderFixture() {
         assertEquals(listOf("bind", "unbind", "bind", "unbind", "bind", "unbind", "death"), recorder.hooks)
     }
 
-    private fun ambientBody(): Mob {
+    private fun ambientBody(species: NamespacedId = HORSE): Mob {
         val source = CoreSpawner(service, codec, SeededRandom(2), profiles = binder.policies) {}
-        val body = checkNotNull(source.spawnBody(HORSE, location, null, emptyMap(), "ambient")).body
+        val body = checkNotNull(source.spawnBody(species, location, null, emptyMap(), "ambient")).body
         add(body)
         return body as Mob
     }

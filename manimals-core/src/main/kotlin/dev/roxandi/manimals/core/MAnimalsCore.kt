@@ -306,6 +306,7 @@ public class MAnimalsCore(
             onTurn = { body, elapsed -> if (moduleFiles.enabled("stations")) stations.simulate(body, elapsed) },
             onUnbind = { body -> stations.forget(body.uniqueId) },
             protectionTicks = { snapshot()?.behavior?.threatMemory ?: BehaviorSettings().threatMemory },
+            claimRetirement = { id, claim -> databaseValue?.claimRetirement(id, claim) == true },
             recorded = { id ->
                 val index = ownerIndexValue
                 val ownerSafe = index != null && index.available() && index.get(id) == null

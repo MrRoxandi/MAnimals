@@ -8,6 +8,7 @@ import org.bukkit.entity.Horse
 import org.bukkit.entity.LivingEntity
 import org.bukkit.entity.Pig
 import org.bukkit.event.entity.CreatureSpawnEvent
+import org.bukkit.inventory.EquipmentSlot
 import org.mockbukkit.mockbukkit.ServerMock
 import org.mockbukkit.mockbukkit.attribute.AttributeInstanceMock
 import org.mockbukkit.mockbukkit.entity.EntityMock
@@ -23,6 +24,8 @@ private class HorseBody(
 ) : HorseMock(server, UUID.randomUUID()) {
     override fun isLeashed(): Boolean = false
 
+    override fun canUseEquipmentSlot(slot: EquipmentSlot): Boolean = true
+
     private var far = true
 
     override fun setRemoveWhenFarAway(remove: Boolean) {
@@ -35,6 +38,10 @@ private class HorseBody(
 private class PigBody(
     server: ServerMock,
 ) : PigMock(server, UUID.randomUUID()) {
+    override fun isLeashed(): Boolean = false
+
+    override fun canUseEquipmentSlot(slot: EquipmentSlot): Boolean = slot != EquipmentSlot.BODY
+
     private var far = true
 
     // A mock pig has no scale attribute.

@@ -37,6 +37,10 @@ with `control().writeData`. This runs before periodic saves, transfers, freeze a
 unload. Do not trigger a nested save. Keep permanent owner, cargo and journal data intact.
 Release remaining resources in `onDisable`.
 
+`AnimalMaterialized` precedes the module hooks. If a listener or hook ends the binding,
+the host skips remaining activation hooks and runs cleanup after the callback returns.
+Make cleanup safe even if a module only ran during catch-up.
+
 Repeated notifications for the same binding and compatible reloads produce no extra
 pair. Missing content freezes the animal. Unloading an already frozen body produces no
 second dematerialization. Restoring content activates it once. Profile changes have their
@@ -51,10 +55,11 @@ and journal records asynchronously and rechecks the same binding on its owning t
 
 - `RETIRED`: the ephemeral body was removed without death, drops or a death journal entry.
 - `PROTECTED`: the animal is persistent, busy, named, tamed, leashed, mounted, recently
-  interacted with or hurt, carries inventory or saved module data, or the host cannot establish that its
-  owner and journal records are clear. A second pending request is also protected.
-- `UNAVAILABLE`: the binding is gone, frozen or stale, the check failed, or the provider
-  does not support retirement.
+  interacted with or hurt, or has inventory, equipment, a saddle or saved module data.
+  An owner or journal record, a concurrent write to either, or a second pending
+  retirement request also protects the animal.
+- `UNAVAILABLE`: the binding is gone, frozen or stale, the check failed (including
+  unreadable owner records), or the provider does not support retirement.
 
 Handle exceptional completion as a failed operation. Completion has no guaranteed thread.
 An unload invalidates pending work even when the same animal immediately comes back.

@@ -55,11 +55,12 @@ public class SqlOwnerIndex(
     }
 
     private fun queue(change: OwnerChange) {
-        database.writer.submit {
-            if (recoveryFault != null) return@submit
-            runCatching { commit(change.after(failed[change.id])) }.onFailure(::disable)
+        database.record(change.id) {
+            database.writer.submit {
+                if (recoveryFault != null) return@submit
+                runCatching { commit(change.after(failed[change.id])) }.onFailure(::disable)
+            }
         }
-        database.onAnimalRecord(change.id)
     }
 
     private fun commit(change: OwnerChange) {
@@ -122,8 +123,8 @@ public class SqlOwnerIndex(
             Owners
                 .select(Owners.columns)
                 .where { Owners.animal eq animal.toString() }
-                .mapNotNull(::entry)
-                .firstOrNull()
+                .singleOrNull()
+                ?.let { checkNotNull(entry(it)) { "Unreadable owner index row for $animal" } }
         }
 }
 
