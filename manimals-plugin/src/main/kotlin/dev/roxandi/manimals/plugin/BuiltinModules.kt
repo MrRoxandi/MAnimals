@@ -11,6 +11,7 @@ import dev.roxandi.manimals.bridge.realisticseasons.RealisticSeasonsBridge
 import dev.roxandi.manimals.bridge.roseloot.RoseLootBridge
 import dev.roxandi.manimals.bridge.worldguard.WorldGuardBridge
 import dev.roxandi.manimals.core.MAnimalsCore
+import dev.roxandi.manimals.core.command.submitOrder
 import dev.roxandi.manimals.core.scheduler.nearbyEntities
 import dev.roxandi.manimals.modules.cosmetics.CosmeticsModule
 import dev.roxandi.manimals.modules.health.HealthModule
@@ -25,6 +26,7 @@ import dev.roxandi.manimals.modules.rp.RpCleanupModule
 import dev.roxandi.manimals.modules.skins.SkinsModule
 import dev.roxandi.manimals.modules.storage.StorageModule
 import dev.roxandi.manimals.modules.taming.TamingModule
+import net.kyori.adventure.text.minimessage.MiniMessage
 import org.bukkit.plugin.Plugin
 
 internal fun reproductionModule(
@@ -160,7 +162,14 @@ internal fun cardModule(
 ): AnimalModule =
     AnimalCard(plugin, core, core.scheduler::runAsync, { player, task ->
         core.scheduler.runOnEntityLater(player, 1, task)
-    }, plugin.logger::warning)
+    }, plugin.logger::warning).also { card ->
+        card.order = core::submitOrder
+        card.claim = { player ->
+            commands(core, plugin.server).animals(player, listOf("starter")).forEach {
+                player.sendMessage(MiniMessage.miniMessage().deserialize(it))
+            }
+        }
+    }
 
 private const val CRAFT_ENGINE = "CraftEngine"
 private const val CUSTOM_CROPS = "CustomCrops"

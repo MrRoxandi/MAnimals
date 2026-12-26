@@ -21,16 +21,20 @@ import dev.roxandi.manimals.api.OwnerRecord
 import dev.roxandi.manimals.api.OwnerStatus
 import dev.roxandi.manimals.api.Ownership
 import dev.roxandi.manimals.api.OwnershipLifecycle
+import dev.roxandi.manimals.api.Pet
+import dev.roxandi.manimals.api.PetCommandExecution
 import dev.roxandi.manimals.api.ProfileAction
 import dev.roxandi.manimals.api.RecallResult
 import dev.roxandi.manimals.api.Registries
 import dev.roxandi.manimals.api.Taming
 import dev.roxandi.manimals.core.MAnimalsCore
+import dev.roxandi.manimals.core.behavior.CommandTicket
 import dev.roxandi.manimals.core.command.MaCommands
 import dev.roxandi.manimals.core.db.Database
 import dev.roxandi.manimals.core.db.indexedOwner
 import io.mockk.mockk
 import org.bukkit.Location
+import org.bukkit.Material
 import org.bukkit.NamespacedKey
 import org.bukkit.entity.Entity
 import org.bukkit.entity.Mob
@@ -39,7 +43,9 @@ import org.bukkit.event.EventHandler
 import org.bukkit.event.Listener
 import org.bukkit.event.player.PlayerChangedWorldEvent
 import org.bukkit.event.player.PlayerInteractAtEntityEvent
+import org.bukkit.event.player.PlayerInteractEntityEvent
 import org.bukkit.event.player.PlayerTeleportEvent
+import org.bukkit.inventory.ItemStack
 import org.bukkit.permissions.Permission
 import org.bukkit.permissions.PermissionDefault
 import org.bukkit.persistence.PersistentDataContainer
@@ -51,6 +57,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.mockbukkit.mockbukkit.MockBukkit
@@ -141,6 +148,12 @@ private class Owners(
 
     override fun limit(player: Player) = maximum
 
+    override fun can(
+        animal: Animal,
+        player: UUID,
+        right: String,
+    ) = entries[animal.id]?.entry?.owner == player
+
     override fun ownedState(player: UUID): OwnerRead =
         if (available) OwnerRead.Ready(entries.values.filter { it.entry.owner == player }) else OwnerRead.Unavailable
 
@@ -226,7 +239,12 @@ private class PetBodies(
 
 @Tag("MA-S05")
 class CoreCompanionsTest {
-    private val mock = MockBukkit.mock()
+    private val mock =
+        MockBukkit.mock(
+            object : ServerMock() {
+                override fun isOwnedByCurrentRegion(entity: Entity) = true
+            },
+        )
     private val plugin = MockBukkit.createMockPlugin("MAnimals")
     private val world = mock.addSimpleWorld("town")
     private val player = mock.addPlayer()
@@ -242,6 +260,7 @@ class CoreCompanionsTest {
     private var tame = true
     private var recall: () -> Unit = {}
     private var spawned: () -> Unit = {}
+    private var ticket = CommandTicket()
 
     @BeforeEach
     fun start() {
@@ -264,8 +283,14 @@ class CoreCompanionsTest {
             listOf(
                 Bonds(core),
                 owners,
-                object : AnimalModule {
+                object : AnimalModule, Pet by mockk(relaxed = true) {
                     override val id = NamespacedId.of("pet")
+
+                    override fun submit(
+                        animal: Animal,
+                        player: UUID,
+                        name: String,
+                    ) = ticket
                 },
             ),
         )
@@ -787,6 +812,89 @@ class CoreCompanionsTest {
         assertEquals(CompanionOutcome.UNAVAILABLE, pets.dismiss(player, id).await().outcome)
         assertEquals(CompanionRead.Unavailable, pets.getOwned(player.uniqueId).await())
         assertEquals(id, binder.loaded(id)?.id)
+    }
+
+    @Nested
+    inner class CollectionActions {
+        @Test
+        fun `collection has a permission checked text fallback and honors disabled adapters`() {
+            val id = grant("text").id
+            val args = listOf("collection")
+
+            fun open() = commands.animals(player, args)
+            assertTrue(open().isEmpty())
+            repeat(3) { drain() }
+            assertTrue(generateSequence(player::nextMessage).any { id.toString() in it && "Dismissed" in it })
+            var calls = 0
+            commands.openCollection = {
+                calls++
+                false
+            }
+            assertTrue(open().isEmpty())
+            repeat(3) { drain() }
+            assertTrue(generateSequence(player::nextMessage).any { id.toString() in it })
+            commands.openCollection = {
+                calls++
+                true
+            }
+            assertTrue(open().isEmpty())
+            player.addAttachment(plugin, "manimals.animals", false)
+            assertTrue(open().isNotEmpty())
+            assertTrue(commands.animals(mock.consoleSender, args).isNotEmpty())
+            assertEquals(2, calls)
+        }
+
+        @Test
+        fun `a native lead and rename require the current companion location and owner`() {
+            val id = grant("lead").id
+            assertEquals(CompanionOutcome.OK, activate(id))
+            val body = checkNotNull(binder.activeBody(id))
+
+            fun lead(who: Player) = PlayerInteractEntityEvent(who, body).callEvent()
+
+            fun rename() = commands.animals(player, listOf("name", id.toString(), "Kit"))
+
+            fun pet() = commands.animals(player, listOf("command", id.toString(), "pet"))
+            other.inventory.setItemInMainHand(ItemStack(Material.LEAD))
+            player.inventory.setItemInMainHand(ItemStack(Material.LEAD))
+            assertTrue(lead(player))
+            assertTrue("Queued" in pet().single())
+            assertFalse(lead(other))
+            val ordinary = rename()
+            core.profiles().restrict { _, action, _ -> action != ProfileAction.CHANGE }.use {
+                assertFalse(lead(player))
+                assertFalse("Queued" in pet().single())
+                assertTrue(rename() != ordinary)
+            }
+            player.inventory.setItemInMainHand(ItemStack(Material.NAME_TAG))
+            assertFalse(lead(player))
+            player.inventory.setItemInMainHand(ItemStack(Material.AIR))
+            assertFalse(lead(player))
+        }
+
+        @Test
+        fun `a queued text order reports a final result only to the same authorized owner`() {
+            val id = grant("queue").id
+            assertEquals(CompanionOutcome.OK, activate(id))
+
+            fun order(change: () -> Unit) {
+                ticket = CommandTicket()
+                val reply = commands.animals(player, listOf("command", id.toString(), "sit"))
+                assertTrue(reply.single().contains("Queued"))
+                generateSequence(player::nextMessage).toList()
+                ticket.finished.complete(PetCommandExecution.EXECUTED)
+                change()
+                repeat(2) { drain() }
+            }
+            order {}
+            assertTrue(player.nextMessage().orEmpty().contains("responded"))
+            val attachment = player.addAttachment(plugin)
+            order { attachment.setPermission("manimals.animals", false) }
+            assertNull(player.nextMessage())
+            attachment.setPermission("manimals.animals", true)
+            order { binder.release(checkNotNull(binder.activeBody(id))) }
+            assertNull(player.nextMessage())
+        }
     }
 
     @Test

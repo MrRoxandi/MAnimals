@@ -1,0 +1,4 @@
+items: [minecraft:red_dye]
+slot: collar
+render:
+  species: {cat: {mode: part, part: collar/red}}

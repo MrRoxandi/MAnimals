@@ -1,0 +1,13 @@
+id: stray
+species: [cat]
+lifecycle: ephemeral
+capabilities:
+  behavior: true
+  simulation: true
+  personality: true
+policies:
+  adoption: allow
+  damage: safe
+  forage: visual-forage
+  lod: crowd
+  offline-simulation: paused

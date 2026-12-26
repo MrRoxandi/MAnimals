@@ -2,9 +2,12 @@ package dev.roxandi.manimals.core.products
 
 import dev.roxandi.manimals.api.Animal
 import dev.roxandi.manimals.core.animal.AnimalBinder
+import dev.roxandi.manimals.core.animal.Individual
 import dev.roxandi.manimals.core.animal.hasIndividual
 import dev.roxandi.manimals.core.animal.isCarrier
 import dev.roxandi.manimals.engine.behavior.BehaviorEvent
+import org.bukkit.Material
+import org.bukkit.entity.Cat
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
@@ -43,12 +46,23 @@ internal class ProductListener(
         val item = event.player.inventory.itemInMainHand
         if (offer(animal, event.player, item)) {
             event.isCancelled = true
-        } else if (managed) {
+        } else if (managed && !nativeLead(event, item, animal)) {
             event.isCancelled = true
             if (!event.rightClicked.isCarrier) {
                 val args = mapOf("item" to item.type.key.toString())
                 animals.emit(animal, BehaviorEvent("interact", args))
             }
         }
+    }
+
+    // Let Paper handle native leash events, item consumption and removal after module routes decline.
+    private fun nativeLead(
+        event: PlayerInteractEntityEvent,
+        item: ItemStack,
+        animal: Individual,
+    ): Boolean {
+        val cat = event.rightClicked as? Cat ?: return false
+        val lead = item.type == Material.LEAD || (item.type.isAir && cat.isLeashed)
+        return lead && animals.companionLifecycle?.nativeLead(animal, event.player) == true
     }
 }

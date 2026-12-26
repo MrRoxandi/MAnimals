@@ -1,8 +1,33 @@
 # Companion collection
 
-Run `/animals starter`, then `/animals pets`. Copy the cat's UUID and use
-`/animals activate <id>` on open ground. Try `/animals command <id> follow`.
-The bundled cat starts with enough trust for follow, sit, stay, home and the whistle.
+## First cat
+
+The starter works with the bundled files, a vanilla client and the default
+permissions. Run `/ma validate` as staff. As a player:
+
+1. Run `/animals starter`, then `/animals pets`. Copy the dismissed cat's UUID.
+2. Stand on clear, solid ground and run `/animals activate <id>`.
+3. Use `/animals name <id> Miso` and check `/animals list`. Offer salmon by hand.
+4. Try `/animals command <id> pet`, then `play`, `follow`, `stay` and `sit`
+   one at a time. Wait for the response after each queue confirmation.
+   The cat purrs, plays, visits its owner, explores and naps under shelter.
+5. Run `/animals dismiss <id>`, then `/animals activate <id>` again. Look for
+   the same UUID and name. For an unloaded cat, visit the last coordinates
+   from `/animals list` to load it first.
+
+Alternatively, open `/animals collection` and left-click the starter egg or
+an animal. The active card includes recall, home controls, dismissal, available
+orders and appearance. Click the name button and then the suggestion in chat
+to enter a name. Use the clock to refresh orders after a response. Sneak-click
+your pet with an empty hand to open its regular card. Existing custom card
+layouts can add a free button with `action: collection` and `title: "@collection.title"`.
+With the GUI disabled, `/animals collection` shows the text list.
+The menu and order replies follow the player's client language (English or
+Russian, with English fallback). Server translations in `lang/en.yml` and
+`lang/ru.yml` override individual bundled messages.
+
+The bundled cat starts with enough trust for petting, play, follow, sit, stay,
+home and the whistle. Advanced [RP gestures](roleplay.md) are optional.
 You can claim one starter per player UUID, even if you later give the cat away.
 
 On an [RP server](roleplay.md#character-ownership), select your character before
@@ -18,6 +43,7 @@ is also on by default. Disable it if you supply pets only through shops or staff
 | `/animals` arguments | Action |
 | --- | --- |
 | `pets` | List companion IDs, species and states. `/animals` also lists ordinary owned animals and their last known locations. |
+| `collection` | Browse your current character's companions, 27 per page. Reopen after switching characters. |
 | `activate <id>` | Bring out a dismissed companion or one that has finished recovering. |
 | `recall <id>` | Move a loaded companion using the [whistle rules](ownership.md). |
 | `sethome <id>` | Assign or replace this pet's home at the block under your feet. Stand on safe ground. |
@@ -81,10 +107,48 @@ pass `null` for ordinary safe ground. `clear(id, player)` removes it.
 `destination(id, actorUUID)` returns a current `HomeAnchor` or `null`. Resolve
 again before use. The assignment ID changes even on reassignment to the same block.
 
+## Appearance
+
+The vanilla companion cat rolls tabby or red. Use `/animals skin <id>` to list
+unlocks, `/animals skin <id> calico` or `black` to select one and `none` for
+the original coat. With the default interaction settings, right-click your cat
+with a lead in the main hand. Remove the lead before recall or dismissal.
+
+The optional [collar](../examples/optional/cosmetics/cat_collar.yml),
+[winter coat](../examples/optional/cosmetics/cat_coat.yml) and
+[tag](../examples/optional/cosmetics/cat_tag.yml) are recipes for a custom
+[cat model](models.md). Prepare hidden bones `part#collar/red`, `part#coat/winter`
+and `part#tag/brass` on that model and its variants. Configure it for the cat,
+keep the matching `cosmetic_slots`, then copy the desired recipes into
+`plugins/MAnimals/cosmetics/`. Check for conflicts with existing item mappings.
+Validate, reload and send the pack. With red dye, a leather chestplate or a
+name tag in hand, use `/animals equip <id>`. Missing parts prevent fitting.
+Vanilla cats have no clothing bones. See [cosmetics](cosmetics.md) for removal.
+
+On the animal thread, an addon can unlock a permanent coat with
+`services.skins()?.grant(cat, "calico")` or a timed coat with
+`services.skins()?.grantUntil(cat, "black", services.gameTick() + 12000L)`.
+Check for `true` before confirming delivery. Store the original absolute game
+tick deadline for retries. Earlier deadlines never shorten a grant. Individual
+grants follow the animal across transfers. An expired temporary coat disappears
+from the choices immediately and is cleared on simulation or materialization.
+Granting the same coat permanently to the animal replaces its timer.
+
 ## Shops and population addons
 
-After confirming payment, call `services.companions()?.grant(player, species, "companion", key)`
-on the player's thread. Keys are server-wide, 1–128 characters from `a-z`, `0-9`,
+Example: a token shop confirms and reserves one cat voucher for Alex under receipt
+`shop:square:42`. Persist the receipt, buyer and selected character before
+dispatch. On Alex's thread call
+`services.companions()?.grant(alex, "manimals:cat", "companion", "shop:square:42")`.
+On `OK` or `REPLAYED`, record the returned animal UUID and finalize the voucher
+once. If the shop crashes after the grant, retry the same receipt for the
+same buyer and character. A confirmed refusal such as `COLLECTION_LIMIT`
+releases the reservation or refunds an already debited voucher once. A key
+conflict needs staff review. If the result is uncertain, keep the reservation
+and reconcile before refunding. Rolling back a shop transaction cannot undo
+a committed animal grant.
+
+Keys are server-wide, 1-128 characters from `a-z`, `0-9`,
 `.` `_` `:` `/` `-`. Include the shop and transaction ID. Reserve `starter:` and
 `admin:` for the built-in commands. Keep the key across timeouts and restarts.
 

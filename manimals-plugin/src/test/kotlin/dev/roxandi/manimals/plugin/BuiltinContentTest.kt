@@ -27,6 +27,36 @@ internal fun installExamples(folder: File) {
 /** The content that ships in the jar: it loads without a diagnostic, and its species behave as the scenarios say. */
 class BuiltinContentTest {
     @Test
+    @Tag("validateContent")
+    fun `starter reacts to affection and play and pigeons share alarm then return to their roost`() {
+        withContent(includeExamples = false) { snapshot ->
+            val world = SimWorld(seed = 5)
+            val cat = world.add("cat", behavior(snapshot, "cat"), animalValues())
+            val pigeon = world.add("bird", behavior(snapshot, "pigeon"), animalValues())
+
+            fun fire(
+                id: String,
+                event: String,
+                name: String,
+            ) = world.tick(mapOf(id to listOf(BehaviorEvent(event, mapOf("name" to name)))))
+            fire("cat", "command", "pet")
+            assertEquals("activity/purr", cat.runtime.activePath("activity"))
+            fire("cat", "command", "play")
+            assertEquals("activity/play", cat.runtime.activePath("activity"))
+            world.tick(mapOf("bird" to listOf(BehaviorEvent("player_near", mapOf("r" to 3.0)))))
+            assertEquals("activity/alarm", pigeon.runtime.activePath("activity"))
+            world.ticks(2)
+            assertEquals("activity/launch", pigeon.runtime.activePath("activity"))
+            fire("bird", "marker", "liftoff")
+            assertEquals("activity/flee", pigeon.runtime.activePath("activity"))
+            world.ticks(61)
+            assertEquals("activity/return", pigeon.runtime.activePath("activity"))
+            fire("bird", "signal", "depart")
+            assertEquals("activity/launch", pigeon.runtime.activePath("activity"))
+        }
+    }
+
+    @Test
     @Tag("R-RIDE-09")
     fun `S-12 panic checks the rider once and a dismount ends the ride`() {
         withContent { snapshot ->

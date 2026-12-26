@@ -20,7 +20,8 @@ To customize it or install another example, copy the desired files into `plugins
 
 | Example | Behavior |
 | --- | --- |
-| [companion.yml](profiles/companion.yml) | Persistent, safe, owner-prioritized. Starting trust 10 suffices for follow, stay, sit, home and the whistle where supported. Optional [gestures](../features/roleplay.md) require enabled modules. |
+| [companion.yml](profiles/companion.yml) | Persistent, safe, owner-prioritized. Starting trust 10 suffices for petting, play, follow, stay, sit, home and the whistle where supported. Optional [gestures](../features/roleplay.md) require enabled modules. |
+| [stray.yml](../examples/optional/profiles/stray.yml) | Ephemeral native cat with adoption enabled. See the [market example](populations.md#add-a-market-and-a-farm). |
 | [ambient.yml](profiles/ambient.yml) | Ephemeral, harmless, visual forage, reduced detail, no taming or card. |
 | [farm.yml](profiles/farm.yml) | Persistent, full forage, needs, genetics, breeding, products and normal damage where the species supports them. |
 
@@ -57,7 +58,7 @@ so vanilla interactions cannot bypass the selected mechanics.
 | `policies.lod` | `distance` by default. `owner` promotes an owner within the simple radius to full detail. `crowd` caps detail at simple. The tick budget still applies. |
 | `policies.offline-simulation` | `simulate` by default. `paused` skips unloaded catch-up and pauses turns while the bound owner is offline. |
 | `policies.start-trust` | Initial trust on taming, 0–100. Does not rewrite existing bonds. |
-| `policies.command-trust` | Map of `follow`, `stay`, `sit`, `home`, `guard` to thresholds, 0–100. Unspecified commands retain server settings. A live handler is required. |
+| `policies.command-trust` | Map of `follow`, `stay`, `sit`, `home`, `guard`, `pet`, `play` to thresholds, 0–100. The first five inherit server settings when omitted. `pet` and `play` require explicit thresholds. Each command needs a live handler. |
 | `policies.summon` | `disabled` by default for named profiles. `same-world-safe` allows manual recall of a loaded body subject to access, trust, range, cooldown, landing checks and vetoes. |
 | `policies.whistle-trust` | Recall threshold, 0–100. Defaults to the server's whistle setting. |
 | `policies.max-active-per-owner` | Positive cap applied to all active companions of this owner when admitting an animal under this profile. Unloaded bodies and pending activations reserve a slot. The ordinary ownership limit counts the whole collection separately. |
