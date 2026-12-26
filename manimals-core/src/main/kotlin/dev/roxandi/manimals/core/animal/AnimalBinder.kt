@@ -113,7 +113,7 @@ private class LiveAnimal(
     var transitions: ArrayDeque<() -> Unit>? = null
     var death = false
     var saving: NamespacedId? = null
-    var changingProfile = false
+    var profileTarget: String? = null
     var protectedUntil = Long.MIN_VALUE
     val retirement = AtomicReference<CompletableFuture<RetirementResult>?>()
     var turnFailed = false
@@ -288,6 +288,9 @@ private class LiveAnimal(
         codec.write(body.persistentDataContainer, data)
     }
 }
+
+private fun LiveAnimal.active(policy: AnimalProfile = data.profile): Boolean =
+    !finished && since != null && data.profile === policy
 
 private fun Mob.carriesItems(): Boolean {
     // The saddle slot first appeared in 1.21.5. Older pigs and striders keep a separate saddle flag.
@@ -481,13 +484,24 @@ private class BodyLifecycle(
         AnimalDematerialized(data.id, animal.body.uniqueId, data.species, data.profile.id, cause).callEvent()
     }
 
+    fun commitProfile(
+        animal: LiveAnimal,
+        profile: AnimalProfile,
+    ) {
+        // The source checkpoint is complete. Persist the destination before any callback can unload the body.
+        val committed = animal.data.copy(profile = profile)
+        codec.write(animal.body.persistentDataContainer, committed)
+        animal.data = committed
+    }
+
     fun save(
         animal: LiveAnimal,
         tick: Long,
     ) {
-        if (animal.finished || animal.since == null || animal.saving != null) return
+        if (!animal.active() || animal.saving != null) return
         try {
-            modules().forEach { module ->
+            for (module in modules()) {
+                if (!animal.active()) break
                 animal.saving = module.id
                 closing(animal.data.id, "checkpoint ${module.id}") { module.onCheckpoint(animal.data) }
             }
@@ -555,21 +569,21 @@ private class ActiveProfiles(
         id: String,
     ): Boolean {
         val live = owned(animal.id) ?: return false
-        if (live.changingProfile) return false
+        if (live.profileTarget != null) return false
         val before = current(animal) ?: return false
         val next = resolve(id, live.data.species) ?: return false
         if (before !== animal.profile || before.id == id || !live.canChange(next)) return false
         // Restrictions, checkpoints and stale command listeners can all call change synchronously.
-        live.changingProfile = true
+        live.profileTarget = next.id
         try {
             val here = live.body.location
             if (!permits(next, ProfileAction.CHANGE, here) || !permits(next, ProfileAction.ENTER, here)) return false
             if (current(animal) !== before || storing(animal.id) || !live.canChange(next)) return false
             if (!transition(live, next)) return false
         } finally {
-            live.changingProfile = false
+            live.profileTarget = null
         }
-        AnimalProfileChanged(animal.id, before, next).callEvent()
+        AnimalProfileChanged(animal.id, before, live.data.profile).callEvent()
         return true
     }
 
@@ -580,25 +594,25 @@ private class ActiveProfiles(
     ): Boolean {
         val before = live.data.profile
 
-        fun valid(policy: AnimalProfile): Boolean =
+        fun valid(): Boolean =
             owned(live.data.id) === live &&
-                current(live.data) === policy &&
+                current(live.data) === before &&
                 resolve(next.id, live.data.species) === next
 
         lifecycle.save(live, clock.tick)
-        if (!valid(before)) return false
+        if (!valid()) return false
         live.deactivate(next, lifecycle.modules)
-        if (!valid(before)) return false
+        if (!valid()) return false
         live.detach(lifecycle.behaviors)
-        if (!valid(before) || live.brain != null) return false
-        live.data = live.data.copy(profile = next)
+        if (!valid() || live.brain != null) return false
+        lifecycle.commitProfile(live, next)
         live.simulatedAt = clock.tick
         apply(live)
-        if (!valid(next)) return false
         lifecycle.save(live, clock.tick)
-        if (!valid(next)) return false
-        lifecycle.ownership()?.bound(live.data)
-        return valid(next)
+        if (owned(live.data.id) === live && current(live.data)?.id == next.id) {
+            lifecycle.ownership()?.bound(live.data)
+        }
+        return true
     }
 }
 
@@ -883,8 +897,12 @@ public class AnimalBinder(
             onBody(animal) {
                 val previous = animal.data.profile.takeIf { animal.since != null }
                 apply(animal)
-                val changed = previous?.allows("ownership") != animal.data.profile.allows("ownership")
-                if (changed && animal.since != null) lifecycle.ownership()?.bound(animal.data)
+                val profile = animal.data.profile
+                val changed = previous?.allows("ownership") != profile.allows("ownership")
+                // A reload inside the destination checkpoint leaves ownership notification to the change.
+                if (changed && animal.active() && animal.profileTarget != profile.id) {
+                    lifecycle.ownership()?.bound(animal.data)
+                }
                 lifecycle.materialize(animal, MaterializationCause.THAW)
             }
         }
@@ -1155,7 +1173,7 @@ public class AnimalBinder(
         val events = catchUp(animal)
         return animal.takeUnless { it.finished }?.also {
             apply(it)
-            if (it.since != null) lifecycle.ownership()?.bound(it.data)
+            if (it.active()) lifecycle.ownership()?.bound(it.data)
             it.brain?.inbox?.addAll(events)
             val cause = if (raw.seenAt == null) MaterializationCause.SPAWN else MaterializationCause.RESTORE
             lifecycle.materialize(it, cause)
@@ -1316,15 +1334,15 @@ public class AnimalBinder(
         }
         val visible = policies.permits(policy, ProfileAction.VISIBILITY, body.location)
         val active = animal.at(clock.tick).view(spec)
-        animal.draw(spec, active, appearance, clock.tick, visible)
+        if (animal.active(policy)) animal.draw(spec, active, appearance, clock.tick, visible)
+        val behavior = behaviors?.takeIf { animal.active(policy) && policy.allows("behavior") }
         val attached =
-            behaviors?.takeIf { policy.allows("behavior") }?.attach(body, active, spec, animal.born) { changed ->
+            behavior?.attach(body, active, spec, animal.born) { changed ->
                 // Not `at(tick)`: the loaded time since the last save is not added to the data here.
                 animal.data = animal.data.fromBrain(changed) { enabled(it) && animal.data.profile.allows(it) }
             }
         // Rebinding can complete a command whose listener attaches a replacement brain.
-        val inactive = animal.finished || animal.since == null
-        if (inactive || animal.data.profile !== policy || attached !== behaviors?.brain(body)) return false
+        if (!animal.active(policy) || attached !== behaviors?.brain(body)) return false
         animal.brain = attached
         attached?.policyCurrent = { reader.profile(policy.id, spec.id) === policy }
         attached?.permits = { action, at -> policies.permits(policy, action, at) }

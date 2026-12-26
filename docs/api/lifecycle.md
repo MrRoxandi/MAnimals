@@ -45,8 +45,13 @@ Repeated notifications for the same binding and compatible reloads produce no ex
 pair. Missing content freezes the animal. Unloading an already frozen body produces no
 second dematerialization. Restoring content activates it once. Profile changes have their
 own `AnimalProfileChanged` notification. During a profile change or checkpoint,
-`profiles().change` returns `false` for a nested change on the same animal. Reacquire
-the animal after the transition before requesting another change.
+`profiles().change` returns `false` for a nested change on the same animal.
+
+The change commits when the host saves the destination profile ID on the body.
+An unload or a policy replacement during the source checkpoint aborts the change.
+After commit, a reload or unload during the destination checkpoint still yields
+`true` and one `AnimalProfileChanged`. Its `current` snapshot reflects any reload
+of the destination policy on that binding. Reacquire the animal before acting.
 
 ## Explicit retirement
 
