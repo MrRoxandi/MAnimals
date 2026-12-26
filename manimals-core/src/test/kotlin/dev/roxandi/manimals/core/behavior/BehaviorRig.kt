@@ -73,10 +73,15 @@ internal class ThreadsOfTest : AnimalScheduler {
         }
     }
 
+    var beforeCompletion: () -> Unit = {}
+
     override fun runOnEntity(
         entity: Entity,
         task: () -> Unit,
-    ) = run(Context.ENTITY, task)
+    ) {
+        if (context == Context.ASYNC) run(Context.ENTITY, beforeCompletion)
+        run(Context.ENTITY, task)
+    }
 
     override fun runOnEntityLater(
         entity: Entity,

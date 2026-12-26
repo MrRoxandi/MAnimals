@@ -80,10 +80,11 @@ internal class PetHomes(
             if (!allowed(live, player, body)) return false
             val here = player.location
             val source = body.location
-            if (!permitted(live, player, body, home)) return false
-            if (live.profile !== profile) return false
-            if (!allowed(live, player, body) || revision(player, id) != revision) return false
-            if (here != player.location || source != body.location) return false
+
+            fun current() =
+                live.profile === profile && allowed(live, player, body) && revision(player, id) == revision &&
+                    here == player.location && source == body.location
+            if (!permitted(live, player, body, home, ::current)) return false
             return commit(live, state(live) ?: return false)
         } finally {
             checking.remove(id)
@@ -126,6 +127,7 @@ internal class PetHomes(
         player: Player,
         body: Mob,
         home: HomeAnchor?,
+        current: () -> Boolean,
     ): Boolean {
         val policy = services.profiles() ?: return false
         val guard = services.protection()
@@ -139,13 +141,20 @@ internal class PetHomes(
         ) {
             return false
         }
-        if (home == null) return true
-        if (home.owner != player.uniqueId || home.animal != live.id || home.world != body.world.uid) return false
+        if (home == null) return current()
+        if (!home.matches(live, player, body)) return false
         val at = Location(body.world, home.x + CENTER, home.y.toDouble(), home.z + CENTER)
         if (!at.available(player) || !region(home, at)) return false
         val species = services.species().get(live.species) ?: return false
-        return Landing(body, species, player, guard, ::enter).safe(at)
+        val landing = Landing(body, species, player, guard, ::enter)
+        return landing.admitted(at) && current() && landing.clear(at)
     }
+
+    private fun HomeAnchor.matches(
+        live: Animal,
+        player: Player,
+        body: Mob,
+    ): Boolean = owner == player.uniqueId && animal == live.id && world == body.world.uid
 
     private fun region(
         home: HomeAnchor,

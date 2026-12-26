@@ -107,7 +107,7 @@ class OwnerBondTest {
         rig.effects.done.clear()
     }
 
-    private fun goingHome(valid: () -> Boolean): Pair<BehaviorRig, Mob> {
+    private fun homePet(): Pair<BehaviorRig, Mob> {
         val graph =
             """
             regions:
@@ -134,6 +134,12 @@ class OwnerBondTest {
         val homes = mockk<Homes>()
         rig.homes = homes
         every { homes.destination(animal.id, owner) } returns HomeAnchor(animal.id, owner, rig.world.uid, 7, 5, 0)
+        return rig to body
+    }
+
+    private fun goingHome(valid: () -> Boolean): Pair<BehaviorRig, Mob> {
+        val (rig, body) = homePet()
+        val animal = checkNotNull(rig.binder.get(body))
         val command = rig.control().enqueuePetCommand(animal, "home", valid)
         assertTrue(command is PetCommandResult.Accepted)
         rig.run()
@@ -141,6 +147,38 @@ class OwnerBondTest {
         assertEquals("walk 7 0 1.0", rig.effects.done.last())
         return rig to body
     }
+
+    private fun invalidateHomeDecision(invalidate: (BehaviorRig, Brain) -> Unit) {
+        val (rig, body) = homePet()
+        val brain = brain(rig, body)
+        val animal = checkNotNull(rig.binder.get(body))
+        val ticket = rig.control().enqueuePetCommand(animal, "home") { true } as PetCommandResult.Accepted
+        var interrupted = false
+        rig.threads.beforeCompletion = {
+            if (!interrupted && ticket.execution == PetCommandExecution.EXECUTED) {
+                interrupted = true
+                invalidate(rig, brain)
+            }
+        }
+        rig.run()
+        assertTrue(interrupted)
+        assertEquals(null, brain.homeOrder)
+        rig.behaviors.awake(brain, true)
+        rig.run()
+        rig.effects.tickGoals()
+        assertFalse(rig.effects.done.any { it.startsWith("walk") })
+    }
+
+    @Test
+    fun `sleep between decision and entity completion cannot restore the home order`() =
+        invalidateHomeDecision { rig, brain -> rig.behaviors.awake(brain, false) }
+
+    @Test
+    fun `rebind between decision and entity completion cannot restore the home order`() =
+        invalidateHomeDecision { rig, brain ->
+            assertFalse(rig.reload(emptyMap()).failed)
+            assertSame(brain, brain(rig, brain.body))
+        }
 
     @Test
     fun `home arrival requires the assigned block and releases the order`() {

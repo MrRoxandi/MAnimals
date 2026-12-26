@@ -11,6 +11,7 @@ import dev.roxandi.manimals.api.ProfileAction
 import dev.roxandi.manimals.api.providers.ItemRef
 import dev.roxandi.manimals.api.providers.ProtectionFlags
 import net.kyori.adventure.text.minimessage.MiniMessage
+import org.bukkit.entity.Entity
 import org.bukkit.entity.Player
 import org.bukkit.event.player.PlayerInteractAtEntityEvent
 import org.bukkit.event.player.PlayerInteractEntityEvent
@@ -39,19 +40,19 @@ internal class RoutedClicks(
     ): Boolean {
         if (definitions.isEmpty() || event.hand != EquipmentSlot.HAND) return false
         val animal = services.animals().get(event.rightClicked) ?: return false
-        if (!animal.profile.allows("rp-interactions")) return false
         val player = event.player
         val route = match(animal, player) ?: return false
         // Bukkit sends a targeted packet before the ordinary click. Handle only the appropriate one.
         if (event is PlayerInteractAtEntityEvent && route.zone == null) return true
         event.isCancelled = true
+        if (event !is PlayerInteractAtEntityEvent && route.zone != null) return true
         if (!pending.add(animal.id)) return true
         try {
             val zone = zone(event, animal, route, hit)
             val failure =
                 when {
                     zone == null -> "rp.zone"
-                    !Request(event, animal, route).admit(zone) -> "rp.denied"
+                    !Request(event.rightClicked, player, animal, route).admit(zone) -> "rp.denied"
                     !apply(animal, player, player.inventory.itemInMainHand, zone, route) -> "rp.unavailable"
                     else -> return true
                 }
@@ -69,7 +70,7 @@ internal class RoutedClicks(
         route: InteractionDefinition,
         hit: (Animal, Vector) -> String?,
     ): String? {
-        if (event !is PlayerInteractAtEntityEvent) return "body".takeIf { route.zone == null }
+        if (event !is PlayerInteractAtEntityEvent) return "body"
         val point =
             event.rightClicked.location
                 .toVector()
@@ -81,25 +82,36 @@ internal class RoutedClicks(
         animal: Animal,
         player: Player,
     ): InteractionDefinition? {
+        if (!animal.profile.allows("rp-interactions")) return null
         val item = ref(player.inventory.itemInMainHand) ?: return null
         return definitions.firstOrNull {
             it.profile == animal.profile.id && it.item == item && it.gesture == gesture(player)
         }
     }
 
+    fun allowsDefault(
+        body: Entity,
+        player: Player,
+        animal: Animal,
+    ): Boolean =
+        if (animal.profile.id == "legacy") {
+            services.ownership()?.can(animal, player.uniqueId, AccessRights.MANAGE) == true
+        } else {
+            Request(body, player, animal, null).admit()
+        }
+
     private inner class Request(
-        event: PlayerInteractEntityEvent,
+        private val body: Entity,
+        private val player: Player,
         private val animal: Animal,
-        private val route: InteractionDefinition,
+        private val route: InteractionDefinition?,
     ) {
-        private val player = event.player
         private val profile = animal.profile
         private val owner = services.taming()?.owner(animal)
-        private val body = event.rightClicked
         private val at = body.location
         private val here = player.location
         private val item = player.inventory.itemInMainHand.clone()
-        private val right = if (route.action == "feed") AccessRights.FEED else AccessRights.MANAGE
+        private val right = if (route?.action == "feed") AccessRights.FEED else AccessRights.MANAGE
         private val version = revision()
 
         private fun revision(): Long? {
@@ -117,18 +129,27 @@ internal class RoutedClicks(
         private fun acting(): Boolean =
             player.isOnline && player.isValid && !player.isDead &&
                 player.server.getPlayer(player.uniqueId) === player &&
-                here == player.location && player.world == body.world && route.gesture == gesture(player) &&
-                item == player.inventory.itemInMainHand && route.permission?.let(player::hasPermission) != false
+                here == player.location && player.world == body.world && item == player.inventory.itemInMainHand &&
+                (route?.gesture ?: "sneak") == gesture(player) && route?.permission?.let(player::hasPermission) != false
+
+        private fun matches(): Boolean =
+            if (route == null) {
+                definitions.none { it.profile == profile.id }
+            } else {
+                match(animal, player) === route
+            }
 
         private fun allowed() =
             services.profiles()?.permits(profile, ProfileAction.ENTER, at) != false &&
                 services.protection()?.allowed(ProtectionFlags.PET_ENTER, at, player) != false &&
                 services.ownership()?.can(animal, player.uniqueId, right) == true &&
-                match(animal, player) === route && current() && acting()
+                matches() && current() && acting()
 
-        fun admit(zone: String): Boolean =
-            current() && acting() && allowed() &&
-                AnimalInteractionEvent(animal, player.uniqueId, route, zone).callEvent() && allowed()
+        fun admit(zone: String = "body"): Boolean {
+            if (!current() || !acting() || !allowed()) return false
+            if (route == null) return true
+            return AnimalInteractionEvent(animal, player.uniqueId, route, zone).callEvent() && allowed()
+        }
     }
 
     private fun gesture(player: Player) = if (player.isSneaking) "sneak" else "click"

@@ -1066,7 +1066,37 @@ class OwnershipModuleTest : OwnershipFixture() {
     }
 }
 
+private fun Location.lastLandingBlock() = blockX == 9 && blockZ == 11 && blockY == 101
+
 class OwnershipHomeTest : OwnershipFixture() {
+    @Test
+    fun `the last home callback cannot remove earlier support or obstruct another column`() {
+        val rig = Rig()
+        val owner = rig.server.addPlayer().also(rig::landing)
+        val homes = module(rig)
+        rig.homesOwner = homes
+        val pony = rig.add(1)
+        assertTrue(rig.taming.tame(pony, owner.uniqueId, "feeding", 100.0))
+        pony.profile = AnimalProfile("pet", setOf("pet", "ownership", "taming"))
+        owner.teleport(Location(rig.world, 8.5, 100.0, 10.5))
+        val floor = rig.world.getBlockAt(7, 99, 9)
+        val head = rig.world.getBlockAt(7, 101, 9)
+        var change: () -> Unit = { floor.type = Material.AIR }
+        rig.policy =
+            RegionPolicy { _, action, at ->
+                if (action == ProfileAction.RECALL && at.lastLandingBlock()) change()
+                true
+            }
+        assertFalse(homes.set(pony.id, owner))
+        assertEquals(Material.AIR, floor.type)
+        floor.type = Material.STONE
+        change = {}
+        assertTrue(homes.set(pony.id, owner))
+        change = { head.type = Material.STONE }
+        assertNull(homes.destination(pony.id, owner.uniqueId))
+        assertEquals(Material.STONE, head.type)
+    }
+
     @Test
     fun `a region assignment is bound to the exact animal world and active owner record`() {
         val rig = Rig()
@@ -1193,6 +1223,31 @@ class OwnershipHomeTest : OwnershipFixture() {
 }
 
 class OwnershipRecallTest : OwnershipFixture() {
+    @Test
+    fun `recall rechecks support after the final landing callback before teleporting`() {
+        val rig = Rig()
+        val owner = rig.server.addPlayer().also(rig::landing)
+        val module = module(rig)
+        val pony = rig.add(1)
+        assertTrue(rig.taming.tame(pony, owner.uniqueId, "feeding", 100.0))
+        val start = rig.body(pony)?.location
+        val floor = rig.world.getBlockAt(7, 99, 9)
+        var checks = 0
+        rig.policy =
+            RegionPolicy { _, action, at ->
+                if (action == ProfileAction.ENTER && at.lastLandingBlock() && ++checks == 2) floor.type = Material.AIR
+                true
+            }
+        val results = mutableListOf<RecallResult>()
+        module.recall(pony.id, owner) { results += it }
+        assertEquals(2, checks)
+        assertEquals(listOf(RecallResult.UNSAFE), results)
+        assertEquals(start, rig.body(pony)?.location)
+        floor.type = Material.STONE
+        module.recall(pony.id, owner) { results += it }
+        assertEquals(RecallResult.RECALLED, results.last())
+    }
+
     @Test
     fun `a last landing veto callback revoking permission prevents travel`() {
         val rig = Rig()

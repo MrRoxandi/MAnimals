@@ -347,10 +347,6 @@ class InteractionModuleTest {
         player.isSneaking = true
         assertFalse(dispatch(hit()))
         player.isSneaking = false
-        zone = "back"
-        assertTrue(dispatch(hit()))
-        assertEquals("rp.zone", player.nextMessage())
-        zone = "neck"
         var revoke = true
         rig.server.pluginManager.registerEvents(
             object : Listener {
@@ -370,8 +366,89 @@ class InteractionModuleTest {
         rig.mayManage = true
         revoke = false
         assertTrue(dispatch(hit()))
-        assertTrue(dispatch(PlayerInteractEntityEvent(player, body)))
+        val paired = PlayerInteractEntityEvent(player, body)
+        assertTrue(dispatch(paired))
+        assertTrue(paired.isCancelled)
         assertEquals(1, applied)
+        assertNull(player.nextMessage())
+        zone = "back"
+        assertTrue(dispatch(hit()))
+        assertEquals("rp.zone", player.nextMessage())
+        assertTrue(dispatch(PlayerInteractEntityEvent(player, body)))
+        assertNull(player.nextMessage())
+        assertEquals(1, applied)
+    }
+
+    @Test
+    fun `default companion lead respects profile entry and reevaluates management after vetoes`() {
+        var leashed = false
+        val body =
+            object : HorseMock(rig.server, animal.id) {
+                override fun isLeashed() = leashed
+
+                override fun setLeashHolder(holder: org.bukkit.entity.Entity?): Boolean {
+                    leashed = holder != null
+                    return true
+                }
+            }
+        body.location = Location(rig.world, 1.0, 100.0, 1.0)
+        player.teleport(body.location)
+        rig.bodyOf = body
+        animal.profile = AnimalProfile("companion", setOf("rp-memory", "rp-interactions"))
+        player.isSneaking = true
+        player.inventory.setItemInMainHand(ItemStack(Material.LEAD, 2))
+        val actions = InteractionModule(rig, plugin, ::nearbyEntities) { memory }
+        val lead = player.inventory.itemInMainHand
+        rig.policy = RegionPolicy { _, _, _ -> false }
+        assertTrue(actions.onInteract(animal, player, lead))
+        assertFalse(leashed)
+        rig.policy =
+            RegionPolicy { _, _, _ ->
+                rig.mayManage = false
+                true
+            }
+        assertTrue(actions.onInteract(animal, player, lead))
+        assertFalse(leashed)
+        assertEquals(2, lead.amount)
+        assertTrue(rig.emitted.isEmpty())
+        rig.mayManage = true
+        rig.policy = RegionPolicy { _, _, _ -> true }
+        assertTrue(actions.onInteract(animal, player, lead))
+        assertTrue(leashed)
+        assertEquals(1, lead.amount)
+    }
+
+    @Test
+    fun `default model hits respect protection while legacy tools retain their behavior`() {
+        val body = checkNotNull(rig.server.getEntity(animal.id)) as HorseMock
+        body.location = Location(rig.world, 1.0, 100.0, 1.0)
+        player.teleport(body.location)
+        rig.bodyOf = body
+        rig.backend.bones[MODEL] = setOf("hit#head")
+        rig.backend.transforms["hit#head"] = ModelTransform(offset = Vec3(1.0, 101.0, 1.0))
+        rig.guard =
+            object : ProtectionProvider {
+                override val id = animal.species
+
+                override fun regions(location: Location) = emptySet<String>()
+
+                override fun allowed(
+                    flag: String,
+                    location: Location,
+                    player: Player?,
+                ) = false
+            }
+        val actions = InteractionModule(rig, plugin, ::nearbyEntities) { memory }
+        player.isSneaking = true
+        player.inventory.setItemInMainHand(ItemStack(Material.BRUSH))
+        animal.profile = AnimalProfile("companion", setOf("rp-memory", "rp-interactions"))
+        val hit = PlayerInteractAtEntityEvent(player, body, Vector(0, 1, 0))
+        actions.clicked(hit)
+        assertTrue(hit.isCancelled)
+        assertTrue(rig.emitted.isEmpty())
+        animal.profile = AnimalProfile.LEGACY
+        actions.clicked(PlayerInteractAtEntityEvent(player, body, Vector(0, 1, 0)))
+        assertEquals(listOf("rp", "brushed"), rig.emitted)
     }
 
     @Test
