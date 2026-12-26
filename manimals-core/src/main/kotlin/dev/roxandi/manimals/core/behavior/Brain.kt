@@ -118,6 +118,7 @@ internal class Brain(
     private val update: (Individual) -> Unit = {},
 ) : BehaviorHost {
     var permits: (ProfileAction, org.bukkit.Location) -> Boolean = { _, _ -> true }
+    var policyCurrent: () -> Boolean = { true }
 
     fun edits(at: org.bukkit.Location): Boolean =
         animal.profile.forage == dev.roxandi.manimals.api.ForagePolicy.FULL &&

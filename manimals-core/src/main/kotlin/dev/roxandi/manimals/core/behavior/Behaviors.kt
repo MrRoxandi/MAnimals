@@ -65,6 +65,7 @@ public class Behaviors(
 
     /** The species of any loaded animal, with or without a behavior; set by whoever keeps the animals. */
     internal var speciesOf: (Entity) -> CompiledSpecies? = { null }
+    internal var herdMember: (Entity) -> Boolean = { false }
     internal var current: (Brain) -> Individual = { it.animal }
 
     private val collector =
@@ -85,6 +86,7 @@ public class Behaviors(
             crops,
             protection,
             { bond(it.body)?.owner },
+            { herdMember(it) },
         ) { tags().ofEntity(it) }
     private val flocks = Flocks(::brain, targeters, scheduler, clock) { current(it) }
     private val applier =

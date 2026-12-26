@@ -446,6 +446,7 @@ public class AnimalBinder(
 
     init {
         behaviors?.speciesOf = { entity -> find(entity)?.let { species.get(it.data.species) } }
+        behaviors?.herdMember = { entity -> find(entity)?.let { current(it.data) }?.allows("herd") == true }
         behaviors?.current = { brain -> get(brain.body) ?: brain.animal }
     }
 
@@ -491,7 +492,7 @@ public class AnimalBinder(
         if (elapsed > 0) {
             animal.simulatedAt = now
             try {
-                advance(animal, Lod.SLEEPING, elapsed, 0.0)
+                if (!paused(animal)) advance(animal, Lod.SLEEPING, elapsed, 0.0)
             } catch (failure: RuntimeException) {
                 log("MAnimals: final turn failed for ${animal.data.id}: $failure")
             }
@@ -726,7 +727,7 @@ public class AnimalBinder(
     ) {
         val policy = animal.data.profile
         val owner = if (policy.pauseOffline || policy.lod == LodPolicy.OWNER) ownerOf(animal) else null
-        val paused = policy.pauseOffline && owner != null && animal.body.server.getPlayer(owner) == null
+        val paused = paused(animal, owner)
         val lod = animal.levelOf(settings.lod, owner.takeIf { policy.lod == LodPolicy.OWNER }, now)
         animal.brain?.let { behaviors?.awake(it, !paused && lod != Lod.SLEEPING) }
         animal.lod = lod
@@ -791,6 +792,11 @@ public class AnimalBinder(
         val worked = animal.worked
         return lod == Lod.SLEEPING && worked != null && now - worked < settings.lod.sleepingEvery
     }
+
+    private fun paused(
+        animal: LiveAnimal,
+        owner: UUID? = if (animal.data.profile.pauseOffline) ownerOf(animal) else null,
+    ): Boolean = animal.data.profile.pauseOffline && owner != null && animal.body.server.getPlayer(owner) == null
 
     private fun ownerOf(animal: LiveAnimal): UUID? {
         if (!animal.data.profile.allows("taming")) return null
@@ -908,6 +914,19 @@ public class AnimalBinder(
         }
     }
 
+    internal fun restoreSection(
+        animal: Animal,
+        id: NamespacedId,
+        before: Individual,
+        reserved: Individual,
+    ) {
+        val live = owned(animal.id) ?: return
+        if (live.finished || live.data.sections[id] !== reserved.sections[id]) return
+        update(animal) { it.copy(sections = it.sections + (id to before.sections.getValue(id))) }
+        // A freeze saved the reservation and suppresses further saves until the content returns.
+        if (live.since == null) codec.write(live.body.persistentDataContainer, live.data)
+    }
+
     /** R-SKIN-01: changes the skin of the loaded [animal] and draws it again; call it on the thread of the animal. */
     internal fun setSkin(
         animal: Animal,
@@ -991,13 +1010,14 @@ public class AnimalBinder(
             animal.simulatedAt = clock.tick
         }
         val policy = checkNotNull(reader.profile(animal.data.profile.id, spec.id))
-        if (policy !== animal.data.profile || !policy.allows("behavior")) {
+        val previous = animal.data.profile
+        if (previous.capabilities != policy.capabilities || previous.forage != policy.forage) {
             animal.deactivate(policy, modules)
             animal.save(codec, clock.tick)
             animal.detach(behaviors)
-            animal.data = animal.data.copy(profile = policy)
             animal.simulatedAt = clock.tick
         }
+        if (previous !== policy) animal.data = animal.data.copy(profile = policy)
         animal.growth = spec.growth()
         if (animal.data.stage == null && animal.growth != null) {
             animal.data = animal.data.copy(stage = animal.growth?.startStage?.name)
@@ -1032,8 +1052,9 @@ public class AnimalBinder(
         animal.brain =
             behaviors?.takeIf { policy.allows("behavior") }?.attach(body, active, spec, animal.born) { changed ->
                 // Not `at(tick)`: the loaded time since the last save is not added to the data here.
-                animal.data = animal.data.fromBrain(changed) { enabled(it) && policy.allows(it) }
+                animal.data = animal.data.fromBrain(changed) { enabled(it) && animal.data.profile.allows(it) }
             }
+        animal.brain?.policyCurrent = { reader.profile(policy.id, spec.id) === policy }
         animal.brain?.permits = { action, at -> policies.permits(policy, action, at) }
         animal.brain?.animator = animal.animator.takeIf { enabled("animation") && policy.allows("animation") }
         animal.brain?.profile = animal.profile

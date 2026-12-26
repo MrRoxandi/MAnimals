@@ -167,7 +167,7 @@ public class InteractionModule(
                 )
             tell(player, "rp.info", info)
         } else {
-            if (!records.care(animal, player.uniqueId) { perform(action, player, body, item) }) return true
+            if (!records.care(animal, player.uniqueId) { perform(action, animal, player, body, item) }) return true
             val rates =
                 if (enabled("professions") &&
                     animal.profile.allows("professions")
@@ -188,6 +188,7 @@ public class InteractionModule(
 
     private fun perform(
         action: String,
+        animal: Animal,
         player: Player,
         body: Mob,
         item: ItemStack,
@@ -199,7 +200,7 @@ public class InteractionModule(
             }
 
             "leash" -> {
-                leash(body, player, item)
+                leash(animal, body, player, item)
             }
 
             "treat" -> {
@@ -213,13 +214,16 @@ public class InteractionModule(
         }
 
     private fun leash(
+        animal: Animal,
         body: Mob,
         player: Player,
         item: ItemStack,
     ): Boolean {
         if (body.isLeashed) return false
         val holder =
-            if (enabled("workers") && player.inventory.itemInOffHand.type == Material.STRING) {
+            if (enabled("workers") && services.control().allows(animal, "workers") &&
+                player.inventory.itemInOffHand.type == Material.STRING
+            ) {
                 workers.hitch(body, player, settings.radiusOfWork)
             } else {
                 player

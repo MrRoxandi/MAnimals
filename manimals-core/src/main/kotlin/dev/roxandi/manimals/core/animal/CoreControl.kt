@@ -111,6 +111,26 @@ internal class CoreControl(
         return true
     }
 
+    @Suppress("ReturnCount")
+    override fun <T : Any> reserveData(
+        animal: Animal,
+        codec: ModuleDataCodec<T>,
+        value: T,
+        deliver: () -> Boolean,
+    ): Boolean {
+        val before = animals.individualOf(animal) ?: return false
+        val id = codec.id
+        if (id !in before.sections || !before.profile.allows(id.value)) return false
+        if (profile(animal) !== animal.profile) return false
+        val body = body(animal) ?: return false
+        val reserved = before.with(codec, value, body.persistentDataContainer.adapterContext)
+        if (animals.individualOf(animal) !== before || profile(animal) !== before.profile) return false
+        animals.update(animal) { reserved }
+        val accepted = deliver()
+        if (!accepted) animals.restoreSection(animal, id, before, reserved)
+        return accepted
+    }
+
     override fun needs(animal: Animal): Map<NamespacedId, Double> = animals.needsOf(animal)
 
     override fun setNeeds(

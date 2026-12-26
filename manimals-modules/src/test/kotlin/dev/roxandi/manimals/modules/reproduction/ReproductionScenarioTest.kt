@@ -2,7 +2,9 @@ package dev.roxandi.manimals.modules.reproduction
 
 import dev.roxandi.manimals.api.AgingSpec
 import dev.roxandi.manimals.api.Animal
+import dev.roxandi.manimals.api.AnimalBirthEvent
 import dev.roxandi.manimals.api.AnimalControl
+import dev.roxandi.manimals.api.AnimalProfile
 import dev.roxandi.manimals.api.Animals
 import dev.roxandi.manimals.api.BodySpec
 import dev.roxandi.manimals.api.CardSettings
@@ -128,6 +130,8 @@ private class Rig :
     var pedigree: Pedigree? = null
     var noGenetics = false
     var failSpawn = false
+    var damPolicy = AnimalProfile.LEGACY
+    var duringSpawn: () -> Unit = {}
     var hideHen = false
     var brokenBirth = false
     var broken = false
@@ -192,6 +196,8 @@ private class Rig :
 
     override fun control(): AnimalControl = this
 
+    override fun profile(animal: Animal) = if (animal.id == DAM) damPolicy else animal.profile
+
     override fun animals(): Animals = this
 
     override fun spawner(): Spawner = this
@@ -245,6 +251,7 @@ private class Rig :
         offspring: Offspring,
         breed: String?,
     ): Animal? {
+        duringSpawn()
         if (failSpawn || brokenBirth) return null
         spawned += offspring
         spawnedSpecies += species
@@ -290,8 +297,20 @@ private class Rig :
         codec: ModuleDataCodec<T>,
         value: T,
     ): Boolean {
+        if (!allows(animal, "reproduction")) return false
         data[animal.id] = value
         return true
+    }
+
+    override fun <T : Any> reserveData(
+        animal: Animal,
+        codec: ModuleDataCodec<T>,
+        value: T,
+        deliver: () -> Boolean,
+    ): Boolean {
+        val before = data.getValue(animal.id)
+        if (profile(animal) !== animal.profile || !writeData(animal, codec, value)) return false
+        return deliver().also { if (!it && data[animal.id] === value) data[animal.id] = before }
     }
 
     val mule = spec(MULE, ReproductionSpec(10.0, 10, 1.0, 5, 5, emptySet(), null, null, null, 8.0, 0.0), false)
@@ -519,6 +538,96 @@ class ReproductionBranchesTest {
     }
 
     private fun pair(rig: Rig): Pair<Animal, Animal> = rig.add(DAM, HORSE, 0.0) to rig.add(SIRE, HORSE, 1.0)
+
+    @Test
+    fun `revocation in the pre birth event leaves one pregnancy for a later turn`() {
+        val rig = Rig()
+        val (dam, sire) = pair(rig)
+        val module = rig.module()
+        module.breed(dam, sire) { assertTrue(it) }
+        rig.now = 60
+        val turn = SimulationTurn(dam, Lod.FULL, 1)
+        val listener =
+            object : org.bukkit.event.Listener {
+                @org.bukkit.event.EventHandler
+                fun before(event: AnimalBirthEvent.Pre) {
+                    if (event.parents.dam == DAM) rig.damPolicy = AnimalProfile("quiet")
+                }
+            }
+        rig.server.pluginManager.registerEvents(listener, MockBukkit.createMockPlugin())
+        module.onSimulate(turn)
+        assertTrue(rig.spawned.isEmpty())
+        assertNotNull((rig.data[DAM] as BreedingState).pregnancy)
+        org.bukkit.event.HandlerList
+            .unregisterAll(listener)
+        rig.damPolicy = AnimalProfile.LEGACY
+        repeat(2) { module.onSimulate(turn) }
+        assertEquals(1, rig.spawned.size)
+        assertNull((rig.data[DAM] as BreedingState).pregnancy)
+    }
+
+    @Test
+    fun `a cancelled spawn that revokes reproduction keeps the same pregnancy for retry`() {
+        val rig = Rig()
+        val (dam, sire) = pair(rig)
+        val module = rig.module()
+        module.breed(dam, sire) { assertTrue(it) }
+        val original = rig.data[DAM]
+        rig.now = 60
+        val turn = SimulationTurn(dam, Lod.FULL, 1)
+        rig.failSpawn = true
+        rig.duringSpawn = { rig.damPolicy = AnimalProfile("quiet") }
+        module.onSimulate(turn)
+        assertEquals(original, rig.data[DAM])
+        rig.failSpawn = false
+        rig.damPolicy = AnimalProfile.LEGACY
+        repeat(2) { module.onSimulate(turn) }
+        assertEquals(1, rig.spawned.size)
+    }
+
+    @Test
+    fun `the birth notification sees the consumed pregnancy before reentering simulation`() {
+        val rig = Rig()
+        val (dam, sire) = pair(rig)
+        val module = rig.module()
+        module.breed(dam, sire) { assertTrue(it) }
+        rig.now = 60
+        val turn = SimulationTurn(dam, Lod.FULL, 1)
+        var notifications = 0
+        val listener =
+            object : org.bukkit.event.Listener {
+                @org.bukkit.event.EventHandler
+                fun after(event: AnimalBirthEvent) {
+                    if (event.parents.dam == DAM && ++notifications == 1) {
+                        module.onSimulate(turn)
+                        rig.damPolicy = AnimalProfile("quiet")
+                    }
+                }
+            }
+        rig.server.pluginManager.registerEvents(listener, MockBukkit.createMockPlugin())
+        module.onSimulate(turn)
+        rig.damPolicy = AnimalProfile.LEGACY
+        module.onSimulate(turn)
+        assertEquals(1, notifications)
+        assertEquals(1, rig.spawned.size)
+        assertNull((rig.data[DAM] as BreedingState).pregnancy)
+    }
+
+    @Test
+    fun `a successful spawn consumes the pregnancy even when its callback disables reproduction`() {
+        val rig = Rig()
+        val (dam, sire) = pair(rig)
+        val module = rig.module()
+        module.breed(dam, sire) { assertTrue(it) }
+        rig.now = 60
+        val turn = SimulationTurn(dam, Lod.FULL, 1)
+        rig.duringSpawn = { rig.damPolicy = AnimalProfile("quiet") }
+        module.onSimulate(turn)
+        rig.damPolicy = AnimalProfile.LEGACY
+        module.onSimulate(turn)
+        assertEquals(1, rig.spawned.size)
+        assertNull((rig.data[DAM] as BreedingState).pregnancy)
+    }
 
     @Test
     fun `breeding permission is required until the pedigree check completes`() {

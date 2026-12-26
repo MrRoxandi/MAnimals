@@ -28,6 +28,66 @@ private const val SPECIES =
 
 class CoreControlTest {
     @Test
+    fun `a freeze during a refused delivery preserves the record through unload`() {
+        val files = mutableMapOf("species/horse.yml" to SPECIES)
+        BehaviorRig(files).use { rig ->
+            assertFalse(rig.load().failed)
+            val body = rig.spawn("horse")
+            val animal = checkNotNull(rig.binder.get(body))
+            val control = rig.control()
+            val codec = CounterCodec(1, NamespacedId.of("reproduction"))
+            assertTrue(control.writeData(animal, codec, 1))
+            assertFalse(
+                control.reserveData(animal, codec, 0) {
+                    files.clear()
+                    assertFalse(rig.reload(emptyMap()).failed)
+                    assertNull(control.profile(animal))
+                    false
+                },
+            )
+            rig.binder.release(body)
+            assertFalse(rig.reload(mapOf("species/horse.yml" to SPECIES)).failed)
+            rig.binder.bind(body)
+            assertEquals(1, control.readData(animal, codec))
+        }
+    }
+
+    @Test
+    fun `a refused delivery restores only its own reservation even after revocation`() {
+        val files = mutableMapOf("species/horse.yml" to SPECIES, "profiles/quiet.yml" to "capabilities: {}")
+        BehaviorRig(files).use { rig ->
+            assertFalse(rig.load().failed)
+            val body = rig.spawn("horse")
+            val animal = checkNotNull(rig.binder.get(body))
+            val control = rig.control()
+            val codec = CounterCodec(1, NamespacedId.of("reproduction"))
+            assertFalse(control.reserveData(animal, codec, 0) { error("missing record") })
+            assertTrue(control.writeData(animal, codec, 1))
+            assertTrue(control.reserveData(animal, codec, 2) { true })
+            assertEquals(2, control.readData(animal, codec))
+            assertFalse(
+                control.reserveData(animal, codec, 0) {
+                    assertTrue(control.writeData(animal, codec, 3))
+                    false
+                },
+            )
+            assertFalse(
+                control.reserveData(animal, codec, 0) {
+                    assertEquals(0, control.readData(animal, codec))
+                    assertTrue(rig.binder.policies.change(animal, "quiet"))
+                    false
+                },
+            )
+            assertFalse(control.reserveData(animal, codec, 4) { error("inactive capability") })
+            assertFalse(control.writeData(animal, codec, 5))
+            assertEquals(3, control.readData(animal, codec))
+            rig.binder.release(body)
+            rig.binder.bind(body)
+            assertEquals(3, control.readData(animal, codec))
+        }
+    }
+
+    @Test
     @Tag("MA-S02")
     fun `revocation hides needs and denies stale writes but preserves raw records`() {
         val quiet = "capabilities: {}\npolicies: {damage: safe}"

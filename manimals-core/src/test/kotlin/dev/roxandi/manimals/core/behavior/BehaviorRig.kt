@@ -96,7 +96,9 @@ internal class ThreadsOfTest : AnimalScheduler {
         run(Context.ASYNC, task)
     }
 
-    override fun runGlobal(task: () -> Unit) = run(Context.SERVER, task)
+    var global: (() -> Unit) -> Unit = { run(Context.SERVER, it) }
+
+    override fun runGlobal(task: () -> Unit) = global(task)
 
     override fun runGlobalRepeating(
         period: Long,
@@ -150,7 +152,14 @@ internal class RecordedEffects(
         text: String,
     ) = record("actionbar ${player.name} $text")
 
-    override fun command(line: String) = record("command $line")
+    var console: BehaviorEffects? = null
+
+    override fun command(line: String) = console?.command(line) ?: record("command $line")
+
+    override fun command(
+        line: String,
+        valid: () -> Boolean,
+    ) = console?.command(line, valid) ?: super.command(line, valid)
 
     override fun walk(
         mob: Mob,
@@ -190,6 +199,7 @@ internal class BehaviorRig(
     private val files: MutableMap<String, String>,
     private val config: String? = null,
     moduleFiles: ModuleFiles? = null,
+    compiledLegacy: Boolean = false,
     private val plugins: (String) -> Boolean = { false },
     private val placeholders: () -> PlaceholderProvider = { UnknownPlaceholders },
     /** The season and the temperature of the world; a test gives one as the bridge of RealisticSeasons does. */
@@ -288,8 +298,8 @@ internal class BehaviorRig(
             behaviors = behaviors,
             modules = { modules },
             profiles = {
-                loader.snapshot()?.profiles.orEmpty() +
-                    ("legacy" to dev.roxandi.manimals.api.AnimalProfile.LEGACY)
+                val policies = loader.snapshot()?.profiles.orEmpty()
+                if (compiledLegacy) policies else policies + ("legacy" to dev.roxandi.manimals.api.AnimalProfile.LEGACY)
             },
             // The tests run the animals at full detail; the levels have their own tests (LodTest).
             simulation = { SimulationSettings(lod = lod) },

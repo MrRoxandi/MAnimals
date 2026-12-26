@@ -1,6 +1,7 @@
 package dev.roxandi.manimals.core.behavior
 
 import com.destroystokyo.paper.event.entity.EntityAddToWorldEvent
+import dev.roxandi.manimals.api.PetCommandExecution
 import dev.roxandi.manimals.api.PetCommandResult
 import dev.roxandi.manimals.api.providers.ProtectionFlags
 import dev.roxandi.manimals.api.providers.ProtectionProvider
@@ -60,7 +61,7 @@ class OwnerBondTest {
         body: org.bukkit.entity.Mob,
     ) = checkNotNull(it.behaviors.brain(body))
 
-    private fun following(): Triple<BehaviorRig, Mob, PlayerMock> {
+    private fun following(compiledLegacy: Boolean = false): Triple<BehaviorRig, Mob, PlayerMock> {
         val behavior =
             """
             regions:
@@ -76,7 +77,8 @@ class OwnerBondTest {
                 interrupts:
                   - on: command{name=follow} -> ^following
             """
-        val rig = BehaviorRig(mutableMapOf("species/cow.yml" to horse(behavior))).also { this.rig = it }
+        val files = mutableMapOf("species/cow.yml" to horse(behavior))
+        val rig = BehaviorRig(files, compiledLegacy = compiledLegacy).also { this.rig = it }
         assertFalse(rig.load().failed, rig.logs.toString())
         rig.lod = LodSettings(fullCheck = 1, sleepingCheck = 1)
         val body = rig.spawn("cow", 0.5, 0.5)
@@ -101,6 +103,26 @@ class OwnerBondTest {
         val movement = rig.effects.done.last()
         assertTrue(movement.startsWith("walk"))
         rig.effects.done.clear()
+    }
+
+    @Test
+    fun `compatible legacy reload keeps follow without a second load and cancels pending commands`() {
+        val (rig, body) = following(compiledLegacy = true)
+        val before = brain(rig, body)
+        val animal = checkNotNull(rig.binder.get(body))
+        val ticket = rig.control().enqueuePetCommand(animal, "follow") { true } as PetCommandResult.Accepted
+        assertFalse(rig.reload(emptyMap()).failed)
+        assertEquals(PetCommandExecution.FAILED_STALE, ticket.execution)
+        assertSame(before, brain(rig, body))
+        assertFalse(before.inbox.any { it.name == "load" })
+        rig.run()
+        rig.effects.tickGoals()
+        assertEquals("activity/following", rig.state(body))
+        assertTrue(
+            rig.effects.done
+                .last()
+                .startsWith("walk"),
+        )
     }
 
     @Test

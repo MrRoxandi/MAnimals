@@ -37,6 +37,8 @@ internal class MechanicUse(
     /** The plantings of the crop bridge (R-BRG-05); null without the bridge. */
     val crops: () -> CropProvider? = { null },
 ) {
+    val revision = self.revision
+
     fun text(key: String): String? = call.args[key] as? String
 
     fun number(
@@ -284,7 +286,10 @@ internal object CommandMechanic : Mechanic("command", { required("cmd", TEXT) })
     // Once for each target.
     override fun apply(use: MechanicUse) {
         if (use.target?.entity != null && use.target.entity !is LivingEntity) return
-        use.effects.command(use.text("cmd") ?: return)
+        val brain = use.self
+        val revision = use.revision
+        val current = brain.policyCurrent
+        use.effects.command(use.text("cmd") ?: return) { brain.revision == revision && current() }
     }
 }
 

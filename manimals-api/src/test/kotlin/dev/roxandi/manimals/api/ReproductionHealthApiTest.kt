@@ -166,6 +166,7 @@ class ReproductionHealthApiTest {
         assertFalse(control.inState(animal, "activity/rest"))
         assertNull(control.readData(animal, PlainCodec))
         assertFalse(control.writeData(animal, PlainCodec, "x"))
+        assertFalse(control.reserveData(animal, PlainCodec, "x") { error("unsupported") })
         assertNull(
             object : Spawner {
                 override fun spawn(

@@ -63,6 +63,14 @@ public interface BehaviorEffects {
     /** Runs a command as the console. */
     public fun command(line: String)
 
+    /** Deferred implementations check [valid] on the global thread immediately before dispatch. */
+    public fun command(
+        line: String,
+        valid: () -> Boolean,
+    ) {
+        if (valid()) command(line)
+    }
+
     /** Walks [mob] towards [to]; [speed] multiplies its own speed. Called again and again while it walks. */
     public fun walk(
         mob: Mob,
@@ -155,8 +163,15 @@ public class PaperEffects(
         player.sendActionBar(MiniMessage.miniMessage().deserialize(localize(text, player)))
     }
 
-    public override fun command(line: String) {
-        scheduler.runGlobal { plugin.server.dispatchCommand(plugin.server.consoleSender, line.removePrefix("/")) }
+    public override fun command(line: String) = command(line) { true }
+
+    public override fun command(
+        line: String,
+        valid: () -> Boolean,
+    ) {
+        scheduler.runGlobal {
+            if (valid()) plugin.server.dispatchCommand(plugin.server.consoleSender, line.removePrefix("/"))
+        }
     }
 
     public override fun walk(

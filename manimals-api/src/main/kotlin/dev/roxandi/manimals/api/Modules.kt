@@ -124,6 +124,19 @@ public interface AnimalControl {
         value: T,
     ): Boolean = false
 
+    /**
+     * Replaces an existing section before running [deliver] synchronously on the owning thread.
+     * Return true from [deliver] once the effect succeeds. An explicit false restores the old section
+     * if the same animal remains loaded and no listener replaced the reservation, even after revocation.
+     * Unsupported controls return false without running [deliver].
+     */
+    public fun <T : Any> reserveData(
+        animal: Animal,
+        codec: ModuleDataCodec<T>,
+        value: T,
+        deliver: () -> Boolean,
+    ): Boolean = false
+
     /** The satisfaction of each need of [animal] in 0…100, as it was last stored; empty before a needs module ran. */
     public fun needs(animal: Animal): Map<NamespacedId, Double>
 

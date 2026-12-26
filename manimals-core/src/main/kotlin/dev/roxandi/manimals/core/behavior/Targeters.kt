@@ -67,6 +67,7 @@ internal class Targeters(
     private val crops: () -> CropProvider? = { null },
     private val protection: () -> ProtectionProvider? = { null },
     private val currentOwner: (Brain) -> UUID? = { it.world?.owner },
+    private val herdMember: (Entity) -> Boolean = { true },
     private val extraTags: (String) -> Set<String> = { emptySet() },
 ) {
     /** The quality of a drink at a water station. */
@@ -103,7 +104,10 @@ internal class Targeters(
 
             "herd" -> {
                 if (settings().herdEnabled && brain.animal.profile.allows("herd")) {
-                    around(brain, radius(args)) { speciesOf(it)?.id == brain.species.id }.map(::Target)
+                    around(
+                        brain,
+                        radius(args),
+                    ) { speciesOf(it)?.id == brain.species.id && herdMember(it) }.map(::Target)
                 } else {
                     emptyList()
                 }

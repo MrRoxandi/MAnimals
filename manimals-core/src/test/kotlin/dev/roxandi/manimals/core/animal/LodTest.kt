@@ -10,11 +10,14 @@ import dev.roxandi.manimals.api.MovementClass
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.SimulationTurn
 import dev.roxandi.manimals.api.Species
+import dev.roxandi.manimals.api.Taming
 import dev.roxandi.manimals.core.scheduler.AnimalScheduler
 import dev.roxandi.manimals.core.simulation.SimulationSettings
 import dev.roxandi.manimals.core.time.NanoClock
 import dev.roxandi.manimals.core.time.ServerGameClock
 import dev.roxandi.manimals.testkit.SeededRandom
+import io.mockk.every
+import io.mockk.mockk
 import org.bukkit.Location
 import org.bukkit.entity.Entity
 import org.bukkit.entity.EntityType
@@ -124,6 +127,49 @@ class LodTest {
     private lateinit var world: BodyWorld
     private lateinit var binder: AnimalBinder
     private lateinit var spawner: CoreSpawner
+
+    @Test
+    @Tag("MA-S02")
+    fun `offline checkpoints discard sleeping time on both explicit save and unload`() {
+        val owner = mock.addPlayer()
+        val bond = mockk<Taming>()
+        every { bond.owner(any()) } returns owner.uniqueId
+        val taming =
+            object : AnimalModule, Taming by bond {
+                override val id = NamespacedId.of("taming")
+            }
+        val paused = AnimalProfile("paused", setOf("simulation", "taming", "test:recorder"), pauseOffline = true)
+        binder =
+            AnimalBinder(
+                service,
+                codec,
+                { _, _ -> },
+                clock,
+                Immediate,
+                { 600 },
+                {},
+                modules = { listOf(taming, recorder) },
+                profiles = { mapOf("legacy" to AnimalProfile.LEGACY, "paused" to paused) },
+            )
+        val body = spawn()
+        check(binder.policies.change(checkNotNull(binder.get(body)), "paused"))
+        clock.advance(5)
+        binder.save(body)
+        assertEquals(listOf(5L), steps)
+        check(owner.disconnect())
+        clock.advance(100)
+        binder.save(body)
+        clock.advance(200)
+        binder.release(body)
+        assertEquals(listOf(5L), steps)
+        clock.advance(300)
+        binder.bind(body)
+        assertEquals(emptyList<Long>(), catchUps)
+        every { bond.owner(any()) } returns null
+        clock.advance(7)
+        binder.save(body)
+        assertEquals(listOf(5L, 7L), steps)
+    }
 
     @Test
     @Tag("R-SIM-10")

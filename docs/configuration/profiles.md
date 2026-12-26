@@ -72,11 +72,16 @@ On the animal thread fetch `services.animals().loaded(id)` immediately before
 The operation rejects stale profiles, missing or incompatible content, busy
 bodies and persistent-to-ephemeral changes. It preserves identity and ownership.
 `AnimalProfileChanged` reports a committed explicit transition once. Reload and
-restore do not send this event.
+restore do not send this event. A compatible reload keeps the running behavior
+state and invalidates pending commands, including queued console effects.
 
 Use the immutable `Animal.profile` for display. Recheck `control().allows` on
 the live ID before mutating state, especially after callbacks. `readData` is
 also available to cleanup code and does not imply permission to act.
+For effects such as birth, `reserveData` replaces an existing section before
+calling the delivery code. Return `false` on cancellation to restore the previous
+record while the animal remains loaded. A newer write by a listener takes priority.
+
 Register a synchronous veto with `profiles()?.restrict(...)` and close its
 registration on disable. Test `permits` at the location of the action. A veto
 can narrow access for spawn, profile changes, entry, flight, harm, edits,
