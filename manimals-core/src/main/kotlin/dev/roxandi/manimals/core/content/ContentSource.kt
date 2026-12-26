@@ -21,6 +21,7 @@ internal val CONTENT_CATEGORIES: List<String> =
         "tags",
         "lang",
         "profiles",
+        "populations",
     )
 
 /** Where a config file comes from. */

@@ -22,6 +22,7 @@ off the add-on classpath. Install the shaded MAnimals jar and the jar from
   call `getServer().getServicesManager().load(MAnimals.class)` and handle a null result.
   Use the returned handle for queries, spawning, [profile policies](../configuration/profiles.md)
   and optional services. Register Bukkit listeners with your own plugin. A consumer needs no module.
+  `api.populations()` exposes [ambient scopes, admission and flock membership](../configuration/populations.md).
   When `api.profiles()` is available, `AnimalProfiles.restrict` installs a synchronous veto.
   Close its handle on disable. Check `permits(profile, action, location)` on the location's
   owning thread before acting. A location check cannot grant a missing capability.

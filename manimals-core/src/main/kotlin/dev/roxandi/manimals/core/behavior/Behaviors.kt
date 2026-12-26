@@ -133,6 +133,8 @@ public class Behaviors(
             old.animal = animal
             old.species = species
             old.rebind(behavior)
+            flocks.remove(old)
+            flocks.index(old)
             return old
         }
         val brain = Brain(body, animal, species, behavior, clock, settings, placeholders, ::warn, tags, feeding, update)
@@ -142,6 +144,7 @@ public class Behaviors(
             effects.halt(body)
         }
         brains[body.uniqueId] = brain
+        flocks.index(brain)
         if (!brain.carrier) {
             brain.release =
                 effects.drive(body, { brain.awake && brain.movement != null }) {
@@ -160,6 +163,7 @@ public class Behaviors(
     /** Forgets the behavior of an animal; call it on its thread. */
     internal fun detach(brain: Brain) {
         if (!brains.remove(brain.body.uniqueId, brain)) return
+        flocks.remove(brain)
         brain.revision++
         brain.finishCommand(PetCommandExecution.FAILED_STALE)
         brain.coded.keys
@@ -174,6 +178,7 @@ public class Behaviors(
     ) {
         if (brain.awake == awake) return
         brain.awake = awake
+        if (awake) flocks.index(brain) else flocks.remove(brain)
         brain.revision++
         if (!awake) {
             brain.finishCommand(PetCommandExecution.FAILED_STALE)
@@ -189,6 +194,7 @@ public class Behaviors(
         full: Boolean = true,
     ) {
         if (!brain.awake || brains[brain.body.uniqueId] !== brain) return
+        flocks.index(brain)
         brain.fullDetail = full
         if (brain.carrier) applier.move(brain)
         if (brain.deciding || brain.decidedAt == clock.tick) return
