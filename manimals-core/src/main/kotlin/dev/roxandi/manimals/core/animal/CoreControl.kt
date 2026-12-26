@@ -231,7 +231,10 @@ internal class CoreControl(
         data: Map<String, String>,
         player: Player?,
     ) {
-        if (allows(animal, "products")) delivery?.produce(animal, product, data, player)
+        // Checkpoint settlement has already advanced the timer, even if dismissal is later vetoed.
+        val scheduled = player == null && product.every != null
+        val allowed = if (scheduled) super.allows(animal, "products") else allows(animal, "products")
+        if (allowed) delivery?.produce(animal, product, data, player)
     }
 
     private companion object {

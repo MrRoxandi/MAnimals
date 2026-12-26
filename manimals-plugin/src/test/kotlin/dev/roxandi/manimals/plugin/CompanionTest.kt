@@ -17,6 +17,7 @@ import dev.roxandi.manimals.core.animal.CompanionBodies
 import dev.roxandi.manimals.core.animal.GoalController
 import dev.roxandi.manimals.core.animal.Individual
 import dev.roxandi.manimals.core.animal.IndividualCodec
+import dev.roxandi.manimals.core.time.ServerGameClock
 import dev.roxandi.manimals.modules.BuiltinModules
 import dev.roxandi.manimals.modules.ownership.OwnershipModule
 import dev.roxandi.manimals.modules.products.ProductsModule
@@ -24,6 +25,7 @@ import org.bukkit.Location
 import org.bukkit.Material
 import org.bukkit.World
 import org.bukkit.entity.Entity
+import org.bukkit.entity.Item
 import org.bukkit.entity.Mob
 import org.bukkit.event.EventHandler
 import org.bukkit.event.Listener
@@ -351,13 +353,18 @@ class CompanionTest {
         val root = plugin.dataFolder
         root.resolve("profiles").mkdirs()
         root.resolve("profiles/farm.yml").writeText(
-            "capabilities: {behavior: true, taming: true, ownership: true, pet: true, needs: true, products: true}\n" +
+            "capabilities: {behavior: true, taming: true, ownership: true, pet: true, needs: true, " +
+                "simulation: true, products: true}\n" +
                 "policies: {max-active-per-owner: 1, summon: same-world-safe}",
         )
         root.resolve("species").mkdirs()
         root.resolve("species/producer.yml").writeText(
-            "body: {type: CAT, movement: ground}\nproducts:\n" +
-                "  milk: {item: minecraft:milk_bucket, tool: minecraft:bucket, cooldown: 5s, consume_tool: true}",
+            """
+            body: {type: CAT, movement: ground}
+            products:
+              milk: {item: minecraft:milk_bucket, tool: minecraft:bucket, cooldown: 5s, consume_tool: true}
+              egg: {item: minecraft:egg, every: 1s}
+            """.trimIndent(),
         )
         assertFalse(core.reload().failed)
         val species = NamespacedId.of("producer")
@@ -370,6 +377,40 @@ class CompanionTest {
     private fun collect(id: UUID) {
         val body = checkNotNull(core.control().body(checkNotNull(binder.loaded(id))))
         assertFalse(PlayerInteractEntityEvent(player, body).callEvent())
+    }
+
+    @Test
+    fun `late dismissal veto keeps the scheduled product from skipped ticks exactly once`() {
+        val id = producer()
+        val live = checkNotNull(binder.loaded(id))
+        val egg = checkNotNull(core.species().get(live.species)).products.getValue("egg")
+        val control = core.control()
+
+        fun eggs() =
+            world.entities
+                .filterIsInstance<Item>()
+                .map { it.itemStack }
+                .filter { it.type == Material.EGG }
+                .sumOf { it.amount }
+
+        (core.clock as ServerGameClock).advance(20)
+        assertEquals(0, eggs())
+        var checks = 0
+        core.profiles().restrict { _, action, _ ->
+            if (action == ProfileAction.CHANGE && ++checks == 2) {
+                collect(id)
+                control.produce(live, egg, emptyMap(), player)
+                false
+            } else {
+                true
+            }
+        }
+        assertEquals(CompanionOutcome.STALE, pets.dismiss(player, id).await().outcome)
+        assertEquals(1, eggs())
+        assertFalse(player.inventory.contains(Material.EGG))
+        assertEquals(Material.BUCKET, player.inventory.itemInMainHand.type)
+        control.save(live)
+        assertEquals(1, eggs())
     }
 
     @Test

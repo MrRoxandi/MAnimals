@@ -15,7 +15,7 @@ is also on by default. Disable it if you supply pets only through shops or staff
 | `pets` | List companion IDs, species and states. `/animals` also lists ordinary owned animals and their last known locations. |
 | `activate <id>` | Bring out a dismissed companion or one that has finished recovering. |
 | `recall <id>` | Move a loaded companion using the [whistle rules](ownership.md). |
-| `dismiss <id>` | Save a loaded companion and free its active slot. Remove passengers and leads first. Interactions and product collection pause until the save finishes. |
+| `dismiss <id>` | Save a loaded companion and free its active slot. Remove passengers and leads first. Player interactions and collection pause during the save. Scheduled products already due still drop. |
 | `adopt <id>` | Promote your loaded animal or adopt an eligible stray within six blocks. The animal keeps its ID, appearance and progress. |
 | `transfer <id> <player>` | Give a nearby active companion to an online player. Personal access grants are cleared. |
 | `grant <player> <species> <key> [profile]` | Staff with `manimals.admin.grant` can grant a dismissed companion. Use a unique key per grant. The default profile is `companion`. |
