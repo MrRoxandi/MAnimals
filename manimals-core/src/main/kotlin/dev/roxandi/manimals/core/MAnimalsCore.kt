@@ -304,7 +304,13 @@ public class MAnimalsCore(
             modules = { modules.all() },
             axes = axes,
             onTurn = { body, elapsed -> if (moduleFiles.enabled("stations")) stations.simulate(body, elapsed) },
-            onDeath = { body -> stations.forget(body.uniqueId) },
+            onUnbind = { body -> stations.forget(body.uniqueId) },
+            protectionTicks = { snapshot()?.behavior?.threatMemory ?: BehaviorSettings().threatMemory },
+            recorded = { id ->
+                val index = ownerIndexValue
+                val ownerSafe = index != null && index.available() && index.get(id) == null
+                !ownerSafe || pedigreeValue?.journal(id, 1)?.isEmpty() != true
+            },
             seasonOf = { body -> seasons()?.season(body.world)?.lowercase() },
         )
 
@@ -604,6 +610,7 @@ public class MAnimalsCore(
         ownerIndexValue = null
         storedValue = null
         val database = Database.open(settings, contentRoot, gameClock.tick, log) ?: return
+        database.onAnimalRecord = binder::recorded
         databaseValue = database
         pedigreeValue = SqlPedigree(database)
         ownerIndexValue = SqlOwnerIndex(database, log)
@@ -718,7 +725,7 @@ public class MAnimalsCore(
         breed: String?,
         genes: Map<String, Double>,
     ) = spawnerService
-        .spawnBody(species, location, breed, genes)
+        .spawnBody(species, location, breed, genes, cause = dev.roxandi.manimals.api.SpawnCause.COMMAND)
         .also { spawned ->
             if (spawned != null) {
                 val where = "${location.world?.name} ${location.x} ${location.y} ${location.z}"

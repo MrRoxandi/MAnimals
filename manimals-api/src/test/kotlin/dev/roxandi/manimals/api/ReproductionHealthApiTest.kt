@@ -161,6 +161,8 @@ class ReproductionHealthApiTest {
         assertNull(spawner.spawnProfile(HORSE, at, "unknown"))
         assertNull(spawner.spawnOffspringProfile(HORSE, at, offspring, "unknown"))
         assertNull(spawner.spawnOffspringProfile(HORSE, at, offspring, "legacy"))
+        assertNull(spawner.spawnOffspringIf(HORSE, at, offspring, "legacy") { true })
+        assertNull(spawner.spawnOffspringIf(HORSE, at, offspring, "legacy") { false })
         assertNull(control.body(animal))
         assertNull(control.stationAt(Location(null, 0.0, 0.0, 0.0)))
         assertFalse(control.inState(animal, "activity/rest"))

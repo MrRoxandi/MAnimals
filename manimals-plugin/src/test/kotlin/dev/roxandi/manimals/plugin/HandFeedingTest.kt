@@ -3,6 +3,8 @@ package dev.roxandi.manimals.plugin
 import dev.roxandi.manimals.adapter.inventory.AnimalCard
 import dev.roxandi.manimals.api.AccessRights
 import dev.roxandi.manimals.api.Animal
+import dev.roxandi.manimals.api.AnimalCommandAccepted
+import dev.roxandi.manimals.api.AnimalCommandCompleted
 import dev.roxandi.manimals.api.AnimalModule
 import dev.roxandi.manimals.api.AnimalProfileChanged
 import dev.roxandi.manimals.api.CosmeticEffects
@@ -325,6 +327,21 @@ class HandFeedingTest {
 
     @Test
     fun `companion threshold survives command delivery while only the farm receives simulation`() {
+        val events = mutableListOf<Pair<UUID, UUID?>>()
+        server.pluginManager.registerEvents(
+            object : Listener {
+                @EventHandler
+                fun accepted(event: AnimalCommandAccepted) {
+                    events += event.commandId to event.player
+                }
+
+                @EventHandler
+                fun completed(event: AnimalCommandCompleted) {
+                    events += event.commandId to event.player
+                }
+            },
+            plugin,
+        )
         profiles()
         val cat = NamespacedId.of("cat")
 
@@ -339,6 +356,8 @@ class HandFeedingTest {
         scheduler.performTicks(20)
         scheduler.waitAsyncTasksFinished()
         assertEquals(PetCommandExecution.EXECUTED, ticket.execution)
+        scheduler.performTicks(1)
+        assertEquals(List(2) { ticket.commandId to player.uniqueId }, events)
         assertEquals(setOf(farm.id), turns.map { it.animal.id }.toSet())
         assertTrue(core.control().needs(farm).isNotEmpty())
     }

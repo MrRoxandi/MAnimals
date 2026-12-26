@@ -21,6 +21,9 @@ public class Database private constructor(
 ) : AutoCloseable {
     private val exposed = ExposedDatabase.connect(source)
 
+    // Invalidate retirement checks that may have read before this owner or journal write was queued.
+    internal var onAnimalRecord: (UUID) -> Unit = {}
+
     /** For writer tasks that must observe transaction commit or failure. */
     internal fun <T> onWriter(block: JdbcTransaction.() -> T): T = transaction(exposed, statement = block)
 

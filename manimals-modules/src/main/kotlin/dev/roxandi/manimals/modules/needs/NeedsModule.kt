@@ -49,17 +49,23 @@ public class NeedsModule(
     @Volatile
     private var settings: NeedsSettings = NeedsSettings()
 
-    // The damage below one point of health waits here for the next turns; it is not saved with the animal. A dead
-    // animal is dropped in onForget.
+    // Fractional damage belongs to one active binding.
     private val pendingDamage = ConcurrentHashMap<UUID, Double>()
 
     // Which thresholds an animal already reported; nothing is stored, so after a restart an animal that is below a
     // threshold counts as already reported (R-NEED-08).
     private val statuses = ConcurrentHashMap<UUID, MutableMap<NamespacedId, NeedStatus>>()
 
-    override fun onForget(animal: Animal) {
+    override fun onForget(animal: Animal) = onDematerialize(animal)
+
+    override fun onDematerialize(animal: Animal) {
         pendingDamage.remove(animal.id)
         statuses.remove(animal.id)
+    }
+
+    override fun onDisable() {
+        pendingDamage.clear()
+        statuses.clear()
     }
 
     override fun onLoad(registries: Registries) {

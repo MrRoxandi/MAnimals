@@ -251,6 +251,54 @@ class ExternalModuleTest {
     }
 
     @Test
+    fun `only an active provider receives body lifecycle callbacks`() {
+        val animal =
+            object : Animal {
+                override val id = UUID(1, 2)
+                override val species = NamespacedId.of("cat")
+            }
+        val observer =
+            object : AnimalModule {
+                override val id = NamespacedId.of("test", "observer")
+
+                override fun onMaterialize(animal: Animal) {
+                    calls += "bind ${animal.id}"
+                }
+
+                override fun onCheckpoint(animal: Animal) {
+                    calls += "save ${animal.id}"
+                }
+
+                override fun onDematerialize(animal: Animal) {
+                    calls += "unbind ${animal.id}"
+                }
+
+                override fun onRetire(animal: Animal) {
+                    calls += "retire ${animal.id}"
+                }
+            }
+        val plugin = addon("Observer") { it.register(observer) }
+        manager.enablePlugin(host)
+        val module = checkNotNull(host.core.modules.get(observer.id))
+
+        fun cycle() {
+            module.onMaterialize(animal)
+            module.onCheckpoint(animal)
+            module.onDematerialize(animal)
+            module.onRetire(animal)
+        }
+        cycle()
+        assertTrue(calls.isEmpty())
+        manager.enablePlugin(plugin)
+        cycle()
+        val expected = listOf("bind", "save", "unbind", "retire").map { "$it ${animal.id}" }
+        assertEquals(expected, calls)
+        manager.disablePlugin(plugin)
+        cycle()
+        assertEquals(expected, calls)
+    }
+
+    @Test
     fun `the dependent waits for its provider even when its plugin enables first`() {
         val child = addon("Child") { it.register(module("child", "parent")) }
         val parent = addon("Parent") { it.register(module("parent")) }

@@ -78,7 +78,9 @@ public class TamingModule(
         breaking.clear()
     }
 
-    override fun onForget(animal: Animal) = breaking.forget(animal.id)
+    override fun onForget(animal: Animal) = onDematerialize(animal)
+
+    override fun onDematerialize(animal: Animal) = breaking.forget(animal.id)
 
     @EventHandler
     public fun left(event: PlayerQuitEvent) = breaking.quit(event.player.uniqueId)

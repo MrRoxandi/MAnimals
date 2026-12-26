@@ -41,7 +41,7 @@ internal class ExternalModules(
                 module.owner.attempt("loading ${module.id}") {
                     val missing = module.requires.filter { it !in loaded && core.modules.get(it) == null }
                     require(missing.isEmpty()) { "Missing dependencies: $missing" }
-                    module.load()?.let { core.registries.behaviorStates.register(it) }
+                    module.stateType?.let { core.registries.behaviorStates.register(it) }
                     core.modules.register(module)
                     loaded[module.id] = module
                 }
@@ -130,11 +130,27 @@ internal class ExternalModule(
         item: ItemStack,
     ) = dispatch { delegate.onInteract(animal, player, item) } ?: false
 
+    override fun onMaterialize(animal: Animal) {
+        dispatch { delegate.onMaterialize(animal) }
+    }
+
+    override fun onCheckpoint(animal: Animal) {
+        dispatch { delegate.onCheckpoint(animal) }
+    }
+
+    override fun onDematerialize(animal: Animal) {
+        dispatch { delegate.onDematerialize(animal) }
+    }
+
+    override fun onRetire(animal: Animal) {
+        dispatch { delegate.onRetire(animal) }
+    }
+
     override fun onForget(animal: Animal) {
         dispatch { delegate.onForget(animal) }
     }
 
-    fun load(): BehaviorStateType? {
+    val stateType: BehaviorStateType? by lazy {
         // Stage only this module's state. A failed hook cannot leave global types or decorators behind.
         val states = SimpleRegistry<BehaviorStateType>("external behavior state")
         val frozen = CoreRegistries().apply { freeze() }
@@ -148,10 +164,10 @@ internal class ExternalModule(
             states.freeze()
         }
         val types = states.all()
-        if (types.isEmpty()) return null
+        if (types.isEmpty()) return@lazy null
         val type = types.single()
         require(type.id == id) { "State ${type.id} must match module $id" }
-        return object : BehaviorStateType {
+        object : BehaviorStateType {
             override val id = this@ExternalModule.id
             override val parameterChoices =
                 java.util.Map.copyOf(

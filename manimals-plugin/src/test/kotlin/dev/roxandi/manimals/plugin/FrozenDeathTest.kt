@@ -5,6 +5,8 @@ import dev.roxandi.manimals.api.ModuleDataCodec
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.OwnerRead
 import dev.roxandi.manimals.api.OwnerStatus
+import dev.roxandi.manimals.api.ProductSpec
+import dev.roxandi.manimals.api.providers.ItemRef
 import dev.roxandi.manimals.core.MAnimalsCore
 import dev.roxandi.manimals.core.animal.AnimalBinder
 import dev.roxandi.manimals.core.animal.GoalController
@@ -12,6 +14,7 @@ import dev.roxandi.manimals.core.animal.Individual
 import dev.roxandi.manimals.core.animal.IndividualCodec
 import dev.roxandi.manimals.modules.BuiltinModules
 import dev.roxandi.manimals.modules.ownership.OwnershipModule
+import dev.roxandi.manimals.modules.products.ProductsModule
 import org.bukkit.Material
 import org.bukkit.NamespacedKey
 import org.bukkit.damage.DamageSource
@@ -89,6 +92,54 @@ class FrozenDeathTest {
         val upgraded = checkNotNull(holder.get(key, PersistentDataType.TAG_CONTAINER))
         assertEquals(10, upgraded.get(version, PersistentDataType.INTEGER))
         assertEquals("legacy", upgraded.get(profile, PersistentDataType.STRING))
+    }
+
+    @Test
+    fun `the transfer snapshot includes the current product cooldown before removal`() {
+        start(OwnershipModule(core, plugin))
+        val world = server.addSimpleWorld("farm")
+        val body = world.spawnEntity(world.spawnLocation, EntityType.HORSE)
+        val binder = core.animals() as AnimalBinder
+        val pony = Individual(UUID(0, 4), NamespacedId.of("farm", "pony"), null, 2, emptyMap())
+        val codec = IndividualCodec()
+        codec.write(body.persistentDataContainer, pony)
+        binder.bind(body)
+        val products = core.modules().get(NamespacedId.of("products")) as ProductsModule
+        val spec = ProductSpec("milk", ItemRef("minecraft", "milk_bucket"), cooldown = 100)
+        assertTrue(products.act(pony, spec) != null)
+        core.control().save(pony)
+        val copy = checkNotNull(codec.read(body.persistentDataContainer))
+        binder.release(body)
+        val target = world.spawnEntity(world.spawnLocation, EntityType.HORSE)
+        codec.write(target.persistentDataContainer, copy)
+        binder.bind(target)
+        assertEquals(pony.id, binder.loaded(pony.id)?.id)
+        assertNull(products.act(pony, spec))
+    }
+
+    @Test
+    fun `a freeze followed by unload checkpoints a partial product cooldown`() {
+        start(OwnershipModule(core, plugin))
+        val world = server.addSimpleWorld("farm")
+        val body = world.spawnEntity(world.spawnLocation, EntityType.HORSE)
+        val binder = core.animals() as AnimalBinder
+        val pony = Individual(UUID(0, 3), NamespacedId.of("farm", "pony"), null, 2, emptyMap())
+        IndividualCodec().write(body.persistentDataContainer, pony)
+        binder.bind(body)
+        val products = core.modules().get(NamespacedId.of("products")) as ProductsModule
+        val spec = ProductSpec("milk", ItemRef("minecraft", "milk_bucket"), cooldown = 100)
+        assertTrue(products.act(pony, spec) != null)
+        val file = plugin.dataFolder.resolve("packs/farm/species/pony.yml")
+        val source = file.readText()
+        file.delete()
+        assertFalse(core.reload().failed)
+        assertNull(binder.loaded(pony.id))
+        binder.release(body)
+        file.writeText(source)
+        assertFalse(core.reload().failed)
+        binder.bind(body)
+        assertTrue(NamespacedId.of("products") in checkNotNull(binder.loaded(pony.id)).sections)
+        assertNull(products.act(pony, spec))
     }
 
     @Test

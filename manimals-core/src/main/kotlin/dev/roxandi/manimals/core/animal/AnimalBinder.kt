@@ -1,28 +1,36 @@
 package dev.roxandi.manimals.core.animal
 
 import dev.roxandi.manimals.api.Animal
+import dev.roxandi.manimals.api.AnimalDematerialized
 import dev.roxandi.manimals.api.AnimalLifecycle
+import dev.roxandi.manimals.api.AnimalMaterialized
 import dev.roxandi.manimals.api.AnimalModule
 import dev.roxandi.manimals.api.AnimalProfile
 import dev.roxandi.manimals.api.AnimalProfileChanged
 import dev.roxandi.manimals.api.AnimalProfiles
+import dev.roxandi.manimals.api.AnimalRetired
 import dev.roxandi.manimals.api.Animals
 import dev.roxandi.manimals.api.BodySpec
 import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.DamagePolicy
+import dev.roxandi.manimals.api.DematerializationCause
 import dev.roxandi.manimals.api.ForagePolicy
 import dev.roxandi.manimals.api.Lod
 import dev.roxandi.manimals.api.LodPolicy
+import dev.roxandi.manimals.api.MaterializationCause
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.OwnerStatus
 import dev.roxandi.manimals.api.OwnershipLifecycle
 import dev.roxandi.manimals.api.ProfileAction
 import dev.roxandi.manimals.api.RegionRestriction
+import dev.roxandi.manimals.api.RetirementCause
+import dev.roxandi.manimals.api.RetirementResult
 import dev.roxandi.manimals.api.Riding
 import dev.roxandi.manimals.api.SimulationTurn
 import dev.roxandi.manimals.api.Species
 import dev.roxandi.manimals.api.Taming
 import dev.roxandi.manimals.api.providers.ModelTracker
+import dev.roxandi.manimals.core.behavior.BehaviorSettings
 import dev.roxandi.manimals.core.behavior.Behaviors
 import dev.roxandi.manimals.core.behavior.Brain
 import dev.roxandi.manimals.core.behavior.local
@@ -44,10 +52,15 @@ import dev.roxandi.manimals.engine.time.GameClock
 import org.bukkit.Location
 import org.bukkit.entity.Entity
 import org.bukkit.entity.Mob
+import org.bukkit.entity.Tameable
+import org.bukkit.inventory.InventoryHolder
 import java.util.UUID
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CompletionStage
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.hypot
 
 private const val NANOS_PER_MILLI = 1_000_000.0
@@ -90,7 +103,15 @@ private class LiveAnimal(
     var born = data.seenAt == null
 
     // Death is synchronous inside damage(), but removal from the world can come later.
+    @Volatile
     var finished = false
+
+    @Volatile
+    var materialized = false
+    var death = false
+    var saving: NamespacedId? = null
+    var protectedUntil = Long.MIN_VALUE
+    val retirement = AtomicReference<CompletableFuture<RetirementResult>?>()
     var turnFailed = false
 
     /** The level of detail from the last look at the players near the animal (R-SIM-01…03). */
@@ -263,6 +284,196 @@ private class LiveAnimal(
     }
 }
 
+private fun LiveAnimal.protected(now: Long): Boolean {
+    val mob = body as? Mob ?: return true
+    val persistent = data.profile.lifecycle != AnimalLifecycle.EPHEMERAL || data.sections.isNotEmpty()
+    val claimed = mob.customName() != null || mob.isLeashed || (mob as? Tameable)?.isTamed == true
+    val busy = !canChange(data.profile) || mob.noDamageTicks > 0 || now < protectedUntil
+    val cargo = mob is InventoryHolder && mob.inventory.contents.any { it != null && !it.type.isAir }
+    return persistent || claimed || busy || cargo
+}
+
+private fun LiveAnimal.cancelRetirement(result: RetirementResult = RetirementResult.UNAVAILABLE) {
+    retirement.getAndSet(null)?.complete(result)
+}
+
+private class Retirements(
+    private val scheduler: AnimalScheduler,
+    private val recorded: (UUID) -> Boolean,
+    private val commit: (LiveAnimal) -> RetirementResult,
+) {
+    fun request(
+        id: UUID,
+        animal: LiveAnimal,
+    ): CompletionStage<RetirementResult> {
+        val result = CompletableFuture<RetirementResult>()
+        if (!animal.retirement.compareAndSet(null, result)) {
+            return CompletableFuture.completedStage(RetirementResult.PROTECTED)
+        }
+        if (animal.finished || !animal.materialized) {
+            animal.cancelRetirement()
+        } else {
+            runCatching { scheduler.runAsync { check(id, animal, result) } }.onFailure { animal.cancelRetirement() }
+        }
+        return result.minimalCompletionStage()
+    }
+
+    private fun check(
+        id: UUID,
+        animal: LiveAnimal,
+        result: CompletableFuture<RetirementResult>,
+    ) {
+        runCatching {
+            if (recorded(id)) {
+                if (animal.retirement.compareAndSet(result, null)) result.complete(RetirementResult.PROTECTED)
+            } else {
+                scheduler.runOnEntity(animal.body) {
+                    if (!animal.retirement.compareAndSet(result, null)) return@runOnEntity
+                    runCatching { commit(animal) }.fold(result::complete, result::completeExceptionally)
+                }
+            }
+        }.onFailure {
+            if (animal.retirement.compareAndSet(result, null)) result.complete(RetirementResult.UNAVAILABLE)
+        }
+    }
+}
+
+private typealias LoadedModules = () -> List<AnimalModule>
+
+private class BodyLifecycle(
+    private val modules: LoadedModules,
+    private val codec: IndividualCodec,
+    private val onUnbind: (Entity) -> Unit,
+    private val log: (String) -> Unit,
+    private val behaviors: Behaviors?,
+    private val appearance: Appearance,
+) {
+    val live = ConcurrentHashMap<UUID, LiveAnimal>()
+    val byId = ConcurrentHashMap<UUID, LiveAnimal>()
+    val changes = ConcurrentLinkedQueue<UUID>()
+
+    fun register(animal: LiveAnimal): LiveAnimal? {
+        val id = animal.data.id
+        if (byId.putIfAbsent(id, animal) != null) return null
+        val accepted = live.putIfAbsent(animal.body.uniqueId, animal) == null
+        if (!accepted) byId.remove(id, animal)
+        return animal.takeIf { accepted }
+    }
+
+    fun remove(animal: LiveAnimal) {
+        val key = animal.body.uniqueId
+        live.remove(key, animal)
+        byId.remove(animal.data.id, animal)
+        changes.add(key)
+        animal.cancelRetirement()
+    }
+
+    fun release(
+        animal: LiveAnimal,
+        cause: DematerializationCause,
+    ) {
+        val id = animal.data.id
+        animal.finished = true
+        closing(id, "detach behavior") { animal.detach(behaviors) }
+        closing(id, "strip model") { appearance.strip(animal.body) }
+        dematerialize(animal, cause)
+        if (byId[id] === animal) {
+            val ownership = modules().firstNotNullOfOrNull { it as? OwnershipLifecycle }
+            closing(id, "detach ownership") { ownership?.detached(id, OwnerStatus.UNLOADED) }
+        }
+        remove(animal)
+    }
+
+    fun death(
+        animal: LiveAnimal,
+        tick: Long,
+    ) {
+        val id = animal.data.id
+        closing(id, "detach behavior") { animal.detach(behaviors) }
+        val data = animal.at(tick)
+        dematerialize(animal, DematerializationCause.DEATH)
+        modules().forEach { module -> closing(id, "notify ${module.id} of death") { module.onForget(data) } }
+        // A corpse can remain in the world after the event. Never rebind its old bags or owner.
+        animal.body.clearIndividual()
+        remove(animal)
+    }
+
+    @Suppress("TooGenericExceptionCaught")
+    fun retire(animal: LiveAnimal) {
+        val data = animal.data
+        val body = animal.body
+        animal.finished = true
+        try {
+            body.remove()
+        } catch (failure: RuntimeException) {
+            animal.finished = false
+            throw failure
+        }
+        body.clearIndividual()
+        release(animal, DematerializationCause.RETIRE)
+        modules().forEach { module -> closing(data.id, "retire ${module.id}") { module.onRetire(data) } }
+        AnimalRetired(data.id, body.uniqueId, data.species, data.profile.id, RetirementCause.EXPLICIT).callEvent()
+    }
+
+    fun materialize(
+        animal: LiveAnimal,
+        cause: MaterializationCause,
+    ) {
+        if (animal.finished || animal.materialized || animal.since == null) return
+        animal.materialized = true
+        val data = animal.data
+        modules().forEach { module ->
+            closing(data.id, "bind ${module.id}") { module.onMaterialize(data) }
+        }
+        AnimalMaterialized(data.id, animal.body.uniqueId, data.species, data.profile.id, cause).callEvent()
+    }
+
+    fun dematerialize(
+        animal: LiveAnimal,
+        cause: DematerializationCause,
+    ) {
+        if (!animal.materialized) return
+        animal.materialized = false
+        animal.cancelRetirement()
+        val data = animal.data
+        modules().forEach { module ->
+            closing(data.id, "unbind ${module.id}") { module.onDematerialize(data) }
+        }
+        closing(data.id, "drop body state") { onUnbind(animal.body) }
+        AnimalDematerialized(data.id, animal.body.uniqueId, data.species, data.profile.id, cause).callEvent()
+    }
+
+    fun save(
+        animal: LiveAnimal,
+        tick: Long,
+    ) {
+        if (animal.finished || animal.since == null || animal.saving != null) return
+        try {
+            modules().forEach { module ->
+                animal.saving = module.id
+                closing(animal.data.id, "checkpoint ${module.id}") { module.onCheckpoint(animal.data) }
+            }
+        } finally {
+            animal.saving = null
+        }
+        animal.save(codec, tick)
+    }
+
+    // One failing hook must not interrupt the remaining cleanup.
+    @Suppress("TooGenericExceptionCaught")
+    inline fun closing(
+        id: UUID,
+        action: String,
+        task: () -> Unit,
+    ) {
+        try {
+            task()
+        } catch (failure: RuntimeException) {
+            log("MAnimals: could not $action for $id: $failure")
+        }
+    }
+}
+
 /** Resolve the current content on the region thread, including after callbacks. */
 private class ActiveProfiles(
     private val reader: AnimalReader,
@@ -393,26 +604,28 @@ public class AnimalBinder(
     private val axes: () -> Collection<String> = { Personality.AXES },
     /** R-STN-03: the dirt that a turn of an animal adds to the home station near it. */
     private val onTurn: (Entity, Long) -> Unit = { _, _ -> },
-    /** An animal died: whatever the core keeps for its body is dropped. */
-    private val onDeath: (Entity) -> Unit = {},
+    /** Drop transient state associated with the body. */
+    onUnbind: (Entity) -> Unit = {},
     /** The season of the world of an animal, one of `Seasons.ALL`; null without a `SeasonProvider` (R-BRG-02). */
     private val seasonOf: (Entity) -> String? = { null },
     private val nanos: NanoClock = SystemNanoClock(),
     private val enabled: (String) -> Boolean = { true },
     private val storing: (UUID) -> Boolean = { false },
     profiles: () -> Map<String, AnimalProfile> = { mapOf("legacy" to AnimalProfile.LEGACY) },
+    private val protectionTicks: () -> Long = { BehaviorSettings().threatMemory },
+    recorded: (UUID) -> Boolean = { false },
 ) : Animals {
-    private val live = ConcurrentHashMap<UUID, LiveAnimal>()
-
-    // The loaded animals by the id of the animal, which module services use to change its data.
-    private val byId = ConcurrentHashMap<UUID, LiveAnimal>()
+    private val lifecycle = BodyLifecycle(modules, codec, onUnbind, log, behaviors, appearance)
+    private val live = lifecycle.live
+    private val byId = lifecycle.byId
 
     private val queue = TickQueue<UUID>(nanos::nanos)
 
     // Region events publish membership changes. Only the tick thread mutates the ordered queue.
-    private val changes = ConcurrentLinkedQueue<UUID>()
+    private val changes = lifecycle.changes
 
     private val reader = AnimalReader(species, codec, log, profiles)
+    private val retirements = Retirements(scheduler, recorded, ::retire)
     private val active = ActiveProfiles(reader, species, ::owned, storing, ::transition)
     internal val policies: AnimalProfiles get() = active
 
@@ -429,13 +642,13 @@ public class AnimalBinder(
         live: LiveAnimal,
         next: AnimalProfile,
     ) {
-        live.save(codec, clock.tick)
+        lifecycle.save(live, clock.tick)
         live.deactivate(next, modules)
         live.detach(behaviors)
         live.data = live.data.copy(profile = next)
         live.simulatedAt = clock.tick
         apply(live)
-        live.save(codec, clock.tick)
+        lifecycle.save(live, clock.tick)
         ownership()?.bound(live.data)
     }
 
@@ -459,7 +672,7 @@ public class AnimalBinder(
     }
 
     override fun loaded(id: UUID): Individual? {
-        val animal = owned(id)?.takeIf { it.since != null } ?: return null
+        val animal = owned(id)?.takeIf { it.since != null && !it.finished } ?: return null
         val data = animal.at(clock.tick)
         return reader.spec(data)?.let { data.view(it) }
     }
@@ -476,6 +689,29 @@ public class AnimalBinder(
     /** Starts keeping the animal of [entity], if it is one. Call it on the thread of the entity. */
     public fun bind(entity: Entity) {
         if (find(entity) == null) track(entity)
+    }
+
+    internal fun protect(entity: Entity) {
+        val animal = find(entity) ?: return
+        animal.protectedUntil = serverTick + protectionTicks().coerceAtLeast(1)
+    }
+
+    internal fun recorded(id: UUID) {
+        byId[id]?.cancelRetirement(RetirementResult.PROTECTED)
+    }
+
+    override fun retire(id: UUID): CompletionStage<RetirementResult> =
+        byId[id]?.let { retirements.request(id, it) } ?: CompletableFuture.completedStage(RetirementResult.UNAVAILABLE)
+
+    @Suppress("ReturnCount")
+    private fun retire(animal: LiveAnimal): RetirementResult {
+        val data = animal.data
+        if (owned(data.id) !== animal || current(data) == null || reader.spec(data) == null) {
+            return RetirementResult.UNAVAILABLE
+        }
+        if (!animal.materialized || storing(data.id) || animal.protected(serverTick)) return RetirementResult.PROTECTED
+        lifecycle.retire(animal)
+        return RetirementResult.RETIRED
     }
 
     /** Saves the animal of [entity] now. Call it on the thread of the entity. */
@@ -497,7 +733,7 @@ public class AnimalBinder(
                 log("MAnimals: final turn failed for ${animal.data.id}: $failure")
             }
         }
-        animal.save(codec, now)
+        lifecycle.save(animal, now)
     }
 
     /** Read a frozen or as yet unbound body without running catch-up during a cancellable event. */
@@ -526,18 +762,11 @@ public class AnimalBinder(
         if (animal.finished || animal.data.id != id || byId[id] !== animal) return
         // Claim before calling listeners: they may trigger another death, and still need access to module data.
         animal.finished = true
+        animal.death = true
         try {
             publish()
         } finally {
-            animal.brain?.let { closing(id, "detach behavior") { behaviors?.detach(it) } }
-            val data = animal.at(clock.tick)
-            modules().forEach { module -> closing(id, "notify ${module.id} of death") { module.onForget(data) } }
-            // A corpse can remain in the world after the event. Never rebind its old bags or owner.
-            entity.clearIndividual()
-            live.remove(entity.uniqueId, animal)
-            byId.remove(id, animal)
-            changes.add(entity.uniqueId)
-            onDeath(entity)
+            lifecycle.death(animal, clock.tick)
         }
     }
 
@@ -546,65 +775,38 @@ public class AnimalBinder(
         id: UUID,
     ): LiveAnimal? {
         val data = reader.read(entity)?.takeIf { it.id == id } ?: return null
-        val animal = LiveAnimal(entity, data, clock.tick, serverTick)
-        return when {
-            byId.putIfAbsent(id, animal) != null -> {
-                null
-            }
-
-            live.putIfAbsent(entity.uniqueId, animal) == null -> {
-                animal
-            }
-
-            else -> {
-                byId.remove(id, animal)
-                null
-            }
-        }
+        return lifecycle.register(LiveAnimal(entity, data, clock.tick, serverTick))
     }
 
     /** Saves the animal of [entity] and forgets it. Call it on the thread of the entity. */
-    public fun release(entity: Entity) {
+    public fun release(entity: Entity) = release(entity, DematerializationCause.UNLOAD)
+
+    internal fun release(
+        entity: Entity,
+        cause: DematerializationCause,
+    ) {
         val animal = find(entity) ?: return
         checkpoint(animal)
         if (animal.finished) return
-        animal.finished = true
-        animal.brain?.let { behaviors?.detach(it) }
-        live.remove(entity.uniqueId, animal)
-        if (byId.remove(animal.data.id, animal)) ownership()?.detached(animal.data.id, OwnerStatus.UNLOADED)
-        changes.add(entity.uniqueId)
+        lifecycle.release(animal, cause)
     }
 
     /** Folia grants the shutdown thread ownership after region ticks halt. A live plugin disable may not. */
     public fun releaseAll() {
         live.forEach { (id, animal) ->
             if (scheduler.owns(animal.body)) {
-                closing(id, "save") { checkpoint(animal) }
-                closing(id, "detach behavior") { animal.brain?.let { behaviors?.detach(it) } }
-                closing(id, "strip model") { appearance.strip(animal.body) }
+                lifecycle.closing(id, "release") { release(animal.body, DematerializationCause.SHUTDOWN) }
             } else {
                 log("MAnimals: no shutdown ownership for $id; retaining its last persisted checkpoint")
             }
+            animal.finished = true
+            animal.cancelRetirement()
         }
         live.clear()
         byId.clear()
         changes.clear()
         queue.clear()
         active.clear()
-    }
-
-    // One failing hook must not interrupt the remaining cleanup.
-    @Suppress("TooGenericExceptionCaught")
-    private inline fun closing(
-        id: UUID,
-        action: String,
-        task: () -> Unit,
-    ) {
-        try {
-            task()
-        } catch (failure: RuntimeException) {
-            log("MAnimals: could not $action for $id: $failure")
-        }
     }
 
     /** How many animals are kept at each level of detail; `/ma debug lod` shows them. */
@@ -621,6 +823,7 @@ public class AnimalBinder(
                 apply(animal)
                 val changed = previous?.allows("ownership") != animal.data.profile.allows("ownership")
                 if (changed && animal.since != null) ownership()?.bound(animal.data)
+                lifecycle.materialize(animal, MaterializationCause.THAW)
             }
         }
     }
@@ -710,7 +913,7 @@ public class AnimalBinder(
         val started = nanos.nanos()
         try {
             work(animal, now, settings)
-            if (flush) animal.save(codec, animal.simulatedAt)
+            if (flush) lifecycle.save(animal, animal.simulatedAt)
             animal.turnFailed = false
         } catch (failure: RuntimeException) {
             if (!animal.turnFailed) log("MAnimals: turn failed for ${animal.data.id}: $failure")
@@ -883,18 +1086,19 @@ public class AnimalBinder(
 
     private fun ownership(): OwnershipLifecycle? = modules().firstNotNullOfOrNull { it as? OwnershipLifecycle }
 
+    @Suppress("ReturnCount")
     private fun track(entity: Entity): LiveAnimal? {
         val raw = reader.read(entity) ?: return null
         val data = raw.copy(profile = reader.profile(raw.profile.id, raw.species) ?: raw.profile)
-        val animal = LiveAnimal(entity, data, clock.tick, serverTick)
-        live[entity.uniqueId] = animal
-        byId[data.id] = animal
+        val animal = lifecycle.register(LiveAnimal(entity, data, clock.tick, serverTick)) ?: return null
         changes.add(entity.uniqueId)
         val events = catchUp(animal)
         return animal.takeUnless { it.finished }?.also {
             apply(it)
             if (it.since != null) ownership()?.bound(it.data)
             it.brain?.inbox?.addAll(events)
+            val cause = if (raw.seenAt == null) MaterializationCause.SPAWN else MaterializationCause.RESTORE
+            lifecycle.materialize(it, cause)
         }
     }
 
@@ -955,8 +1159,11 @@ public class AnimalBinder(
 
     internal fun individualOf(animal: Animal): Individual? = owned(animal.id)?.data
 
-    // Confirmed death handlers drain serialized cargo even if the body is frozen.
-    internal fun finishing(animal: Animal): Boolean = owned(animal.id)?.finished == true
+    // A module may checkpoint its own section even during freeze. Confirmed death also drains dormant cargo.
+    internal fun finishing(
+        animal: Animal,
+        section: NamespacedId,
+    ): Boolean = owned(animal.id)?.let { it.death || it.saving == section } == true
 
     /** The needs of the loaded [animal] as they are now; the copy a module holds may be a turn old. */
     internal fun needsOf(animal: Animal): Map<NamespacedId, Double> =
@@ -998,11 +1205,12 @@ public class AnimalBinder(
         val spec = reader.spec(animal.data)
         if (spec == null) {
             animal.deactivate(null, modules)
-            animal.save(codec, clock.tick)
+            lifecycle.save(animal, clock.tick)
             if (animal.since != null) ownership()?.detached(animal.data.id, OwnerStatus.UNKNOWN)
             animal.since = null
             animal.detach(behaviors)
             appearance.strip(animal.body)
+            lifecycle.dematerialize(animal, DematerializationCause.FREEZE)
             return
         }
         if (animal.since == null) {
@@ -1013,7 +1221,7 @@ public class AnimalBinder(
         val previous = animal.data.profile
         if (previous.capabilities != policy.capabilities || previous.forage != policy.forage) {
             animal.deactivate(policy, modules)
-            animal.save(codec, clock.tick)
+            lifecycle.save(animal, clock.tick)
             animal.detach(behaviors)
             animal.simulatedAt = clock.tick
         }
@@ -1031,7 +1239,7 @@ public class AnimalBinder(
             animal.data = grown
             animal.brain?.animal = animal.at(clock.tick).view(spec)
             // Saved at once: later bounds must not change what was rolled.
-            animal.save(codec, animal.simulatedAt)
+            lifecycle.save(animal, animal.simulatedAt)
         }
     }
 

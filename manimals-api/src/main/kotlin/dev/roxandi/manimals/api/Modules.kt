@@ -190,6 +190,14 @@ public interface AnimalControl {
         valid: () -> Boolean,
     ): PetCommandResult = PetCommandResult.Rejected(PetCommandFailure.UNAVAILABLE)
 
+    /** As [enqueuePetCommand], retaining the authorizing player ID for command observations. */
+    public fun enqueuePetCommandFrom(
+        animal: Animal,
+        name: String,
+        player: java.util.UUID,
+        valid: () -> Boolean,
+    ): PetCommandResult = enqueuePetCommand(animal, name, valid)
+
     /** Hurts [animal] by [amount] health points; [cause] is the reason, such as `starvation` (R-NEED-03). */
     public fun damage(
         animal: Animal,

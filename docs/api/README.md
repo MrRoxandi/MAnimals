@@ -60,7 +60,10 @@ dependencies:
    A successful reload supplies a new `ContentSnapshot` to `onReload`.
    For regular and catch-up turns use `onSimulate`; `elapsed` is in game ticks. Keep live
    entity access on the owning thread. Recheck `control().allows` before acting from your
-   own listeners. Use `Animal.id` for identity and `onForget` for permanent cleanup.
+   own listeners. Use `Animal.id` for identity. Release body caches in `onDematerialize`.
+   Reserve `onForget` for confirmed death. See [animal lifecycle](lifecycle.md) for events
+   and retirement. Hooks run only while the module is active. Initialize caches lazily for
+   animals already loaded when your plugin enables.
 5. Release resources in `onDisable`, including after a partial enable. Stopping a plugin
    stops its modules and their dependents. Registry entries and compiled policies remain
    fixed; inactive modules receive no further turns. Restart to install, remove or re-enable

@@ -155,7 +155,9 @@ public class RidingModule(
         loads.clear()
     }
 
-    override fun onForget(animal: Animal) {
+    override fun onForget(animal: Animal) = onDematerialize(animal)
+
+    override fun onDematerialize(animal: Animal) {
         rides.remove(animal.id)?.let { ride ->
             ride.seated.forEach {
                 mounts.remove(it)

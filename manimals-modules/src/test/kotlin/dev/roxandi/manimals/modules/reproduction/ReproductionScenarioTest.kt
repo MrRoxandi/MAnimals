@@ -5,6 +5,8 @@ import dev.roxandi.manimals.api.Animal
 import dev.roxandi.manimals.api.AnimalBirthEvent
 import dev.roxandi.manimals.api.AnimalControl
 import dev.roxandi.manimals.api.AnimalProfile
+import dev.roxandi.manimals.api.AnimalSpawnRequest
+import dev.roxandi.manimals.api.AnimalSpawned
 import dev.roxandi.manimals.api.Animals
 import dev.roxandi.manimals.api.BodySpec
 import dev.roxandi.manimals.api.CardSettings
@@ -32,6 +34,7 @@ import dev.roxandi.manimals.api.providers.ItemRef
 import dev.roxandi.manimals.api.providers.ProtectionFlags
 import dev.roxandi.manimals.api.providers.ProtectionProvider
 import dev.roxandi.manimals.api.providers.SeasonProvider
+import dev.roxandi.manimals.core.animal.CoreSpawner
 import dev.roxandi.manimals.core.animal.Individual
 import dev.roxandi.manimals.core.animal.IndividualCodec
 import dev.roxandi.manimals.core.registry.CoreRegistries
@@ -76,6 +79,24 @@ private class QuietItem(
 }
 
 private class QuietWorld : org.mockbukkit.mockbukkit.world.WorldMock() {
+    override fun <T : Entity> spawn(
+        location: Location,
+        clazz: Class<T>,
+        function: java.util.function.Consumer<in T>?,
+        reason: org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason,
+    ): T {
+        val server = checkNotNull(MockBukkit.getMock())
+        val body =
+            object : HorseMock(server, UUID.randomUUID()) {
+                override fun setRemoveWhenFarAway(remove: Boolean) = Unit
+            }
+        body.location = location
+        val entity = clazz.cast(body)
+        function?.accept(entity)
+        server.registerEntity(body)
+        return entity
+    }
+
     override fun dropItem(
         location: Location,
         item: org.bukkit.inventory.ItemStack,
@@ -200,7 +221,9 @@ private class Rig :
 
     override fun animals(): Animals = this
 
-    override fun spawner(): Spawner = this
+    var actual: Spawner? = null
+
+    override fun spawner(): Spawner = actual ?: this
 
     override fun genetics(): Genetics? = if (noGenetics) null else this
 
@@ -230,7 +253,7 @@ private class Rig :
         mother: Animal,
         father: Animal,
         seed: Long,
-    ) = Offspring(emptyMap(), setOf("calm"), emptyMap())
+    ) = Offspring(emptyMap(), if (actual == null) setOf("calm") else emptySet(), emptyMap())
 
     override fun offspring(
         species: NamespacedId,
@@ -532,6 +555,52 @@ private class Veto : org.bukkit.event.Listener {
 }
 
 class ReproductionBranchesTest {
+    @Test
+    fun `spawn callbacks may revoke the dam before or after delivery without a duplicate foal`() {
+        val rig = Rig()
+        val (dam, sire) = pair(rig)
+        val module = rig.module()
+        val codec = IndividualCodec()
+        rig.actual = CoreSpawner(rig, codec, SeededRandom(1)) {}
+        module.breed(dam, sire) { assertTrue(it) }
+        val original = rig.data[DAM]
+        rig.now = 60
+        val turn = SimulationTurn(dam, Lod.FULL, 1)
+        val children = mutableListOf<UUID>()
+        var requests = 0
+        val listener =
+            object : org.bukkit.event.Listener {
+                @org.bukkit.event.EventHandler
+                fun before(event: AnimalSpawnRequest) {
+                    if (event.spawn.species != HORSE) return
+                    if (++requests == 1) rig.damPolicy = AnimalProfile("quiet")
+                    module.onSimulate(turn)
+                }
+
+                @org.bukkit.event.EventHandler
+                fun after(event: AnimalSpawned) {
+                    children += event.spawn.id
+                    module.onSimulate(turn)
+                    rig.damPolicy = AnimalProfile("quiet")
+                }
+            }
+        rig.server.pluginManager.registerEvents(listener, MockBukkit.createMockPlugin())
+        module.onSimulate(turn)
+        assertEquals(original, rig.data[DAM])
+        assertTrue(children.isEmpty())
+        repeat(3) {
+            rig.damPolicy = AnimalProfile.LEGACY
+            module.onSimulate(turn)
+        }
+        assertEquals(2, requests)
+        val child =
+            rig.world.entities
+                .mapNotNull { codec.read(it.persistentDataContainer) }
+                .single()
+        assertEquals(listOf(child.id), children)
+        assertNull((rig.data[DAM] as BreedingState).pregnancy)
+    }
+
     @AfterEach
     fun stop() {
         MockBukkit.unmock()

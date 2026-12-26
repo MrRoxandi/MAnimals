@@ -55,3 +55,9 @@ On the animal's thread, use `Pet.available(animal, playerId)` and `Pet.submit(an
 then `EXECUTED` (a transition started or a reaction ran), `FAILED_IGNORED` (no handler fired),
 `FAILED_STALE` (the request became invalid) or `FAILED_ERROR` (the decision failed).
 Legacy providers may return `UNTRACKED`. The original `Pet.command` returns true for admission.
+
+The host publishes `AnimalCommandAccepted` once for a tracked order and
+`AnimalCommandCompleted` once with its final execution status. Match `commandId`;
+`id` is the animal ID. The player ID is present for `Pet.submit`. Both observations
+run on the animal thread. The ticket may already show the result while the callback
+is waiting for that thread. Rejected orders and raw behavior events produce neither event.

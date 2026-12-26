@@ -99,7 +99,7 @@ internal class CoreControl(
     ): Boolean {
         val body =
             animals.bodyOf(animal)?.takeIf {
-                animals.finishing(animal) ||
+                animals.finishing(animal, codec.id) ||
                     profile(animal)?.let { policy ->
                         // Existing seals must be revocable on an owner change even with documents switched off.
                         policy.allows(codec.id.value) ||
@@ -179,7 +179,17 @@ internal class CoreControl(
         name: String,
         valid: () -> Boolean,
     ): PetCommandResult =
-        commandBrain(animal)?.enqueueCommand(name, valid) ?: PetCommandResult.Rejected(PetCommandFailure.UNAVAILABLE)
+        commandBrain(animal)?.enqueueCommand(name, null, valid)
+            ?: PetCommandResult.Rejected(PetCommandFailure.UNAVAILABLE)
+
+    override fun enqueuePetCommandFrom(
+        animal: Animal,
+        name: String,
+        player: java.util.UUID,
+        valid: () -> Boolean,
+    ): PetCommandResult =
+        commandBrain(animal)?.enqueueCommand(name, player, valid)
+            ?: PetCommandResult.Rejected(PetCommandFailure.UNAVAILABLE)
 
     override fun damage(
         animal: Animal,
