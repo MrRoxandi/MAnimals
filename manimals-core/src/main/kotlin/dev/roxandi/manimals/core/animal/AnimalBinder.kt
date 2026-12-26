@@ -52,7 +52,9 @@ import dev.roxandi.manimals.engine.time.GameClock
 import org.bukkit.Location
 import org.bukkit.entity.Entity
 import org.bukkit.entity.Mob
+import org.bukkit.entity.Steerable
 import org.bukkit.entity.Tameable
+import org.bukkit.inventory.EquipmentSlot
 import org.bukkit.inventory.InventoryHolder
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
@@ -108,6 +110,7 @@ private class LiveAnimal(
 
     @Volatile
     var materialized = false
+    var transitions: ArrayDeque<() -> Unit>? = null
     var death = false
     var saving: NamespacedId? = null
     var protectedUntil = Long.MIN_VALUE
@@ -284,13 +287,20 @@ private class LiveAnimal(
     }
 }
 
+private fun Mob.carriesItems(): Boolean {
+    // The saddle slot first appeared in 1.21.5. Older pigs and striders keep a separate saddle flag.
+    if (this is Steerable && hasSaddle()) return true
+    val inventoryItems = this is InventoryHolder && inventory.contents.any { it != null && !it.type.isAir }
+    val gear = equipment
+    return inventoryItems || EquipmentSlot.entries.any { canUseEquipmentSlot(it) && !gear.getItem(it).type.isAir }
+}
+
 private fun LiveAnimal.protected(now: Long): Boolean {
     val mob = body as? Mob ?: return true
     val persistent = data.profile.lifecycle != AnimalLifecycle.EPHEMERAL || data.sections.isNotEmpty()
     val claimed = mob.customName() != null || mob.isLeashed || (mob as? Tameable)?.isTamed == true
     val busy = !canChange(data.profile) || mob.noDamageTicks > 0 || now < protectedUntil
-    val cargo = mob is InventoryHolder && mob.inventory.contents.any { it != null && !it.type.isAir }
-    return persistent || claimed || busy || cargo
+    return persistent || claimed || busy || mob.carriesItems()
 }
 
 private fun LiveAnimal.cancelRetirement(result: RetirementResult = RetirementResult.UNAVAILABLE) {
@@ -300,6 +310,7 @@ private fun LiveAnimal.cancelRetirement(result: RetirementResult = RetirementRes
 private class Retirements(
     private val scheduler: AnimalScheduler,
     private val recorded: (UUID) -> Boolean,
+    private val claim: (UUID, () -> Boolean) -> Boolean,
     private val commit: (LiveAnimal) -> RetirementResult,
 ) {
     fun request(
@@ -328,8 +339,11 @@ private class Retirements(
                 if (animal.retirement.compareAndSet(result, null)) result.complete(RetirementResult.PROTECTED)
             } else {
                 scheduler.runOnEntity(animal.body) {
-                    if (!animal.retirement.compareAndSet(result, null)) return@runOnEntity
-                    runCatching { commit(animal) }.fold(result::complete, result::completeExceptionally)
+                    if (claim(id) { animal.retirement.compareAndSet(result, null) }) {
+                        runCatching { commit(animal) }.fold(result::complete, result::completeExceptionally)
+                    } else if (animal.retirement.compareAndSet(result, null)) {
+                        result.complete(RetirementResult.PROTECTED)
+                    }
                 }
             }
         }.onFailure {
@@ -339,6 +353,22 @@ private class Retirements(
 }
 
 private typealias LoadedModules = () -> List<AnimalModule>
+
+// A hook can end the binding. Finish its callback before cleanup and keep nested observations in order.
+private fun LiveAnimal.inOrder(action: () -> Unit) {
+    transitions?.let { return it.addLast(action) }
+    val pending = ArrayDeque<() -> Unit>()
+    transitions = pending
+    try {
+        action()
+    } finally {
+        try {
+            while (pending.isNotEmpty()) pending.removeFirst()()
+        } finally {
+            transitions = null
+        }
+    }
+}
 
 private class BodyLifecycle(
     private val modules: LoadedModules,
@@ -372,22 +402,24 @@ private class BodyLifecycle(
         animal: LiveAnimal,
         cause: DematerializationCause,
     ) {
-        val id = animal.data.id
         animal.finished = true
-        closing(id, "detach behavior") { animal.detach(behaviors) }
-        closing(id, "strip model") { appearance.strip(animal.body) }
-        dematerialize(animal, cause)
-        if (byId[id] === animal) {
-            val ownership = modules().firstNotNullOfOrNull { it as? OwnershipLifecycle }
-            closing(id, "detach ownership") { ownership?.detached(id, OwnerStatus.UNLOADED) }
+        animal.inOrder {
+            val id = animal.data.id
+            closing(id, "detach behavior") { animal.detach(behaviors) }
+            closing(id, "strip model") { appearance.strip(animal.body) }
+            dematerialize(animal, cause)
+            if (byId[id] === animal) {
+                val ownership = modules().firstNotNullOfOrNull { it as? OwnershipLifecycle }
+                closing(id, "detach ownership") { ownership?.detached(id, OwnerStatus.UNLOADED) }
+            }
+            remove(animal)
         }
-        remove(animal)
     }
 
     fun death(
         animal: LiveAnimal,
         tick: Long,
-    ) {
+    ) = animal.inOrder {
         val id = animal.data.id
         closing(id, "detach behavior") { animal.detach(behaviors) }
         val data = animal.at(tick)
@@ -411,21 +443,24 @@ private class BodyLifecycle(
         }
         body.clearIndividual()
         release(animal, DematerializationCause.RETIRE)
-        modules().forEach { module -> closing(data.id, "retire ${module.id}") { module.onRetire(data) } }
-        AnimalRetired(data.id, body.uniqueId, data.species, data.profile.id, RetirementCause.EXPLICIT).callEvent()
+        animal.inOrder {
+            modules().forEach { module -> closing(data.id, "retire ${module.id}") { module.onRetire(data) } }
+            AnimalRetired(data.id, body.uniqueId, data.species, data.profile.id, RetirementCause.EXPLICIT).callEvent()
+        }
     }
 
     fun materialize(
         animal: LiveAnimal,
         cause: MaterializationCause,
-    ) {
-        if (animal.finished || animal.materialized || animal.since == null) return
+    ) = animal.inOrder {
+        if (animal.finished || animal.materialized || animal.since == null) return@inOrder
         animal.materialized = true
         val data = animal.data
-        modules().forEach { module ->
+        AnimalMaterialized(data.id, animal.body.uniqueId, data.species, data.profile.id, cause).callEvent()
+        for (module in modules()) {
+            if (animal.finished || animal.since == null) break
             closing(data.id, "bind ${module.id}") { module.onMaterialize(data) }
         }
-        AnimalMaterialized(data.id, animal.body.uniqueId, data.species, data.profile.id, cause).callEvent()
     }
 
     fun dematerialize(
@@ -614,6 +649,7 @@ public class AnimalBinder(
     profiles: () -> Map<String, AnimalProfile> = { mapOf("legacy" to AnimalProfile.LEGACY) },
     private val protectionTicks: () -> Long = { BehaviorSettings().threatMemory },
     recorded: (UUID) -> Boolean = { false },
+    claimRetirement: (UUID, () -> Boolean) -> Boolean = { _, claim -> claim() },
 ) : Animals {
     private val lifecycle = BodyLifecycle(modules, codec, onUnbind, log, behaviors, appearance)
     private val live = lifecycle.live
@@ -625,7 +661,7 @@ public class AnimalBinder(
     private val changes = lifecycle.changes
 
     private val reader = AnimalReader(species, codec, log, profiles)
-    private val retirements = Retirements(scheduler, recorded, ::retire)
+    private val retirements = Retirements(scheduler, recorded, claimRetirement, ::retire)
     private val active = ActiveProfiles(reader, species, ::owned, storing, ::transition)
     internal val policies: AnimalProfiles get() = active
 
@@ -1210,7 +1246,7 @@ public class AnimalBinder(
             animal.since = null
             animal.detach(behaviors)
             appearance.strip(animal.body)
-            lifecycle.dematerialize(animal, DematerializationCause.FREEZE)
+            animal.inOrder { lifecycle.dematerialize(animal, DematerializationCause.FREEZE) }
             return
         }
         if (animal.since == null) {
@@ -1230,7 +1266,7 @@ public class AnimalBinder(
         if (animal.data.stage == null && animal.growth != null) {
             animal.data = animal.data.copy(stage = animal.growth?.startStage?.name)
         }
-        draw(animal, spec, policy)
+        if (!draw(animal, spec, policy)) return
         animal.born = false
         val genes = if (policy.allows("genetics")) animal.data.withNewGenes(spec) else animal.data
         val character = policy.allows("personality")
@@ -1247,7 +1283,7 @@ public class AnimalBinder(
         animal: LiveAnimal,
         spec: CompiledSpecies,
         policy: AnimalProfile,
-    ) {
+    ): Boolean {
         val body = animal.body
         if (body is Mob) {
             if (policy.allows("behavior")) goals.remove(body, spec.removedGoals)
@@ -1257,15 +1293,20 @@ public class AnimalBinder(
         val visible = policies.permits(policy, ProfileAction.VISIBILITY, body.location)
         val active = animal.at(clock.tick).view(spec)
         animal.draw(spec, active, appearance, clock.tick, visible)
-        animal.brain =
+        val attached =
             behaviors?.takeIf { policy.allows("behavior") }?.attach(body, active, spec, animal.born) { changed ->
                 // Not `at(tick)`: the loaded time since the last save is not added to the data here.
                 animal.data = animal.data.fromBrain(changed) { enabled(it) && animal.data.profile.allows(it) }
             }
-        animal.brain?.policyCurrent = { reader.profile(policy.id, spec.id) === policy }
-        animal.brain?.permits = { action, at -> policies.permits(policy, action, at) }
-        animal.brain?.animator = animal.animator.takeIf { enabled("animation") && policy.allows("animation") }
-        animal.brain?.profile = animal.profile
+        // Rebinding can complete a command whose listener attaches a replacement brain.
+        val inactive = animal.finished || animal.since == null
+        if (inactive || animal.data.profile !== policy || attached !== behaviors?.brain(body)) return false
+        animal.brain = attached
+        attached?.policyCurrent = { reader.profile(policy.id, spec.id) === policy }
+        attached?.permits = { action, at -> policies.permits(policy, action, at) }
+        attached?.animator = animal.animator.takeIf { enabled("animation") && policy.allows("animation") }
+        attached?.profile = animal.profile
         if (scheduler.independentRegions && enabled("animation")) scheduleAnimation(animal)
+        return true
     }
 }

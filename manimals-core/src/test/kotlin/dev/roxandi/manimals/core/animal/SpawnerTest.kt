@@ -12,6 +12,7 @@ import dev.roxandi.manimals.api.ProfileAction
 import dev.roxandi.manimals.api.RetirementResult
 import dev.roxandi.manimals.core.MAnimalsCore
 import dev.roxandi.manimals.core.command.MaCommands
+import dev.roxandi.manimals.core.db.Database
 import dev.roxandi.manimals.testkit.SeededRandom
 import org.bukkit.Location
 import org.bukkit.NamespacedKey
@@ -36,6 +37,10 @@ import org.mockbukkit.mockbukkit.MockBukkit
 import org.mockbukkit.mockbukkit.ServerMock
 import org.mockbukkit.mockbukkit.plugin.PluginMock
 import java.nio.file.Path
+import java.util.UUID
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.io.path.createDirectories
 import kotlin.io.path.deleteExisting
 import kotlin.io.path.writeText
@@ -90,6 +95,74 @@ class SpawnerTest {
     private fun spawn(): Individual = core.spawner().spawn(horse, location, "arab") as Individual
 
     private fun horses() = location.world.entities.filterIsInstance<Horse>()
+
+    private val database: Database
+        get() {
+            val field = core.javaClass.getDeclaredField("databaseValue")
+            field.isAccessible = true
+            return field.get(core) as Database
+        }
+
+    private fun cityAnimals(count: Int): List<UUID> {
+        root.resolve("profiles").createDirectories().resolve("city.yml").writeText(
+            "lifecycle: ephemeral\ncapabilities: {}",
+        )
+        assertFalse(core.reload().failed)
+        return List(count) { checkNotNull(core.spawner().spawnProfile(horse, location, "city")).id }
+    }
+
+    @Test
+    fun `malformed SQL owners protect their bodies even when no module data is present`() {
+        val ids = cityAnimals(2)
+        val index = checkNotNull(core.ownerIndex())
+        ids.forEach { index.put(OwnedAnimal(it, UUID(1, 2), horse, null, null, 0.0, 0.0, 0.0, 1)) }
+        database.write {
+            exec("UPDATE owners_index SET species = '' WHERE animal = '${ids.first()}'")
+            exec("UPDATE owners_index SET world = 'broken' WHERE animal = '${ids.last()}'")
+        }
+        val results = ids.map { core.animals().retire(it).toCompletableFuture() }
+        mock.scheduler.performTicks(1)
+        mock.scheduler.waitAsyncTasksFinished()
+        mock.scheduler.performTicks(1)
+        assertEquals(List(2) { RetirementResult.UNAVAILABLE }, results.map { it.getNow(null) })
+        assertEquals(ids, ids.map { core.animals().loaded(it)?.id })
+    }
+
+    @Test
+    fun `retirement cannot claim a body between write submission and invalidation`() {
+        val ids = cityAnimals(3)
+        val index = checkNotNull(core.ownerIndex())
+        val journal = checkNotNull(core.pedigree())
+        val results = ids.map { core.animals().retire(it).toCompletableFuture() }
+        mock.scheduler.performTicks(1)
+        mock.scheduler.waitAsyncTasksFinished()
+        assertTrue(results.none { it.isDone })
+        val db = database
+        val invalidate = db.onAnimalRecord
+        val queued = CountDownLatch(2)
+        val resume = CountDownLatch(1)
+        db.onAnimalRecord = {
+            queued.countDown()
+            check(resume.await(10, TimeUnit.SECONDS))
+            invalidate(it)
+        }
+        val owner = OwnedAnimal(ids[0], UUID(1, 2), horse, null, null, 0.0, 0.0, 0.0, 1)
+        val put = CompletableFuture.runAsync { index.put(owner) }
+        val note = CompletableFuture.runAsync { journal.note(ids[1], 1, JournalKind.NOTE, "claimed") }
+        try {
+            assertTrue(queued.await(5, TimeUnit.SECONDS))
+            mock.scheduler.performTicks(1)
+            assertEquals(
+                listOf(RetirementResult.PROTECTED, RetirementResult.PROTECTED, RetirementResult.RETIRED),
+                results.map { it.getNow(null) },
+            )
+            assertEquals(ids.take(2), ids.mapNotNull { core.animals().loaded(it)?.id })
+        } finally {
+            resume.countDown()
+            db.onAnimalRecord = invalidate
+            CompletableFuture.allOf(put, note).get(5, TimeUnit.SECONDS)
+        }
+    }
 
     @Test
     fun `owner and journal changes after SQL checks prevent removal on the entity thread`() {

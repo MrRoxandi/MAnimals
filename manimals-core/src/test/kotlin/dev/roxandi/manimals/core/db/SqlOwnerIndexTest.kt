@@ -254,10 +254,10 @@ class SqlOwnerIndexTest {
     }
 
     @Test
-    fun `an entry without a world or a readable species is kept without it or skipped`() {
+    fun `a missing world is valid but a malformed row cannot be reported as unowned`() {
         val index = index()
         index.put(entry(1).copy(world = null))
-        assertNull(index.get(UUID(1, 1))?.world)
+        assertEquals(entry(1).copy(world = null), index.get(UUID(1, 1)))
         checkNotNull(database).write {
             exec(
                 "INSERT INTO owners_index (animal, owner, since_tick, species) VALUES ('${UUID(
@@ -266,8 +266,14 @@ class SqlOwnerIndexTest {
                 )}', '$owner', 1, '')",
             )
         }
-        assertNull(index.get(UUID(1, 7)))
+        assertTrue(runCatching { index.get(UUID(1, 7)) }.isFailure)
         assertTrue(runCatching { index.of(owner) }.isFailure)
+        index.put(entry(2))
+        checkNotNull(database).write {
+            exec("UPDATE owners_index SET world = 'broken' WHERE animal = '${entry(2).id}'")
+        }
+        assertTrue(runCatching { index.get(entry(2).id) }.isFailure)
+        assertNull(index.get(entry(3).id))
     }
 }
 

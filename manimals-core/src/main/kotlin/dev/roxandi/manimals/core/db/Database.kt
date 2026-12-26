@@ -24,6 +24,31 @@ public class Database private constructor(
     // Invalidate retirement checks that may have read before this owner or journal write was queued.
     internal var onAnimalRecord: (UUID) -> Unit = {}
 
+    // Only admission counts and the retirement CAS share this lock. SQL, submissions and callbacks run outside it.
+    private val admitting = mutableMapOf<UUID, Int>()
+
+    internal fun record(
+        vararg animals: UUID?,
+        submit: () -> Unit,
+    ) {
+        synchronized(admitting) {
+            for (id in animals) if (id != null) admitting[id] = (admitting[id] ?: 0) + 1
+        }
+        try {
+            submit()
+            for (id in animals) if (id != null) onAnimalRecord(id)
+        } finally {
+            synchronized(admitting) {
+                for (id in animals) if (id != null) admitting.computeIfPresent(id) { _, n -> (n - 1).takeIf { it > 0 } }
+            }
+        }
+    }
+
+    internal fun claimRetirement(
+        animal: UUID,
+        claim: () -> Boolean,
+    ): Boolean = synchronized(admitting) { animal !in admitting && claim() }
+
     /** For writer tasks that must observe transaction commit or failure. */
     internal fun <T> onWriter(block: JdbcTransaction.() -> T): T = transaction(exposed, statement = block)
 
