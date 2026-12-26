@@ -35,12 +35,19 @@ to an unversioned file, saving the original in `.backup/`. It does not merge mis
 - Run `/ma validate` and check the replacement lines. For each `lang/en.yml` and `lang/ru.yml`
   replacement, compare the corresponding `content/lang/` file. Merge missing entries such as
   `pets.empty` and `command.population.NO_WORLD`, keeping the placeholders intact.
+  Review the `collection` messages for the new menu in both languages.
   Update custom help text as needed. A key missing from every selected language is shown literally.
 - Compare `species/cat.yml`, `behaviors/house_cat.yml`, `behaviors/pet.yml` and inherited
   templates. Merge the command interrupts and their destination states together. For example,
   a home handler needs its `go_home` state and failure transitions. Review console actions
   before enabling a pack. Move obsolete replacements outside the content tree to use the
   bundled version after backup.
+- To opt into [petting and play](../features/pet-commands.md), merge `pet: 10` and `play: 10`
+  into `policies.command-trust` in the companion profile. Keep the existing thresholds.
+  In `behaviors/house_cat.yml`, include the `command{name=pet} -> ^purr` and
+  `command{name=play} -> ^play` interrupts and their states. A missing threshold leaves
+  that order out of the profile's list. A missing handler appears under `unhandled` once
+  the order is enabled. These commands work with RP gestures off.
 - Compare `profiles/companion.yml` and the [optional profile examples](../configuration/profiles.md).
   Copy only the presets you want. Review existing `modules/*.yaml` switches and overrides,
   especially optional RP modules. A [population file](../configuration/populations.md)

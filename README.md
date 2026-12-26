@@ -5,8 +5,8 @@
 <h1 align="center">MAnimals</h1>
 
 <p align="center">
-  <b>Living pets and wildlife for Paper</b><br>
-  Custom behaviour and models, configured in YAML.
+  <b>Living creatures for Minecraft.</b><br>
+  Companions, wildlife and farming, powered by one configurable animal engine.
 </p>
 
 <p align="center">
@@ -18,24 +18,26 @@
 
 [Modrinth](https://modrinth.com/project/QY8XkTGC) · [Hangar](https://hangar.papermc.io/MrRoxandi/MAnimals) · [Documentation](docs/README.md) · [Changelog](CHANGELOG.md)
 
-**Current release: [0.2.0](https://github.com/MrRoxandi/MAnimals/releases/tag/v0.2.0)**. A tag such as `v0.2.0-beta.1` identifies a test build.
+**Source build: 0.3.0** · **Latest published release: [0.2.0](https://github.com/MrRoxandi/MAnimals/releases/tag/v0.2.0)**.
+The quick start and recipes below use the 0.3.0 source build.
 
 ## What is MAnimals?
 
-Start with a cat that naps under cover, runs at night and purrs beside its owner,
-and a pigeon that takes flight when startled. Neither needs daily feeding.
-Add [farm species](docs/configuration/species.md#optional-species) or enable
-[roleplay](docs/features/roleplay.md) when they fit your server.
+MAnimals is a Paper plugin. Each animal has a native entity, a species defined in YAML and
+an individual [profile](docs/configuration/profiles.md). These three setups can share one server:
 
-Under the hood the body of an animal stays a vanilla entity, so it plays nicely with the rest of
-your server. [BetterModel](https://github.com/toxicity188/BetterModel) adds custom models. Every
-species, behaviour and recipe is plain YAML that you can change without touching code.
+- **[Companions](docs/features/companions.md):** claim a vanilla cat, name it, play with it and
+  bring it back from your collection. The starter needs no custom assets or daily feeding.
+- **[Living cities](docs/configuration/populations.md):** add a shared flock to a square and an
+  adoptable stray to a market. The pigeon needs BetterModel, four model files and a client pack.
+- **[Farming and roleplay](docs/features/farm.md):** add dairy cows with inherited traits, needs
+  and milk production. Enable [roleplay](docs/features/roleplay.md) separately for gestures and passports.
 
 ## Features
 
 ### Pets and optional farm mechanics
 
-- **Default species:** a cat with a vanilla `CAT` body and custom behaviour, and a pigeon.
+- **Bundled species:** cat and pigeon. Automatic populations are off until you install an area.
 - **Needs:** hunger, thirst and energy with realism presets, from relaxed to hardcore. A neglected
   animal loses weight, health and, in the end, its life.
 - **Feeding:** rations and favourite food, with food quality that matters. Animals graze, eat dropped
@@ -50,8 +52,8 @@ species, behaviour and recipe is plain YAML that you can change without touching
 
 - Behaviour is a state machine written in YAML: moods, emotions, character and herd instincts
   decide what an animal does next.
-- Animals far from players are simulated cheaply, so a big farm does not eat your tick.
-- Everything an owner may want to tune lives in configuration, not in code.
+- [Simulation settings](docs/configuration/config.md) control update frequency and work limits.
+- `/ma docs export` generates a behavior reference from the server's registries.
 
 ### For players and admins
 
@@ -71,16 +73,35 @@ species, behaviour and recipe is plain YAML that you can change without touching
 
 ## Quick start
 
-1. Run Paper 1.21.4+ or 26.x with Java 25. Folia is [not enabled](docs/development/region-scheduling.md).
-2. With the server stopped, put the MAnimals JAR in `plugins/`. The vanilla cat needs no other plugin.
-   For custom models and carriers such as the pigeon, install BetterModel 3.8.0+ and
-   [configure the models and client pack](docs/features/models.md).
-3. Start the server. As an operator, run `/ma validate`, then `/ma spawn cat`. Look at the cat and run `/ma inspect`.
-4. Edit [configuration](docs/configuration/config.md) in `plugins/MAnimals/`. Run `/ma validate` before `/ma reload`.
+**Existing server?** Read [upgrade, backup and rollback](docs/administration/upgrade.md) before
+replacing the jar. Keep your [optional species](docs/configuration/species.md#optional-species)
+and merge changes to edited language, behavior and profile files by hand.
 
-**Upgrading?** To keep chicken, cow, dog, drake, duck, goat, horse or sheep, copy the corresponding
-[optional species files](docs/examples/optional/species/) into `plugins/MAnimals/species/` **before upgrading**.
-Keep any files you have already customised. All abstract templates, tags and behaviours remain available.
+1. Use Java 25 and Paper 1.21.4+ or 26.x. Folia is [not enabled](docs/development/region-scheduling.md).
+   From the source checkout run `./gradlew :manimals-plugin:shadowJar` (`gradlew.bat` on Windows).
+2. With the server stopped, copy `manimals-plugin/build/libs/MAnimals-0.3.0.jar` to `plugins/`.
+   Start Paper. The starter cat works with MAnimals alone and a vanilla client.
+3. As an operator, run `/ma doctor` and `/ma validate --profile companion`. On a fresh install,
+   expect no populations and `unhandled=[]` for `manimals:cat`. Without BetterModel, the pigeon
+   reports `BACKEND_UNAVAILABLE`. Optional RP capabilities can also be unavailable.
+   You can still claim the cat and use `pet` and `play`.
+4. As a player, run `/animals starter`, then `/animals pets`. Copy the dismissed cat's UUID
+   and use it in place of `<id>`. Stand on clear, solid ground and run `/animals activate <id>`.
+5. Run `/animals name <id> Miso` and `/animals command <id> pet`. Wait for the response,
+   then try `/animals command <id> play`. Open `/animals collection` or
+   [try the remaining orders](docs/features/companions.md#first-cat).
+
+### Add a city or farm
+
+Copy only the files for the setups you want from [optional examples](docs/examples/optional/)
+to the same subdirectories under `plugins/MAnimals/`. Edit the world, anchors and surfaces
+before enabling an area. Run `/ma validate`, then `/ma reload` after a successful check.
+
+| Setup | Files | Check |
+| --- | --- | --- |
+| [Pigeon square](docs/configuration/populations.md#try-a-square) | `profiles/ambient.yml`, `populations/city_square.yml` | Install BetterModel 3.8.0+, the [four pigeon models](docs/models/) and [combined client pack](docs/features/models.md#client-pack). Run `/ma population preview city_square`. |
+| [Market cat](docs/configuration/populations.md#add-a-market-and-a-farm) | `profiles/stray.yml`, `populations/market.yml` | `/ma population inspect market` shows a limit of one native cat. |
+| [Dairy cow](docs/features/farm.md) | `profiles/farm.yml`, `species/cow.yml` | `/ma validate --profile farm` checks the profile. An addon selects `farm` when spawning the cow. `/ma spawn cow` uses `legacy`. |
 
 Optional integrations: CraftEngine, CustomCrops, MarriageMaster, WorldGuard, RealisticSeasons,
 RoseLoot, PlaceholderAPI and MiniPlaceholders.

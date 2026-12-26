@@ -1,7 +1,23 @@
 # The farm
 
-Install the [optional species](../configuration/species.md#optional-species) you want from the table below.
-For example, copy `cow.yml` into `plugins/MAnimals/species/` to enable dairy cows.
+## Dairy cow
+
+1. Copy [cow.yml](../examples/optional/species/cow.yml) into `plugins/MAnimals/species/`
+   and [farm.yml](../examples/optional/profiles/farm.yml) into `plugins/MAnimals/profiles/`.
+   Keep any customizations. Run `/ma validate --profile farm`, then `/ma reload` if validation succeeds.
+2. To select the named `farm` profile, an addon calls
+   `services.spawner().spawnProfile(NamespacedId.of("cow"), pen, "farm")` on the pen's
+   location thread. Check the returned animal before using it. The profile enables needs,
+   genetics, health and products where the corresponding modules are active.
+3. As staff, check the animal with `/ma profile inspect <uuid>`. Try an empty bucket
+   when milk is available. The recipe uses a vanilla cow body and can fall back to its native appearance.
+
+For a manual spawn with the server's `legacy` settings, use `/ma spawn cow holstein`.
+Installing the profile alone does not change this command or convert existing cattle.
+
+## Optional species
+
+Install the [species files](../configuration/species.md#optional-species) you want from the table below.
 
 | Species | Gives | How |
 | --- | --- | --- |

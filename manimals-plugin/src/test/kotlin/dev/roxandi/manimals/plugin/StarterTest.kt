@@ -40,9 +40,11 @@ internal class StarterTest : CompanionFixture() {
     }
 
     @Test
+    @Tag("validateContent")
     fun `starter in English`() = journey("en", "Dismissed", "Queued", "responded")
 
     @Test
+    @Tag("validateContent")
     fun `starter in Russian`() = journey("ru", "Отозван", "очеред", "отреагировал")
 
     private fun journey(
@@ -154,6 +156,7 @@ internal class StarterTest : CompanionFixture() {
     }
 
     @Test
+    @Tag("validateContent")
     fun `old handler overrides stay installed and a missing order is diagnosed`() {
         val file = plugin.dataFolder.resolve("behaviors/house_cat.yml")
         file.parentFile.mkdirs()

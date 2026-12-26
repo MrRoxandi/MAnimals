@@ -1,54 +1,50 @@
 # MAnimals
 
-**Living animals for Paper.** Chickens, cows, sheep, goats and ducks that get hungry and thirsty, graze,
-rest, sit in nests and run from predators. Real needs, real products, real behaviour, and all of it is
-plain YAML you can change.
+**Living creatures for Minecraft. Companions, wildlife and farming, powered by one configurable animal engine.**
 
-MAnimals is built for roleplay and survival servers where a farm should be a place you look after, not
-a pen full of mobs.
+**Latest published release: 0.2.0.** The following walkthrough is for the **0.3.0 source build**.
 
-Breed animals with inherited traits, tame them, share access and transfer ownership with passports.
-Content packs can add species, custom equipment and mounts. Flying drakes require additional models.
+## One server, three ways to play
 
-## Features
+- **Companions.** Claim a cat, name it, play with it and call it back from your collection.
+  The starter uses a vanilla cat and works without a resource pack or daily feeding.
+- **Living cities.** Share a flock of pigeons between visitors to a square. Watch the birds
+  scatter and return to their roosts. Add an adoptable stray cat to a market.
+- **Farming and roleplay.** Raise dairy cows with inherited traits, stock feeders and collect
+  milk. Enable optional roleplay features for gestures, animal memory and passports.
 
-### A living farm
+The jar includes cat and pigeon definitions. City areas and livestock are optional YAML
+examples. Profiles let a companion, a wild animal and a farm animal follow different rules.
+English and Russian messages are included.
 
-- **Farm species:** chicken, cow, sheep, goat and duck, each with breeds.
-- **Needs:** hunger, thirst and energy, with realism presets from relaxed to hardcore. A neglected animal
-  loses weight, health and, in the end, its life.
-- **Feeding:** rations, favourite food and food quality that matters. Animals graze, eat dropped food and
-  take it from feeders.
-- **Products with quality:** eggs into a nest, milk with a bucket, wool with shears. The quality depends on
-  how well the animal is kept and is written onto the item.
-- **Stations:** feeders, drinkers, nests, stalls and coops. Animals find them on their own, and a stall
-  gets dirty until somebody cleans it.
-- **Behaviour:** moods, emotions, character and herd instincts. Hens take a dust bath, sit in a nest and
-  roost at night.
-- **Death and loot:** causes of death and your own drops per species, with optional RoseLoot tables.
+## First cat on 0.3.0
 
-### For players and admins
+1. Stop Paper, put `MAnimals-0.3.0.jar` in `plugins/` and start the server.
+2. As staff, run `/ma doctor` and `/ma validate --profile companion`. A missing model backend
+   for pigeons does not prevent the native cat from working.
+3. Run `/animals starter`, then `/animals pets`. Replace `<id>` with the cat's UUID.
+   Stand on clear ground and use `/animals activate <id>`.
+4. Try `/animals name <id> Miso` and `/animals command <id> pet`. Wait for the response,
+   then try `/animals command <id> play` or open `/animals collection`.
 
-- An **animal card** on Shift + right click with the needs, weight, health and mood of the animal.
-- An optional **nameplate** over animals for a sneaking player.
-- **English and Russian** out of the box, and the language of the client is respected.
-- **PlaceholderAPI and MiniPlaceholders** support.
-- `/ma` commands to spawn, inspect, debug and reload without a restart.
-- Animals far from players are simulated cheaply, so a big farm does not eat your tick.
+Players have `manimals.animals` and `manimals.starter` by default. Each player UUID can claim one starter.
 
-### For developers
+## Optional recipes
 
-- API 1.0.0 candidate (pending review): write your own modules, needs, station types and menu tabs the same way the built-in ones
-  are written.
-- Behaviour, species, templates and tags are YAML files, with diagnostics that point to the line.
+Copy files from `docs/examples/optional/` to the matching folders in `plugins/MAnimals/`.
+Set area worlds, anchors and surfaces for your map. Run `/ma validate` before `/ma reload`.
 
-## Installation
+- **Square:** `profiles/ambient.yml` and `populations/city_square.yml`. Install all four
+  pigeon models from `docs/models/` in BetterModel. Distribute a combined client pack through
+  your provider and set `model_readiness.pack_id` to its UUID. A nearby player must load that
+  pack successfully. Use `/ma population preview city_square` to check admission.
+- **Market:** `profiles/stray.yml` and `populations/market.yml`. The stray uses a native cat.
+- **Farm:** `species/cow.yml` and `profiles/farm.yml`. An addon selects `farm` through
+  `spawnProfile`. `/ma spawn cow` uses the server's `legacy` settings.
 
-1. Install the requirements below.
-2. Put `MAnimals-<version>.jar` into `plugins/` and start the server.
-3. Spawn an animal with `/ma spawn cow` and watch it for a while.
-
-Edit the files in `plugins/MAnimals/` and apply them with `/ma reload`.
+**Upgrading from 0.2.0?** Stop the server and back up your worlds, database and full plugin
+folder together. Server YAML replaces bundled files at the same path. Compare edited files
+with the jar's `content/` directory and merge new language keys and behavior handlers by hand.
 
 ## Requirements
 
@@ -63,12 +59,16 @@ Optional: CustomCrops, MarriageMaster, WorldGuard, RealisticSeasons, CraftEngine
 | Command | Permission | What it does |
 | --- | --- | --- |
 | `/ma spawn <species> [breed]` | `manimals.admin.spawn` | Spawns an animal |
-| `/ma inspect` | `manimals.admin.inspect` | Shows everything about the animal you look at |
+| `/ma doctor` | `manimals.admin.doctor` | Checks live modules, providers, client pack and owner index |
+| `/ma explain <uuid>` | `manimals.admin.explain` | Shows live behavior and command handlers |
+| `/ma population preview <area>` | `manimals.admin.population` | Checks an area without spawning |
 | `/ma reload` | `manimals.admin.reload` | Reloads the content |
-| `/ma validate` | `manimals.admin.validate` | Checks the content and reports problems |
-| `/ma debug`, `/ma behavior`, `/ma time` | `manimals.admin.debug`, `.behavior`, `.time` | Debugging tools |
+| `/ma validate --profile [id]` | `manimals.admin.validate` | Checks pending content, capabilities, assets and handlers |
+| `/ma docs export` | `manimals.admin.docs` | Generates a behavior and capability reference from server registries |
 
 `manimals.admin.*` gives all of them; they are for operators by default.
+
+For addon authors, API 1.0.0 is a candidate pending review and is versioned independently.
 
 ## License
 

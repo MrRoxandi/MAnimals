@@ -1,7 +1,9 @@
 # MAnimals documentation
 
-Start with the [installation steps](../README.md#quick-start), then check the
-[model requirements](features/models.md) and [admin commands](administration/commands.md).
+Follow the [0.3.0 source build quick start](../README.md#quick-start) to claim a
+[starter cat](features/companions.md#first-cat). Add a [pigeon square and market](configuration/populations.md)
+or [dairy cows](features/farm.md) with the [optional recipes](../README.md#add-a-city-or-farm).
+Check the [model requirements](features/models.md) and [admin commands](administration/commands.md).
 Before replacing a jar, follow [upgrade, backup and rollback](administration/upgrade.md).
 
 ## Add-ons
@@ -59,4 +61,4 @@ Before replacing a jar, follow [upgrade, backup and rollback](administration/upg
 
 - [0.1.0 manual checklist](release/v0.1.md)
 - [Changelog](../CHANGELOG.md)
-- [Modrinth project setup](release/modrinth.md)
+- [Modrinth and Hangar project pages](release/modrinth.md)
