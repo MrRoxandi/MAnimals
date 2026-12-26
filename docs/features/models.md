@@ -3,6 +3,36 @@
 [BetterModel](https://github.com/toxicity188/BetterModel) 3.8.0 or newer draws the animals. Put the `.bbmodel` files
 into `plugins/BetterModel/models/` and run `/bettermodel reload`; players need BetterModel's resource pack.
 
+## Client pack
+
+BetterModel remains a required plugin. The built-in cat works without a custom client pack.
+For custom models, include the assets in one distributed pack. Set its actual UUID in
+`plugins/MAnimals/config.yml` and run `/ma reload`. Example:
+
+```yaml
+model_readiness:
+  pack_id: "ba9e8caf-dbde-4e15-8a38-3964bdd565d3"
+```
+
+Send that pack through your pack provider. MAnimals listens for Paper's successful load
+response for that UUID. Acceptance, a download in progress and success for another UUID
+leave custom models unavailable. Declines, failures and discards revoke access. A missing
+response is treated as unknown. Use a fresh UUID when the pack contents change.
+After a BetterModel reload, resend the pack: the previous confirmation has expired.
+Disconnecting or changing the configured UUID also clears that evidence.
+
+New carriers need a drawable model, any selected texture set, visibility permission and
+at least one confirmed viewer within `simulation.lod.simple_radius` (default 96 blocks)
+in the destination world. This includes births and releases from storage. A failed
+release leaves the stored animal available for retry. `/ma validate` lists
+`model_readiness` for model references; check the server log for the refusal reason.
+After a failed BetterModel reload, fix the assets and reload BetterModel successfully.
+
+Existing carriers retain their data and stay hidden from unconfirmed viewers.
+Vanilla mobs fall back to their native appearance. Paper applies viewer and backend
+changes in batches, visiting at most `simulation.budget.max_animals` bodies every two
+server ticks. On a busy server it can take several batches to update all models.
+
 ## Which model an animal wears
 
 A species names a model per stage:
@@ -22,9 +52,8 @@ scale of the next one as the stage passes (see [Stages and growth](../configurat
 A [breed](../configuration/species.md#breeds) may bring a model of its own for a stage, with its own animations and
 hidden `part#` bones.
 
-When BetterModel has no model of that name, the animal looks like its vanilla body and the server log has one warning
-per model. A [carrier](../configuration/species.md#carrier-bodies) without a model cannot be seen. Models added later
-appear after `/bettermodel reload`. Models are taken off the animals when the server stops and put back on start.
+Models are taken off the animals when the server stops. Existing animals can show their models again
+once the backend and client pack are ready.
 
 ## Natural colours and skins
 
@@ -54,7 +83,7 @@ with matching bones. Use `model` for a different silhouette.
 
 ## Contextual animation profiles
 
-Copy all four [pigeon models](../models/) to BetterModel, rebuild the pack and spawn
+Copy all four [pigeon models](../models/) to BetterModel, rebuild and [send the pack](#client-pack), then run
 `/ma spawn pigeon rock` and `/ma spawn pigeon fantail`. Compare the tail and idle pose, then
 startle a bird. The head scans on the ground, the wings open at launch and the landing clip leads
 back to the ground cycle. The example uses a carrier, so install the models before spawning it.

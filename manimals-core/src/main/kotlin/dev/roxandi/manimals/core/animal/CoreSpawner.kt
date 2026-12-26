@@ -67,6 +67,7 @@ public class CoreSpawner(
     /** Called after the body is in the world and its data is written; the core binds the animal here. */
     private val onSpawned: (Entity) -> Unit = {},
     private val profiles: AnimalProfiles? = null,
+    private val admitCarrier: (Individual, Location, Entity?) -> Boolean = { _, _, _ -> false },
     private val log: (String) -> Unit,
 ) : Spawner {
     override fun spawnProfile(
@@ -180,6 +181,7 @@ public class CoreSpawner(
         at: Location,
         bodies: CompanionBodies,
         valid: () -> Boolean,
+        drawn: () -> Boolean,
     ): Boolean {
         val request =
             AnimalSpawn(
@@ -201,21 +203,40 @@ public class CoreSpawner(
         try {
             if (request != null && !AnimalSpawnRequest(request).callEvent()) return denied(SpawnFailure.VETO)
             val spec = species.get(data.species) ?: return denied(SpawnFailure.INVALID)
-            if (!bodyClass(
-                    spec.body,
-                ).isInstance(body) || profiles?.resolve(data.profile.id, spec.id) !== data.profile ||
-                !valid()
-            ) {
+            if (!matches(body, spec.body) || !current(spec, data, at) || !valid()) {
                 return denied(SpawnFailure.STALE)
             }
-            if (!bodies.place(body, at)) return denied(SpawnFailure.CANCELLED)
-            if (body.isValid) onSpawned(body)
+            if (!restore(body, at, bodies, drawn)) return denied(SpawnFailure.CANCELLED)
         } catch (failure: RuntimeException) {
             request?.failed(SpawnFailure.ERROR)
             throw failure
         }
         if (request != null) AnimalSpawned(request, body.uniqueId).callEvent()
         return true
+    }
+
+    private fun matches(
+        body: Mob,
+        spec: BodySpec,
+    ) = body.isCarrier == (spec is BodySpec.Carrier) && bodyClass(spec).isInstance(body)
+
+    private fun restore(
+        body: Mob,
+        at: Location,
+        bodies: CompanionBodies,
+        drawn: () -> Boolean,
+    ): Boolean {
+        val carrier = body.isCarrier
+        if (carrier) body.isVisibleByDefault = false
+        if (!bodies.place(body, at)) return false
+        if (body.isValid) onSpawned(body)
+        val admitted = !carrier || drawn()
+        if (!admitted) {
+            // A missing body may have unloaded or died. Keep the reservation until it can be reconciled.
+            check(body.isValid) { "Carrier ${body.uniqueId} disappeared during placement" }
+            body.remove()
+        }
+        return admitted
     }
 
     @Suppress("ReturnCount", "LongParameterList", "TooGenericExceptionCaught")
@@ -280,12 +301,26 @@ public class CoreSpawner(
         }
         val individual = create(spec, spawn.id) ?: return spawn.failed(SpawnFailure.INVALID)
         val data = individual.coloured(spec).copy(profile = policy)
+        if (!current(spec, data, location)) {
+            return spawn.failed(SpawnFailure.DENIED, "model unavailable for ${spec.id}")
+        }
         // An entity in an unloaded chunk is removed again; the spawn must make the chunk ready first.
         location.chunk.load()
-        if ((profiles != null && profiles.resolve(spawn.profile, spec.id) !== policy) || !valid()) {
+        if (!current(spec, data, location) || !valid()) {
             return spawn.failed(SpawnFailure.STALE)
         }
         return place(data, spec.body, bodyClass(spec.body), location) ?: spawn.failed(SpawnFailure.CANCELLED)
+    }
+
+    private fun current(
+        spec: CompiledSpecies,
+        data: Individual,
+        location: Location,
+    ): Boolean {
+        if (spec.body is BodySpec.Carrier && (!admitCarrier(data, location, null) || species.get(spec.id) !== spec)) {
+            return false
+        }
+        return profiles == null || profiles.resolve(data.profile.id, spec.id) === data.profile
     }
 
     private fun resolve(spawn: AnimalSpawn): AnimalProfile? =
@@ -302,13 +337,19 @@ public class CoreSpawner(
             location.world.spawn(location, type, CreatureSpawnEvent.SpawnReason.CUSTOM) { spawned ->
                 // The data must be there before other CreatureSpawnEvent listeners look at the body.
                 if (spawned is LivingEntity) spawned.removeWhenFarAway = false
-                if (body is BodySpec.Carrier && spawned is Mob) dressCarrier(spawned, body)
+                if (body is BodySpec.Carrier && spawned is Mob) {
+                    dressCarrier(spawned, body)
+                    spawned.isVisibleByDefault = false
+                }
                 codec.write(spawned.persistentDataContainer, data)
             }
-        // A cancelled spawn leaves a dead entity; a body that joins on the next tick is not dead and is kept.
-        val valid = entity.isValid
-        if (valid) onSpawned(entity)
-        return if (!valid && entity.isDead) null else SpawnedAnimal(data.activeData(data.profile::allows), entity)
+        if (entity.isValid) onSpawned(entity)
+        // Binding can itself fire listeners. A carrier needs a live tracker before we publish success.
+        if (body is BodySpec.Carrier && !admitCarrier(data, entity.location, entity)) {
+            if (!entity.isDead) entity.remove()
+            return null
+        }
+        return if (entity.isDead) null else SpawnedAnimal(data.activeData(data.profile::allows), entity)
     }
 
     private fun AnimalSpawn.failed(

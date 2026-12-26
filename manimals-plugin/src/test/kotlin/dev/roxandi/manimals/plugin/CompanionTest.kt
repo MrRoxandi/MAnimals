@@ -8,6 +8,8 @@ import dev.roxandi.manimals.api.CompanionRead
 import dev.roxandi.manimals.api.CompanionStatus
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.OwnershipChanged
+import dev.roxandi.manimals.api.providers.ModelBackend
+import dev.roxandi.manimals.api.providers.ModelTracker
 import dev.roxandi.manimals.core.MAnimalsCore
 import dev.roxandi.manimals.core.animal.AnimalBinder
 import dev.roxandi.manimals.core.animal.CompanionBodies
@@ -16,15 +18,22 @@ import dev.roxandi.manimals.core.animal.Individual
 import dev.roxandi.manimals.core.animal.IndividualCodec
 import dev.roxandi.manimals.modules.BuiltinModules
 import dev.roxandi.manimals.modules.ownership.OwnershipModule
+import dev.roxandi.manimals.testkit.FakeModelBackend
 import org.bukkit.Location
 import org.bukkit.Material
+import org.bukkit.NamespacedKey
 import org.bukkit.World
+import org.bukkit.entity.Cat
 import org.bukkit.entity.Entity
 import org.bukkit.entity.Mob
+import org.bukkit.entity.Pig
 import org.bukkit.event.EventHandler
 import org.bukkit.event.Listener
+import org.bukkit.event.player.PlayerResourcePackStatusEvent
+import org.bukkit.event.player.PlayerResourcePackStatusEvent.Status
 import org.bukkit.permissions.Permission
 import org.bukkit.permissions.PermissionDefault
+import org.bukkit.persistence.PersistentDataType
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -36,6 +45,8 @@ import org.junit.jupiter.api.Test
 import org.mockbukkit.mockbukkit.MockBukkit
 import org.mockbukkit.mockbukkit.ServerMock
 import org.mockbukkit.mockbukkit.entity.CatMock
+import org.mockbukkit.mockbukkit.entity.EntityMock
+import org.mockbukkit.mockbukkit.entity.PigMock
 import java.util.UUID
 import java.util.concurrent.CompletionStage
 
@@ -67,6 +78,21 @@ class CompanionTest {
     private val changes = mutableListOf<UUID>()
     private var veto = false
     private var requests = 0
+    private var onPlacement: () -> Unit = {}
+    private val pigeon = NamespacedId.of("pigeon")
+
+    private fun carrier() =
+        object : PigMock(server, UUID.randomUUID()) {
+            override fun getWidth() = 0.6
+
+            override fun getHeight() = 0.8
+
+            override fun isLeashed() = false
+
+            override fun setRemoveWhenFarAway(remove: Boolean) = Unit
+
+            override fun setVisibleByDefault(visible: Boolean) = Unit
+        }
 
     private fun body() =
         object : CatMock(server, UUID.randomUUID()) {
@@ -115,7 +141,12 @@ class CompanionTest {
                 override fun create(
                     at: Location,
                     type: Class<out Entity>,
-                ): Mob = body().apply { location = at }
+                ): Mob =
+                    if (type == Pig::class.java) {
+                        carrier().apply { location = at }
+                    } else {
+                        body().apply { location = at }
+                    }
 
                 override fun save(body: Mob): ByteArray {
                     check(!failSave)
@@ -126,19 +157,25 @@ class CompanionTest {
                 override fun load(
                     data: ByteArray,
                     at: Location,
-                ): Mob =
-                    body().apply {
-                        location = at
-                        codec.write(persistentDataContainer, images[data.single().toInt()])
+                ): Mob {
+                    val image = images[data.single().toInt()]
+                    val copy = create(at, if (image.species == pigeon) Pig::class.java else Cat::class.java)
+                    if (image.species == pigeon) {
+                        val flag = NamespacedKey("manimals", "carrier")
+                        copy.persistentDataContainer.set(flag, PersistentDataType.BOOLEAN, true)
                     }
+                    codec.write(copy.persistentDataContainer, image)
+                    return copy
+                }
 
                 override fun place(
                     body: Mob,
                     at: Location,
                 ): Boolean {
-                    val entity = body as CatMock
+                    val entity = body as EntityMock
                     entity.location = at
                     server.registerEntity(entity)
+                    onPlacement()
                     return true
                 }
             }
@@ -173,6 +210,48 @@ class CompanionTest {
     private fun grant(key: String) = pets.grant(player, cat, "companion", key).await()
 
     private fun collection() = (pets.getOwned(player.uniqueId).await() as CompanionRead.Ready).entries
+
+    @Test
+    fun `only owner pack confirmation admits a purchased or dismissed carrier`() {
+        val pack = UUID(1, 2)
+        plugin.dataFolder.resolve("config.yml").writeText("model_readiness: { pack_id: '$pack' }")
+        assertFalse(core.reload().failed)
+        val models = FakeModelBackend()
+        core.models =
+            object : ModelBackend by models {
+                override fun hasModel(model: NamespacedId) = true
+
+                override fun spawnTracker(
+                    entity: Entity,
+                    model: NamespacedId,
+                ): ModelTracker? = models.spawnTracker(entity, NamespacedId.of("test_bird"))
+            }
+
+        fun confirm(status: Status) = PlayerResourcePackStatusEvent(player, pack, status).callEvent()
+        PlayerResourcePackStatusEvent(other, pack, Status.SUCCESSFULLY_LOADED).callEvent()
+        confirm(Status.DECLINED)
+        val grant = pets.grant(player, pigeon, "companion", "bird").await()
+        assertEquals(CompanionOutcome.OK, grant.outcome)
+        val id = grant.id
+        assertEquals(CompanionOutcome.UNAVAILABLE, pets.activate(player, id).await().outcome)
+        assertEquals(0, requests)
+        assertNull(binder.loaded(id))
+        confirm(Status.SUCCESSFULLY_LOADED)
+        onPlacement = { confirm(Status.DECLINED) }
+        assertEquals(CompanionOutcome.CANCELLED, pets.activate(player, id).await().outcome)
+        assertNull(binder.loaded(id))
+        assertTrue(world.entities.none { it is Pig && it.isValid })
+        onPlacement = {}
+        confirm(Status.SUCCESSFULLY_LOADED)
+        assertEquals(CompanionOutcome.OK, pets.activate(player, id).await().outcome)
+        assertEquals(CompanionOutcome.OK, pets.dismiss(player, id).await().outcome)
+        confirm(Status.DECLINED)
+        assertEquals(CompanionOutcome.UNAVAILABLE, pets.activate(player, id).await().outcome)
+        assertEquals(CompanionStatus.DISMISSED, collection().single().status)
+        confirm(Status.SUCCESSFULLY_LOADED)
+        assertEquals(CompanionOutcome.OK, pets.activate(player, id).await().outcome)
+        assertEquals(2, requests)
+    }
 
     @Test
     fun `promotion commits variant and owner before profile observer unloads`() {

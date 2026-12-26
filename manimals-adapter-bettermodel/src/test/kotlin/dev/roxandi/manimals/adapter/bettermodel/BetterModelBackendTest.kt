@@ -12,18 +12,24 @@ import io.mockk.mockkStatic
 import io.mockk.slot
 import io.mockk.verify
 import io.mockk.verifyOrder
+import kr.toxicity.model.api.BetterModelPlatform
 import kr.toxicity.model.api.animation.AnimationIterator
 import kr.toxicity.model.api.animation.AnimationModifier
 import kr.toxicity.model.api.bukkit.BetterModelBukkit
 import kr.toxicity.model.api.data.blueprint.BlueprintAnimation
+import kr.toxicity.model.api.event.ModelSpawnAtPlayerEvent
 import kr.toxicity.model.api.event.PluginEndReloadEvent
+import kr.toxicity.model.api.event.PluginStartReloadEvent
+import kr.toxicity.model.api.platform.PlatformPlayer
 import kr.toxicity.model.api.util.TransformedItemStack
 import org.bukkit.Color
 import org.bukkit.plugin.Plugin
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.util.UUID
 import java.util.function.Consumer
 
 private const val MODEL = "test_quadruped"
@@ -42,6 +48,12 @@ class BetterModelBackendTest {
 
     @AfterEach
     fun tearDown() = world.close()
+
+    @Test
+    fun `only installed models with rendered items are ready`() {
+        assertTrue(backend.hasModel(QUADRUPED))
+        assertTrue(!backend.hasModel(NamespacedId.of("absent")))
+    }
 
     @Test
     fun `nested model ids use the file name for trackers metadata and attachments`() {
@@ -171,20 +183,58 @@ class BetterModelBackendTest {
     }
 
     @Test
-    fun `a reload of BetterModel is passed on`() {
+    fun `viewer filter targets only this plugins model and follows current client responses`() {
+        mockkStatic(BetterModelBukkit::class)
+        val platform = mockk<BetterModelBukkit>()
+        val listener = slot<Consumer<ModelSpawnAtPlayerEvent>>()
+        val plugin = mockk<Plugin>()
+        every { BetterModelBukkit.platform() } returns platform
+        every {
+            platform.eventBus().subscribe(plugin, ModelSpawnAtPlayerEvent::class.java, capture(listener))
+        } returns mockk()
+        val ready = mutableSetOf<UUID>()
+        backend.filterViewers(plugin, ready::contains)
+        spawn()
+        val managed = tracker
+        val viewer = mockk<PlatformPlayer>()
+        val id = UUID(1, 2)
+        val body = world.entity.uniqueId
+        every { viewer.uuid() } returns id
+        every { managed.sourceEntity().uuid() } returns body
+
+        fun denied() = ModelSpawnAtPlayerEvent(viewer, managed).also(listener.captured::accept).isCancelled
+
+        assertTrue(denied())
+        ready += id
+        assertFalse(denied())
+        ready.clear()
+        assertTrue(denied())
+        backend.removeTracker(world.entity)
+        assertFalse(denied())
+    }
+
+    @Test
+    fun `reload invalidates access until a successful end event`() {
         mockkStatic(BetterModelBukkit::class)
         val platform = mockk<BetterModelBukkit>()
         val listener = slot<Consumer<PluginEndReloadEvent>>()
+        val start = slot<Consumer<PluginStartReloadEvent>>()
         val plugin = mockk<Plugin>()
         every { BetterModelBukkit.platform() } returns platform
         every {
             platform.eventBus().subscribe(plugin, PluginEndReloadEvent::class.java, capture(listener))
         } returns mockk()
-        var reloads = 0
+        every {
+            platform.eventBus().subscribe(plugin, PluginStartReloadEvent::class.java, capture(start))
+        } returns mockk()
+        val states = mutableListOf<Boolean>()
 
-        onBetterModelReload(plugin) { reloads++ }
-        listener.captured.accept(mockk())
+        onBetterModelReload(plugin) { states += it }
+        start.captured.accept(mockk())
+        listener.captured.accept(PluginEndReloadEvent(BetterModelPlatform.ReloadResult.Failure(Exception())))
+        start.captured.accept(mockk())
+        listener.captured.accept(PluginEndReloadEvent(BetterModelPlatform.ReloadResult.Success(false, 1, mockk())))
 
-        assertEquals(1, reloads)
+        assertEquals(listOf(false, false, false, true), states)
     }
 }

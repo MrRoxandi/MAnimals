@@ -51,6 +51,9 @@ public data class ModelTransform(
  */
 @Suppress("TooManyFunctions")
 public interface ModelBackend {
+    /** Whether this generation has a drawable model. A backend can check rendered items directly. */
+    public fun hasModel(model: NamespacedId): Boolean = listBones(model).isNotEmpty()
+
     public fun channel(
         tracker: ModelTracker,
         layer: String,

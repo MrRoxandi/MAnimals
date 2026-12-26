@@ -71,6 +71,9 @@ public interface MAnimals {
     /** The backend that draws the models, or null without a model plugin. */
     public fun models(): dev.roxandi.manimals.api.providers.ModelBackend? = null
 
+    /** Model and viewer checks. Older hosts provide no readiness evidence. */
+    public fun modelReadiness(): ModelReadiness? = null
+
     /** The configured pet commands module, if enabled. */
     public fun pet(): Pet? = null
 

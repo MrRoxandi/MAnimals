@@ -112,6 +112,7 @@ public class CoreSnapshot(
     public val devMode: Boolean = false,
     override val moduleSettings: MapNode? = null,
     public val profiles: Map<String, AnimalProfile> = emptyMap(),
+    public val modelPackId: java.util.UUID? = null,
 ) : ContentSnapshot,
     dev.roxandi.manimals.engine.config.ModuleSettings {
     public companion object {
@@ -204,6 +205,7 @@ public class ContentLoader(
         diagnostics += patchSink.diagnostics
         val templates = parsed.values.filter { it.file.category == "templates" }.associate { it.file.id to it.root }
         val settings = mergedSettings(diagnostics, edits)
+        val packId = modelPackId(settings, diagnostics)
         val devMode = devMode(settings, diagnostics)
         val constants = (settings?.get("constants") as? MapNode)?.entries?.mapValues { it.value.value }.orEmpty()
         val flushPeriod = flushPeriod(settings, diagnostics)
@@ -233,16 +235,16 @@ public class ContentLoader(
         val species = withTemplates(compiler.compile(compilable, diagnostics), templates, parsed)
         val profiles = ProfileCompiler(modules, implementations, diagnostics).compile(compilable, species)
         val cosmetics = loadCosmetics(compilable, diagnostics, dataRoot?.let(::CosmeticTuning))
+        val names = ModelNames(diagnostics)
+        species.values.forEach(names::validate)
+        cosmetics.values.forEach(names::validate)
         val matrix =
             if (publish) {
                 emptyList()
             } else {
-                cosmeticMatrix(
-                    species.values,
-                    cosmetics.values,
-                    backend(),
-                    diagnostics,
-                ) +
+                val models = backend()
+                names.report(models, packId) +
+                    cosmeticMatrix(species.values, cosmetics.values, models, diagnostics) +
                     profiles.values
                         .filter {
                             it.id != "legacy"
@@ -277,6 +279,7 @@ public class ContentLoader(
                     cosmetics,
                     devMode = devMode,
                     profiles = profiles,
+                    modelPackId = packId,
                     moduleSettings =
                         settings?.let {
                             it.copy(

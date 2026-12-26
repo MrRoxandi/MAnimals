@@ -308,7 +308,8 @@ internal class BehaviorRig(
             nanos = { 0L },
         )
 
-    private val spawner = CoreSpawner(service, codec, SeededRandom(1)) { logs += it }
+    private val spawner =
+        CoreSpawner(service, codec, SeededRandom(1), admitCarrier = { _, _, _ -> true }) { logs += it }
 
     /** The feeding of the animals, kept by the core for the listener and the goals. */
     var feedingEnabled = true

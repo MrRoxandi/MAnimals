@@ -10,6 +10,7 @@ import dev.roxandi.manimals.api.CompanionRead
 import dev.roxandi.manimals.api.CompanionResult
 import dev.roxandi.manimals.api.CompanionStatus
 import dev.roxandi.manimals.api.Companions
+import dev.roxandi.manimals.api.ModelStatus
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.OwnedAnimal
 import dev.roxandi.manimals.api.OwnerRead
@@ -330,22 +331,39 @@ internal class CoreCompanions(
             val animal = data.copy(profile = policy)
             checkNotNull(Assignment(core, row.owner, row.owner, policy).apply(animal, body))
             val at = ownership?.landing(player, body, animal) ?: return reply.fail(id, Code.UNSAFE)
+            if (!visible(animal, body)) return reply.fail(id, Code.UNAVAILABLE)
             val next = row.copy(state = PetState.ACTIVE, body = body.uniqueId, revision = row.revision + 1, ready = 0)
             invalid()?.let { return reply.fail(id, it) }
             ledger.reserve(PetChange(row, next, false) { place(animal, body, at) }, reply)
         }
+
+        private fun visible(
+            data: Individual,
+            body: Mob,
+        ) = !body.isCarrier || core.modelReadiness().check(data, row.owner) == ModelStatus.READY
+
+        private fun ownerReady(
+            body: Mob,
+            at: Location,
+        ): Boolean =
+            player.current() && player.location == origin &&
+                core.modelReadiness().pack(row.owner) == ModelStatus.READY &&
+                body.world == at.world && body.location.distanceSquared(at) == 0.0
 
         fun place(
             data: Individual,
             body: Mob,
             at: Location,
         ): Code {
-            fun safe(): Boolean = ownership?.landing(player, body, data) == at && invalid(true) == null
+            fun safe(): Boolean =
+                ownership?.landing(player, body, data) == at && visible(data, body) && invalid(true) == null
             if (invalid(true) != null || !safe()) return Code.STALE
             val event = AnimalRecallEvent(data, row.owner, row.owner, at.world.uid, at.x, at.y, at.z)
             if (!event.callEvent()) return Code.CANCELLED
             if (!safe()) return Code.STALE
-            if (!spawner.activate(data, body, at, bodies, ::safe)) return Code.CANCELLED
+
+            fun drawn(): Boolean = core.carriers.admit(data, body.location, body) { ownerReady(body, at) }
+            if (!spawner.activate(data, body, at, bodies, ::safe, ::drawn)) return Code.CANCELLED
             val live = binder.loaded(id) ?: return Code.UNCERTAIN
             return if (binder.bodyOf(live) === body && body.isValid && core.taming()?.owner(live) == row.owner) {
                 Code.OK

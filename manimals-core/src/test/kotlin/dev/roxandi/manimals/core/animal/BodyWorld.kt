@@ -35,9 +35,28 @@ private class HorseBody(
     override fun getRemoveWhenFarAway(): Boolean = far
 }
 
-private class PigBody(
+internal class PigBody(
     server: ServerMock,
+    private var stored: Boolean = false,
 ) : PigMock(server, UUID.randomUUID()) {
+    private var visible = true
+
+    override fun setVisibleByDefault(visible: Boolean) {
+        this.visible = visible
+    }
+
+    override fun isVisibleByDefault(): Boolean = visible
+
+    override fun isValid(): Boolean = !stored && super.isValid()
+
+    override fun spawnAt(location: Location): Boolean {
+        this.location = location
+        stored = false
+        server.registerEntity(this)
+        server.pluginManager.callEvent(CreatureSpawnEvent(this, CreatureSpawnEvent.SpawnReason.CUSTOM))
+        return true
+    }
+
     override fun isLeashed(): Boolean = false
 
     override fun canUseEquipmentSlot(slot: EquipmentSlot): Boolean = slot != EquipmentSlot.BODY

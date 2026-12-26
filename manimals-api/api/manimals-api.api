@@ -1529,6 +1529,7 @@ public abstract interface class dev/roxandi/manimals/api/MAnimals {
 	public fun gameTick ()J
 	public fun genetics ()Ldev/roxandi/manimals/api/Genetics;
 	public fun lifeJournal ()Ldev/roxandi/manimals/api/LifeJournal;
+	public fun modelReadiness ()Ldev/roxandi/manimals/api/ModelReadiness;
 	public fun models ()Ldev/roxandi/manimals/api/providers/ModelBackend;
 	public abstract fun modules ()Ldev/roxandi/manimals/api/Modules;
 	public fun navigator (Ldev/roxandi/manimals/api/Navigator;)V
@@ -1556,6 +1557,7 @@ public final class dev/roxandi/manimals/api/MAnimals$DefaultImpls {
 	public static fun gameTick (Ldev/roxandi/manimals/api/MAnimals;)J
 	public static fun genetics (Ldev/roxandi/manimals/api/MAnimals;)Ldev/roxandi/manimals/api/Genetics;
 	public static fun lifeJournal (Ldev/roxandi/manimals/api/MAnimals;)Ldev/roxandi/manimals/api/LifeJournal;
+	public static fun modelReadiness (Ldev/roxandi/manimals/api/MAnimals;)Ldev/roxandi/manimals/api/ModelReadiness;
 	public static fun models (Ldev/roxandi/manimals/api/MAnimals;)Ldev/roxandi/manimals/api/providers/ModelBackend;
 	public static fun navigator (Ldev/roxandi/manimals/api/MAnimals;Ldev/roxandi/manimals/api/Navigator;)V
 	public static fun ownerIndex (Ldev/roxandi/manimals/api/MAnimals;)Ldev/roxandi/manimals/api/OwnerIndex;
@@ -1579,6 +1581,32 @@ public final class dev/roxandi/manimals/api/MaterializationCause : java/lang/Enu
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Ldev/roxandi/manimals/api/MaterializationCause;
 	public static fun values ()[Ldev/roxandi/manimals/api/MaterializationCause;
+}
+
+public abstract interface class dev/roxandi/manimals/api/ModelReadiness {
+	public abstract fun check (Ldev/roxandi/manimals/api/Animal;Ljava/util/UUID;)Ldev/roxandi/manimals/api/ModelStatus;
+	public abstract fun check-gcOz7DM (Ljava/lang/String;Ljava/lang/String;Ljava/util/UUID;)Ldev/roxandi/manimals/api/ModelStatus;
+	public abstract fun getPackId ()Ljava/util/UUID;
+	public abstract fun pack (Ljava/util/UUID;)Ldev/roxandi/manimals/api/ModelStatus;
+}
+
+public final class dev/roxandi/manimals/api/ModelStatus : java/lang/Enum {
+	public static final field BACKEND_UNAVAILABLE Ldev/roxandi/manimals/api/ModelStatus;
+	public static final field DECLINED Ldev/roxandi/manimals/api/ModelStatus;
+	public static final field FAILED Ldev/roxandi/manimals/api/ModelStatus;
+	public static final field INVALID_SPECIES_OR_BREED Ldev/roxandi/manimals/api/ModelStatus;
+	public static final field MISSING_MODEL Ldev/roxandi/manimals/api/ModelStatus;
+	public static final field MISSING_TEXTURES Ldev/roxandi/manimals/api/ModelStatus;
+	public static final field PACK_UNCONFIGURED Ldev/roxandi/manimals/api/ModelStatus;
+	public static final field PENDING Ldev/roxandi/manimals/api/ModelStatus;
+	public static final field READY Ldev/roxandi/manimals/api/ModelStatus;
+	public static final field STALE Ldev/roxandi/manimals/api/ModelStatus;
+	public static final field UNKNOWN Ldev/roxandi/manimals/api/ModelStatus;
+	public static final field VANILLA Ldev/roxandi/manimals/api/ModelStatus;
+	public final fun getAvailable ()Z
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/roxandi/manimals/api/ModelStatus;
+	public static fun values ()[Ldev/roxandi/manimals/api/ModelStatus;
 }
 
 public abstract interface class dev/roxandi/manimals/api/ModuleDataCodec : dev/roxandi/manimals/api/RegistryEntry {
@@ -2671,6 +2699,7 @@ public abstract interface class dev/roxandi/manimals/api/providers/ModelBackend 
 	public abstract fun boneWorldTransform (Ldev/roxandi/manimals/api/providers/ModelTracker;Ljava/lang/String;)Ldev/roxandi/manimals/api/providers/ModelTransform;
 	public fun channel (Ldev/roxandi/manimals/api/providers/ModelTracker;Ljava/lang/String;Ldev/roxandi/manimals/api/providers/ModelClip;)V
 	public abstract fun detach (Ldev/roxandi/manimals/api/providers/ModelTracker;Ljava/lang/String;)V
+	public fun hasModel-fLK5JxI (Ljava/lang/String;)Z
 	public abstract fun listAnimations-fLK5JxI (Ljava/lang/String;)Ljava/util/Map;
 	public abstract fun listBones-fLK5JxI (Ljava/lang/String;)Ljava/util/Set;
 	public abstract fun playAnimation (Ldev/roxandi/manimals/api/providers/ModelTracker;Ljava/lang/String;Ldev/roxandi/manimals/api/providers/AnimationMode;)V
@@ -2687,6 +2716,7 @@ public abstract interface class dev/roxandi/manimals/api/providers/ModelBackend 
 
 public final class dev/roxandi/manimals/api/providers/ModelBackend$DefaultImpls {
 	public static fun channel (Ldev/roxandi/manimals/api/providers/ModelBackend;Ldev/roxandi/manimals/api/providers/ModelTracker;Ljava/lang/String;Ldev/roxandi/manimals/api/providers/ModelClip;)V
+	public static fun hasModel-fLK5JxI (Ldev/roxandi/manimals/api/providers/ModelBackend;Ljava/lang/String;)Z
 	public static synthetic fun playAnimation$default (Ldev/roxandi/manimals/api/providers/ModelBackend;Ldev/roxandi/manimals/api/providers/ModelTracker;Ljava/lang/String;Ldev/roxandi/manimals/api/providers/AnimationMode;ILjava/lang/Object;)V
 	public static fun setScale (Ldev/roxandi/manimals/api/providers/ModelBackend;Ldev/roxandi/manimals/api/providers/ModelTracker;D)V
 	public static fun setTextures-GmxT6Rc (Ldev/roxandi/manimals/api/providers/ModelBackend;Ldev/roxandi/manimals/api/providers/ModelTracker;Ljava/lang/String;)V
