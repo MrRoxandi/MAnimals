@@ -44,8 +44,9 @@ mob even when it skips a player's custom display. MAnimals therefore removes the
 custom tracker until all online players have confirmed the pack again.
 
 Paper applies viewer and backend changes in batches, visiting at most
-`simulation.budget.max_animals` bodies every two server ticks. On a busy server
-it can take several batches to switch appearances.
+`simulation.budget.max_animals` bodies every two server ticks. With a limit of
+`0`, Paper still checks visibility for one body per batch while animation updates
+stay paused. On a busy server it can take several batches to switch appearances.
 
 ## Which model an animal wears
 

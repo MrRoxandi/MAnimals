@@ -856,14 +856,17 @@ private class ModelUpdates(
     ) {
         if (scheduler.independentRegions) return
         if (!drawings.hasNext()) drawings = animals.iterator()
-        repeat(limit) {
+        repeat(limit.coerceAtLeast(1)) {
             if (!drawings.hasNext()) return
             val animal = drawings.next()
-            if (animal.active()) onBody(animal) { timings.measure(Phase.MODEL) { animate(animal) } }
+            if (animal.active()) onBody(animal) { timings.measure(Phase.MODEL) { animate(animal, limit > 0) } }
         }
     }
 
-    private fun animate(animal: LiveAnimal) {
+    private fun animate(
+        animal: LiveAnimal,
+        playAnimation: Boolean = true,
+    ) {
         val policy = animal.data.profile
         val visible = policies.permits(policy, ProfileAction.VISIBILITY, animal.body.location)
         if (!animal.active(policy)) return
@@ -873,7 +876,7 @@ private class ModelUpdates(
             updateViewers(animal)
         }
         if (!animal.active() || animal.modelVersion !== appearance.version) return
-        if (enabled() && animal.data.profile.allows("animation")) {
+        if (playAnimation && enabled() && animal.data.profile.allows("animation")) {
             animal.profile?.tick(clock.tick) ?: animal.animator?.tick(clock.tick)
         }
     }
