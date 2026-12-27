@@ -357,7 +357,10 @@ With all four files installed and the [pack confirmed](#send-the-client-pack),
 run `/ma spawn pigeon rock` and `/ma spawn pigeon fantail` on open ground.
 The [pigeon species](../../manimals-plugin/src/main/resources/content/species/pigeon.yml)
 uses a **carrier**, a body that needs a working custom appearance. Its configured
-hitbox is 0.45 blocks wide and 0.65 high. Model dimensions and tags don't resize it.
+hitbox is 0.45 blocks wide and 0.65 high. The invisible pig that carries the
+model scales equally in every direction, so the smaller measurement sets the
+actual size: a cube **0.45 blocks on each side**. The bird's head can stick
+out above it. Model dimensions and tags don't resize it.
 
 | Breed | Adult model | Possible colours | Standing clip |
 | --- | --- | --- | --- |
@@ -383,8 +386,10 @@ complete profile is already bundled.
 ![Nine poses with playback times, from a glance and a blink to landing and sleep](pigeon-poses.png)
 
 Select one clip at a time in Blockbench and scrub to the time under its picture.
-These are times in the **source** clip. Playback on the server can be faster:
-`speeds: { ground.walk: 1.8 }` requests `strut` at 1.8 times its normal speed.
+These are times in the **source** clip. `speeds: { ground.walk: 1.8 }` sets
+the walking speed in blocks per second at which `strut` plays normally.
+While walking, divide the bird's horizontal speed by 1.8: at 0.9 blocks per
+second the legs move at half speed; at 1.8 they move at normal speed.
 
 ```yaml
 contexts:
@@ -525,7 +530,9 @@ In the [managed pigeon exercise](brass-band.md#3-optional-aim-at-two-bones),
 the feather route uses `zone: head` and the brush route uses `zone: body`.
 Both [roleplay gestures](../features/roleplay.md#profile-gestures) require a precise click.
 The closest `hit#` point within `rp.hit_radius` (default 0.6 blocks) wins.
-Aim at the crown, then the breast: only the first should match `head`.
+While the pigeon is upright, look down at the top face of the carrier.
+Aim just inside the front edge under the beak for `head`, then at the centre
+of the same face for `body`. A click on the crown itself may miss the carrier.
 This needs a live model, a click on the entity and the required access.
 For a vanilla-only animal, omit the zone requirement.
 
