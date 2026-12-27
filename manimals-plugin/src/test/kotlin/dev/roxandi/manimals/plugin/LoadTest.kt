@@ -284,8 +284,6 @@ class LoadTest {
         val window = Window("farm$count", core).run()
         check(binder.lodCounts() == mapOf(Lod.FULL to count)) { "unexpected levels: ${binder.lodCounts()}" }
         val average = if (count == PEN_SIZE) window.simulationMean else window.mockMean
-        if (System.getProperty("manimals.largeFarm").toBoolean()) {
-            check(average <= target) { "average $average ms per tick is above the $target ms target" }
-        }
+        check(average <= target) { "average $average ms per tick is above the $target ms target" }
     }
 }

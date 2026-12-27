@@ -4,11 +4,14 @@ import com.zaxxer.hikari.HikariConfig
 import com.zaxxer.hikari.HikariDataSource
 import dev.roxandi.manimals.api.JournalKind
 import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.core.time.Phase
+import dev.roxandi.manimals.core.time.RuntimeTimings
 import dev.roxandi.manimals.engine.config.YamlLoader
 import dev.roxandi.quill.core.MapNode
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
@@ -16,6 +19,7 @@ import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeUnit
 
 @Tag("R-GEN-03")
@@ -151,6 +155,19 @@ class DatabaseTest {
         val wrong = dbSettings(root, diagnostics)
         assertEquals(DatabaseSettings(), wrong)
         assertEquals(4, diagnostics.size)
+    }
+
+    @Test
+    fun `a rejected read on a closed writer leaves no phantom queue entry`() {
+        val timings = RuntimeTimings().apply { enabled = true }
+        val writer = DbWriter()
+        writer.timings = timings
+        writer.close()
+
+        assertThrows(RejectedExecutionException::class.java) { writer.call { error("closed writer ran the read") } }
+        assertEquals(0L, timings.waiting)
+        assertEquals(0L, timings.calls(Phase.DB_WAIT))
+        assertEquals(0L, timings.calls(Phase.DB_WORK))
     }
 
     @Test

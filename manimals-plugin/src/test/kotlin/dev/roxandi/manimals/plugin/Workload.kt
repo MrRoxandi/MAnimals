@@ -35,6 +35,7 @@ internal class Window(
     private val budget = core?.snapshot()?.simulation?.budget
     private val phases = Phase.entries.associateWith { LongArray(size) }
     private val start = Phase.entries.associateWith { timings?.calls(it) ?: 0L }
+    private val calls = LongArray(Phase.entries.size)
     private val previous = LongArray(Phase.entries.size) { timings?.nanos(Phase.entries[it]) ?: 0L }
     private val mock = LongArray(size)
     private val initial = core?.navigation()
@@ -96,6 +97,7 @@ internal class Window(
         val recorder = runtime.timings
         for ((phase, samples) in phases) {
             val value = recorder.nanos(phase)
+            if (index == size - 1) calls[phase.ordinal] = recorder.calls(phase) - start.getValue(phase)
             samples[index] = value - previous[phase.ordinal]
             previous[phase.ordinal] = value
         }
@@ -132,11 +134,10 @@ internal class Window(
         val skipped = checkNotNull(nav).flockDeferred - checkNotNull(initial).flockDeferred
         val phasesNs =
             phases.entries.joinToString(" ") { (phase, samples) ->
-                val calls = runtime.timings.calls(phase) - start.getValue(phase)
-                "$phase=${quantiles(samples)}:$calls"
+                "$phase=${quantiles(samples)}:${calls[phase.ordinal]}"
             }
         val waits = phases.getValue(Phase.DB_WAIT)
-        val dbCalls = runtime.timings.calls(Phase.DB_WAIT) - start.getValue(Phase.DB_WAIT)
+        val dbCalls = calls[Phase.DB_WAIT.ordinal]
         if (dbCalls > 0) println("LOAD $name dbWaitMeanNs=${waits.sum() / dbCalls} dbWaitMaxTickNs=${waits.max()}")
         println("LOAD $name nsPerTick:calls $phasesNs")
         println(
@@ -148,7 +149,7 @@ internal class Window(
                 "searchesPerGameSecond=${delta * 20.0 / size} deferred=$deferrals pendingMax=$paths " +
                 "pendingEnd=${nav?.pending} scans=$scans flockDeferred=$skipped",
         )
-        check(runtime.timings.calls(Phase.TICK) - start.getValue(Phase.TICK) == size.toLong())
+        check(calls[Phase.TICK.ordinal] == size.toLong())
         check(turns >= checkNotNull(binder).lodCounts().values.sum())
     }
 }

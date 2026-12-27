@@ -30,6 +30,7 @@ import org.mockbukkit.mockbukkit.MockBukkit
 import org.mockbukkit.mockbukkit.ServerMock
 import java.util.UUID
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -54,7 +55,7 @@ private class City(
 ) : Listener {
     private val plugin = MockBukkit.createMockPlugin("MAnimals")
     private val folder = plugin.dataFolder
-    private val errors = mutableListOf<String>()
+    private val failure = AtomicReference<String>()
     private val core =
         MAnimalsCore(plugin, random = SeededRandom(17), goals = GoalController { _, _ -> }) { line ->
             if (listOf(
@@ -64,7 +65,7 @@ private class City(
                     "RejectedExecution",
                 ).any(line::contains)
             ) {
-                errors.add(line)
+                failure.compareAndSet(null, line)
             }
         }
     private val director = core.populations()
@@ -131,7 +132,7 @@ private class City(
                 check(spawned <= CAP)
             }
             check(requested == 101 && spawned == CAP && failed == 1) {
-                "$requested/$spawned/$failed $errors ${director.list().map { it.reason }}"
+                "$requested/$spawned/$failed ${failure.get()} ${director.list().map { it.reason }}"
             }
             println("LOAD cold requests=$requested spawned=$spawned veto=1 failed=$failed")
             verify("cold")
@@ -145,17 +146,18 @@ private class City(
                     if (tick % 20 == 0) index.position(saved[tick].copy(z = tick.toDouble()))
                     integrate(residents)
                 }
-            check(city.delta > 0 && pushes > 0) { "searches=${city.delta} pushes=$pushes $errors" }
+            check(city.delta > 0 && pushes > 0) { "searches=${city.delta} pushes=$pushes ${failure.get()}" }
             println("LOAD city meanDeltaMs=${city.mockMean - baseline.mockMean}")
             verify("city")
             overload(residents)
             wake()
             square()
-            check(errors.isEmpty()) { errors.take(3) }
             check(players.sumOf { index.of(it.uniqueId).size } == 900)
         } finally {
             core.onDisable()
         }
+        val message = failure.get()
+        check(message == null) { message }
     }
 
     private fun seedIndex(): List<OwnedAnimal> {
@@ -305,7 +307,7 @@ private class City(
                         }
                     }
                 }
-            check(pushes > moved && core.navigation().flockScans > scans) { errors.take(3) }
+            check(pushes > moved && core.navigation().flockScans > scans) { failure.get() ?: "No flock movement" }
             check(window.delta > 0 && window.deferrals > 0)
             verify("square${round++}")
         } while (timer.nanos() - start < TimeUnit.MINUTES.toNanos(minutes.toLong()))

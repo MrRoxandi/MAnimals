@@ -29,14 +29,15 @@ public class DbWriter(
     public fun submit(task: Runnable) {
         if (closed) return
         val metrics = timings
-        if (metrics?.enabled == true) executor.execute(metrics.queued(task::run)) else executor.execute(task)
+        if (metrics?.enabled != true) return executor.execute(task)
+        metrics.queued(task::run) { executor.execute(it) }
     }
 
     /** Runs [block] on the writer thread after the queued writes and returns its result. */
     public fun <T> call(block: () -> T): T {
         val metrics = timings
-        val task = if (metrics?.enabled == true) metrics.queued(block) else block
-        return executor.submit(task).get()
+        if (metrics?.enabled != true) return executor.submit(block).get()
+        return metrics.queued(block) { executor.submit(it) }.get()
     }
 
     /** Stops taking writes and waits for the queued ones; called when the plugin is disabled. */
