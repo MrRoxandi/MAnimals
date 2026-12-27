@@ -182,14 +182,12 @@ internal class CharacterIdentityTest : CompanionFixture() {
                 if (action == ProfileAction.CHANGE) perceived = true
                 true
             }
-            repeat(30) {
-                if (!perceived) {
-                    scheduler.performOneTick()
-                    scheduler.waitAsyncTasksFinished()
-                }
-            }
+            // MockBukkit's waitAsyncTasksFinished can tick again and apply the order before revocation.
+            repeat(30) { if (!perceived) scheduler.performOneTick() }
             assertTrue(perceived)
         }
+        assertEquals(PetCommandExecution.PENDING, ticket.execution)
+        assertTrue(outcomes.isEmpty())
         when (change) {
             "permission" -> {
                 other.addAttachment(plugin, "manimals.animals", false)
