@@ -7,20 +7,22 @@ server: a grant creates a persistent companion.
 ## 1. Install the three files
 
 Start Paper once with MAnimals and BetterModel 3.8.0 or newer. Follow the
-[model and pack setup](../../features/models.md#client-pack) with the stock
-[pigeon models](../../models/). This exercise uses `pigeon_rock.bbmodel`.
+[model and pack setup](README.md#send-the-client-pack) with the stock
+[pigeon models](README.md#6-read-the-finished-pigeon-rig). This exercise uses
+[pigeon_rock.bbmodel](pigeon_rock.bbmodel).
 After `/bettermodel reload`, distribute the rebuilt pack with a fresh UUID,
 set `model_readiness.pack_id` in `plugins/MAnimals/config.yml` to that UUID,
 run `/ma reload` and send the pack to the player. The owner needs a successful
 load response. Accepting the download alone leaves activation blocked.
 
-Copy these files into `plugins/MAnimals/`, keeping the folders shown:
+Copy these files from [pigeon-workshop](../examples/pigeon-workshop/) into
+`plugins/MAnimals/`, keeping the folders shown:
 
 | File | What it does |
 | --- | --- |
-| [species/workshop_pigeon.yml](species/workshop_pigeon.yml) | Reuses the rock model and `birds/pigeon` animations. A single idle state keeps the bird still for fitting. |
-| [profiles/workshop.yml](profiles/workshop.yml) | Enables persistent ownership and cosmetics for this species. |
-| [cosmetics/brass_band.yml](cosmetics/brass_band.yml) | Maps one gold nugget to the `band` slot on this species only. |
+| [species/workshop_pigeon.yml](../examples/pigeon-workshop/species/workshop_pigeon.yml) | Reuses the rock model and `birds/pigeon` animations. A single idle state keeps the bird still for fitting. |
+| [profiles/workshop.yml](../examples/pigeon-workshop/profiles/workshop.yml) | Enables persistent ownership and cosmetics for this species. |
+| [cosmetics/brass_band.yml](../examples/pigeon-workshop/cosmetics/brass_band.yml) | Maps one gold nugget to the `band` slot on this species only. |
 
 Leave `modules/` for step 3. On an existing server, check for another cosmetic
 using `minecraft:gold_nugget`. Leave the stock `pigeon`, `dove` behavior and
@@ -61,10 +63,10 @@ and reload the updated models and pack. Once validation succeeds, run `/ma reloa
 ## 3. Optional: aim at two bones
 
 Stop the server. On a clean install replace the generated files in
-`plugins/MAnimals/modules/` with [rp-memory.yaml](modules/rp-memory.yaml)
-and [rp-interactions.yaml](modules/rp-interactions.yaml). On a configured
+`plugins/MAnimals/modules/` with [rp-memory.yaml](../examples/pigeon-workshop/modules/rp-memory.yaml)
+and [rp-interactions.yaml](../examples/pigeon-workshop/modules/rp-interactions.yaml). On a configured
 server, merge the settings and append the two routes to `rp.interactions`.
-These switches enable [RP](../../features/roleplay.md#profile-gestures)
+These switches enable [RP](../features/roleplay.md#profile-gestures)
 server-wide; the two routes select only `workshop`. Restart, validate and
 let the owner's client load the pack again. Activate the same bird if dismissed.
 

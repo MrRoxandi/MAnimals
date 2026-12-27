@@ -18,6 +18,11 @@
   set `model_readiness.pack_id` to the UUID sent by your pack provider. Native animals
   keep their vanilla appearance until every connected player confirms the pack.
   Activating a carrier companion requires its owner's confirmation.
+- Replace all four [pigeon projects](docs/models/README.md#6-read-the-finished-pigeon-rig)
+  together, rebuild the pack and send it with a new UUID. Update any local copies of
+  `animations/birds/pigeon.yml` and `behaviors/dove.yml` for the blink and alarm poses.
+  The [Blockbench workshop](docs/models/README.md) starts with six cubes and ends
+  with a flock, tagged bones and a [removable brass band](docs/models/brass-band.md).
 - `/animals` distinguishes loading, database failure and an empty collection.
   Failed ownership writes can be retried after restart. Keep `owner-index-pending/`
   writable and back it up with the database.
