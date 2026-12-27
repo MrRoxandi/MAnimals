@@ -23,6 +23,7 @@ import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
 import org.bukkit.event.HandlerList
 import org.bukkit.event.Listener
+import org.bukkit.event.inventory.InventoryType
 import org.bukkit.event.player.PlayerInteractEntityEvent
 import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.inventory.EquipmentSlot
@@ -104,6 +105,12 @@ public class AnimalCard(
 
     override fun onDisable() {
         pending.clear()
+        for (player in plugin.server.onlinePlayers.toList()) {
+            if (!plugin.server.isOwnedByCurrentRegion(player)) continue
+            val view = player.openInventory
+            val holder = if (view.type == InventoryType.CHEST) view.topInventory.holder else null
+            if (holder is CollectionMenu || holder is EquipmentMenu) player.closeInventory()
+        }
         HandlerList.unregisterAll(this as Listener)
         HandlerList.unregisterAll(equipment)
         HandlerList.unregisterAll(collection)
@@ -347,7 +354,8 @@ internal data class CardData(
     ): Boolean {
         if (id == null) return true
         val live = services.animals().loaded(id)
-        val guarded = entry != null || (change && services.companions()?.managed(id) == true)
+        val guarded =
+            entry != null || (change && (profile.id != "legacy" || services.companions()?.managed(id) == true))
         val local = !guarded || accessible(services, player, live)
         return local && authorized(player) &&
             services.companions()?.changing(id) != true &&
