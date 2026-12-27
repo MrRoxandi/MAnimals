@@ -271,6 +271,20 @@ class CarrierAdmissionTest : SpawnerFixture() {
     }
 
     @Test
+    fun `a spectator or dead viewer cannot admit a carrier even with a confirmed pack`() {
+        configureBird()
+        val player = mock.addPlayer()
+        player.teleport(location)
+        PlayerResourcePackStatusEvent(player, pack, Status.SUCCESSFULLY_LOADED).callEvent()
+        player.gameMode = org.bukkit.GameMode.SPECTATOR
+        assertNull(core.spawner().spawn(bird, location))
+        player.gameMode = org.bukkit.GameMode.SURVIVAL
+        player.health = 0.0
+        assertNull(core.spawner().spawn(bird, location))
+        assertEquals(0, core.trackedAnimals())
+    }
+
+    @Test
     fun `a loaded carrier crosses visibility restrictions independently of viewer changes`() {
         configureBird()
         val first = mock.addPlayer()

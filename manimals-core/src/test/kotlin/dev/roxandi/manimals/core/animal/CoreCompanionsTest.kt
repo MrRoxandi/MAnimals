@@ -579,38 +579,6 @@ class CoreCompanionsTest {
     }
 
     @Test
-    fun `transfer rollback keeps an immediately rebound source and its next transfer commits`() {
-        val id = grant("rebind").id
-        assertEquals(CompanionOutcome.OK, activate(id))
-        val body = checkNotNull(binder.activeBody(id))
-        val pending = pets.transfer(player, id, other)
-        binder.release(body)
-        binder.bind(body)
-        assertEquals(body, binder.activeBody(id))
-        assertEquals(CompanionOutcome.STALE, pending.await().outcome)
-        assertEquals(player.uniqueId, core.ownerIndex()?.get(id)?.owner)
-        assertEquals(CompanionOutcome.OK, pets.transfer(player, id, other).await().outcome)
-        binder.release(body)
-        binder.bind(body)
-        assertEquals(other.uniqueId, core.taming()?.owner(checkNotNull(binder.loaded(id))))
-    }
-
-    @Test
-    fun `death of rebound transfer source recovers only for the committed owner`() {
-        val id = grant("terminal").id
-        assertEquals(CompanionOutcome.OK, activate(id))
-        val body = checkNotNull(binder.activeBody(id))
-        val pending = pets.transfer(player, id, other)
-        binder.release(body)
-        binder.bind(body)
-        binder.forget(body)
-        assertEquals(CompanionOutcome.STALE, pending.await().outcome)
-        assertEquals(CompanionStatus.RECOVERING, status())
-        assertEquals(player.uniqueId, core.ownerIndex()?.get(id)?.owner)
-        assertEquals(CompanionOutcome.DENIED, pets.activate(other, id).await().outcome)
-    }
-
-    @Test
     fun `promotion and transfer verify the binding and destination twice`() {
         val animal = street()
         val id = animal.id

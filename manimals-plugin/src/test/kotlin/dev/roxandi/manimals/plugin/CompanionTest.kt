@@ -10,6 +10,7 @@ import dev.roxandi.manimals.api.AnimalSpawnFailed
 import dev.roxandi.manimals.api.AnimalSpawnRequest
 import dev.roxandi.manimals.api.AnimalSpawned
 import dev.roxandi.manimals.api.AnimalTameEvent
+import dev.roxandi.manimals.api.CharacterIdentity
 import dev.roxandi.manimals.api.CompanionOutcome
 import dev.roxandi.manimals.api.CompanionRead
 import dev.roxandi.manimals.api.CompanionResult
@@ -815,6 +816,110 @@ internal class CarrierCompanionTest : CompanionFixture() {
 
 internal class CompanionPersistenceTest : CompanionFixture() {
     @Test
+    fun `transfer rollback keeps an immediately rebound source and its next transfer commits`() {
+        val id = grant("rebind").id
+        assertEquals(CompanionOutcome.OK, pets.activate(player, id).await().outcome)
+        val body = checkNotNull(core.control().body(checkNotNull(binder.loaded(id))))
+        val pending = pets.transfer(player, id, other)
+        binder.release(body)
+        binder.bind(body)
+        assertEquals(id, binder.loaded(id)?.id)
+        assertEquals(CompanionOutcome.STALE, pending.await().outcome)
+        assertEquals(player.uniqueId, core.ownerIndex()?.get(id)?.owner)
+        assertEquals(CompanionOutcome.OK, pets.transfer(player, id, other).await().outcome)
+        binder.release(body)
+        binder.bind(body)
+        assertEquals(other.uniqueId, core.taming()?.owner(checkNotNull(binder.loaded(id))))
+    }
+
+    @Test
+    fun `death of rebound transfer source recovers only for the committed owner`() {
+        val id = grant("terminal").id
+        assertEquals(CompanionOutcome.OK, pets.activate(player, id).await().outcome)
+        val body = checkNotNull(core.control().body(checkNotNull(binder.loaded(id))))
+        val pending = pets.transfer(player, id, other)
+        binder.release(body)
+        binder.bind(body)
+        binder.forget(body)
+        assertEquals(CompanionOutcome.STALE, pending.await().outcome)
+        assertEquals(CompanionStatus.RECOVERING, collection().single().status)
+        assertEquals(player.uniqueId, core.ownerIndex()?.get(id)?.owner)
+        assertEquals(CompanionOutcome.DENIED, pets.activate(other, id).await().outcome)
+    }
+
+    @Test
+    fun `a replacement identity on the placed body is quarantined without deleting it`() {
+        val id = grant("changed").id
+        val replacement = Individual(UUID.randomUUID(), cat, null, 2, emptyMap())
+        onPlacement = {
+            val placed = world.entities.filterIsInstance<Cat>().single()
+            codec.write(placed.persistentDataContainer, replacement)
+        }
+        assertEquals(CompanionOutcome.UNCERTAIN, pets.activate(player, id).await().outcome)
+        assertEquals(CompanionStatus.PENDING, collection().single().status)
+        val survivor = world.entities.filterIsInstance<Cat>().single()
+        assertTrue(survivor.isValid)
+        assertEquals(replacement.id, binder.get(survivor)?.id)
+        assertTrue(spawned.isEmpty())
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["body", "actor", "permission", "landing", "selection", "policy"])
+    fun `native placement rechecks the owner and actual destination before success`(change: String) {
+        var identity = CharacterIdentity(UUID.randomUUID(), UUID.randomUUID())
+        checkNotNull(core.identities()).register { identity }
+        val id = grant("guard").id
+        val origin = player.location
+        val permission = player.addAttachment(plugin)
+        val floor = world.getBlockAt(8, 99, 10)
+        var allowed = true
+        core.profiles().restrict { _, action, _ -> action != ProfileAction.ENTER || allowed }
+        onPlacement = {
+            when (change) {
+                "body" -> {
+                    world.entities
+                        .filterIsInstance<Cat>()
+                        .single()
+                        .teleport(origin)
+                }
+
+                "actor" -> {
+                    player.teleport(origin.clone().add(1.0, 0.0, 0.0))
+                }
+
+                "permission" -> {
+                    permission.setPermission("manimals.animals", false)
+                }
+
+                "landing" -> {
+                    floor.type = Material.AIR
+                }
+
+                "selection" -> {
+                    identity = identity.copy(session = UUID.randomUUID())
+                }
+
+                "policy" -> {
+                    allowed = false
+                }
+            }
+        }
+        assertEquals(CompanionOutcome.CANCELLED, pets.activate(player, id).await().outcome)
+        assertTrue(spawned.isEmpty())
+        assertNull(binder.loaded(id))
+        assertTrue(world.entities.none { it is Cat && it.isValid })
+        assertEquals(OwnerStatus.STORED, observation().status)
+        assertEquals(CompanionStatus.DISMISSED, collection().single().status)
+        player.teleport(origin)
+        player.removeAttachment(permission)
+        floor.type = Material.STONE
+        allowed = true
+        onPlacement = {}
+        assertEquals(CompanionOutcome.OK, pets.activate(player, id).await().outcome)
+        assertEquals(listOf(id), spawned)
+    }
+
+    @Test
     fun `dismissal snapshots native gear independently and refuses changed equipment`() {
         val id = grant("helmet").id
         assertEquals(CompanionOutcome.OK, pets.activate(player, id).await().outcome)
@@ -852,6 +957,7 @@ internal class CompanionPersistenceTest : CompanionFixture() {
         assertEquals(CompanionOutcome.OK, pets.activate(player, id).await().outcome)
         val live = checkNotNull(binder.loaded(id))
         val body = core.control().body(live) as Mob
+
         @Suppress("UNCHECKED_CAST")
         val bags = core.registries.moduleData.get(NamespacedId.of("bags")) as ModuleDataCodec<Map<Int, ItemStack>>
         val cargo = ItemStack(Material.WHEAT, 3)
@@ -873,7 +979,13 @@ internal class CompanionPersistenceTest : CompanionFixture() {
         assertEquals(player.uniqueId, core.ownerIndex()?.get(id)?.owner)
         binder.release(body)
         repeat(2) { EntityDeathEvent(body, source, mutableListOf()).callEvent() }
-        assertEquals(cargo, world.entities.filterIsInstance<Item>().single().itemStack)
+        assertEquals(
+            cargo,
+            world.entities
+                .filterIsInstance<Item>()
+                .single()
+                .itemStack,
+        )
         assertNull(codec.read(body.persistentDataContainer))
         body.remove()
         drain()

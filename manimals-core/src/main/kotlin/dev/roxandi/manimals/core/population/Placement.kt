@@ -8,12 +8,13 @@ import dev.roxandi.manimals.api.PopulationReason
 import dev.roxandi.manimals.api.ProfileAction
 import dev.roxandi.manimals.api.providers.ProtectionFlags
 import dev.roxandi.manimals.core.animal.carriesItems
+import dev.roxandi.manimals.core.animal.eligibleViewer
 import dev.roxandi.manimals.core.animal.hasIndividual
 import dev.roxandi.manimals.core.scheduler.nearbyEntities
 import dev.roxandi.manimals.core.time.dayTime
-import org.bukkit.GameMode
 import org.bukkit.Location
 import org.bukkit.World
+import org.bukkit.entity.Entity
 import org.bukkit.entity.LivingEntity
 import org.bukkit.entity.Mob
 import org.bukkit.entity.Player
@@ -50,18 +51,20 @@ internal class Placement(
     private val viewers get() = at.world.players.filter { it.near(at, area.viewerRadius) }
 
     @Suppress("ReturnCount")
-    fun check(): PopulationReason {
-        val players = viewers
-        if (players.isEmpty()) return PopulationReason.NO_VIEWER
-        if (players.any { it.near(at, area.limits.minimum.toDouble()) }) return PopulationReason.TOO_CLOSE
+    fun check(placed: Entity? = null): PopulationReason {
         if (!weather()) return PopulationReason.CONDITIONS
         if (!at.isChunkLoaded) return PopulationReason.UNLOADED
         if (!allowed()) return PopulationReason.DENIED
+        val players = viewers
+        if (players.isEmpty()) return PopulationReason.NO_VIEWER
+        if (players.any { it.near(at, area.limits.minimum.toDouble()) }) return PopulationReason.TOO_CLOSE
         val status = presentation(players)
         if (status != PopulationReason.READY) return status
-        if (native != null && (!native.convertible() || native.location != at)) return PopulationReason.PROTECTED
-        return surface()
+        if (placed == null && !convertible()) return PopulationReason.PROTECTED
+        return surface(placed ?: native)
     }
+
+    private fun convertible() = native == null || (native.convertible() && native.location == at)
 
     private fun allowed(): Boolean {
         val policies = services.profiles() ?: return false
@@ -80,7 +83,7 @@ internal class Placement(
     private fun presentation(players: List<Player>): PopulationReason {
         var result = PopulationReason.VIEWER_UNCONFIRMED
         for (player in players) {
-            if (!player.isOnline || player.isDead || player.gameMode == GameMode.SPECTATOR) continue
+            if (!player.eligibleViewer()) continue
             val status = services.modelReadiness()?.check(area.species.id, breed, player.uniqueId)
             result =
                 when (status) {
@@ -94,7 +97,7 @@ internal class Placement(
     }
 
     @Suppress("ReturnCount")
-    fun surface(): PopulationReason {
+    fun surface(exclude: Entity? = native): PopulationReason {
         val world = at.world
         val carrier = area.species.body as? BodySpec.Carrier
         val size = carrier?.width ?: NATIVE_SIZE
@@ -113,7 +116,7 @@ internal class Placement(
         ) {
             return PopulationReason.CONDITIONS
         }
-        val blocked = nearbyEntities(at, maxOf(radius, height)).any { it !== native && it is LivingEntity }
+        val blocked = nearbyEntities(at, maxOf(radius, height)).any { it !== exclude && it is LivingEntity }
         return if (blocked) PopulationReason.UNSAFE else PopulationReason.READY
     }
 

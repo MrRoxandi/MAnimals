@@ -4,6 +4,7 @@ import com.destroystokyo.paper.event.entity.EntityAddToWorldEvent
 import com.destroystokyo.paper.event.entity.EntityRemoveFromWorldEvent
 import dev.roxandi.manimals.api.AnimalMaterialized
 import dev.roxandi.manimals.api.AnimalSpawnRequest
+import dev.roxandi.manimals.api.AnimalSpawned
 import dev.roxandi.manimals.api.PopulationReason
 import dev.roxandi.manimals.api.ProfileAction
 import dev.roxandi.manimals.core.MAnimalsCore
@@ -35,6 +36,8 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 import java.util.UUID
 import kotlin.io.path.createParentDirectories
 import kotlin.io.path.deleteExisting
@@ -480,6 +483,80 @@ class PopulationTest : PopulationFixture() {
 }
 
 class PlacementTest : PopulationFixture() {
+    @ParameterizedTest
+    @ValueSource(strings = ["moved", "viewer", "spectator", "surface", "denied", "vanished", "promoted"])
+    fun `materialization cannot confirm a stale habitat or observer`(change: String) {
+        configure()
+        floor()
+        val observer = mock.addPlayer()
+        observer.teleport(location)
+        var success = false
+        var allowed = true
+        core.profiles().restrict { _, action, _ -> action != ProfileAction.SPAWN || allowed }
+        mock.pluginManager.registerEvents(
+            object : Listener {
+                @EventHandler
+                fun bound(event: AnimalMaterialized) {
+                    val body = checkNotNull(mock.getEntity(event.bodyId))
+                    when (change) {
+                        "moved" -> {
+                            body.teleport(location)
+                        }
+
+                        "viewer" -> {
+                            observer.teleport(location.clone().add(100.0, 0.0, 0.0))
+                        }
+
+                        "spectator" -> {
+                            observer.gameMode = org.bukkit.GameMode.SPECTATOR
+                        }
+
+                        "surface" -> {
+                            body.location
+                                .subtract(0.0, 1.0, 0.0)
+                                .block.type = Material.AIR
+                        }
+
+                        "denied" -> {
+                            allowed = false
+                        }
+
+                        "vanished" -> {
+                            body.remove()
+                        }
+
+                        "promoted" -> {
+                            check(core.profiles().change(checkNotNull(core.animals().get(body)), "legacy"))
+                        }
+                    }
+                }
+
+                @EventHandler
+                fun spawned(event: AnimalSpawned) {
+                    success = event.spawn.profile == "ambient"
+                }
+            },
+            plugin,
+        )
+        val request = service.spawnPopulation("plaza").toCompletableFuture()
+        core.runServerTick()
+        assertEquals(PopulationReason.REJECTED, request.join().reason)
+        assertFalse(success)
+        assertEquals(0, service.metrics().admitted)
+        if (change == "vanished") assertEquals(1, service.inspect("plaza")?.worldOccupied)
+        if (change == "promoted") {
+            assertEquals(0, service.inspect("plaza")?.worldOccupied)
+            assertEquals(
+                "legacy",
+                core
+                    .animals()
+                    .get(world.entities.filterIsInstance<Horse>().single())
+                    ?.profile
+                    ?.id,
+            )
+        }
+    }
+
     @Test
     fun `zero wakeups and invalid limits cannot accidentally create an animal`() {
         root.resolve("config.yml").writeText("simulation: {budget: {max_animals: 0}}")

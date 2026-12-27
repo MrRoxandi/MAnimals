@@ -913,9 +913,8 @@ private class ModelUpdates(
 
     fun schedule(animal: LiveAnimal) {
         if (!scheduler.independentRegions || animal.animationPending) return
-        if (animal.visibleByPolicy && animal.animator == null && animal.profile == null && appearance.access == null) {
-            return
-        }
+        val unmodeled = animal.animator == null && animal.profile == null
+        if (animal.visibleByPolicy && unmodeled && appearance.access == null) return
         animal.animationPending = true
         scheduler.runOnEntityLater(animal.body, ANIMATION_PERIOD) {
             try {

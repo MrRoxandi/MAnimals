@@ -9,8 +9,10 @@ import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.Species
 import dev.roxandi.manimals.api.providers.ModelBackend
 import dev.roxandi.manimals.engine.life.StageAge
+import org.bukkit.GameMode
 import org.bukkit.Location
 import org.bukkit.entity.Entity
+import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
 import org.bukkit.event.Listener
@@ -46,7 +48,7 @@ internal class ModelAccess(
             var result = ModelStatus.UNKNOWN
             for (viewer in at.world.players) {
                 val status = players[viewer.uniqueId]
-                if (status != null && viewer.server.isOwnedByCurrentRegion(viewer) &&
+                if (status != null && viewer.eligibleViewer() &&
                     viewer.location.distanceSquared(at) <= radius * radius
                 ) {
                     result = status
@@ -204,6 +206,9 @@ internal class ModelAccess(
 }
 
 internal fun ModelAccess.canDraw(body: Entity): Boolean = if (body.isCarrier) hasViewer else allReady
+
+internal fun Player.eligibleViewer(): Boolean =
+    server.isOwnedByCurrentRegion(this) && isOnline && isValid && !isDead && gameMode != GameMode.SPECTATOR
 
 internal fun ModelBackend?.missing(look: Look): ModelStatus? =
     assetIssue(look.model) ?: look.textures?.let { assetIssue(it, ModelStatus.MISSING_TEXTURES) }
