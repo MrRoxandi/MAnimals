@@ -31,6 +31,7 @@ import dev.roxandi.manimals.core.MAnimalsCore
 import dev.roxandi.manimals.core.behavior.CommandTicket
 import dev.roxandi.manimals.core.command.MaCommands
 import dev.roxandi.manimals.core.db.Database
+import dev.roxandi.manimals.core.db.SqlCompanions
 import dev.roxandi.manimals.core.db.indexedOwner
 import io.mockk.mockk
 import org.bukkit.Location
@@ -40,6 +41,7 @@ import org.bukkit.entity.Entity
 import org.bukkit.entity.Mob
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
+import org.bukkit.event.HandlerList
 import org.bukkit.event.Listener
 import org.bukkit.event.player.PlayerChangedWorldEvent
 import org.bukkit.event.player.PlayerInteractAtEntityEvent
@@ -52,6 +54,7 @@ import org.bukkit.persistence.PersistentDataContainer
 import org.bukkit.persistence.PersistentDataType
 import org.bukkit.util.Vector
 import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -60,6 +63,8 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 import org.mockbukkit.mockbukkit.MockBukkit
 import org.mockbukkit.mockbukkit.ServerMock
 import org.mockbukkit.mockbukkit.entity.CatMock
@@ -251,8 +256,8 @@ class CoreCompanionsTest {
     private val world = mock.addSimpleWorld("town")
     private val player = mock.addPlayer()
     private val other = mock.addPlayer()
-    private val core = MAnimalsCore(plugin, goals = GoalController { _, _ -> })
-    private val owners = Owners(core)
+    private var core = MAnimalsCore(plugin, goals = GoalController { _, _ -> })
+    private var owners = Owners(core)
     private val bodies = PetBodies(mock)
     private val binder get() = core.animals() as AnimalBinder
     private val pets get() = checkNotNull(core.companions())
@@ -280,6 +285,10 @@ class CoreCompanionsTest {
         mock.pluginManager.addPermission(Permission("manimals.animals", PermissionDefault.TRUE))
         player.teleport(world.spawnLocation)
         other.teleport(player.location)
+        enable()
+    }
+
+    private fun enable() {
         core.companionBodies = bodies
         core.onLoad(
             listOf(
@@ -483,6 +492,168 @@ class CoreCompanionsTest {
         assertNull(index.get(id))
         assertTrue(index.of(player.uniqueId).isEmpty())
         assertEquals(CompanionStatus.DECEASED, status())
+    }
+
+    @Nested
+    inner class DeathRecovery {
+        private var deathTick = 0L
+
+        private fun restart() {
+            core.onDisable()
+            mock.scheduler.cancelTasks(plugin)
+            HandlerList.unregisterAll(plugin)
+            core = MAnimalsCore(plugin, goals = GoalController { _, _ -> })
+            owners = Owners(core)
+            enable()
+            core
+                .ownerIndex()
+                ?.of(player.uniqueId)
+                ?.filterNot { it.id in owners.entries }
+                ?.forEach(owners::inactive)
+        }
+
+        private fun failedDeath(): UUID {
+            val id = grant("death").id
+            assertEquals(CompanionOutcome.OK, activate(id))
+            database().read {
+                exec("CREATE TRIGGER blocked BEFORE UPDATE ON companions BEGIN SELECT RAISE(FAIL, 'offline'); END")
+            }
+            val body = checkNotNull(binder.activeBody(id))
+            deathTick = core.gameTick()
+            binder.forget(body)
+            body.remove()
+            drain()
+            return id
+        }
+
+        private fun collection() = checkNotNull(core.identities()).session(player.uniqueId).companions().await()
+
+        private fun terminal() {
+            val path = plugin.dataFolder.resolve("profiles/companion.yml")
+            path.writeText(path.readText().replace("recovery-ticks: 25, ", ""))
+            assertFalse(core.reload().failed)
+        }
+
+        @Test
+        fun `unconfirmed death never appears as an empty actor collection`() {
+            val id = failedDeath()
+            assertEquals(CompanionRead.Unavailable, collection())
+            assertEquals(CompanionOutcome.UNCERTAIN, activate(id))
+            database().read { exec("DROP TRIGGER blocked") }
+            assertEquals(CompanionOutcome.ACTIVE_LIMIT, activate(grant("other").id))
+        }
+
+        @Test
+        fun `restart retries a failed death with fresh body and original recovery deadline`() {
+            val id = failedDeath()
+            val journal = plugin.dataFolder.resolve("companion-deaths-pending/$id.pending")
+            val evidence = journal.readBytes()
+            restart()
+            assertEquals(CompanionRead.Unavailable, collection())
+            database().read { exec("DROP TRIGGER blocked") }
+            restart()
+            assertFalse(journal.exists())
+            // Simulate a crash after the transaction committed but before its file was removed.
+            journal.writeBytes(evidence)
+            restart()
+            assertFalse(journal.exists())
+            val entry = (collection() as CompanionRead.Ready).entries.single()
+            assertEquals(id, entry.id)
+            assertEquals(CompanionStatus.RECOVERING, entry.status)
+            assertEquals(deathTick + 25, entry.readyAtTick)
+            assertArrayEquals(byteArrayOf(1), database().read { SqlCompanions(database()).data(id) })
+            assertEquals(CompanionOutcome.COOLDOWN, activate(id))
+            mock.scheduler.performTicks(25)
+            assertEquals(CompanionOutcome.OK, activate(id))
+            restart()
+            assertEquals(CompanionStatus.ACTIVE, status())
+        }
+
+        @Test
+        fun `terminal replay leaves a replacement owner intact`() {
+            terminal()
+            val id = failedDeath()
+            database().read {
+                exec("DROP TRIGGER blocked")
+                exec("UPDATE owners_index SET owner = '${other.uniqueId}'")
+            }
+            restart()
+            assertEquals(CompanionRead.Unavailable, collection())
+            assertEquals(other.uniqueId, core.ownerIndex()?.get(id)?.owner)
+        }
+
+        @Test
+        fun `restart replays terminal owner removal and releases both slots`() {
+            terminal()
+            val id = failedDeath()
+            database().read {
+                exec("DROP TRIGGER blocked")
+                exec("CREATE TRIGGER blocked BEFORE DELETE ON owners_index BEGIN SELECT RAISE(IGNORE); END")
+            }
+            restart()
+            assertEquals(CompanionRead.Unavailable, collection())
+            assertEquals("ACTIVE", database().read { SqlCompanions(database()).get(id)?.state?.name })
+            database().read { exec("DROP TRIGGER blocked") }
+            restart()
+            assertEquals(CompanionStatus.DECEASED, (collection() as CompanionRead.Ready).entries.single().status)
+            assertNull(core.ownerIndex()?.get(id))
+            owners.maximum = 1
+            assertEquals(CompanionOutcome.OK, activate(grant("next").id))
+        }
+
+        @Test
+        fun `interrupted dismissal replays only the death snapshot`() {
+            val id = grant("dismissing").id
+            assertEquals(CompanionOutcome.OK, activate(id))
+            database().read {
+                exec(
+                    "CREATE TRIGGER blocked BEFORE UPDATE ON companions WHEN NEW.status = 'RECOVERING' " +
+                        "BEGIN SELECT RAISE(FAIL, 'offline'); END",
+                )
+            }
+            val body = checkNotNull(binder.activeBody(id))
+            val request = pets.dismiss(player, id)
+            binder.forget(body)
+            body.remove()
+            assertEquals(CompanionOutcome.STALE, request.await().outcome)
+            database().read { exec("DROP TRIGGER blocked") }
+            restart()
+            assertEquals(CompanionStatus.RECOVERING, status())
+            assertArrayEquals(byteArrayOf(2), database().read { SqlCompanions(database()).data(id) })
+        }
+
+        @ParameterizedTest
+        @ValueSource(
+            strings = ["revision = revision + 1", "body = NULL", "status = 'PENDING'", "owner_character = owner"],
+        )
+        fun `replay rejects changed metadata and retains evidence`(change: String) {
+            val id = failedDeath()
+            val before =
+                database().read {
+                    exec("DROP TRIGGER blocked")
+                    exec("UPDATE companions SET $change")
+                    SqlCompanions(database()).get(id)
+                }
+            repeat(2) {
+                restart()
+                assertEquals(CompanionRead.Unavailable, collection())
+                assertEquals(before, database().read { SqlCompanions(database()).get(id) })
+                assertArrayEquals(byteArrayOf(0), database().read { SqlCompanions(database()).data(id) })
+            }
+        }
+
+        @Test
+        fun `another database cannot consume the failed death`() {
+            failedDeath()
+            database().read { exec("DROP TRIGGER blocked") }
+            val config = plugin.dataFolder.resolve("config.yml")
+            config.writeText("db: {file: other.db}")
+            restart()
+            assertEquals(CompanionRead.Unavailable, collection())
+            config.writeText("db: {file: manimals.db}")
+            restart()
+            assertEquals(CompanionStatus.RECOVERING, status())
+        }
     }
 
     @Test

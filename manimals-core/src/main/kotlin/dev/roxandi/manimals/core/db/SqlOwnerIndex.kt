@@ -4,6 +4,7 @@ import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.OwnedAnimal
 import dev.roxandi.manimals.api.OwnerIndex
 import org.jetbrains.exposed.v1.core.Table
+import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.jdbc.JdbcTransaction
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
@@ -164,6 +165,13 @@ internal fun indexedOwner(id: UUID): UUID? =
             Owners.animal eq id.toString()
         }.singleOrNull()
         ?.let { UUID.fromString(it[Owners.owner]) }
+
+internal fun removeCompanionOwner(
+    id: UUID,
+    expected: UUID,
+) {
+    check(Owners.deleteWhere { (Owners.animal eq id.toString()) and (Owners.owner eq expected.toString()) } == 1)
+}
 
 private fun OwnerChange.originalSince(): Long? {
     val row = entry?.takeIf { preserveSince } ?: return null

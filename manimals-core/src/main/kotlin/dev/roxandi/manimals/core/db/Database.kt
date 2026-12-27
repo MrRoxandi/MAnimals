@@ -18,6 +18,7 @@ public class Database private constructor(
     private val source: HikariDataSource,
     public val writer: DbWriter,
     internal val ownerRecovery: OwnerRecovery,
+    internal val deathRecovery: DeathRecovery,
 ) : AutoCloseable {
     private val exposed = ExposedDatabase.connect(source)
 
@@ -99,7 +100,12 @@ public class Database private constructor(
                 source = HikariDataSource(config)
                 Migrator.migrate(source, migrations, appliedAt, log)
                 val target = UUID.nameUUIDFromBytes(config.jdbcUrl.toByteArray())
-                Database(source, DbWriter(), OwnerRecovery(folder.resolve("owner-index-pending"), target))
+                Database(
+                    source,
+                    DbWriter(),
+                    OwnerRecovery(folder.resolve("owner-index-pending"), target),
+                    DeathRecovery(folder.resolve("companion-deaths-pending"), target),
+                )
             } catch (e: Exception) {
                 log("MAnimals: the database is off: ${e.message}")
                 source?.closeQuietly()
