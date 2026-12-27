@@ -1,6 +1,6 @@
 # Upgrade from 0.2.0 and roll back safely
 
-These steps cover a 0.3.0 source build. Keep the published jar you currently run.
+Before installing MAnimals 0.3.0, keep a backup of the jar you currently run.
 Test the upgrade on an isolated copy with compatible Paper, Java 25 and matching addons.
 Use a separate copy of the database. Never point a test server at production storage.
 

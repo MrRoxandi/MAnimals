@@ -201,7 +201,7 @@ the chicken. The workshop uses its own names throughout; leave `pigeon.yml`,
 
 ### Install the model
 
-1. Follow the [MAnimals 0.3.0 source build quick start](../../README.md#quick-start)
+1. Follow the [MAnimals 0.3.0 quick start](../../README.md#quick-start)
    with Java 25 and Paper 1.21.11. With the server stopped, put the MAnimals
    jar and [BetterModel 3.8.0 for Paper](https://github.com/toxicity188/BetterModel/releases/tag/3.8.0)
    in `plugins/`. Start once to create the folders. Check that both plugins enabled.

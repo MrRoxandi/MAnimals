@@ -2,8 +2,6 @@
 
 **Living creatures for Minecraft. Companions, wildlife and farming, powered by one configurable animal engine.**
 
-**Latest published release: 0.2.0.** The following walkthrough is for the **0.3.0 source build**.
-
 ## One server, three ways to play
 
 - **Companions.** Claim a cat, name it, play with it and call it back from your collection.
