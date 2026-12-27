@@ -18,8 +18,7 @@
 
 [Modrinth](https://modrinth.com/project/QY8XkTGC) · [Hangar](https://hangar.papermc.io/MrRoxandi/MAnimals) · [Documentation](docs/README.md) · [Changelog](CHANGELOG.md)
 
-**Source build: 0.3.0** · **Latest published release: [0.2.0](https://github.com/MrRoxandi/MAnimals/releases/tag/v0.2.0)**.
-The quick start and recipes below use the 0.3.0 source build.
+**Guide version: 0.3.0** · [Latest release](https://github.com/MrRoxandi/MAnimals/releases/latest)
 
 ## What is MAnimals?
 
@@ -78,8 +77,10 @@ replacing the jar. Keep your [optional species](docs/configuration/species.md#op
 and merge changes to edited language, behavior and profile files by hand.
 
 1. Use Java 25 and Paper 1.21.4+ or 26.x. Folia is [not enabled](docs/development/region-scheduling.md).
-   From the source checkout run `./gradlew :manimals-plugin:shadowJar` (`gradlew.bat` on Windows).
-2. With the server stopped, copy `manimals-plugin/build/libs/MAnimals-0.3.0.jar` to `plugins/`.
+   Download `MAnimals-0.3.0.jar` from [GitHub Releases](https://github.com/MrRoxandi/MAnimals/releases).
+   To build it yourself, run `./gradlew :manimals-plugin:shadowJar` (`gradlew.bat` on Windows)
+   and find the jar in `manimals-plugin/build/libs/`.
+2. With the server stopped, put `MAnimals-0.3.0.jar` in `plugins/`. Remove any older MAnimals jar.
    Start Paper. The starter cat works with MAnimals alone and a vanilla client.
 3. As an operator, run `/ma doctor` and `/ma validate --profile companion`. On a fresh install,
    expect no populations and `unhandled=[]` for `manimals:cat`. Without BetterModel, the pigeon

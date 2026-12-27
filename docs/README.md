@@ -1,6 +1,6 @@
 # MAnimals documentation
 
-Follow the [0.3.0 source build quick start](../README.md#quick-start) to claim a
+Follow the [0.3.0 quick start](../README.md#quick-start) to claim a
 [starter cat](features/companions.md#first-cat). Add a [pigeon square and market](configuration/populations.md)
 or [dairy cows](features/farm.md) with the [optional recipes](../README.md#add-a-city-or-farm).
 Check the [model requirements](features/models.md) and [admin commands](administration/commands.md).
