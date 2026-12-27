@@ -43,6 +43,8 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 import org.mockbukkit.mockbukkit.MockBukkit
 import org.mockbukkit.mockbukkit.ServerMock
 import org.mockbukkit.mockbukkit.entity.CatMock
@@ -70,6 +72,7 @@ class CollectionMenuTest {
     private val calls = mutableListOf<String>()
     private var allowed = true
     private var manage = true
+    private var inCollection = true
     private var region = true
     private var session = true
     private var busy = false
@@ -93,7 +96,7 @@ class CollectionMenuTest {
         stub<Companions> {
             when (it) {
                 "changing" -> busy
-                "managed" -> true
+                "managed" -> inCollection
                 "activate", "dismiss", "recall" -> result.also { _ -> calls += it }
                 else -> error(it)
             }
@@ -229,6 +232,23 @@ class CollectionMenuTest {
     }
 
     @Test
+    fun `disable closes the collection but leaves an unrelated chest open`() {
+        val other = server.addPlayer()
+        val chest = server.createInventory(null, 36)
+        other.openInventory(chest)
+        permission.setPermission("manimals.starter", true)
+        read.complete(CompanionRead.Ready(emptyList()))
+        assertTrue(card.openCollection(player))
+        drain()
+        assertEquals(Material.CAT_SPAWN_EGG, view.getItem(31)?.type)
+
+        card.onDisable()
+
+        assertEquals(InventoryType.CRAFTING, player.openInventory.type)
+        assertEquals(chest, other.openInventory.topInventory)
+    }
+
+    @Test
     fun `loading failed retry empty and claim are distinct`() {
         gui = false
         assertFalse(card.openCollection(player))
@@ -332,8 +352,10 @@ class CollectionMenuTest {
         assertFalse(first())
     }
 
-    @Test
-    fun `appearance changes require current management rights even with a valid session`() {
+    @ParameterizedTest
+    @ValueSource(booleans = [true, false])
+    fun `direct appearance changes recheck management region and permission for any named profile`(managed: Boolean) {
+        inCollection = managed
         val data =
             CardData(
                 "Kit",
@@ -349,6 +371,12 @@ class CollectionMenuTest {
             manage = false
             assertNull(data.target(services, player, capability))
             manage = true
+            region = false
+            assertNull(data.target(services, player, capability))
+            region = true
+            permission.setPermission(MANAGE, false)
+            assertNull(data.target(services, player, capability))
+            permission.setPermission(MANAGE, true)
             assertEquals(animal, data.target(services, player, capability))
         }
     }

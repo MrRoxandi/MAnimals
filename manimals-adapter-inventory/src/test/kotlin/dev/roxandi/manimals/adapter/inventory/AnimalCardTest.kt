@@ -385,6 +385,7 @@ class AnimalCardTest {
         } finally {
             card.onDisable()
         }
+        assertEquals(InventoryType.CRAFTING, player.openInventory.type)
     }
 
     @Test
