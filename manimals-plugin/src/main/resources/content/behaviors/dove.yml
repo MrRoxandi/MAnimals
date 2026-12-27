@@ -32,9 +32,10 @@ regions:
           - on: goal_done -> ^idle
           - on: goal_failed -> ^idle
       alarm:
+        animation: alert
         on_enter:
           - signal{name=depart} @flock{r=12}
-        after: 1t -> ^launch
+        after: 4t -> ^launch
       launch:
         animation: launch
         goal: stop
