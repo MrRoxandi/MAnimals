@@ -163,6 +163,8 @@ internal class FarmWorld(
 
                 org.bukkit.entity.Cat::class.java -> {
                     object : org.mockbukkit.mockbukkit.entity.CatMock(server, UUID.randomUUID()) {
+                        override fun canUseEquipmentSlot(slot: org.bukkit.inventory.EquipmentSlot) = true
+
                         override fun setRemoveWhenFarAway(remove: Boolean) = Unit
 
                         override fun isLeashed() = false

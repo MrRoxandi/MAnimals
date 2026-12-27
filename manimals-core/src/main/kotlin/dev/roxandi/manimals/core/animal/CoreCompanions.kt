@@ -32,6 +32,7 @@ import org.bukkit.Location
 import org.bukkit.entity.Entity
 import org.bukkit.entity.Mob
 import org.bukkit.entity.Player
+import org.bukkit.entity.Steerable
 import org.bukkit.entity.Tameable
 import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
@@ -42,6 +43,7 @@ import org.bukkit.event.player.PlayerInteractAtEntityEvent
 import org.bukkit.event.player.PlayerInteractEntityEvent
 import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.event.player.PlayerTeleportEvent
+import org.bukkit.inventory.EquipmentSlot
 import org.bukkit.inventory.InventoryHolder
 import org.bukkit.plugin.Plugin
 import java.util.UUID
@@ -675,6 +677,10 @@ internal class CoreCompanions(
     ) {
         val binding = binder.binding(row.id)
         val cargo = (body as? InventoryHolder)?.inventory?.contents?.map { it?.clone() }
+        val equipment = EquipmentSlot.entries.filter(body::canUseEquipmentSlot).associateWith {
+            body.equipment.getItem(it).clone()
+        }
+        val saddle = (body as? Steerable)?.hasSaddle()
         val health = body.health
 
         fun allowed(): Boolean =
@@ -682,7 +688,8 @@ internal class CoreCompanions(
                 body.free() && !core.isStoring(row.id) && binder.binding(row.id) === binding &&
                 profile(row) === live.profile && core.taming()?.owner(live) == row.owner &&
                 cargo == (body as? InventoryHolder)?.inventory?.contents?.asList() && body.health == health &&
-                actor.current()
+                actor.current() && saddle == (body as? Steerable)?.hasSaddle() &&
+                equipment.all { (slot, item) -> item == body.equipment.getItem(slot) }
 
         fun current(
             player: Player,

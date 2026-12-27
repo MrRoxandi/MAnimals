@@ -209,6 +209,8 @@ private class PetBodies(
 
             override fun isLeashed() = false
 
+            override fun canUseEquipmentSlot(slot: org.bukkit.inventory.EquipmentSlot) = true
+
             override fun setRemoveWhenFarAway(remove: Boolean) = Unit
         }
 

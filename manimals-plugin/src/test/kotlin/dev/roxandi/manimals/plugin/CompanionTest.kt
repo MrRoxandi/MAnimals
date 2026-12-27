@@ -133,12 +133,16 @@ internal abstract class CompanionFixture : CompanionBodies {
     protected var preventRemoval = false
     protected val codec = IndividualCodec()
     private val images = mutableListOf<Individual>()
+    private val helmets = mutableListOf<ItemStack?>()
+    private val saddles = mutableListOf<Boolean>()
     protected var failSave = false
     protected var onPlacement: () -> Unit = {}
     protected val pigeon = NamespacedId.of("pigeon")
 
     protected fun carrier(id: UUID = UUID.randomUUID()) =
         object : PigMock(server, id) {
+            override fun canUseEquipmentSlot(slot: EquipmentSlot) = slot == EquipmentSlot.HEAD
+
             override fun getWidth() = 0.6
 
             override fun getHeight() = 0.8
@@ -156,6 +160,8 @@ internal abstract class CompanionFixture : CompanionBodies {
 
     protected fun body() =
         object : CatMock(server, UUID.randomUUID()) {
+            override fun canUseEquipmentSlot(slot: EquipmentSlot) = slot == EquipmentSlot.HEAD
+
             private var tether: Entity? = null
 
             override fun getWidth() = 0.6
@@ -187,6 +193,8 @@ internal abstract class CompanionFixture : CompanionBodies {
     override fun save(body: Mob): ByteArray {
         check(!failSave)
         images += checkNotNull(codec.read(body.persistentDataContainer))
+        helmets += body.equipment.helmet?.clone()
+        saddles += (body as? Pig)?.hasSaddle() == true
         return byteArrayOf(images.lastIndex.toByte())
     }
 
@@ -194,13 +202,16 @@ internal abstract class CompanionFixture : CompanionBodies {
         data: ByteArray,
         at: Location,
     ): Mob {
-        val image = images[data.single().toInt()]
+        val index = data.single().toInt()
+        val image = images[index]
         val copy = create(at, if (image.species == pigeon) Pig::class.java else Cat::class.java)
         if (image.species == pigeon) {
             val flag = NamespacedKey("manimals", "carrier")
             copy.persistentDataContainer.set(flag, PersistentDataType.BOOLEAN, true)
         }
         codec.write(copy.persistentDataContainer, image)
+        copy.equipment.helmet = helmets[index]?.clone()
+        if (copy is Pig) copy.setSaddle(saddles[index])
         return copy
     }
 
@@ -758,6 +769,21 @@ internal class CarrierCompanionTest : CompanionFixture() {
     }
 
     @Test
+    fun `a separate saddle flag changed during dismissal keeps the live body`() {
+        val id = grantBird()
+        confirm(Status.SUCCESSFULLY_LOADED)
+        assertEquals(CompanionOutcome.OK, pets.activate(player, id).await().outcome)
+        val pig = core.control().body(checkNotNull(binder.loaded(id))) as Pig
+        val request = pets.dismiss(player, id)
+        pig.setSaddle(true)
+        assertEquals(CompanionOutcome.STALE, request.await().outcome)
+        assertTrue(pig.isValid && pig.hasSaddle())
+        assertEquals(CompanionOutcome.OK, pets.dismiss(player, id).await().outcome)
+        assertEquals(CompanionOutcome.OK, pets.activate(player, id).await().outcome)
+        assertTrue((core.control().body(checkNotNull(binder.loaded(id))) as Pig).hasSaddle())
+    }
+
+    @Test
     fun `death recovery needs the owner pack and restores the carrier without a second spawn`() {
         val id = grantBird()
         confirm(Status.SUCCESSFULLY_LOADED)
@@ -788,6 +814,25 @@ internal class CarrierCompanionTest : CompanionFixture() {
 }
 
 internal class CompanionPersistenceTest : CompanionFixture() {
+    @Test
+    fun `dismissal snapshots native gear independently and refuses changed equipment`() {
+        val id = grant("helmet").id
+        assertEquals(CompanionOutcome.OK, pets.activate(player, id).await().outcome)
+        val body = core.control().body(checkNotNull(binder.loaded(id))) as Mob
+        val helmet = ItemStack(Material.IRON_HELMET)
+        body.equipment.helmet = helmet
+        val pending = pets.dismiss(player, id)
+        body.equipment.helmet = null
+        assertEquals(CompanionOutcome.STALE, pending.await().outcome)
+        assertTrue(body.isValid)
+        assertEquals(CompanionStatus.ACTIVE, collection().single().status)
+        body.equipment.helmet = helmet
+        assertEquals(CompanionOutcome.OK, pets.dismiss(player, id).await().outcome)
+        assertEquals(CompanionOutcome.OK, pets.activate(player, id).await().outcome)
+        val restored = core.control().body(checkNotNull(binder.loaded(id))) as Mob
+        assertEquals(helmet, restored.equipment.helmet)
+    }
+
     @ParameterizedTest
     @ValueSource(strings = ["taming", "ownership", "pet", "absent"])
     fun `disabled gameplay preserves cargo until confirmed death and honors recovery after restart`(off: String) {
