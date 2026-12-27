@@ -17,6 +17,7 @@ import org.bukkit.Location
 import org.bukkit.entity.Mob
 import org.bukkit.entity.Player
 import org.bukkit.util.Vector
+import java.util.UUID
 
 internal val MovementClass.airborne get() = this == MovementClass.FLYING || this == MovementClass.HOVER
 
@@ -45,7 +46,10 @@ internal class CarrierPaths(
     var tick = 0L
         private set
 
-    fun advance(now: Long) {
+    fun advance(
+        now: Long,
+        eligible: (UUID) -> Boolean = { true },
+    ) {
         // A skipped turn must not coast past the last checked edge.
         for ((mob, mode) in pushed) {
             if (!mob.isValid || mob.passengers.any { it is Player }) continue
@@ -54,8 +58,8 @@ internal class CarrierPaths(
         }
         pushed.clear()
         // A search reservation is usable only if the same animal can steer this tick.
-        searches.advance(now)
-        steps.advance(now, searches.reservations())
+        searches.advance(now, eligible = eligible)
+        steps.advance(now, searches.reservations(), eligible)
         flocks.advance(now)
         tick = now
     }
