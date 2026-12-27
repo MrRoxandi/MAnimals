@@ -78,6 +78,8 @@ internal class CoreCompanions(
     private val activating = ConcurrentHashMap.newKeySet<Activation>()
     val ready: Boolean get() = ledger.ready
 
+    fun pendingProducts(id: UUID) = ledger.pending[id]?.products
+
     fun assigned(id: UUID) {
         ledger.pending[id]?.assigned = true
     }
@@ -511,7 +513,11 @@ internal class CoreCompanions(
             if (!event.callEvent()) return Code.CANCELLED
             if (!safe()) return Code.STALE
 
-            if (!spawner.activate(data, body, at, bodies, ::safe) { confirm(data, body, at) }) return Code.CANCELLED
+            val admitted =
+                deliverOnAdmission {
+                    spawner.activate(data, body, at, bodies, ::safe) { confirm(data, body, at) }
+                }
+            if (!admitted) return Code.CANCELLED
             return placed(body)
         }
 

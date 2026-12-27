@@ -32,6 +32,21 @@ internal class PetChange(
     var started = false
     var assigned = false
     var restoreInactive: (() -> Unit)? = null
+    var products: MutableList<() -> Unit>? = null
+        private set
+
+    // Binding runs catch-up before the last placement checks. Rollback keeps the original timer snapshot.
+    fun deliverOnAdmission(place: () -> Boolean): Boolean {
+        val deliveries = mutableListOf<() -> Unit>()
+        products = deliveries
+        try {
+            if (!place()) return false
+        } finally {
+            products = null
+        }
+        deliveries.forEach { it() }
+        return true
+    }
 
     @Volatile
     var written = false

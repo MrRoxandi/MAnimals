@@ -475,16 +475,25 @@ private class BodyLifecycle(
     fun death(
         animal: LiveAnimal,
         tick: Long,
-    ) = animal.inOrder {
+        companions: CoreCompanions?,
+    ) {
         val id = animal.data.id
-        closing(id, "detach behavior") { animal.detach(behaviors) }
-        closing(id, "strip model") { appearance.strip(animal.body) }
-        val data = animal.at(tick)
-        dematerialize(animal, DematerializationCause.DEATH)
-        modules().forEach { module -> closing(id, "notify ${module.id} of death") { module.onForget(data) } }
-        // A corpse can remain in the world after the event. Never rebind its old bags or owner.
-        animal.body.clearIndividual()
-        remove(animal)
+        closing(id, "record companion death") {
+            if (animal.materialized && animal.data.profile.recoveryTicks != null && companions?.managed(id) == true) {
+                save(animal, tick, recovery = true)
+            }
+            companions?.death(animal.at(tick), animal.body)
+        }
+        animal.inOrder {
+            closing(id, "detach behavior") { animal.detach(behaviors) }
+            closing(id, "strip model") { appearance.strip(animal.body) }
+            val data = animal.at(tick)
+            dematerialize(animal, DematerializationCause.DEATH)
+            modules().forEach { module -> closing(id, "notify ${module.id} of death") { module.onForget(data) } }
+            // A corpse can remain in the world after the event. Never rebind its old bags or owner.
+            animal.body.clearIndividual()
+            remove(animal)
+        }
     }
 
     @Suppress("TooGenericExceptionCaught")
@@ -549,18 +558,22 @@ private class BodyLifecycle(
     fun save(
         animal: LiveAnimal,
         tick: Long,
+        recovery: Boolean = false,
     ) {
-        if (!animal.active() || animal.saving != null) return
+        val previous = animal.saving
+        if (!recovery && (!animal.active() || previous != null)) return
         try {
             for (module in modules()) {
-                if (!animal.active()) break
-                animal.saving = module.id
-                closing(animal.data.id, "checkpoint ${module.id}") { module.onCheckpoint(animal.data) }
+                if (!recovery && !animal.active()) break
+                if (previous != module.id) {
+                    animal.saving = module.id
+                    closing(animal.data.id, "checkpoint ${module.id}") { module.onCheckpoint(animal.data) }
+                }
             }
         } finally {
-            animal.saving = null
+            animal.saving = previous
         }
-        animal.save(codec, tick)
+        if (!recovery) animal.save(codec, tick)
     }
 
     // One failing hook must not interrupt the remaining cleanup.
@@ -1147,8 +1160,7 @@ public class AnimalBinder(
         try {
             publish()
         } finally {
-            lifecycle.closing(id, "record companion death") { companionLifecycle?.death(animal.at(clock.tick), entity) }
-            lifecycle.death(animal, clock.tick)
+            lifecycle.death(animal, clock.tick, companionLifecycle)
         }
     }
 

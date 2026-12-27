@@ -58,12 +58,13 @@ internal class CoreControl(
     override fun allows(
         animal: Animal,
         capability: String,
-    ): Boolean =
-        super.allows(animal, capability) &&
-            (
-                capability.removePrefix("manimals:") != "products" ||
-                    animals.companionLifecycle?.dismissing(animal.id) != true
-            )
+    ): Boolean {
+        val allowed = super.allows(animal, capability)
+        if (!allowed || capability.removePrefix("manimals:") != "products") return allowed
+        val companions = animals.companionLifecycle
+        return !animals.storing(animal.id) && companions?.dismissing(animal.id) != true &&
+            companions?.pendingProducts(animal.id) == null
+    }
 
     override fun body(animal: Animal) = animals.bodyOf(animal)
 
@@ -245,7 +246,13 @@ internal class CoreControl(
         // Checkpoint settlement has already advanced the timer, even if dismissal is later vetoed.
         val scheduled = player == null && product.every != null
         val allowed = if (scheduled) super.allows(animal, "products") else allows(animal, "products")
-        if (allowed) delivery?.produce(animal, product, data, player)
+        if (!allowed || delivery == null) return
+        val pending = animals.companionLifecycle?.pendingProducts(animal.id)
+        if (pending == null) {
+            delivery.produce(animal, product, data, player)
+        } else {
+            pending.add { delivery.produce(animal, product, data, null) }
+        }
     }
 
     private companion object {
