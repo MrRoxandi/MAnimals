@@ -122,7 +122,9 @@ and a state. `parameterChoices` maps optional parameter names to accepted scalar
 an empty map preserves free-form parameters. Unknown keys and values in a declared schema
 fail validation at the YAML source. `/ma docs export` lists the registered signatures.
 The host shares an immutable `params` map across animals. Keep mutable data in the
-individual `BehaviorState` returned by the factory.
+individual `BehaviorState` returned by the factory. Changing `class` or `params` on
+reload exits the old instance even if the state path stays the same. The next decision
+checks the profile before entering the replacement.
 
 ```java
 @Override
