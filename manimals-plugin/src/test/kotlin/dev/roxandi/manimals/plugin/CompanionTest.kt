@@ -14,6 +14,7 @@ import dev.roxandi.manimals.api.CompanionOutcome
 import dev.roxandi.manimals.api.CompanionRead
 import dev.roxandi.manimals.api.CompanionResult
 import dev.roxandi.manimals.api.CompanionStatus
+import dev.roxandi.manimals.api.ModuleDataCodec
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.OwnerRead
 import dev.roxandi.manimals.api.OwnerStatus
@@ -38,6 +39,8 @@ import org.bukkit.Location
 import org.bukkit.Material
 import org.bukkit.NamespacedKey
 import org.bukkit.World
+import org.bukkit.damage.DamageSource
+import org.bukkit.damage.DamageType
 import org.bukkit.entity.Cat
 import org.bukkit.entity.Entity
 import org.bukkit.entity.Item
@@ -45,6 +48,7 @@ import org.bukkit.entity.Mob
 import org.bukkit.entity.Pig
 import org.bukkit.event.EventHandler
 import org.bukkit.event.Listener
+import org.bukkit.event.entity.EntityDeathEvent
 import org.bukkit.event.player.PlayerInteractEntityEvent
 import org.bukkit.event.player.PlayerResourcePackStatusEvent
 import org.bukkit.event.player.PlayerResourcePackStatusEvent.Status
@@ -62,6 +66,8 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 import org.mockbukkit.mockbukkit.MockBukkit
 import org.mockbukkit.mockbukkit.ServerMock
 import org.mockbukkit.mockbukkit.entity.CatMock
@@ -271,14 +277,21 @@ internal abstract class CompanionFixture : CompanionBodies {
 
     protected open fun startCore() = enable()
 
-    protected fun enable(extra: (MAnimalsCore) -> List<AnimalModule> = { emptyList() }) {
+    protected fun enable(
+        bonds: Boolean = true,
+        extra: (MAnimalsCore) -> List<AnimalModule> = { emptyList() },
+    ) {
         core = MAnimalsCore(plugin, goals = GoalController { _, _ -> }, effects = NoEffects)
         core.companionBodies = this
-        core.onLoad(
-            BuiltinModules.modules(core, plugin.dataFolder.toPath()) + tamingModule(plugin, core) +
-                rpModules(plugin, core) + OwnershipModule(core, plugin) + storageModule(plugin, core) +
-                petModule(plugin, core) + extra(core),
-        )
+        val modules = BuiltinModules.modules(core, plugin.dataFolder.toPath())
+        val gameplay =
+            if (bonds) {
+                listOf(tamingModule(plugin, core)) + rpModules(plugin, core) + OwnershipModule(core, plugin) +
+                    storageModule(plugin, core) + petModule(plugin, core)
+            } else {
+                rpModules(plugin, core)
+            }
+        core.onLoad(modules + gameplay + extra(core))
         core.onEnable()
         if (core.ownerIndex() != null) drain()
     }
@@ -771,6 +784,65 @@ internal class CarrierCompanionTest : CompanionFixture() {
         assertEquals(1, requests)
         assertEquals(listOf(id), spawned)
         assertTrue(failures.isEmpty())
+    }
+}
+
+internal class CompanionPersistenceTest : CompanionFixture() {
+    @ParameterizedTest
+    @ValueSource(strings = ["taming", "ownership", "pet", "absent"])
+    fun `disabled gameplay preserves cargo until confirmed death and honors recovery after restart`(off: String) {
+        val modules = plugin.dataFolder.resolve("modules").apply { mkdirs() }
+        modules.resolve("rp-memory.yaml").writeText("enabled: true")
+        modules.resolve("rp-interactions.yaml").writeText("enabled: true")
+        val profile = plugin.dataFolder.resolve("profiles/companion.yml")
+        profile.parentFile.mkdirs()
+        profile.writeText(
+            "capabilities: {behavior: true, taming: true, ownership: true, pet: true, " +
+                "rp-memory: true, rp-interactions: true, bags: true}\n" +
+                "policies: {damage: normal, max-active-per-owner: 1, summon: same-world-safe, recovery-ticks: 1200}",
+        )
+        core.onDisable()
+        enable()
+        val id = grant("restart").id
+        assertEquals(CompanionOutcome.OK, pets.activate(player, id).await().outcome)
+        val live = checkNotNull(binder.loaded(id))
+        val body = core.control().body(live) as Mob
+        @Suppress("UNCHECKED_CAST")
+        val bags = core.registries.moduleData.get(NamespacedId.of("bags")) as ModuleDataCodec<Map<Int, ItemStack>>
+        val cargo = ItemStack(Material.WHEAT, 3)
+        assertTrue(core.control().writeData(live, bags, mapOf(1 to cargo)))
+        core.onDisable()
+        val switch = modules.resolve("$off.yaml")
+        if (off != "absent") switch.writeText("enabled: false")
+        enable(bonds = off != "absent")
+        BuiltinModules.protectDisabled(core, plugin)
+        assertNull(core.pet())
+        if (off != "pet") assertNull(core.ownership())
+        if (off == "taming") assertNull(core.taming())
+        binder.bind(body)
+        assertEquals(id, binder.loaded(id)?.id)
+        val source = DamageSource.builder(DamageType.GENERIC).build()
+        EntityDeathEvent(body, source, mutableListOf()).apply { isCancelled = true }.callEvent()
+        assertEquals(mapOf(1 to cargo), core.control().readData(live, bags))
+        assertTrue(world.entities.filterIsInstance<Item>().isEmpty())
+        assertEquals(player.uniqueId, core.ownerIndex()?.get(id)?.owner)
+        binder.release(body)
+        repeat(2) { EntityDeathEvent(body, source, mutableListOf()).callEvent() }
+        assertEquals(cargo, world.entities.filterIsInstance<Item>().single().itemStack)
+        assertNull(codec.read(body.persistentDataContainer))
+        body.remove()
+        drain()
+        assertEquals(player.uniqueId, core.ownerIndex()?.get(id)?.owner)
+        core.onDisable()
+        switch.delete()
+        enable()
+        assertEquals(CompanionStatus.RECOVERING, collection().single().status)
+        assertEquals(CompanionOutcome.COOLDOWN, pets.activate(player, id).await().outcome)
+        server.scheduler.performTicks(1200)
+        assertEquals(CompanionOutcome.OK, pets.activate(player, id).await().outcome)
+        val restored = checkNotNull(binder.loaded(id))
+        assertEquals(player.uniqueId, core.taming()?.owner(restored))
+        assertTrue(core.control().readData(restored, bags).isNullOrEmpty())
     }
 }
 

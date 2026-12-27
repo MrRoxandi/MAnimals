@@ -760,10 +760,13 @@ internal class CoreCompanions(
             return
         }
         val bodyId = entity.uniqueId
-        val cooldown = profile(row)?.recoveryTicks
+        val policy = core.profiles().resolve(row.profile, row.species)?.takeIf { it.maxActivePerOwner != null }
+        if (policy == null) log("Companion $id pending: no death policy for ${row.species}/${row.profile}")
+        val cooldown = policy?.recoveryTicks
         val bytes = cooldown?.let { recovery(data, entity.location) }
         val status =
             when {
+                policy == null -> PetState.PENDING
                 cooldown == null -> PetState.DECEASED
                 bytes == null -> PetState.PENDING
                 else -> PetState.RECOVERING
@@ -781,12 +784,14 @@ internal class CoreCompanions(
             val current = checkNotNull(ledger.table.get(id))
             check(current.body == bodyId || current.state == PetState.PENDING)
             check(ledger.table.replace(current, next, bytes))
-            if (cooldown == null) applyChange(OwnerChange(id), true)
+            if (status == PetState.DECEASED) applyChange(OwnerChange(id), true)
         }) { written ->
             written
                 .onSuccess {
                     ledger.rows[id] = next
-                    if (cooldown == null) (core.ownership() as? OwnershipLifecycle)?.detached(id, OwnerStatus.DECEASED)
+                    if (status == PetState.DECEASED) {
+                        (core.ownership() as? OwnershipLifecycle)?.detached(id, OwnerStatus.DECEASED)
+                    }
                     if (entry != null && bytes != null) ownership?.inactive(entry)
                 }.onFailure {
                     log("Companion death unconfirmed for $id: $it")

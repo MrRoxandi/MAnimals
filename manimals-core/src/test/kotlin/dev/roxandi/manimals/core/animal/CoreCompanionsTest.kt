@@ -659,6 +659,29 @@ class CoreCompanionsTest {
     }
 
     @Test
+    fun `missing profile quarantines a death without erasing the owner`() = missingPolicy("profiles/companion.yml")
+
+    @Test
+    fun `missing species quarantines a death without erasing the owner`() = missingPolicy("species/cat.yml")
+
+    private fun missingPolicy(file: String) {
+        val id = grant("missing").id
+        assertEquals(CompanionOutcome.OK, activate(id))
+        val body = checkNotNull(binder.bodyOf(checkNotNull(binder.loaded(id))))
+        val path = plugin.dataFolder.resolve(file)
+        val original = path.readText()
+        assertTrue(path.delete())
+        assertFalse(core.reload().failed)
+        binder.forget(body)
+        assertEquals(CompanionStatus.PENDING, status())
+        assertEquals(player.uniqueId, core.ownerIndex()?.get(id)?.owner)
+        path.writeText(original)
+        assertFalse(core.reload().failed)
+        assertEquals(CompanionOutcome.UNCERTAIN, activate(id))
+        assertEquals(CompanionOutcome.ACTIVE_LIMIT, activate(grant("other").id))
+    }
+
+    @Test
     fun `failed death serialization quarantines the active slot and never restores the old purchase`() {
         val id = grant("first").id
         assertEquals(CompanionOutcome.OK, activate(id))

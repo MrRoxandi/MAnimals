@@ -101,7 +101,7 @@ public class OwnershipModule(
 
     override fun onLoad(registries: Registries) {
         this.registries = registries
-        registries.moduleData.register(OwnershipData)
+        if (registries.moduleData.get(OwnershipData.id) !== OwnershipData) registries.moduleData.register(OwnershipData)
     }
 
     override fun onEnable(snapshot: ContentSnapshot) {

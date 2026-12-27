@@ -2,15 +2,19 @@ package dev.roxandi.manimals.modules
 
 import dev.roxandi.manimals.api.AnimalModule
 import dev.roxandi.manimals.api.MAnimals
+import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.api.Registries
 import dev.roxandi.manimals.modules.emotions.EmotionsModule
 import dev.roxandi.manimals.modules.genetics.GeneticsModule
 import dev.roxandi.manimals.modules.herd.HerdModule
 import dev.roxandi.manimals.modules.needs.NeedsModule
 import dev.roxandi.manimals.modules.ownership.OwnershipCleanup
+import dev.roxandi.manimals.modules.ownership.OwnershipData
 import dev.roxandi.manimals.modules.personality.PersonalityModule
 import dev.roxandi.manimals.modules.products.ProductsModule
 import dev.roxandi.manimals.modules.reproduction.EggProtection
 import dev.roxandi.manimals.modules.stations.StationsModule
+import dev.roxandi.manimals.modules.taming.TamingData
 import org.bukkit.plugin.Plugin
 import java.nio.file.Path
 
@@ -35,6 +39,7 @@ public object BuiltinModules {
         log: (String) -> Unit = {},
     ): List<AnimalModule> =
         listOf(
+            CompanionData,
             PersonalityModule(),
             HerdModule(),
             EmotionsModule(),
@@ -43,4 +48,14 @@ public object BuiltinModules {
             ProductsModule(services),
             GeneticsModule(services, dataFolder, log),
         )
+}
+
+/** Rebinding and terminal cleanup must validate saved bonds even when gameplay is disabled. */
+private object CompanionData : AnimalModule {
+    override val id = NamespacedId.of("companion-data")
+
+    override fun onLoad(registries: Registries) {
+        registries.moduleData.register(TamingData)
+        registries.moduleData.register(OwnershipData)
+    }
 }
