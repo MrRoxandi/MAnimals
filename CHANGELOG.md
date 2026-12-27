@@ -51,7 +51,10 @@
 ### Changes to existing behavior
 
 - Pet commands require an awake animal with an owner and a matching behavior.
-  `/animals command <id>` lists available orders. A queued order can still fail.
+  `/animals command <id>` lists available orders. Before applying an order, the
+  server checks your connection, world, character and permissions again. Orders
+  use a separate random stream while awaiting that check, so individual random
+  outcomes can change on ticks that process orders.
 - Following stops if the owner disconnects, changes worlds or enters a blocked area.
   The [whistle](docs/features/ownership.md) needs a loaded animal in the same world
   and a safe landing beside you. The default range is 128 blocks and a successful
@@ -59,8 +62,16 @@
 - One player must complete all the holds when [breaking in an animal](docs/features/taming.md).
   Changing players or feeding the animal interrupts the sequence. Cancelling the last
   hold starts a retry delay. Upgrading discards anonymous progress and keeps trust.
-- If an animal dies while its species is disabled, confirmed death releases its cargo
-  once and removes the animal from the owner's list. Cancelling the death preserves both.
+- A confirmed death releases saved cargo once, even when the species is disabled.
+  Disabling gameplay modules preserves companion recovery rules. If the species or
+  profile is missing at death, the companion stays `PENDING` with its owner and slot
+  reserved. Check the logged ID before intervening.
+- Dismissal stops if equipment changes during the save. Companion activation and
+  wildlife placement recheck the location and applicable viewing rules after
+  spawn callbacks. Moving across a visibility boundary updates the model in batches.
+- Cancelling a wildlife spawn frees the reserved slot. If a natural conversion
+  loses its last observer during placement, an unclaimed animal keeps its
+  original body and despawn setting.
 - Product timers and collection cooldowns survive unloading. Needs keep their values;
   a new binding starts with fresh thresholds and no fractional damage carried over.
 

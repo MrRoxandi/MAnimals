@@ -200,8 +200,10 @@ vanilla bodies stay in the world (carriers stay invisible). Surviving animals ke
 Restore the species under the same file name and run `/ma reload`, or re-enable its [pack](packs.md), to resume them.
 
 Frozen animals can still die. A cancelled death leaves the animal, its owner and its cargo intact. A confirmed
-death drops saved bag contents once, removes the animal from the owner's list and records the death when the
-health module and journal are available. Without a species there is no custom loot: vanilla bodies keep their
+death drops saved bag contents once and records the death when the health module and journal are available.
+Ordinary animals leave the owner's list. If the death policy for a [companion](../features/companions.md#status-and-safety)
+cannot be read, its record stays `PENDING` and retains its owner and slot. Check the logged animal ID before
+intervening. Without a species there is no custom loot: vanilla bodies keep their
 usual drops. Carrier pig drops and experience are suppressed if the death is uncancelled at `HIGHEST`.
 If another listener later reinstates a cancelled death, MAnimals finalizes the death at `MONITOR`
 without changing loot there. Restoring the species cannot revive a dead animal.
