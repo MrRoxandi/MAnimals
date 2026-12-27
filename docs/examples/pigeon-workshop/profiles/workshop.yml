@@ -1,0 +1,17 @@
+species: [workshop_pigeon]
+lifecycle: persistent
+capabilities:
+  behavior: true
+  animation: true
+  simulation: true
+  taming: true
+  ownership: true
+  pet: true
+  cosmetics: true
+  rp-memory: true
+  rp-interactions: true
+policies:
+  damage: safe
+  summon: same-world-safe
+  max-active-per-owner: 1
+  departure: dismiss
