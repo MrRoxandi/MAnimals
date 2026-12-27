@@ -937,7 +937,9 @@ internal class CompanionPersistenceTest : CompanionFixture() {
         val restored = core.control().body(checkNotNull(binder.loaded(id))) as Mob
         assertEquals(helmet, restored.equipment.helmet)
     }
+}
 
+internal class CompanionDataTest : CompanionFixture() {
     @ParameterizedTest
     @ValueSource(strings = ["taming", "ownership", "pet", "absent"])
     fun `disabled gameplay preserves cargo until confirmed death and honors recovery after restart`(off: String) {
@@ -995,7 +997,7 @@ internal class CompanionPersistenceTest : CompanionFixture() {
         enable()
         assertEquals(CompanionStatus.RECOVERING, collection().single().status)
         assertEquals(CompanionOutcome.COOLDOWN, pets.activate(player, id).await().outcome)
-        server.scheduler.performTicks(1200)
+        checkNotNull(MockBukkit.getMock()).scheduler.performTicks(1200)
         assertEquals(CompanionOutcome.OK, pets.activate(player, id).await().outcome)
         val restored = checkNotNull(binder.loaded(id))
         assertEquals(player.uniqueId, core.taming()?.owner(restored))
