@@ -79,6 +79,11 @@ The default allows one active companion. Dismiss it before activating another.
   index and `companions` row before intervening. Avoid reissuing a purchase under
   a different key or restoring snapshots while the original body may exist.
 
+Disabling pet commands, taming or ownership keeps the configured death policy.
+The recovery timer continues while gameplay is disabled. If the species or
+companion profile is missing at death, the entry stays **PENDING** with its
+owner and slot reserved for investigation. The server logs the affected ID.
+
 The database upgrade adds `companions` alongside `stored_animals`. Existing
 saddles retain their tokens. Use one storage mechanism per animal.
 

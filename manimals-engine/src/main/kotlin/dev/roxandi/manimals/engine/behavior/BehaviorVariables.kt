@@ -37,6 +37,13 @@ internal class BehaviorVariables(
         }
     }
 
+    constructor(source: BehaviorVariables) : this(emptyMap(), source.clock, source.warn) {
+        lastTick = source.lastTick
+        source.entries.forEach { (name, entry) ->
+            entries[name] = Entry(entry.declaration, entry.value, entry.expiresAt, entry.carry)
+        }
+    }
+
     fun advance() {
         val now = clock.tick
         val elapsed = now - lastTick

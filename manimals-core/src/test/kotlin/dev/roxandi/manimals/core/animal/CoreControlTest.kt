@@ -68,6 +68,59 @@ private class CheckpointObserver(
     }
 }
 
+class QueuedOrderTest {
+    @Test
+    fun `a revoked decision stays out of saves and cannot leak its actions or consume another signal`() {
+        val custom =
+            SPECIES.replace(
+                "idle: { after: 1h -> idle }",
+                """idle:
+              transitions:
+                - on: command{name=sit} -> resting
+            resting:
+              on_enter:
+                - "sound{s=sat}"
+                - { mechanic: sound, s: later, delay: 2t }
+      triggers:
+        - on: signal{name=other}
+          do: [ "sound{s=other}" ]""",
+            )
+        BehaviorRig(mutableMapOf("species/horse.yml" to custom)).use { rig ->
+            assertFalse(rig.load().failed)
+            val body = rig.spawn("horse")
+            val animal = checkNotNull(rig.binder.get(body))
+            val control = rig.control()
+            var authorized = true
+            val ticket =
+                control.enqueuePetCommand(animal, "sit") {
+                    assertTrue(rig.threads.context != Context.ASYNC)
+                    authorized
+                } as PetCommandResult.Accepted
+            control.emit(animal, "signal", mapOf("name" to "other"))
+            rig.threads.beforeCompletion = {
+                if (authorized) {
+                    assertEquals("activity/idle", rig.state(body))
+                    assertEquals(PetCommandExecution.PENDING, ticket.execution)
+                    authorized = false
+                }
+            }
+            rig.run(20)
+            assertEquals(PetCommandExecution.FAILED_STALE, ticket.execution)
+            assertEquals("activity/idle", rig.state(body))
+            assertEquals(
+                listOf("other"),
+                rig.effects.done
+                    .filter { it.startsWith("sound ") }
+                    .map { it.split(" ")[1] },
+            )
+            assertTrue(control.enqueuePetCommand(animal, "sit") { true } is PetCommandResult.Accepted)
+            rig.run(20)
+            assertEquals("activity/resting", rig.state(body))
+            assertTrue(rig.effects.done.any { it.startsWith("sound later ") })
+        }
+    }
+}
+
 class CoreControlTest {
     @Test
     fun `detaching for a quiet profile cannot strand a command from a stale completion listener`() {

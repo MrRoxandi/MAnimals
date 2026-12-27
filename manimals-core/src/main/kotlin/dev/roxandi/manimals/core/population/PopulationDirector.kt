@@ -13,6 +13,8 @@ import dev.roxandi.manimals.api.Populations
 import dev.roxandi.manimals.api.RetirementResult
 import dev.roxandi.manimals.core.animal.AnimalBinder
 import dev.roxandi.manimals.core.animal.CoreSpawner
+import dev.roxandi.manimals.core.animal.SpawnedAnimal
+import dev.roxandi.manimals.core.animal.hasIndividual
 import dev.roxandi.manimals.core.scheduler.AnimalScheduler
 import dev.roxandi.manimals.core.time.SystemNanoClock
 import dev.roxandi.manimals.engine.random.RandomSource
@@ -400,8 +402,9 @@ internal class PopulationDirector(
                 state.group = limits.group.first + random.nextInt(limits.group.last - limits.group.first + 1)
                 state.leader = null
             }
+            val confirm = { placement: SpawnedAnimal -> confirm(state, plan, conversion, placement) }
             val spawned =
-                spawner.populate(area.species.id, plan.at, area.profile.id, plan.breed, plan.native) {
+                spawner.populate(area.species.id, plan.at, area.profile.id, plan.breed, plan.native, confirm) {
                     valid(state, plan, conversion)
                 }
             if (spawned == null) {
@@ -409,28 +412,7 @@ internal class PopulationDirector(
                 return PopulationResult(PopulationReason.REJECTED)
             }
             val id = spawned.animal.id
-            val body = spawned.body
-            val current = binder.loaded(id)
-            val confirmed = body.isValid && binder.activeBody(id) === body && current?.profile === area.profile
-            if (!body.isDead && current?.profile?.lifecycle != AnimalLifecycle.PERSISTENT) {
-                val source = conversion?.spawnReason?.name ?: "POPULATION"
-                val group = state.leader ?: id.also { state.leader = it }
-                slots.admit(
-                    Slot(
-                        id,
-                        body.uniqueId,
-                        area.world,
-                        area.id,
-                        plan.anchor.name,
-                        state.model,
-                        source,
-                        group,
-                        area.species.id,
-                    ),
-                    plan.at.world,
-                )
-            }
-            if (!confirmed || areas[area.id] !== state) {
+            if (binder.activeBody(id) !== spawned.body || areas[area.id] !== state) {
                 state.pause(now)
                 return PopulationResult(PopulationReason.REJECTED)
             }
@@ -443,12 +425,63 @@ internal class PopulationDirector(
         }
     }
 
+    private fun confirm(
+        state: Area,
+        plan: Placement,
+        conversion: CreatureSpawnEvent?,
+        spawned: SpawnedAnimal,
+    ): Boolean {
+        val area = state.habitat
+        val id = spawned.animal.id
+        val body = spawned.body
+        if (binder.loaded(id)?.profile?.lifecycle == AnimalLifecycle.PERSISTENT) return false
+        if (body.hasIndividual) {
+            val source = conversion?.spawnReason?.name ?: "POPULATION"
+            val group = state.leader ?: id.also { state.leader = it }
+            slots.admit(
+                Slot(
+                    id,
+                    body.uniqueId,
+                    area.world,
+                    area.id,
+                    plan.anchor.name,
+                    state.model,
+                    source,
+                    group,
+                    area.species.id,
+                ),
+                plan.at.world,
+            )
+        }
+        val confirmed = valid(state, plan, conversion, body) && present(plan, spawned)
+        if (!confirmed && conversion == null && body.isValid) {
+            binder.retireIf(id) {
+                it === body && it.isValid && binder.loaded(id)?.profile === area.profile &&
+                    !reserved(id) && spawner.matches(spawned)
+            }
+        }
+        return confirmed
+    }
+
+    private fun present(
+        plan: Placement,
+        spawned: SpawnedAnimal,
+    ): Boolean {
+        val body = spawned.body
+        val id = spawned.animal.id
+        return body.isValid && !body.isDead && body.world == plan.at.world &&
+            body.location.distanceSquared(plan.at) == 0.0 && binder.activeBody(id) === body &&
+            binder.loaded(id)?.profile === plan.area.profile && !reserved(id) && spawner.matches(spawned) &&
+            (plan.area.species.body !is BodySpec.Carrier || binder.readyForAdmission(spawned.animal, body))
+    }
+
     private fun valid(
         state: Area,
         plan: Placement,
         conversion: CreatureSpawnEvent?,
+        placed: Entity? = null,
     ): Boolean {
-        if (conversion?.isCancelled == true || plan.check() != PopulationReason.READY) return false
+        if (conversion?.isCancelled == true || plan.check(placed) != PopulationReason.READY) return false
         return areas[plan.area.id] === state && server.getWorld(plan.area.world) === plan.at.world && !binder.degraded
     }
 

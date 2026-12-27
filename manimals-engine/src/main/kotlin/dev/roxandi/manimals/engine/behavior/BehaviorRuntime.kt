@@ -46,7 +46,7 @@ private val CHOOSE_EVENTS = setOf("need_low", "need_critical", "emotion_above")
 class BehaviorRuntime(
     behavior: CompiledBehavior,
     private val clock: GameClock,
-    private val random: RandomSource,
+    private var random: RandomSource,
     private val host: BehaviorHost,
     snapshot: BehaviorSnapshot? = null,
     /** `force_priority` of `config.yml` (R-BHV-10). */
@@ -188,6 +188,43 @@ class BehaviorRuntime(
 
     /** The scores of the last utility choice, by state path; empty before the first one. */
     fun chooseScores(): Map<String, Double> = lastChoose.toMap()
+
+    /** Evaluate one revocable order. Only the returned runtime sees this tick until the host adopts it. */
+    fun stage(
+        events: List<BehaviorEvent>,
+        checkConditions: Boolean,
+        receipt: EventReceipt,
+    ): Pair<BehaviorRuntime, List<Intent>> {
+        // A persisted snapshot omits queued inputs, delayed actions and live transition deadlines.
+        val next = BehaviorRuntime(behavior, clock, random.stream(clock.tick), host, forcePriority = forcePriority)
+        next.vars = BehaviorVariables(vars)
+        next.history.putAll(history)
+        next.conditions.putAll(conditions)
+        next.lastExit.putAll(lastExit)
+        next.closed.putAll(closed)
+        next.lastChoose.putAll(lastChoose)
+        next.pending.addAll(pending)
+        next.delayed.addAll(delayed)
+        regions.forEach { (name, state) -> next.regions[name] = state.copy() }
+        val intents = next.tick(events, checkConditions, receipt)
+        // Isolate order rolls from the ordinary decision stream, including when authorization expires.
+        next.random = random
+        return next to intents
+    }
+
+    private fun RegionState.copy(): RegionState {
+        fun ActiveNode.copy() = ActiveNode(state, enteredAt, after.toMutableList(), ticks.toMutableList())
+        val next = RegionState(region, chain.map { it.copy() })
+        next.after.putAll(after)
+        next.chooseDue.putAll(chooseDue)
+        next.refused.addAll(refused)
+        next.held.addAll(held)
+        next.waiting =
+            waiting?.let { wait ->
+                Waiting(wait.until, wait.move, wait.moved.map { it.copy() }, wait.common)
+            }
+        return next
+    }
 
     /**
      * Moves the region [region] to [state] on the next [tick], as the `goto` mechanic does (R-EMO-02); false when the

@@ -144,16 +144,25 @@ public class CoreSpawner(
         cause: SpawnCause = SpawnCause.API,
     ): SpawnedAnimal? = attempt(species, location, profile, breed, cause) { spec, id -> roll(id, spec, breed, genes) }
 
+    internal fun matches(placed: SpawnedAnimal): Boolean {
+        val saved = codec.read(placed.body.persistentDataContainer) ?: return false
+        val data = placed.animal
+        return saved.id == data.id && saved.species == data.species && saved.profile.id == data.profile.id
+    }
+
     internal fun populate(
         species: NamespacedId,
         location: Location,
         profile: String,
         breed: String?,
         native: Mob?,
+        confirmed: (SpawnedAnimal) -> Boolean,
         valid: () -> Boolean,
     ): SpawnedAnimal? {
         val cause = if (native == null) SpawnCause.POPULATION else SpawnCause.CONVERSION
-        return attempt(species, location, profile, breed, cause, valid, native) { spec, id -> roll(id, spec, breed) }
+        return attempt(species, location, profile, breed, cause, valid, native, confirmed) { spec, id ->
+            roll(id, spec, breed)
+        }
     }
 
     private fun bodyClass(body: BodySpec): Class<out Entity> =
@@ -242,12 +251,12 @@ public class CoreSpawner(
         if (carrier) body.isVisibleByDefault = false
         if (!bodies.place(body, at)) return false
         if (body.isValid) onSpawned(body)
-        val admitted = !carrier || drawn()
+        val admitted = drawn()
         if (!admitted) {
             // A missing body may have unloaded or died. Keep the reservation until it can be reconciled.
-            check(body.isValid) { "Carrier ${body.uniqueId} disappeared during placement" }
+            check(body.isValid) { "Companion ${body.uniqueId} disappeared during placement" }
             body.remove()
-            check(!body.isValid) { "Carrier ${body.uniqueId} survived removal" }
+            check(!body.isValid) { "Companion ${body.uniqueId} survived removal" }
         }
         return admitted
     }
@@ -261,6 +270,7 @@ public class CoreSpawner(
         cause: SpawnCause,
         valid: () -> Boolean = { true },
         native: Mob? = null,
+        confirmed: (SpawnedAnimal) -> Boolean = { true },
         create: (CompiledSpecies, UUID) -> Individual?,
     ): SpawnedAnimal? {
         val location = destination.clone()
@@ -280,7 +290,9 @@ public class CoreSpawner(
         val result =
             try {
                 if (!AnimalSpawnRequest(spawn).callEvent()) return spawn.failed(SpawnFailure.VETO)
-                admit(spawn, location, valid, native, create)
+                val placed = admit(spawn, location, valid, native, create)
+                if (placed != null && !confirmed(placed)) return spawn.failed(SpawnFailure.STALE)
+                placed
             } catch (failure: RuntimeException) {
                 spawn.failed(SpawnFailure.ERROR)
                 throw failure
@@ -321,7 +333,11 @@ public class CoreSpawner(
             return spawn.failed(SpawnFailure.STALE)
         }
         val result =
-            if (native == null) place(data, spec.body, bodyClass(spec.body), location) else convert(native, data)
+            if (native == null) {
+                place(data, spec.body, bodyClass(spec.body), location, spawn.cause == SpawnCause.POPULATION)
+            } else {
+                convert(native, data)
+            }
         return result ?: spawn.failed(SpawnFailure.CANCELLED)
     }
 
@@ -373,6 +389,7 @@ public class CoreSpawner(
         body: BodySpec,
         type: Class<T>,
         location: Location,
+        population: Boolean,
     ): SpawnedAnimal? {
         val entity =
             location.world.spawn(location, type, CreatureSpawnEvent.SpawnReason.CUSTOM) { spawned ->
@@ -385,12 +402,12 @@ public class CoreSpawner(
                 codec.write(spawned.persistentDataContainer, data)
             }
         if (entity.isValid) onSpawned(entity)
+        // The director accounts for even an ambiguous disappearance before reporting its result.
+        if (population) return SpawnedAnimal(data, entity)
         // Binding can itself fire listeners. A carrier needs a live tracker before we publish success.
-        if (body is BodySpec.Carrier && !admitCarrier(data, entity.location, entity)) {
-            if (!entity.isDead) entity.remove()
-            return null
-        }
-        return if (entity.isDead) null else SpawnedAnimal(data.activeData(data.profile::allows), entity)
+        val accepted = body !is BodySpec.Carrier || admitCarrier(data, entity.location, entity)
+        if (!accepted && !entity.isDead && codec.read(entity.persistentDataContainer)?.id == data.id) entity.remove()
+        return if (accepted && !entity.isDead) SpawnedAnimal(data.activeData(data.profile::allows), entity) else null
     }
 
     private fun AnimalSpawn.failed(

@@ -209,6 +209,8 @@ private class PetBodies(
 
             override fun isLeashed() = false
 
+            override fun canUseEquipmentSlot(slot: org.bukkit.inventory.EquipmentSlot) = true
+
             override fun setRemoveWhenFarAway(remove: Boolean) = Unit
         }
 
@@ -588,7 +590,10 @@ class CoreCompanionsTest {
         tame = true
         val pending = pets.adopt(player, id, "companion")
         binder.release(body)
+        binder.bind(body)
+        assertEquals("street", binder.loaded(id)?.profile?.id)
         assertEquals(CompanionOutcome.STALE, pending.await().outcome)
+        binder.release(body)
         assertEquals(CompanionOutcome.UNLOADED, pets.adopt(player, id, "companion").await().outcome)
         binder.bind(body)
         assertEquals(CompanionOutcome.OK, pets.adopt(player, id, "companion").await().outcome)
@@ -656,6 +661,29 @@ class CoreCompanionsTest {
         assertEquals(CompanionOutcome.STALE, pending.await().outcome)
         assertFalse(pets.managed(source.id))
         assertTrue((pets.getOwned(player.uniqueId).await() as CompanionRead.Ready).entries.isEmpty())
+    }
+
+    @Test
+    fun `missing profile quarantines a death without erasing the owner`() = missingPolicy("profiles/companion.yml")
+
+    @Test
+    fun `missing species quarantines a death without erasing the owner`() = missingPolicy("species/cat.yml")
+
+    private fun missingPolicy(file: String) {
+        val id = grant("missing").id
+        assertEquals(CompanionOutcome.OK, activate(id))
+        val body = checkNotNull(binder.bodyOf(checkNotNull(binder.loaded(id))))
+        val path = plugin.dataFolder.resolve(file)
+        val original = path.readText()
+        assertTrue(path.delete())
+        assertFalse(core.reload().failed)
+        binder.forget(body)
+        assertEquals(CompanionStatus.PENDING, status())
+        assertEquals(player.uniqueId, core.ownerIndex()?.get(id)?.owner)
+        path.writeText(original)
+        assertFalse(core.reload().failed)
+        assertEquals(CompanionOutcome.UNCERTAIN, activate(id))
+        assertEquals(CompanionOutcome.ACTIVE_LIMIT, activate(grant("other").id))
     }
 
     @Test

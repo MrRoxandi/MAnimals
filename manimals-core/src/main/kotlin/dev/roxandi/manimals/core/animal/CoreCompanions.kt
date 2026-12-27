@@ -11,6 +11,7 @@ import dev.roxandi.manimals.api.CompanionRead
 import dev.roxandi.manimals.api.CompanionResult
 import dev.roxandi.manimals.api.CompanionStatus
 import dev.roxandi.manimals.api.Companions
+import dev.roxandi.manimals.api.DematerializationCause
 import dev.roxandi.manimals.api.ModelStatus
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.OwnedAnimal
@@ -32,6 +33,7 @@ import org.bukkit.Location
 import org.bukkit.entity.Entity
 import org.bukkit.entity.Mob
 import org.bukkit.entity.Player
+import org.bukkit.entity.Steerable
 import org.bukkit.entity.Tameable
 import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
@@ -42,11 +44,13 @@ import org.bukkit.event.player.PlayerInteractAtEntityEvent
 import org.bukkit.event.player.PlayerInteractEntityEvent
 import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.event.player.PlayerTeleportEvent
+import org.bukkit.inventory.EquipmentSlot
 import org.bukkit.inventory.InventoryHolder
 import org.bukkit.plugin.Plugin
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionStage
+import java.util.concurrent.ConcurrentHashMap
 import dev.roxandi.manimals.api.CompanionOutcome as Code
 
 private val PURCHASE = Regex("[a-z0-9._:/-]{1,128}")
@@ -72,6 +76,7 @@ internal class CoreCompanions(
 
     // Keep dismissal guarded through synchronous callbacks until ledger.pending takes over.
     private val checking = mutableMapOf<UUID, Boolean>()
+    private val activating = ConcurrentHashMap.newKeySet<Activation>()
     val ready: Boolean get() = ledger.ready
 
     fun assigned(id: UUID) {
@@ -152,8 +157,12 @@ internal class CoreCompanions(
         }
         val change = ledger.pending[data.id]
         val row = change?.next?.takeIf { it.body != null } ?: ledger.rows[data.id] ?: return true
-        if (row.body != entity.uniqueId || !row.state.occupies() || row.profile != data.profile.id) return false
-        val bond = Assignment(core, row.owner, row.owner, data.profile)
+        // A reservation does not rewrite the source PDC. Only the binder's assignment commits the new bond.
+        val source = change?.takeIf { !it.assigned && it.sourceProfile != null }
+        val profile = source?.sourceProfile ?: row.profile
+        if (!row.matches(data, entity, profile)) return false
+        val previous = if (source == null) row.owner else source.expectedOwner
+        val bond = Assignment(core, previous, row.owner, data.profile)
         return runCatching { bond.apply(data, entity as Mob) != null }.getOrDefault(false)
     }
 
@@ -353,7 +362,7 @@ internal class CoreCompanions(
             val (data, body) = checkNotNull(spawner.prepare(spec, player.location, bodies, id, assign::apply))
             val entry = OwnedAnimal(id, row.owner, species, null, null, 0.0, 0.0, 0.0, core.gameTick())
             val change =
-                PetChange(null, row.copy(variant = data.variant), true, bodies.save(body), entry, {
+                PetChange(null, row.copy(variant = data.variant), true, bodies.save(body), entry, confirmed = {
                     ownership?.inactive(entry)
                     OwnershipChanged(id, null, row.owner).callEvent()
                 }) {
@@ -388,6 +397,8 @@ internal class CoreCompanions(
                 records(row.owner)?.find { it.entry.id == animal }
                     ?: return@request reply.fail(animal, Code.UNAVAILABLE)
             val attempt = Activation(player, row, policy, record, actor)
+            activating.add(attempt)
+            reply.whenComplete { _, _ -> activating.remove(attempt) }
             attempt.invalid()?.let { return@request reply.fail(animal, it) }
             ledger.sql({ checkNotNull(ledger.table.data(animal)) }) { read ->
                 reply.guarded(animal) { attempt.start(read.getOrThrow(), reply) }
@@ -407,7 +418,7 @@ internal class CoreCompanions(
         private fun observation() = records(row.owner)?.find { it.entry.id == id }
 
         fun invalid(reserved: Boolean = false): Code? {
-            if (!player.current() || !actor.current()) return Code.STALE
+            if (this !in activating || !player.current() || !actor.current()) return Code.STALE
             if (player.location != origin || profile(row) !== policy) return Code.STALE
             if (ledger.rows[id] !== row || binder.binding(id) != null ||
                 core.ownerIndex()?.available() != true
@@ -447,10 +458,47 @@ internal class CoreCompanions(
         private fun ownerReady(
             body: Mob,
             at: Location,
-        ): Boolean =
-            player.current() && actor.current() && player.location == origin &&
-                core.modelReadiness().pack(row.owner) == ModelStatus.READY &&
-                body.world == at.world && body.location.distanceSquared(at) == 0.0
+        ): Boolean {
+            val live = binder.loaded(id) ?: return false
+            return player.current() && actor.allows(id) && ownership?.landing(player, body, live) == at &&
+                core.profiles().permits(policy, ProfileAction.VISIBILITY, at) &&
+                visible(live, body) && actor.current() && player.current() && player.location == origin &&
+                this in activating && body.free() && body.world == at.world && body.location.distanceSquared(at) == 0.0
+        }
+
+        private fun drawn(
+            data: Individual,
+            body: Mob,
+            at: Location,
+        ) = !body.isCarrier ||
+            (
+                core.access.admit(data, at) == ModelStatus.READY && player.eligibleViewer() &&
+                    binder.readyForAdmission(data, body)
+            )
+
+        private fun PetChange.ours(body: Mob): Boolean {
+            val live = binder.loaded(id) ?: return false
+            val saved = codec.read(body.persistentDataContainer) ?: return false
+            return ledger.pending[id] === this && binder.activeBody(id) === body &&
+                core.taming()?.owner(live) == row.owner && saved.id == id && accepts(saved, body)
+        }
+
+        private fun PetChange.confirm(
+            data: Individual,
+            body: Mob,
+            at: Location,
+        ): Boolean {
+            val ready = drawn(data, body, at) && ownerReady(body, at)
+            check(ours(body)) { "Unconfirmed companion binding for $id" }
+            val active = observation()?.status == OwnerStatus.ACTIVE && core.ownerIndex()?.available() == true
+            val current = ledger.rows[id] === row && profile(row) === policy
+            if (ready && active && current) return true
+            binder.release(body, DematerializationCause.REMOVE)
+            val saved = codec.read(body.persistentDataContainer)
+            check(binder.binding(id) == null && saved?.id == id && accepts(saved, body))
+            restoreInactive = inactiveAfterRelease(row, record.revision)
+            return false
+        }
 
         private fun PetChange.place(
             data: Individual,
@@ -464,12 +512,7 @@ internal class CoreCompanions(
             if (!event.callEvent()) return Code.CANCELLED
             if (!safe()) return Code.STALE
 
-            fun drawn(): Boolean {
-                val admitted = core.carriers.admit(data, body.location, body) { ownerReady(body, at) }
-                if (!admitted) restoreInactive = inactiveAfterRelease(row, record.revision)
-                return admitted
-            }
-            if (!spawner.activate(data, body, at, bodies, ::safe, ::drawn)) return Code.CANCELLED
+            if (!spawner.activate(data, body, at, bodies, ::safe) { confirm(data, body, at) }) return Code.CANCELLED
             return placed(body)
         }
 
@@ -578,7 +621,7 @@ internal class CoreCompanions(
         quota(recipient, policy, newSlot, true)?.let { return reply.fail(id, it) }
         val edit = Assignment(core, owner, recipientId, policy)
         val change =
-            PetChange(old, next, newSlot, confirmed = {
+            PetChange(old, next, newSlot, sourceProfile = animal.profile.id, confirmed = {
                 if (newSlot) OwnershipChanged(id, owner, recipientId).callEvent()
             }) {
                 if (!valid()) return@PetChange Code.STALE
@@ -667,6 +710,11 @@ internal class CoreCompanions(
     ) {
         val binding = binder.binding(row.id)
         val cargo = (body as? InventoryHolder)?.inventory?.contents?.map { it?.clone() }
+        val equipment =
+            EquipmentSlot.entries.filter(body::canUseEquipmentSlot).associateWith {
+                body.equipment.getItem(it).clone()
+            }
+        val saddle = (body as? Steerable)?.hasSaddle()
         val health = body.health
 
         fun allowed(): Boolean =
@@ -674,7 +722,8 @@ internal class CoreCompanions(
                 body.free() && !core.isStoring(row.id) && binder.binding(row.id) === binding &&
                 profile(row) === live.profile && core.taming()?.owner(live) == row.owner &&
                 cargo == (body as? InventoryHolder)?.inventory?.contents?.asList() && body.health == health &&
-                actor.current()
+                actor.current() && saddle == (body as? Steerable)?.hasSaddle() &&
+                equipment.all { (slot, item) -> item == body.equipment.getItem(slot) }
 
         fun current(
             player: Player,
@@ -691,6 +740,7 @@ internal class CoreCompanions(
 
     @EventHandler(priority = EventPriority.LOWEST)
     fun leaving(event: PlayerQuitEvent) {
+        activating.removeIf { it.player === event.player }
         departures(event.player, true)
     }
 
@@ -760,10 +810,12 @@ internal class CoreCompanions(
             return
         }
         val bodyId = entity.uniqueId
-        val cooldown = profile(row)?.recoveryTicks
+        val policy = deathPolicy(row)
+        val cooldown = policy?.recoveryTicks
         val bytes = cooldown?.let { recovery(data, entity.location) }
         val status =
             when {
+                policy == null -> PetState.PENDING
                 cooldown == null -> PetState.DECEASED
                 bytes == null -> PetState.PENDING
                 else -> PetState.RECOVERING
@@ -781,17 +833,25 @@ internal class CoreCompanions(
             val current = checkNotNull(ledger.table.get(id))
             check(current.body == bodyId || current.state == PetState.PENDING)
             check(ledger.table.replace(current, next, bytes))
-            if (cooldown == null) applyChange(OwnerChange(id), true)
+            if (status == PetState.DECEASED) applyChange(OwnerChange(id), true)
         }) { written ->
             written
                 .onSuccess {
                     ledger.rows[id] = next
-                    if (cooldown == null) (core.ownership() as? OwnershipLifecycle)?.detached(id, OwnerStatus.DECEASED)
+                    if (status == PetState.DECEASED) {
+                        (core.ownership() as? OwnershipLifecycle)?.detached(id, OwnerStatus.DECEASED)
+                    }
                     if (entry != null && bytes != null) ownership?.inactive(entry)
                 }.onFailure {
                     log("Companion death unconfirmed for $id: $it")
                 }
         }
+    }
+
+    private fun deathPolicy(row: PetRow): AnimalProfile? {
+        val policy = core.profiles().resolve(row.profile, row.species)?.takeIf { it.maxActivePerOwner != null }
+        if (policy == null) log("Companion ${row.id} pending: no death policy for ${row.species}/${row.profile}")
+        return policy
     }
 
     private fun recovery(
@@ -822,6 +882,12 @@ private fun Reply.fail(
 }
 
 private fun Mob.free() = isValid && !isDead && !isLeashed && !isInsideVehicle && passengers.isEmpty()
+
+private fun PetRow.matches(
+    data: Individual,
+    entity: Entity,
+    expectedProfile: String,
+) = body == entity.uniqueId && state.occupies() && expectedProfile == data.profile.id && species == data.species
 
 private fun PetRow.matches(
     previous: UUID?,

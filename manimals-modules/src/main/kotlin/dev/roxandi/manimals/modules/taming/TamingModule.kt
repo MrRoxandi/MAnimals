@@ -60,7 +60,7 @@ public class TamingModule(
     private var rules = TamingRules()
 
     override fun onLoad(registries: Registries) {
-        registries.moduleData.register(TamingData)
+        if (registries.moduleData.get(TamingData.id) !== TamingData) registries.moduleData.register(TamingData)
     }
 
     override fun onEnable(snapshot: ContentSnapshot) {

@@ -161,13 +161,14 @@ class OwnerBondTest {
         val ticket = rig.control().enqueuePetCommand(animal, "home") { true } as PetCommandResult.Accepted
         var interrupted = false
         rig.threads.beforeCompletion = {
-            if (!interrupted && ticket.execution == PetCommandExecution.EXECUTED) {
+            if (!interrupted && ticket.execution == PetCommandExecution.PENDING) {
                 interrupted = true
                 invalidate(rig, brain)
             }
         }
         rig.run()
         assertTrue(interrupted)
+        assertEquals(PetCommandExecution.FAILED_STALE, ticket.execution)
         assertEquals(null, brain.homeOrder)
         rig.behaviors.awake(brain, true)
         rig.run()

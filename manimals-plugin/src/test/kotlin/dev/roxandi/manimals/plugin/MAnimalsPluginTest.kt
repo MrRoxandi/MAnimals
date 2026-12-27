@@ -157,7 +157,10 @@ class MAnimalsPluginTest {
             plugin.onLoad()
             plugin.core.onEnable()
             val core: MAnimalsCore = plugin.core
-            assertEquals(listOf("rp-cleanup"), core.modules.all().map { it.id.path })
+            assertEquals(listOf("companion-data", "rp-cleanup"), core.modules.all().map { it.id.path })
+            assertNotNull(core.registries.moduleData.get(NamespacedId.of("taming")))
+            assertNotNull(core.registries.moduleData.get(NamespacedId.of("ownership")))
+            assertTrue(core.ownership() == null)
             assertTrue(core.species().all().isNotEmpty())
             assertTrue(core.species().all().all { it.needs.isEmpty() && it.removedGoals.isEmpty() })
             assertTrue(core.snapshot()!!.behaviors.isEmpty())
