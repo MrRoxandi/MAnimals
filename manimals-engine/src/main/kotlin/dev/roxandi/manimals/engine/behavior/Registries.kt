@@ -20,6 +20,9 @@ interface BehaviorWords {
     fun missing(plugin: String?): Boolean
 
     fun available(word: BehaviorWord): Boolean = !missing(word.plugin)
+
+    /** A recognized spelling with no runtime implementation. */
+    fun reserved(id: String): Boolean = false
 }
 
 /** The registry the core fills; a test can give its own [BehaviorWords] instead. */

@@ -1,5 +1,6 @@
 package dev.roxandi.manimals.core.db
 
+import dev.roxandi.manimals.core.time.RuntimeTimings
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
@@ -19,16 +20,25 @@ public class DbWriter(
         }
 
     @Volatile
-    private var closed = false
+    internal var closed = false
+        private set
+    internal var timings: RuntimeTimings? = null
 
     /** Queues [task]; it runs after every task queued before it. */
     @Synchronized
     public fun submit(task: Runnable) {
-        if (!closed) executor.execute(task)
+        if (closed) return
+        val metrics = timings
+        if (metrics?.enabled != true) return executor.execute(task)
+        metrics.queued(task::run) { executor.execute(it) }
     }
 
     /** Runs [block] on the writer thread after the queued writes and returns its result. */
-    public fun <T> call(block: () -> T): T = executor.submit(block).get()
+    public fun <T> call(block: () -> T): T {
+        val metrics = timings
+        if (metrics?.enabled != true) return executor.submit(block).get()
+        return metrics.queued(block) { executor.submit(it) }.get()
+    }
 
     /** Stops taking writes and waits for the queued ones; called when the plugin is disabled. */
     @Synchronized

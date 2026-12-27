@@ -16,7 +16,9 @@ import dev.roxandi.manimals.modules.skins.domain.chances
 import dev.roxandi.manimals.modules.skins.domain.refusal
 import dev.roxandi.manimals.modules.skins.domain.rolled
 import dev.roxandi.manimals.modules.skins.domain.usable
+import org.bukkit.Bukkit
 import org.bukkit.NamespacedKey
+import org.bukkit.entity.Cat
 import org.bukkit.entity.Player
 import org.bukkit.persistence.PersistentDataType
 import java.util.concurrent.CopyOnWriteArrayList
@@ -45,7 +47,20 @@ public class SkinsModule(
         animal: Animal,
         player: Player,
     ): Set<String> =
-        usable(known(animal), state(animal).owned, ofPlayer(player, animal.species), provided(player, animal))
+        if (!control.allows(
+                animal,
+                "skins",
+            )
+        ) {
+            emptySet()
+        } else {
+            usable(
+                known(animal),
+                state(animal).let { it.owned + it.temporary.filterValues { end -> end > services.gameTick() }.keys },
+                ofPlayer(player, animal.species),
+                provided(player, animal),
+            )
+        }
 
     override fun set(
         animal: Animal,
@@ -54,14 +69,15 @@ public class SkinsModule(
     ): String? {
         // TODO(Q-266): only the actual owner may change a bound skin.
         val bound = services.species().get(animal.species)?.ownerBound == true
-        if ((bound && services.taming()?.owner(animal) != player.uniqueId) ||
+        val wrongOwner = bound && services.taming()?.owner(animal) != player.uniqueId
+        if (!control.allows(animal, "skins") || wrongOwner ||
             services.ownership()?.can(animal, player.uniqueId, AccessRights.MANAGE) != true
         ) {
             return SkinReasons.NOT_ALLOWED
         }
         val reason = refusal(skin, known(animal), available(animal, player), skin != null && tagsMissing(animal, skin))
         if (reason != null) return reason
-        return if (control.setSkin(animal, skin)) null else SkinReasons.NOT_ALLOWED
+        return if (applySkin(animal, skin)) null else SkinReasons.NOT_ALLOWED
     }
 
     override fun grant(
@@ -80,15 +96,100 @@ public class SkinsModule(
         animal: Animal,
         skin: String,
     ): Boolean {
-        if (skin !in known(animal)) return false
+        if (!control.allows(animal, "skins") || skin !in known(animal)) return false
         val current = state(animal)
-        return control.writeData(animal, SkinsData, current.copy(owned = current.owned + skin))
+        val permanent = current.copy(owned = current.owned + skin, temporary = current.temporary - skin)
+        return control.writeData(animal, SkinsData, permanent)
+    }
+
+    override fun grantUntil(
+        animal: Animal,
+        skin: String,
+        expiresAtTick: Long,
+    ): Boolean {
+        if (expiresAtTick <= services.gameTick() || !control.allows(animal, "skins") || skin !in known(animal)) {
+            return false
+        }
+        val current = state(animal)
+        if (skin in current.owned || (current.temporary[skin] ?: 0) >= expiresAtTick) return true
+        val extended = current.copy(temporary = current.temporary + (skin to expiresAtTick))
+        return control.writeData(animal, SkinsData, extended)
+    }
+
+    override fun expireTrials(animal: Animal) {
+        if (control.allows(animal, "skins")) expire(animal)
+    }
+
+    private fun expire(animal: Animal): SkinState {
+        val current = state(animal)
+        if (current.temporary.isEmpty()) return current
+        val now = services.gameTick()
+        val expired = current.temporary.filterValues { it <= now }.keys
+        if (expired.isEmpty()) return current
+        val live = services.animals().loaded(animal.id) ?: animal
+        val skin = live.skin
+        if (skin != null && skin in expired && skin !in current.owned) {
+            if (!retained(live, skin) && !applySkin(live, null)) return current
+        }
+        val latest = state(live)
+        val remaining = latest.copy(temporary = latest.temporary.filterValues { it > now })
+        control.writeData(live, SkinsData, remaining)
+        return remaining
+    }
+
+    private fun retained(
+        animal: Animal,
+        skin: String,
+    ): Boolean {
+        val owner = services.taming()?.owner(animal)?.let(Bukkit::getPlayer) ?: return false
+        return owner.server.isOwnedByCurrentRegion(owner) && skin in available(animal, owner)
+    }
+
+    override fun onMaterialize(animal: Animal) {
+        if (!control.allows(animal, "skins")) {
+            nativeCoat(animal, null)
+            return
+        }
+        val live = services.animals().loaded(animal.id) ?: animal
+        nativeCoat(live, live.skin)
+        expire(live)
+    }
+
+    private fun applySkin(
+        animal: Animal,
+        skin: String?,
+    ): Boolean {
+        if (!control.setSkin(animal, skin)) return false
+        nativeCoat(animal, skin)
+        return true
+    }
+
+    private fun nativeCoat(
+        animal: Animal,
+        skin: String?,
+    ) {
+        if (animal.species != NamespacedId.of("cat")) return
+        val profile = control.profile(animal) ?: return
+        if (profile.id != "companion" && !profile.allowAdoption) return
+        val cat = control.body(animal) as? Cat ?: return
+        val base =
+            when (animal.variant) {
+                "vanilla_tabby" -> Cat.Type.TABBY
+                "vanilla_red" -> Cat.Type.RED
+                else -> return
+            }
+        cat.catType =
+            when (skin) {
+                "black" -> Cat.Type.BLACK
+                "calico" -> Cat.Type.CALICO
+                else -> base
+            }
     }
 
     // R-SKIN-01: the rare colour is rolled once, from the animal itself, so a reload does not change it.
     override fun onSimulate(turn: SimulationTurn) {
         val animal = turn.animal
-        val current = state(animal)
+        val current = expire(animal)
         if (current.rolled) return
         val spec = services.species().get(animal.species) ?: return
         val skins = spec.skins.filterValues { it.allows(animal.breed) }
@@ -106,7 +207,7 @@ public class SkinsModule(
         ) {
             return
         }
-        if (skin != null && animal.skin == null && !tagsMissing(animal, skin)) control.setSkin(animal, skin)
+        if (skin != null && animal.skin == null && !tagsMissing(animal, skin)) applySkin(animal, skin)
     }
 
     private fun known(animal: Animal): Set<String> =

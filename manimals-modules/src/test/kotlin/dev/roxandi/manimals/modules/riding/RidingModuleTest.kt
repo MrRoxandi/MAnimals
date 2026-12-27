@@ -1,14 +1,21 @@
 package dev.roxandi.manimals.modules.riding
 
 import com.destroystokyo.paper.event.entity.EntityRemoveFromWorldEvent
+import dev.roxandi.manimals.api.ActorSession
 import dev.roxandi.manimals.api.Animal
 import dev.roxandi.manimals.api.AnimalMountEvent
+import dev.roxandi.manimals.api.AnimalProfile
+import dev.roxandi.manimals.api.CompanionEntry
 import dev.roxandi.manimals.api.CompiledBreed
 import dev.roxandi.manimals.api.ContentSnapshot
 import dev.roxandi.manimals.api.ControllerResolveEvent
 import dev.roxandi.manimals.api.Gene
+import dev.roxandi.manimals.api.Identities
+import dev.roxandi.manimals.api.IdentityProvider
 import dev.roxandi.manimals.api.Lod
+import dev.roxandi.manimals.api.MAnimals
 import dev.roxandi.manimals.api.MovementController
+import dev.roxandi.manimals.api.ProfileAction
 import dev.roxandi.manimals.api.RideInput
 import dev.roxandi.manimals.api.RideReasons
 import dev.roxandi.manimals.api.RidingSpec
@@ -21,6 +28,7 @@ import dev.roxandi.manimals.modules.shared.HORSE
 import dev.roxandi.manimals.modules.shared.MODEL
 import dev.roxandi.manimals.modules.shared.ModuleRig
 import dev.roxandi.manimals.modules.shared.Pony
+import dev.roxandi.manimals.modules.shared.RegionPolicy
 import org.bukkit.Input
 import org.bukkit.Material
 import org.bukkit.damage.DamageSource
@@ -56,11 +64,18 @@ private class Mount(
     var velocityNow = Vector()
     var yawNow = 0f
 
-    override fun addPassenger(passenger: Entity): Boolean = riders.add(passenger)
+    var afterSeating: () -> Unit = {}
+    var allowRemoval = true
+    var removalCancelled = false
+
+    override fun addPassenger(passenger: Entity): Boolean = riders.add(passenger).also { afterSeating() }
+
+    override fun removePassenger(passenger: Entity): Boolean =
+        allowRemoval && (removalCancelled || riders.remove(passenger))
 
     override fun getPassengers(): MutableList<Entity> = riders
 
-    override fun eject(): Boolean = riders.isNotEmpty().also { riders.clear() }
+    override fun eject(): Boolean = allowRemoval && riders.isNotEmpty().also { riders.clear() }
 
     var holder: Entity? = null
     var wet = false
@@ -101,10 +116,315 @@ private fun module(rig: ModuleRig) = RidingModule(rig, MockBukkit.createMockPlug
 
 private fun turn(rig: ModuleRig) = SimulationTurn(rig.pony, Lod.FULL, 1)
 
+private class RiderSessions(
+    rig: ModuleRig,
+) : MAnimals by rig,
+    Identities {
+    private val selections = mutableMapOf<UUID, UUID>()
+
+    fun switch(account: UUID) {
+        selections[account] = UUID.randomUUID()
+    }
+
+    override fun identities() = this
+
+    override fun register(provider: IdentityProvider) = error("unused")
+
+    override fun session(account: UUID): ActorSession =
+        object : ActorSession {
+            override val account = account
+            private val mounted = selections[account]
+
+            override fun current() = mounted == selections[account]
+
+            override fun allows(animal: UUID) = current()
+
+            override fun allows(entry: CompanionEntry) = current()
+
+            override fun allows(
+                animal: UUID,
+                right: String,
+            ) = current()
+
+            override fun companions() = error("unused")
+        }
+}
+
 class RideLifecycleTest {
     @AfterEach
     fun stop() {
         MockBukkit.unmock()
+    }
+
+    @Test
+    fun `controller callback remount cannot spend stamina or apply the previous seats input`() {
+        val rig = rig()
+        val sessions = RiderSessions(rig)
+        val module = RidingModule(sessions, MockBukkit.createMockPlugin())
+        val player = rig.server.addPlayer()
+        val body = rig.bodyOf as Mount
+        var remounted = false
+        rig.server.pluginManager.registerEvents(
+            object : Listener {
+                @EventHandler
+                fun resolve(event: ControllerResolveEvent) {
+                    if (remounted || event.animal != rig.pony) return
+                    module.dismount(rig.pony)
+                    sessions.switch(player.uniqueId)
+                    remounted = module.mount(rig.pony, player) == null
+                }
+            },
+            MockBukkit.createMockPlugin(),
+        )
+        assertNull(module.mount(rig.pony, player))
+        module.steer(player, RideInput(forward = 1.0, sprint = true))
+        module.onSimulate(turn(rig))
+        assertTrue(remounted)
+        assertEquals(player.uniqueId, module.driver(rig.pony))
+        assertEquals(Vector(), body.velocityNow)
+        assertEquals(1.0, module.stamina(rig.pony))
+        module.steer(player, RideInput(forward = 1.0, sprint = true))
+        module.onSimulate(turn(rig))
+        assertTrue(body.velocityNow.z > 0 && module.stamina(rig.pony) < 1.0)
+    }
+
+    @Test
+    fun `failed removal keeps the revoked seat inert until retry succeeds`() {
+        val rig = rig()
+        val module = module(rig)
+        val player = rig.server.addPlayer()
+        val body = rig.bodyOf as Mount
+        rig.traits = mapOf("dash" to TraitSpec("dash", 0.1, true, 50.0, 5))
+        rig.pony.traits = setOf("dash")
+        assertNull(module.mount(rig.pony, player))
+        module.steer(player, RideInput(forward = 1.0, sprint = true))
+        body.allowRemoval = false
+        rig.mayManage = false
+        module.onSimulate(turn(rig))
+        assertEquals(listOf(player), body.riders)
+        assertEquals(listOf(player.uniqueId), module.riders(rig.pony))
+        assertEquals(listOf("mount"), rig.emitted)
+        assertNull(module.driver(rig.pony))
+        rig.mayManage = true
+        assertFalse(module.activate(rig.pony, player))
+        module.steer(player, RideInput(forward = 1.0))
+        module.onSimulate(turn(rig))
+        assertEquals(Vector(), body.velocityNow)
+        assertEquals(1.0, module.stamina(rig.pony))
+        body.allowRemoval = true
+        body.removalCancelled = true
+        module.onSimulate(turn(rig))
+        assertEquals(listOf(player.uniqueId), module.riders(rig.pony))
+        body.removalCancelled = false
+        module.onSimulate(turn(rig))
+        assertTrue(body.riders.isEmpty() && module.riders(rig.pony).isEmpty())
+        assertEquals(listOf("mount", "dismount"), rig.emitted)
+    }
+
+    @Test
+    fun `a rejected seat retries failed rollback after passenger admission`() {
+        val rig = rig()
+        val module = module(rig)
+        val player = rig.server.addPlayer()
+        val body = rig.bodyOf as Mount
+        body.allowRemoval = false
+        body.afterSeating = { rig.mayManage = false }
+        assertEquals(RideReasons.CANCELLED, module.mount(rig.pony, player))
+        assertEquals(listOf(player), body.riders)
+        assertTrue(rig.emitted.isEmpty())
+        rig.mayManage = true
+        module.steer(player, RideInput(forward = 1.0))
+        body.allowRemoval = true
+        module.onSimulate(turn(rig))
+        assertTrue(body.riders.isEmpty() && module.riders(rig.pony).isEmpty())
+        assertEquals(Vector(), body.velocityNow)
+        assertTrue(rig.emitted.isEmpty())
+    }
+
+    @Test
+    fun `a rejected passenger cannot suppress the last admitted riders dismount`() {
+        val rig = rig()
+        rig.backend.bones[MODEL] = setOf("seat#rider", "seat#pillion")
+        val module = module(rig)
+        val driver = rig.server.addPlayer()
+        val passenger = rig.server.addPlayer()
+        val body = rig.bodyOf as Mount
+        assertNull(module.mount(rig.pony, driver))
+        body.allowRemoval = false
+        body.afterSeating = { rig.mayManage = false }
+        assertEquals(RideReasons.CANCELLED, module.mount(rig.pony, passenger))
+        body.riders.remove(driver)
+        module.dismounted(
+            org.bukkit.event.entity
+                .EntityDismountEvent(driver, body),
+        )
+        assertEquals(listOf("mount", "dismount"), rig.emitted)
+        assertNull(module.driver(rig.pony))
+        body.allowRemoval = true
+        module.onSimulate(turn(rig))
+        assertTrue(body.riders.isEmpty())
+        assertEquals(listOf("mount", "dismount"), rig.emitted)
+    }
+
+    @Test
+    fun `failed ejection cannot reenable steering before the passenger leaves`() {
+        val rig = rig()
+        val module = module(rig)
+        val player = rig.server.addPlayer()
+        val body = rig.bodyOf as Mount
+        assertNull(module.mount(rig.pony, player))
+        body.allowRemoval = false
+        module.dismount(rig.pony)
+        assertEquals(listOf(player.uniqueId), module.riders(rig.pony))
+        module.steer(player, RideInput(forward = 1.0))
+        body.allowRemoval = true
+        module.onSimulate(turn(rig))
+        assertTrue(body.riders.isEmpty())
+        assertEquals(Vector(), body.velocityNow)
+        assertEquals(listOf("mount", "dismount"), rig.emitted)
+    }
+
+    @Test
+    fun `a character reselected during mount cannot take the seat`() {
+        val rig = rig()
+        val sessions = RiderSessions(rig)
+        val module = RidingModule(sessions, MockBukkit.createMockPlugin())
+        rig.server.pluginManager.registerEvents(
+            object : Listener {
+                @EventHandler
+                fun mount(event: AnimalMountEvent) {
+                    if (event.animal == rig.pony) sessions.switch(event.player.uniqueId)
+                }
+            },
+            MockBukkit.createMockPlugin(),
+        )
+        assertEquals(RideReasons.CANCELLED, module.mount(rig.pony, rig.server.addPlayer()))
+        assertTrue(checkNotNull(rig.bodyOf).passengers.isEmpty())
+    }
+
+    @Test
+    fun `reselecting a character discards queued steering before the next turn`() {
+        val rig = rig()
+        val sessions = RiderSessions(rig)
+        val module = RidingModule(sessions, MockBukkit.createMockPlugin())
+        val player = rig.server.addPlayer()
+        assertNull(module.mount(rig.pony, player))
+        module.steer(player, RideInput(forward = 1.0))
+        sessions.switch(player.uniqueId)
+        module.onSimulate(turn(rig))
+        assertNull(module.driver(rig.pony))
+        assertTrue(checkNotNull(rig.bodyOf).passengers.isEmpty())
+        assertEquals(Vector(), (rig.bodyOf as Mount).velocityNow)
+        assertNull(module.mount(rig.pony, player))
+        module.onSimulate(turn(rig))
+        assertEquals(Vector(), (rig.bodyOf as Mount).velocityNow)
+    }
+
+    @Test
+    fun `losing ride access in the movement policy prevents the final step`() {
+        val rig = rig()
+        val module = module(rig)
+        val player = rig.server.addPlayer()
+        assertNull(module.mount(rig.pony, player))
+        module.steer(player, RideInput(forward = 1.0, sprint = true))
+        rig.policy =
+            RegionPolicy { _, _, _ ->
+                rig.mayManage = false
+                true
+            }
+        module.onSimulate(turn(rig))
+        assertNull(module.driver(rig.pony))
+        assertEquals(Vector(), (rig.bodyOf as Mount).velocityNow)
+        assertEquals(1.0, module.stamina(rig.pony))
+    }
+
+    @Test
+    fun `a passenger loses their seat on a switch without ejecting the driver`() {
+        val rig = rig()
+        val driver = rig.server.addPlayer()
+        val passenger = rig.server.addPlayer()
+        rig.backend.bones[MODEL] = setOf("seat#rider", "seat#pillion")
+        val sessions = RiderSessions(rig)
+        val module = RidingModule(sessions, MockBukkit.createMockPlugin())
+        assertNull(module.mount(rig.pony, driver))
+        assertNull(module.mount(rig.pony, passenger))
+        sessions.switch(passenger.uniqueId)
+        module.onSimulate(turn(rig))
+        assertEquals(listOf(driver.uniqueId), module.riders(rig.pony))
+        assertEquals(listOf(driver), checkNotNull(rig.bodyOf).passengers)
+    }
+
+    @Test
+    fun `revoked ride access prevents abilities and new steering immediately`() {
+        val rig = rig()
+        val module = module(rig)
+        val player = rig.server.addPlayer()
+        rig.traits = mapOf("dash" to TraitSpec("dash", 0.1, true, 50.0, 5))
+        rig.pony.traits = setOf("dash")
+        assertNull(module.mount(rig.pony, player))
+        rig.mayManage = false
+        assertFalse(module.activate(rig.pony, player))
+        assertNull(module.driver(rig.pony))
+        assertEquals(1.0, module.stamina(rig.pony))
+        rig.mayManage = true
+        assertNull(module.mount(rig.pony, player))
+        rig.mayManage = false
+        module.steer(player, RideInput(forward = 1.0))
+        assertNull(module.driver(rig.pony))
+        assertEquals(listOf("mount", "dismount", "mount", "dismount"), rig.emitted)
+    }
+
+    @Test
+    fun `revoking riding inside the mount event prevents seating and hitching`() {
+        val rig = rig()
+        val module = module(rig)
+        val player = rig.server.addPlayer()
+        rig.server.pluginManager.registerEvents(
+            object : Listener {
+                @EventHandler
+                fun mount(event: AnimalMountEvent) {
+                    if (event.animal == rig.pony) rig.pony.profile = AnimalProfile("quiet")
+                }
+            },
+            MockBukkit.createMockPlugin(),
+        )
+        assertEquals(RideReasons.CANCELLED, module.mount(rig.pony, player))
+        assertEquals(RideReasons.NOT_RIDEABLE, module.check(rig.pony, player))
+        assertTrue(checkNotNull(rig.bodyOf).passengers.isEmpty())
+        assertTrue(module.riders(rig.pony).isEmpty())
+        rig.enabledIds = setOf("harness")
+        val cart = StorageMinecartMock(rig.server, UUID(2, 2))
+        assertFalse(module.hitch(rig.pony, cart, 1.0))
+        assertTrue(rig.emitted.isEmpty())
+    }
+
+    @Test
+    fun `a flight needs entry and flight permission at its next position`() {
+        val rig = rig(RidingSpec(controllers = mapOf("air" to "flying")))
+        val module = module(rig)
+        val player = rig.server.addPlayer()
+        val body = rig.bodyOf as Mount
+        val checked = mutableListOf<ProfileAction>()
+        var denied: ProfileAction? = ProfileAction.ENTER
+        rig.policy =
+            RegionPolicy { profile, action, at ->
+                assertEquals(rig.pony.profile, profile)
+                assertTrue(at.y > body.location.y)
+                checked += action
+                action != denied
+            }
+        assertNull(module.mount(rig.pony, player))
+        module.steer(player, RideInput(forward = 1.0, jump = true))
+        module.onSimulate(turn(rig))
+        assertEquals(Vector(), body.velocityNow)
+        assertEquals(listOf(ProfileAction.ENTER), checked)
+        denied = ProfileAction.FLIGHT
+        module.onSimulate(turn(rig))
+        assertEquals(Vector(), body.velocityNow)
+        assertEquals(ProfileAction.FLIGHT, checked.last())
+        denied = null
+        module.onSimulate(turn(rig))
+        assertTrue(body.velocityNow.y > 0)
     }
 
     @Test

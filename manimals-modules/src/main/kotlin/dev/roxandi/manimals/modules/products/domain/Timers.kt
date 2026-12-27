@@ -11,7 +11,8 @@ public class ProductTimer(
         require(everyTicks > 0) { "a timer needs a period of at least one tick" }
     }
 
-    private var progress = 0L
+    internal var progress = 0L
+        private set
 
     /** The number of products due after [elapsed] game ticks. */
     public fun step(elapsed: Long): Int {
@@ -34,7 +35,8 @@ public class Cooldown(
     }
 
     // Keep counting after the old period ends: reload may increase it before the next action.
-    private var sinceAction = Long.MAX_VALUE
+    internal var sinceAction = Long.MAX_VALUE
+        private set
 
     /** The time that passed since the last action. */
     public fun tick(elapsed: Long) {
@@ -58,7 +60,8 @@ public class Cooldown(
  */
 public class Average {
     private var weighted = 0.0
-    private var span = 0L
+    internal var span = 0L
+        private set
 
     /** The value [value] held for [ticks] game ticks. */
     public fun add(

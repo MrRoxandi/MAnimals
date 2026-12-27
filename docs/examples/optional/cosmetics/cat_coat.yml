@@ -1,0 +1,4 @@
+items: [minecraft:leather_chestplate]
+slot: coat
+render:
+  species: {cat: {mode: part, part: coat/winter}}

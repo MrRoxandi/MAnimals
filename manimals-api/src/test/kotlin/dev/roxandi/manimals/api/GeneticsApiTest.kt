@@ -43,6 +43,7 @@ class GeneticsApiTest {
 
     @Test
     fun `an animal without a breed, a character or traits takes the defaults`() {
+        assertEquals(null, TestServices().homes())
         assertEquals(null, animal.breed)
         assertEquals(emptyMap<String, Double>(), animal.personality)
         assertEquals(emptySet<String>(), animal.traits)
@@ -84,6 +85,7 @@ class GeneticsApiTest {
     @Test
     fun `services without the genetics module have no genetics`() {
         assertEquals(null, TestServices().genetics())
+        assertEquals(null, TestServices().profiles())
     }
 
     @Test

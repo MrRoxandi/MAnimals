@@ -11,6 +11,7 @@ Validation does not install assets. Use only packs you trust to supply model fil
 ```yaml
 id: sky
 version: 1.2.0
+strict: true
 authors: [Ada]
 priority: 10
 requires:
@@ -29,8 +30,14 @@ Run `/ma spawn sky:pony`. A server `species/pony.yml` still defines a separate `
 lowercase letters, digits, `_`, `-` or `.`. `manimals` and `.disabled` are reserved. Do not install
 two copies of the same pack.
 
+Use `strict: true` for new packs. A `requires.manimals` minimum of `0.3.0` or newer
+also enables strict checking automatically, including exact versions. Reserved behavior
+words in a compiled pack source or patch then prevent publication. Older packs without
+that requirement or opt-in and server files get a warning with the source position.
+The pack's own `version` is independent. Check `/ma docs export` before using a word.
+
 Packs use the usual `templates/`, `species/`, `breeds/`, `variants/`, `animations/`, `behaviors/`,
-`cosmetics/`, `tags/`, `lang/` and `curves.yml` layout. IDs are prefixed with the pack ID. Inside a
+`cosmetics/`, `tags/`, `lang/`, `profiles/`, `populations/` and `curves.yml` layout. IDs are prefixed with the pack ID. Inside a
 file, an explicit `id` can be local or qualified. Templates, animation profiles and [curves](curves.md)
 look up local names first, then global names. Use qualified references for pack-specific tags and
 language keys, e.g. `'#sky:grain'` and `sky:pony.name`. Expressions use the same allowlist as server files.
@@ -54,10 +61,18 @@ Use `*` for any installed version, an exact version, or a numeric comparison (`>
 Plugin names are case-insensitive. Missing, disabled, incompatible or cyclic dependencies skip the
 affected packs with `MA-CFG-040`. Check `/ma pack info sky` for the reason.
 
-On successful compilation MAnimals copies `.bbmodel` files to `plugins/BetterModel/models/sky/`
-and `.yml` files to `plugins/CraftEngine/resources/sky/configuration/`, keeping their subfolders.
+With BetterModel enabled, MAnimals copies `.bbmodel` files to `plugins/BetterModel/models/sky/`
+after successful compilation. Without it, MAnimals leaves that directory untouched. Omit
+`requires.bettermodel` if the pack also offers vanilla content that should remain available.
+CraftEngine `.yml` files go to `plugins/CraftEngine/resources/sky/configuration/`, keeping their subfolders.
 Existing files are preserved. Review and remove obsolete copies yourself before upgrading assets;
 reload the corresponding plugin and regenerate its resource pack as needed.
+
+Use unique lowercase `.bbmodel` basenames across packs and the BetterModel models folder.
+Two files named `wing.bbmodel` collide even under different folders or namespaces. Validation
+also rejects distinct qualified model references with the same basename. Use the same ID
+wherever you intentionally share an asset. After installing assets, set the
+[client pack UUID](../features/models.md#client-pack) and send that pack to players.
 
 ZIPs are read without unpacking them onto disk. Across all packs a load allows 4,096 entries, up to
 16 MiB per file and 64 MiB uncompressed total. Use relative `/` paths up to 512 characters with

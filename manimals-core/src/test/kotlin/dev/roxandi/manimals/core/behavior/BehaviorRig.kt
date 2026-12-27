@@ -73,10 +73,15 @@ internal class ThreadsOfTest : AnimalScheduler {
         }
     }
 
+    var beforeCompletion: () -> Unit = {}
+
     override fun runOnEntity(
         entity: Entity,
         task: () -> Unit,
-    ) = run(Context.ENTITY, task)
+    ) {
+        if (context == Context.ASYNC) run(Context.ENTITY, beforeCompletion)
+        run(Context.ENTITY, task)
+    }
 
     override fun runOnEntityLater(
         entity: Entity,
@@ -96,7 +101,9 @@ internal class ThreadsOfTest : AnimalScheduler {
         run(Context.ASYNC, task)
     }
 
-    override fun runGlobal(task: () -> Unit) = run(Context.SERVER, task)
+    var global: (() -> Unit) -> Unit = { run(Context.SERVER, it) }
+
+    override fun runGlobal(task: () -> Unit) = global(task)
 
     override fun runGlobalRepeating(
         period: Long,
@@ -150,7 +157,14 @@ internal class RecordedEffects(
         text: String,
     ) = record("actionbar ${player.name} $text")
 
-    override fun command(line: String) = record("command $line")
+    var console: BehaviorEffects? = null
+
+    override fun command(line: String) = console?.command(line) ?: record("command $line")
+
+    override fun command(
+        line: String,
+        valid: () -> Boolean,
+    ) = console?.command(line, valid) ?: super.command(line, valid)
 
     override fun walk(
         mob: Mob,
@@ -190,6 +204,7 @@ internal class BehaviorRig(
     private val files: MutableMap<String, String>,
     private val config: String? = null,
     moduleFiles: ModuleFiles? = null,
+    compiledLegacy: Boolean = false,
     private val plugins: (String) -> Boolean = { false },
     private val placeholders: () -> PlaceholderProvider = { UnknownPlaceholders },
     /** The season and the temperature of the world; a test gives one as the bridge of RealisticSeasons does. */
@@ -198,6 +213,7 @@ internal class BehaviorRig(
     private val protection: () -> ProtectionProvider? = { null },
 ) : AutoCloseable {
     var herd: dev.roxandi.manimals.api.Herd? = null
+    var homes: dev.roxandi.manimals.api.Homes? = null
     val modules = mutableListOf<AnimalModule>()
     var lod = LodSettings(fullRadius = Double.POSITIVE_INFINITY)
     val mock: ServerMock = MockBukkit.mock()
@@ -269,6 +285,7 @@ internal class BehaviorRig(
             crops = { registries.cropProviders.all().firstOrNull() },
             bond = { bond(it) },
             herd = { herd },
+            homes = { homes },
         ) { logs += it }
 
     /** R-STN-01: the stations of the test world; a test registers its types and places the blocks. */
@@ -287,6 +304,10 @@ internal class BehaviorRig(
             appearance = Appearance({ models }) { logs += it },
             behaviors = behaviors,
             modules = { modules },
+            profiles = {
+                val policies = loader.snapshot()?.profiles.orEmpty()
+                if (compiledLegacy) policies else policies + ("legacy" to dev.roxandi.manimals.api.AnimalProfile.LEGACY)
+            },
             // The tests run the animals at full detail; the levels have their own tests (LodTest).
             simulation = { SimulationSettings(lod = lod) },
             // No real time: a slow machine must not pass an animal over the tick budget it does not measure.
@@ -294,7 +315,8 @@ internal class BehaviorRig(
             nanos = { 0L },
         )
 
-    private val spawner = CoreSpawner(service, codec, SeededRandom(1)) { logs += it }
+    private val spawner =
+        CoreSpawner(service, codec, SeededRandom(1), admitCarrier = { _, _, _ -> true }) { logs += it }
 
     /** The feeding of the animals, kept by the core for the listener and the goals. */
     var feedingEnabled = true

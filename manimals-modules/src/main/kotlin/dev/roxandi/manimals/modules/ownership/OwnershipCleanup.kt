@@ -31,6 +31,7 @@ internal class OwnershipCleanup(
 
     @EventHandler(priority = EventPriority.MONITOR)
     fun died(event: AnimalDeathEvent) {
+        if (services.companions()?.managed(event.animal.id) == true) return
         services.ownerIndex()?.remove(event.animal.id)
     }
 }

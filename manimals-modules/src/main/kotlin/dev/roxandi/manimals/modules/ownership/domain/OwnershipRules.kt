@@ -1,6 +1,7 @@
 package dev.roxandi.manimals.modules.ownership.domain
 
 import dev.roxandi.manimals.api.AccessRights
+import dev.roxandi.manimals.api.HomeAnchor
 import java.util.UUID
 
 private const val LIMIT_PREFIX = "manimals.limit."
@@ -11,6 +12,8 @@ internal data class OwnershipRules(
     val perChunk: Int = 0,
     val flushTicks: Long = 6_000,
     val whistleTrust: Double = 80.0,
+    val whistleRange: Double = 128.0,
+    val whistleCooldown: Long = 200,
     val nameLength: Int = 32,
 )
 
@@ -18,6 +21,7 @@ internal data class OwnershipRules(
 internal data class OwnershipState(
     val access: Map<UUID, Set<String>> = emptyMap(),
     val name: String? = null,
+    val home: HomeAnchor? = null,
 )
 
 /** The rights of [names] that exist, in the order of [AccessRights.ALL]. */

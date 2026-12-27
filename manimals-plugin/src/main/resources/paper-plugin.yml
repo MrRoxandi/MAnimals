@@ -5,12 +5,12 @@ loader: dev.roxandi.manimals.plugin.MAnimalsLoader
 bootstrapper: dev.roxandi.manimals.plugin.MAnimalsBootstrap
 api-version: "1.21.4"
 authors: [Roxandi]
-description: Living animals for Paper, from bees to dragons.
+description: Companions, wildlife and farming for Paper, configured in YAML.
 dependencies:
   server:
     BetterModel:
       load: BEFORE
-      required: true
+      required: false
     CraftEngine:
       load: BEFORE
       required: false
@@ -36,6 +36,12 @@ dependencies:
       load: BEFORE
       required: false
 permissions:
+  manimals.starter:
+    description: Claim one starter cat with /animals starter
+    default: true
+  manimals.admin.grant:
+    description: Grant a companion to an online player
+    default: op
   manimals.animals:
     description: List and manage your own animals with /animals
     default: true
@@ -74,7 +80,12 @@ permissions:
     default: op
     children:
       manimals.admin.reload: true
+      manimals.admin.grant: true
       manimals.admin.validate: true
+      manimals.admin.doctor: true
+      manimals.admin.profile: true
+      manimals.admin.population: true
+      manimals.admin.explain: true
       manimals.admin.cosmetic: true
       manimals.admin.pack: true
       manimals.admin.spawn: true
@@ -112,6 +123,18 @@ permissions:
     default: op
   manimals.admin.validate:
     description: Validate the content
+    default: op
+  manimals.admin.doctor:
+    description: Check registered modules, providers and recovery status
+    default: op
+  manimals.admin.profile:
+    description: Inspect a loaded animal's profile
+    default: op
+  manimals.admin.population:
+    description: Inspect populations and preview admission
+    default: op
+  manimals.admin.explain:
+    description: Explain live behavior, ownership and presentation
     default: op
   manimals.admin.spawn:
     description: Spawn an animal

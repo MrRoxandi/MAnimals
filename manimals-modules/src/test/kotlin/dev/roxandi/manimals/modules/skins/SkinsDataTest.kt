@@ -23,6 +23,10 @@ class SkinsDataTest {
         val state = SkinState(setOf("ghost", "black"), true)
         SkinsData.encode(state, box)
         assertEquals(state, SkinsData.decode(1, box))
+        assertEquals(state, SkinsData.decode(2, box))
+        val timed = state.copy(temporary = mapOf("white" to 420L))
+        SkinsData.encode(timed, box)
+        assertEquals(timed, SkinsData.decode(2, box))
         assertEquals(SkinState(), SkinsData.decode(1, container()))
     }
 }

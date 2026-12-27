@@ -8,6 +8,7 @@ import dev.roxandi.quill.core.MapNode
 import dev.roxandi.quill.core.PackPatch
 import dev.roxandi.quill.core.RawNode
 import dev.roxandi.quill.core.ScalarNode
+import dev.roxandi.quill.core.ScalarType
 import dev.roxandi.quill.core.Severity
 import dev.roxandi.quill.core.SourcePos
 import dev.roxandi.quill.core.YamlLoader
@@ -33,6 +34,7 @@ internal data class PackInfo(
     val priority: Int,
     val enabled: Boolean,
     val missing: String? = null,
+    val strict: Boolean = false,
 )
 
 private class Pack(
@@ -74,13 +76,15 @@ private fun manifest(
             }.orEmpty()
     val priority = root["priority"]?.let { it.text().toIntOrNull() ?: invalid("invalid priority of $id") } ?: 0
     val requires = root["requires"].fields()
+    val plugins = (requires - "packs").mapKeys { it.key.lowercase() }.mapValues { it.value.text() }
+    val strict = strictWords(root["strict"], plugins["manimals"], diagnostics)
     val assets = root["assets"].fields().mapValues { it.value.text().removeSuffix("/") }
     if (assets.any { (key, path) -> key !in setOf("bettermodel", "craftengine") || !safePath(path) }) {
         invalid("invalid assets of $id")
     }
     return Pack(
-        PackInfo(id, version, authors, priority, enabled),
-        (requires - "packs").mapKeys { it.key.lowercase() }.mapValues { it.value.text() },
+        PackInfo(id, version, authors, priority, enabled, strict = strict),
+        plugins,
         requires["packs"].fields().mapValues { it.value.text() },
         assets,
         entries,
@@ -88,6 +92,18 @@ private fun manifest(
 }
 
 private val constraint = Regex("""(>=|<=|>|<|=)?(\d+(?:\.\d+)*)""")
+
+private fun strictWords(
+    flag: RawNode?,
+    requirement: String?,
+    diagnostics: MutableList<Diagnostic>,
+): Boolean {
+    if (flag != null && (flag !is ScalarNode || flag.type != ScalarType.BOOL)) {
+        diagnostics += Diagnostic(DiagnosticCode.WRONG_VALUE, "strict must be true or false", flag.pos)
+    }
+    val minimum = requirement?.removePrefix(">")?.removePrefix("=")
+    return (flag as? ScalarNode)?.value == "true" || (minimum != null && matches(minimum, ">=0.3.0"))
+}
 
 @Suppress("ReturnCount")
 private fun matches(
@@ -133,8 +149,27 @@ internal class ContentPacks(
     private val diagnostics: MutableList<Diagnostic>,
 ) {
     val info = linkedMapOf<String, PackInfo>()
+
+    fun checkWords() {
+        diagnostics.replaceAll { issue ->
+            val pack =
+                issue.pos.file
+                    .takeIf { it.startsWith("packs/") }
+                    ?.split('/')
+                    ?.get(1)
+            if (issue.code == DiagnosticCode.RESERVED_WORD && info[pack]?.strict == true) {
+                val hint = "use a supported word from /ma docs export"
+                Diagnostic(DiagnosticCode.UNKNOWN_ACTION, issue.message, issue.pos, hint)
+            } else {
+                issue
+            }
+        }
+    }
+
     val files = mutableListOf<ContentFile>()
     private val assets = mutableListOf<PackAsset>()
+    private val models = mutableMapOf<String, String>()
+    private var installModels = false
     private val patches = mutableListOf<PackPatch>()
 
     private fun validName(id: String) = safeName(id) && id == id.lowercase() && id !in setOf("manimals", ".disabled")
@@ -157,12 +192,26 @@ internal class ContentPacks(
         }
         if (change != null && change.first !in packs) invalid("unknown pack ${change.first}")
         if (packs.isNotEmpty()) resolve(packs.values.sortedBy { it.info.id }, plugins().mapKeys { it.key.lowercase() })
+        val pluginsFolder = root.toAbsolutePath().parent.parent
+        if (installModels && models.isNotEmpty()) checkInstalledModels(pluginsFolder.resolve("BetterModel"))
+    }
+
+    private fun checkInstalledModels(plugin: Path) {
+        val folder = plugin.resolve("models")
+        if (!Files.isDirectory(plugin, NOFOLLOW_LINKS) || !Files.isDirectory(folder, NOFOLLOW_LINKS)) return
+        Files.walk(folder).use { paths ->
+            paths.filter { it.fileName.toString().endsWith(".bbmodel", ignoreCase = true) }.forEach { file ->
+                val target = models[file.fileName.toString().lowercase()]
+                if (target != null && file != folder.resolve(target)) invalid("duplicate model name: $target, $file")
+            }
+        }
     }
 
     private fun resolve(
         packs: List<Pack>,
         plugins: Map<String, String>,
     ) {
+        installModels = "bettermodel" in plugins
         val active = mutableMapOf<String, String>()
 
         fun reason(pack: Pack) = missing(pack.plugins, plugins) ?: missing(pack.dependencies, active)
@@ -224,8 +273,12 @@ internal class ContentPacks(
             if (!path.startsWith("$folder/")) continue
             val relative = path.removePrefix("$folder/")
             when {
-                plugin == "bettermodel" && relative.endsWith(".bbmodel") -> {
-                    assets += PackAsset("BetterModel/models/$id/$relative", bytes)
+                plugin == "bettermodel" && relative.endsWith(".bbmodel", ignoreCase = true) -> {
+                    val name = relative.substringAfterLast('/')
+                    val previous = models.putIfAbsent(name.lowercase(), "$id/$relative")
+                    if (previous != null) invalid("duplicate model name: $previous, $id/$relative")
+                    if (name != name.lowercase() || name == ".bbmodel") invalid("invalid model name: $name")
+                    if (installModels) assets += PackAsset("BetterModel/models/$id/$relative", bytes)
                 }
 
                 plugin == "craftengine" && relative.endsWith(".yml") -> {

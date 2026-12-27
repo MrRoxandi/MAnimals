@@ -27,6 +27,12 @@ class ReleaseTest(unittest.TestCase):
             mod, hangar = upload.call_args_list
             self.assertEqual(mod.args[3]["version_type"], "beta")
             self.assertEqual(hangar.args[3]["channel"], "Beta")
+            with self.subTest(platform="Modrinth"):
+                self.assertEqual(mod.args[3]["dependencies"],
+                                 [{"project_id": "4h8rX3rt", "dependency_type": "optional"}])
+            with self.subTest(platform="Hangar"):
+                self.assertEqual(hangar.args[3]["pluginDependencies"],
+                                 {"PAPER": [{"name": "BetterModel", "required": False}]})
             self.assertEqual(mod.args[-1], hangar.args[-1])
             self.assertIn(str(mod.args[-1]), gh.call_args.args[0])
             self.assertIn("--prerelease", gh.call_args.args[0])

@@ -4,11 +4,14 @@ import com.zaxxer.hikari.HikariConfig
 import com.zaxxer.hikari.HikariDataSource
 import dev.roxandi.manimals.api.JournalKind
 import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.core.time.Phase
+import dev.roxandi.manimals.core.time.RuntimeTimings
 import dev.roxandi.manimals.engine.config.YamlLoader
 import dev.roxandi.quill.core.MapNode
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
@@ -16,6 +19,7 @@ import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeUnit
 
 @Tag("R-GEN-03")
@@ -72,7 +76,7 @@ class DatabaseTest {
                 it.executeUpdate("INSERT INTO owners_index (animal, owner, since_tick) VALUES ('a', 'o', 1)")
             }
         }
-        val second = Migration(5, "test", "db/test/V2__test.sql")
+        val second = Migration(7, "test", "db/test/V2__test.sql")
         Migrator.migrate(data, Migrator.ALL + second, appliedAt = 20)
         // Running it again does nothing.
         Migrator.migrate(data, Migrator.ALL + second, appliedAt = 30)
@@ -89,7 +93,7 @@ class DatabaseTest {
                 statement.executeQuery("SELECT version, applied_at FROM schema_version ORDER BY version").use { rows ->
                     val applied = ArrayList<Pair<Int, Long>>()
                     while (rows.next()) applied += rows.getInt(1) to rows.getLong(2)
-                    assertEquals(listOf(1 to 10L, 2 to 10L, 3 to 10L, 4 to 10L, 5 to 20L), applied)
+                    assertEquals((1..6).map { it to 10L } + (7 to 20L), applied)
                 }
             }
         }
@@ -99,7 +103,7 @@ class DatabaseTest {
     @Test
     fun `a broken migration rolls back and reports the failure`() {
         val data = dataSource("broken.db")
-        val broken = Migration(5, "broken", "db/test/V2__none.sql")
+        val broken = Migration(7, "broken", "db/test/V2__none.sql")
         val error = runCatching { Migrator.migrate(data, Migrator.ALL + broken) }.exceptionOrNull()
         assertNotNull(error)
         data.close()
@@ -151,6 +155,19 @@ class DatabaseTest {
         val wrong = dbSettings(root, diagnostics)
         assertEquals(DatabaseSettings(), wrong)
         assertEquals(4, diagnostics.size)
+    }
+
+    @Test
+    fun `a rejected read on a closed writer leaves no phantom queue entry`() {
+        val timings = RuntimeTimings().apply { enabled = true }
+        val writer = DbWriter()
+        writer.timings = timings
+        writer.close()
+
+        assertThrows(RejectedExecutionException::class.java) { writer.call { error("closed writer ran the read") } }
+        assertEquals(0L, timings.waiting)
+        assertEquals(0L, timings.calls(Phase.DB_WAIT))
+        assertEquals(0L, timings.calls(Phase.DB_WORK))
     }
 
     @Test

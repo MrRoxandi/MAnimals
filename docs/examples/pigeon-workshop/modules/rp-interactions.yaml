@@ -1,0 +1,5 @@
+enabled: true
+rp:
+  interactions:
+    - {profile: workshop, gesture: click, item: minecraft:feather, action: pet, zone: head, cooldown_ticks: 20}
+    - {profile: workshop, gesture: click, item: minecraft:brush, action: brush, zone: body, cooldown_ticks: 20}

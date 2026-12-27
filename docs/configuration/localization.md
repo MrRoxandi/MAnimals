@@ -11,6 +11,10 @@ The language of a player is the language of the client: `ru_ru` first, then `ru`
 is shown as it is, and the console names it once, so a missing translation is easy to find. Every built-in language
 has the same keys.
 
+After an upgrade run `/ma validate`. Compare each reported replacement against the
+matching `content/lang/<locale>.yml` in the jar and merge missing keys manually.
+Validation leaves edited files untouched. See [upgrade and rollback](../administration/upgrade.md).
+
 ```yaml
 command:
   reload:

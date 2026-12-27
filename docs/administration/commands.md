@@ -2,22 +2,81 @@
 
 MAnimals registers `/ma` through Cloud on Paper 1.21.4 and newer. All commands need the permission
 `manimals.admin`, or the matching `manimals.admin.<command>` (`reload`, `validate`, `spawn`, `inspect`, `debug`,
-`behavior`, `time`, `pack`, `schema`, `docs`, `new`, `lang`, `preview`). `manimals.admin.*` grants all of them;
+`behavior`, `time`, `pack`, `schema`, `docs`, `new`, `lang`, `preview`, `cosmetic`, `doctor`, `profile`,
+`population`, `explain`). `manimals.admin.*` grants all of them;
 the console always has every permission.
 
 The arguments are plain text after `/ma`; a quoted piece stays together. A command that cannot do what it was asked
 says why instead of doing something else.
+
+To grant a [companion](../features/companions.md), use
+`/animals grant <player> <species> <key> [profile]` with `manimals.animals` and
+`manimals.admin.grant`. The player must be online. Use the same key to retry a grant.
 
 ## Inspection and content
 
 ```text
 /ma reload
 /ma validate [species]
+/ma validate --profile [id]
+/ma doctor
+/ma profile inspect <uuid>
+/ma explain <uuid>
 ```
 
 `reload` builds the content again and keeps the old content on an error. `validate` runs the same checks without
 publishing anything. Both list every error and warning with its file and line. With `species`, `validate` also says
 whether that species compiles from the files currently on disk.
+
+`validate --profile` adds effective policy, source positions and command handlers for
+each profile. Supply an ID such as `companion` to narrow those details. All files still compile.
+An `unhandled` command has no matching transition or nonempty reaction in that behavior or stage.
+The profile must explicitly set trust thresholds for `pet` and `play` to include them in this check. A handler can still
+depend on the current state, guards, access, trust or a home assignment.
+The compiler rejects missing transition targets, incompatible capabilities and unknown IDs.
+The report also identifies server files that replace packaged defaults and missing language keys.
+See [upgrading](upgrade.md) before merging changes.
+
+Compare **configured** module switches on disk with **active** implementations and capabilities.
+An enabled switch cannot supply a missing dependency. Restart to apply changed switches.
+Provider lists show registered IDs; `[]` means no registration. `identities=account` uses
+player accounts and `identities=registered` indicates a character provider. The validation report checks
+pending asset names against the current backend. Assets in an uninstalled pack can still be missing.
+
+`doctor` shows the live revision, registered modules, providers, client pack evidence and ownership index.
+An add-on stays registered if it fails to enable or its plugin stops. Check the server log for startup failures.
+`profile inspect` accepts the permanent animal UUID or its current entity UUID. `explain` adds
+live behavior paths, handlers, owner, trust, presentation and index evidence. Both look only
+at already bound animals. An absent binding can mean unloaded, frozen or stored.
+Use the permanent UUID to check pending recovery for an absent body.
+
+- `owners_index: AVAILABLE` means the writer is available. It cannot certify every database row.
+- `STALE` identifies a pending change for that animal. `pending` counts journaled changes
+  awaiting confirmation. `UNAVAILABLE` includes startup, an absent database or outstanding recovery.
+  `RECOVERY_FAILED` needs investigation. Check logs and [recovery files](../features/ownership.md#limits-and-the-index).
+  These commands never replay writes or delete records.
+- `BACKEND_UNAVAILABLE`: check BetterModel and its last reload. `MISSING_MODEL` or `MISSING_TEXTURES`:
+  install the named assets and reload BetterModel. `PACK_UNCONFIGURED`: configure `model_readiness.pack_id`.
+  For missing client confirmation, [resend the matching pack](../features/models.md#client-pack).
+  A console has no player pack response. `VANILLA` permits the native body without a custom display.
+
+## Population diagnostics
+
+```text
+/ma population list
+/ma population inspect city_square
+/ma population preview city_square
+```
+
+Install the [optional square](../configuration/populations.md) first. `list` reports area counts,
+target, limit and the last result. `inspect` includes observers, world body and model occupancy,
+last evaluation and next attempt in game ticks. `preview` tests the first configured breed and
+up to four nearby anchors. It reports the current reason and a corrective action.
+The sender's model check is separate: another nearby player can qualify for admission.
+The actual weighted choice and live checks can differ.
+
+`doctor`, `profile inspect`, `explain`, `validate` and population diagnostics do not load chunks, spawn animals,
+reserve slots, write to the database or publish content. Run population commands on Paper.
 
 ## Authoring content
 
@@ -40,8 +99,8 @@ species. Like `validate`, this neither writes migrations nor spawns animals or p
 
 | Command | Output |
 | --- | --- |
-| `/ma schema export` | Refreshes `.schema/{species,animations,cosmetics,breed,variant}.json` from the validation schemas. Pick the matching JSON Schema in your YAML editor. |
-| `/ma docs export` | Refreshes `docs/dsl.md` with registered mechanics, targeters, goals, events, states, needs and stations, including addon entries. `?` marks optional arguments. |
+| `/ma schema export` | Refreshes `.schema/{species,animations,cosmetics,breed,variant,profiles,populations}.json` from the schemas. Pick the matching JSON Schema in your YAML editor. Run validation for cross-file and dependency checks. |
+| `/ma docs export` | Refreshes `docs/dsl.md` with registered mechanics, targeters, goals, events, states, expressions, pet commands, capabilities, needs, stations, personality and emotions, including addon entries. `?` marks optional arguments. |
 | `/ma lang extract` | Moves literal display text into `lang/en.yml` and updates references. See [localization](../configuration/localization.md). |
 
 For automatic reloads while editing, see [dev-mode and backups](../configuration/config.md).
@@ -62,8 +121,14 @@ See [installing and authoring packs](../configuration/packs.md).
 ## Spawning
 
 ```text
-/ma spawn <species> [breed] [gene=value…] [--at world,x,y,z]
+/ma spawn <species> [breed] [gene=value…] [--profile id] [--at world,x,y,z]
 ```
+
+Use `--profile` once with a loaded [profile ID](../configuration/profiles.md).
+Omit it for `legacy`. A missing value, repeated flag, unknown ID or incompatible
+species stops the spawn. Region restrictions and spawn vetoes still apply.
+The command creates one animal. It does not grant ownership, add a collection
+entry or register a population resident.
 
 Without `--at` a player spawns the animal at their feet; the console has no place, so it must give
 `--at`. The world must be loaded and `y` must be inside it. Numeric genes take their value in the bounds of the
@@ -75,6 +140,9 @@ here. A value outside the bounds is refused before anything is spawned.
 /ma spawn pigeon rock --at world,10,70,10
 ```
 
+With the [dairy cow files](../features/farm.md#dairy-cow) installed, try
+`/ma spawn cow holstein --profile farm` in the pen. From the console, for example,
+use `/ma spawn cow holstein yield=1.2 --profile farm --at world,10,70,10`.
 With the [optional horse](../configuration/species.md#optional-species) installed, try
 `/ma spawn horse arab speed=0.3 --at world,0,64,0`.
 

@@ -106,6 +106,8 @@ class ModuleRegistryTest {
         assertEquals(listOf(a, b), registry.all())
         assertEquals(a, registry.get(NamespacedId.of("a")))
         assertNull(registry.get(NamespacedId.of("lost")))
+        assertThrows<IllegalStateException> { registry.loaded(emptyList()) }
+        assertThrows<UnsupportedOperationException> { (registry.all() as MutableList).clear() }
     }
 
     @Test

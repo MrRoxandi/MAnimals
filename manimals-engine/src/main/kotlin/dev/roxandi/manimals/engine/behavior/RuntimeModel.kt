@@ -9,6 +9,14 @@ data class BehaviorEvent(
     val args: Map<String, Any> = emptyMap(),
 )
 
+/** Tracks a single delivery by identity. A time-sensitive event must not replay after an animation wait. */
+class EventReceipt(
+    val event: BehaviorEvent,
+) {
+    var handled: Boolean = false
+        internal set
+}
+
 /**
  * What the host has to do after a tick: the engine itself never touches the world.
  * A [Action] of `signal` with a targeter is resolved by the host and sent as a [BehaviorEvent] to the receivers.

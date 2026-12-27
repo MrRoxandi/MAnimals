@@ -1,7 +1,52 @@
 # Models
 
-[BetterModel](https://github.com/toxicity188/BetterModel) 3.8.0 or newer draws the animals. Put the `.bbmodel` files
+New to Blockbench? [Build a bird from six cubes](../models/README.md), animate it,
+test it on Paper and open the four finished pigeons to see how their rigs work.
+
+The built-in cat and other vanilla bodies work without BetterModel or a custom pack.
+For custom models and carriers such as pigeons, install
+[BetterModel](https://github.com/toxicity188/BetterModel) 3.8.0 or newer. Put the `.bbmodel` files
 into `plugins/BetterModel/models/` and run `/bettermodel reload`; players need BetterModel's resource pack.
+
+## Client pack
+
+For custom models, include the assets in one distributed pack. Set its actual UUID in
+`plugins/MAnimals/config.yml` and run `/ma reload`. Example:
+
+```yaml
+model_readiness:
+  pack_id: "ba9e8caf-dbde-4e15-8a38-3964bdd565d3"
+```
+
+Send that pack through your pack provider. MAnimals listens for Paper's successful load
+response for that UUID. Acceptance, a download in progress and success for another UUID
+leave custom models unavailable. Declines, failures and discards revoke access. A missing
+response is treated as unknown. Use a fresh UUID when the pack contents change.
+After a BetterModel reload, resend the pack: the previous confirmation has expired.
+Disconnecting or changing the configured UUID also clears that evidence.
+
+New carriers need a drawable model, any selected texture set, visibility permission and
+at least one confirmed viewer within `simulation.lod.simple_radius` (default 96 blocks)
+in the destination world. This includes births and releases from storage. A failed
+release leaves the stored animal available for retry. `/ma validate` lists
+`model_readiness` for model references; check the server log for the refusal reason.
+After a failed BetterModel reload, fix the assets and reload BetterModel successfully.
+
+Keep at least one visible bone with textured cubes outside `part#` and `scar#`
+groups. Those groups and their children start hidden and cannot supply the entire body.
+
+Existing carriers retain their data when BetterModel or the pack is unavailable.
+Only confirmed viewers see a carrier. Changes to that list preserve its tracker and animation.
+
+For vanilla bodies, everyone sees the native mob while **any online player** has
+an unknown, pending, declined or failed pack status. BetterModel can hide the native
+mob even when it skips a player's custom display. MAnimals therefore removes the
+custom tracker until all online players have confirmed the pack again.
+
+Paper applies viewer and backend changes in batches, visiting at most
+`simulation.budget.max_animals` bodies every two server ticks. With a limit of
+`0`, Paper still checks visibility for one body per batch while animation updates
+stay paused. On a busy server it can take several batches to switch appearances.
 
 ## Which model an animal wears
 
@@ -22,9 +67,8 @@ scale of the next one as the stage passes (see [Stages and growth](../configurat
 A [breed](../configuration/species.md#breeds) may bring a model of its own for a stage, with its own animations and
 hidden `part#` bones.
 
-When BetterModel has no model of that name, the animal looks like its vanilla body and the server log has one warning
-per model. A [carrier](../configuration/species.md#carrier-bodies) without a model cannot be seen. Models added later
-appear after `/bettermodel reload`. Models are taken off the animals when the server stops and put back on start.
+Models are taken off the animals when the server stops. Existing animals can show their models again
+once the backend and client pack are ready.
 
 ## Natural colours and skins
 
@@ -54,16 +98,20 @@ with matching bones. Use `model` for a different silhouette.
 
 ## Contextual animation profiles
 
-Copy all four [pigeon models](../models/) to BetterModel, rebuild the pack and spawn
+Copy all four [pigeon models](../models/) to BetterModel, rebuild and [send the pack](#client-pack), then run
 `/ma spawn pigeon rock` and `/ma spawn pigeon fantail`. Compare the tail and idle pose, then
-startle a bird. The head scans on the ground, the wings open at launch and the landing clip leads
+startle a bird. The head rises in alarm, the wings open at launch and the landing clip leads
 back to the ground cycle. The example uses a carrier, so install the models before spawning it.
 
 ![Offline pose preview of the four pigeon variants on the ground and in flight](pigeons.png)
 
 Set `model.profile: birds/pigeon` in a species to load
 [animations/birds/pigeon.yml](../../manimals-plugin/src/main/resources/content/animations/birds/pigeon.yml).
-A derived profile can use `extends: birds/pigeon` and replace only selected entries:
+See [the annotated rig and pose timings](../models/README.md#6-read-the-finished-pigeon-rig)
+and [fit a removable leg band](../models/brass-band.md).
+A derived profile can use `extends: birds/pigeon` and replace only selected entries.
+The example below requires a model with extra `steps`, `hurry`, `limp`, `paddle`
+and `dive` clips. Use the bundled profile unchanged for the four pigeons.
 
 ```yaml
 extends: birds/pigeon
@@ -77,7 +125,7 @@ transitions:
   ground.walk -> ground.run: { sync: true, blend: 2t }
   air -> ground: { animation: land, duration: 8t, blend_in: 2t, blend_out: 3t }
 layers:
-  blink: { clip: blink, bones: [eye_l, eye_r], priority: 3, interval: 4s }
+  blink: { clip: blink, bones: [eyes], priority: 3, interval: 4s, enabled_in: [ground.idle, ground.walk] }
 markers:
   steps:
     3t: { event: foot_down, sound: minecraft:block.grass.step }
@@ -134,22 +182,22 @@ For actions such as eating and sleeping, match the animation names in the
 
 ## Bone names
 
-A bone named `<type>#<name>` or `<type>#<name>@<size>` is a tag; other bones are ordinary parts of the model. The size
-is `small`, `medium` or `large`.
+Name the **group** in Blockbench. `head` is an ordinary bone; `hit#head` is a tagged bone.
+Use `<type>#<name>` with an optional `@small`, `@medium` or `@large` suffix. A `part` needs
+`<slot>/<variant>` after `#`. Give each bone a unique lowercase name: BetterModel folds case.
+See the [worked examples for all nine tags](../models/README.md#bone-tags).
 
-| Type | Example | Meant for |
-| --- | --- | --- |
-| `cos` | `cos#head@large` | A place where a cosmetic is attached |
-| `part` | `part#saddle/leather` | A built-in detail, written `part#<slot>/<variant>` |
-| `seat` | `seat#rider` | One passenger place. Paper positions passengers on the body. |
-| `fx` | `fx#mouth` | A place for effects |
-| `lead` | `lead#neck` | Where the lead is tied |
-| `harness` | `harness#back` | Where a cart or a plough is hitched |
-| `hit` | `hit#head` | A zone that can be hit or clicked |
-| `hide` | `hide#mane` | Bones hidden under a cosmetic |
-| `scar` | `scar#flank` | A place for scars and brands |
+| Group name | What MAnimals does with it |
+| --- | --- |
+| `cos#neck@small` | [Attach](cosmetics.md) replaces a transparent textured cube on this bone with an accessory. `size_from_bone: true` requests the small model. |
+| `part#band/brass` | Starts hidden with its children. A cosmetic with `mode: part` and `part: band/brass` reveals it. |
+| `hide#mane` | Normally visible. A cosmetic with `hides: [mane]` hides this subtree while worn. |
+| `hit#head` | [Roleplay](roleplay.md#profile-gestures) picks the nearest `hit#` point within `rp.hit_radius` for precise clicks. It creates no damage hitbox. |
+| `scar#wing` | Starts hidden with its children. With memory and scars enabled, qualifying damage can reveal a random unused mark and save its name. |
+| `seat#rider` | [Riding](riding.md) counts `seat#` bones, with a minimum of one place. The first rider steers. Paper positions passengers on the body. |
+| `fx#mouth` | Recognized name only. Marker sounds and particles play at the body location. |
+| `lead#neck` | Recognized name only. Leashing uses the native entity. |
+| `harness#back` | Recognized name only. [Trailer hitching](riding.md#trailers) uses a cosmetic enabling `harness` and a separate hitch action. |
 
-Only `part` bones do something now: they are hidden, together with the bones inside them. The other tags are for
-features that are not there yet.
-
-Give every bone of a model its own name. BetterModel ignores case, so `Head` and `head` are the same bone.
+Keep the same rig across colours. A replacement skin model is checked for missing `cos#`,
+`part#` and `seat#` names (ignoring size). Check the other tags and animation masks yourself.

@@ -2,6 +2,7 @@ package dev.roxandi.manimals.modules.rp
 
 import dev.roxandi.manimals.api.Animal
 import dev.roxandi.manimals.api.AnimalDeathEvent
+import dev.roxandi.manimals.api.AnimalProfile
 import dev.roxandi.manimals.api.CosmeticSlotSpec
 import dev.roxandi.manimals.api.DeathCauses
 import dev.roxandi.manimals.api.Lod
@@ -77,6 +78,36 @@ class WorkersTest {
         rig.pony.livedTicks += memory.settings.cooldown
         repeat(2) { actions.onInteract(rig.pony, player, stick) }
         assertEquals(4.0, rig.trust)
+    }
+
+    @Test
+    fun `string only extends the lead into a caravan for an individual worker`() {
+        val here = Location(rig.world, 40.0, 100.0, 40.0)
+        val leader =
+            object : HorseMock(rig.server, UUID(1, 2)) {
+                override fun isLeashed() = true
+
+                override fun getLeashHolder() = this@WorkersTest.player
+            }
+        leader.location = here.clone().add(2.0, 0.0, 0.0)
+        rig.server.registerEntity(leader)
+        val holders = mutableListOf<org.bukkit.entity.Entity?>()
+        rig.bodyOf =
+            object : HorseMock(rig.server, rig.pony.id) {
+                override fun isLeashed() = false
+
+                override fun setLeashHolder(holder: org.bukkit.entity.Entity?): Boolean = holders.add(holder)
+            }.also { it.location = here }
+        rig.slots = mapOf("bags" to CosmeticSlotSpec(0, emptyList(), 1))
+        val capabilities = setOf("rp-memory", "rp-interactions")
+        player.inventory.setItemInOffHand(ItemStack(Material.STRING))
+        rig.pony.profile = AnimalProfile("pet", capabilities)
+        assertTrue(actions.onInteract(rig.pony, player, ItemStack(Material.LEAD)))
+        assertEquals(player, holders.single())
+        rig.pony.livedTicks += memory.settings.cooldown
+        rig.pony.profile = AnimalProfile("worker", capabilities + "workers")
+        assertTrue(actions.onInteract(rig.pony, player, ItemStack(Material.LEAD)))
+        assertEquals(leader, holders.last())
     }
 
     @Test

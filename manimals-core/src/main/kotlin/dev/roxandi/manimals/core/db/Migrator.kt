@@ -15,12 +15,16 @@ public data class Migration(
 
 /** The schema steps of the plugin, applied in version order on open (P3-03). */
 public object Migrator {
+    private val companions = Migration(5, "companions", "db/V5__companions.sql")
+
     public val ALL: List<Migration> =
         listOf(
             Migration(1, "init", "db/V1__init.sql"),
             Migration(2, "owners_position", "db/V2__owners_position.sql"),
             Migration(3, "stored_animals", "db/V3__stored_animals.sql"),
             Migration(4, "pending_release", "db/V4__pending_release.sql"),
+            companions,
+            Migration(6, "character_identity", "db/V6__character_identity.sql"),
         )
 
     /**
@@ -82,13 +86,16 @@ public object Migrator {
         try {
             connection.createStatement().use { statement ->
                 val dialect = connection.metaData.databaseProductName
+                val maria = dialect == "MariaDB"
                 for (sql in statements(script)) {
                     val ddl =
-                        when (dialect) {
-                            "PostgreSQL" -> sql.replace("data BLOB", "data BYTEA")
+                        when {
+                            dialect == "PostgreSQL" && "data BLOB" in sql -> sql.replace("data BLOB", "data BYTEA")
+
+                            maria && migration == companions -> sql.replace("data BLOB", "data LONGBLOB")
 
                             // MariaDB implicitly commits each ALTER, even if a later statement fails.
-                            "MariaDB" -> sql.replace("ADD COLUMN ", "ADD COLUMN IF NOT EXISTS ")
+                            maria || dialect == "PostgreSQL" -> sql.replace("ADD COLUMN ", "ADD COLUMN IF NOT EXISTS ")
 
                             else -> sql
                         }

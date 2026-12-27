@@ -28,9 +28,6 @@ import dev.roxandi.manimals.modules.cosmetics.domain.pickSize
 import dev.roxandi.manimals.modules.cosmetics.domain.refusal
 import dev.roxandi.manimals.modules.cosmetics.domain.sizeOf
 import org.bukkit.Color
-import org.bukkit.NamespacedKey
-import org.bukkit.attribute.Attribute
-import org.bukkit.attribute.AttributeModifier
 import org.bukkit.entity.Player
 import org.bukkit.inventory.ItemStack
 import org.bukkit.inventory.meta.LeatherArmorMeta
@@ -70,6 +67,7 @@ public class CosmeticsModule(
         animal: Animal,
         item: ItemStack,
     ): String? {
+        if (!control.allows(animal, "cosmetics")) return CosmeticReasons.NOT_ALLOWED
         val cosmetic = of(item) ?: return CosmeticReasons.NOT_A_COSMETIC
         return refusal(fitting(animal, cosmetic))
     }
@@ -79,6 +77,7 @@ public class CosmeticsModule(
         player: Player,
         item: ItemStack,
     ): String? {
+        if (!control.allows(animal, "cosmetics")) return CosmeticReasons.NOT_ALLOWED
         val cosmetic = of(item) ?: return CosmeticReasons.NOT_A_COSMETIC
         if (services.ownership()?.can(animal, player.uniqueId, AccessRights.MANAGE) != true) {
             return CosmeticReasons.NOT_ALLOWED
@@ -149,18 +148,14 @@ public class CosmeticsModule(
             }
         }
         control.equipment(animal, effects)
-        val armor = control.body(animal)?.getAttribute(Attribute.ARMOR) ?: return
-        val key = NamespacedKey("manimals", "cosmetic_armor")
-        armor.modifiers.filter { it.key == key }.forEach(armor::removeModifier)
-        val bonus = effects.sumOf { it.armor }
-        if (bonus > 0) armor.addTransientModifier(AttributeModifier(key, bonus, AttributeModifier.Operation.ADD_NUMBER))
     }
 
     private fun of(ref: String): Cosmetic? = catalog().values.firstOrNull { ref in it.items.keys }
 
     private fun ref(entry: String): String = entry.substringBefore(';')
 
-    private fun state(animal: Animal): Worn = control.readData(animal, CosmeticsData) ?: Worn()
+    private fun state(animal: Animal): Worn =
+        if (control.allows(animal, "cosmetics")) control.readData(animal, CosmeticsData) ?: Worn() else Worn()
 
     // The slot and the entry of everything worn, in the order of the slots of the species.
     private fun entries(animal: Animal): List<Pair<String, String>> =

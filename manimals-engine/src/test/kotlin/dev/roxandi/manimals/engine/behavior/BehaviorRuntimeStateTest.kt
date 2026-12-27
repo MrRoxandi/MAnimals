@@ -70,6 +70,26 @@ private val RELOAD =
 
 class BehaviorRuntimeStateTest {
     @Test
+    fun `a staged tick preserves pending inputs and timers without advancing the live variables`() {
+        val test = RuntimeHarness(SNAPSHOT)
+        val live = test.runtime
+        live.goto("activity", "rest")
+        val before = live.snapshot()
+        test.clock.advanceTicks(1)
+        val order = BehaviorEvent("command")
+        val (staged, _) = live.stage(listOf(order), true, EventReceipt(order))
+        assertEquals("activity/rest/chew", staged.activePath("activity"))
+        assertEquals("activity/idle", live.activePath("activity"))
+        assertEquals(before.vars["vigilance"]?.value, live.varValue("vigilance"))
+        live.tick()
+        assertEquals(live.snapshot(), staged.snapshot())
+        test.clock.advanceTicks(5)
+        staged.tick()
+        assertEquals("activity/rest/doze", staged.activePath("activity"))
+        assertEquals("activity/rest/chew", live.activePath("activity"))
+    }
+
+    @Test
     @Tag("R-BHV-21")
     fun `a removed history child falls back to the new initial state after reload`() {
         val test = RuntimeHarness(RELOAD)

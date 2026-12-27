@@ -8,8 +8,14 @@ import org.bukkit.entity.Player
 /** The entry point of the plugin for addons: the services behind the loaded animals, species, spawner and modules. */
 @Suppress("TooManyFunctions")
 public interface MAnimals {
+    /** Policy service, absent on older implementations. */
+    public fun profiles(): AnimalProfiles? = null
+
     /** Replace the navigator of unmounted carriers. Null restores the built-in navigator. */
     public fun navigator(navigator: Navigator?) {}
+
+    /** Behavior navigation counters. Absent on older hosts. */
+    public fun navigation(): NavigationMetrics? = null
 
     /** The current tick of the persistent game clock, including the configured time scale. */
     public fun gameTick(): Long = 0L
@@ -44,6 +50,15 @@ public interface MAnimals {
     /** The configured ownership module, if enabled. */
     public fun ownership(): Ownership? = null
 
+    /** Individual home assignments if the ownership implementation supports them. */
+    public fun homes(): Homes? = ownership() as? Homes
+
+    /** Durable companion collections, if configured. */
+    public fun companions(): Companions? = null
+
+    /** Session checks and optional character integration when the collection is enabled. */
+    public fun identities(): Identities? = null
+
     /** The stored index of owned animals; null when the database is off. */
     public fun ownerIndex(): OwnerIndex? = null
 
@@ -64,6 +79,12 @@ public interface MAnimals {
 
     /** The backend that draws the models, or null without a model plugin. */
     public fun models(): dev.roxandi.manimals.api.providers.ModelBackend? = null
+
+    /** Model and viewer checks. Older hosts provide no readiness evidence. */
+    public fun modelReadiness(): ModelReadiness? = null
+
+    /** Ambient admission and inspection. Absent on older hosts. */
+    public fun populations(): Populations? = null
 
     /** The configured pet commands module, if enabled. */
     public fun pet(): Pet? = null
@@ -94,6 +115,14 @@ public fun interface LifeJournal {
 
 /** Reading live animals. */
 public interface Animals {
+    /**
+     * Request removal of an unprotected ephemeral animal. Callable from any thread. Never loads a body.
+     * Do not block a server thread or assume a completion thread. The caller owns visibility and distance checks.
+     */
+    public fun retire(id: java.util.UUID): java.util.concurrent.CompletionStage<RetirementResult> =
+        java.util.concurrent.CompletableFuture
+            .completedFuture(RetirementResult.UNAVAILABLE)
+
     /** A loaded animal by its persistent MAnimals ID, independent of the entity UUID. */
     public fun loaded(id: java.util.UUID): Animal? = null
 
@@ -115,6 +144,33 @@ public interface Species {
 
 /** Spawning animals. */
 public interface Spawner {
+    /** Core checks [valid] after spawn request listeners, before committing a reserved birth on the owning thread. */
+    public fun spawnOffspringIf(
+        species: NamespacedId,
+        location: Location,
+        offspring: Offspring,
+        profile: String,
+        breed: String? = null,
+        valid: () -> Boolean,
+    ): Animal? = if (valid()) spawnOffspringProfile(species, location, offspring, profile, breed) else null
+
+    /** Inherit the dam's profile, including when a fertile egg hatches after an unload. */
+    public fun spawnOffspringProfile(
+        species: NamespacedId,
+        location: Location,
+        offspring: Offspring,
+        profile: String,
+        breed: String? = null,
+    ): Animal? = if (profile == "legacy") spawnOffspring(species, location, offspring, breed) else null
+
+    /** Explicit selection on the destination thread; unavailable profiles fail before spawning. */
+    public fun spawnProfile(
+        species: NamespacedId,
+        location: Location,
+        profile: String,
+        breed: String? = null,
+    ): Animal? = null
+
     /**
      * Spawns a newborn with the given inherited data. Returns null when the species, breed, or inherited data
      * cannot be used, or when Paper refuses the spawn. Call it on the owning thread of [location].

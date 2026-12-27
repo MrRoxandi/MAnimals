@@ -49,7 +49,7 @@ internal fun <C : Any> registerRoutes(
         },
     )
     val root = manager.commandBuilder("ma")
-    for (sub in TOOL_COMMANDS) {
+    for (sub in TOOL_COMMANDS + DIAGNOSTICS + "validate") {
         manager.command(
             root
                 .literal(sub)
@@ -73,16 +73,6 @@ internal fun <C : Any> registerRoutes(
             .literal("reload")
             .permission(permissionOf("reload"))
             .handler { command -> send(commands(), sender(command.sender()), listOf("reload")) },
-    )
-
-    manager.command(
-        root
-            .literal("validate")
-            .permission(permissionOf("validate"))
-            .optional("species", StringParser.stringParser<C>(), suggestions(commands, sender, "validate"))
-            .handler { command ->
-                send(commands(), sender(command.sender()), listOfNotNull("validate", optionalOf(command, "species")))
-            },
     )
 
     manager.command(
@@ -256,7 +246,9 @@ private fun <C : Any> suggestions(
     vararg path: String,
 ): SuggestionProvider<C> =
     SuggestionProvider.blockingStrings<C> { command, input ->
-        commands()?.suggest(sender(command.sender()), path.toList() + input.remainingInput()).orEmpty()
+        val rest = split(input.remainingInput()).ifEmpty { listOf("") }
+        val prefix = rest.dropLast(1).joinToString(" ", postfix = if (rest.size > 1) " " else "")
+        commands()?.suggest(sender(command.sender()), path.toList() + rest).orEmpty().map { prefix + it }
     }
 
 private fun <C : Any> optionalOf(

@@ -6,10 +6,10 @@ import dev.roxandi.manimals.api.NamespacedId
 import org.bukkit.command.CommandSender
 import org.bukkit.entity.Player
 
-// The flag that names the place of a spawn.
 private const val AT = "--at"
+private const val PROFILE = "--profile"
 
-/** `/ma spawn <species> [breed] [gene=value…] [--at world,x,y,z]`. */
+/** `/ma spawn <species> [breed] [gene=value…] [--profile id] [--at world,x,y,z]`. */
 internal class MaSpawn(
     private val actions: MaActions,
     private val arguments: MaArguments,
@@ -21,10 +21,12 @@ internal class MaSpawn(
         sender: CommandSender,
         raw: List<String>,
     ): List<String> {
-        val (plain, at) = arguments.splitAt(raw)
+        val (rest, at) = arguments.splitAt(raw)
         if (AT in raw && at == null) {
             return listOf(replies.line("command.spawn.at", sender))
         }
+        val profile = profile(raw) ?: return listOf(replies.line("command.spawn.usage", sender))
+        val plain = arguments.without(rest, PROFILE)
         val id =
             plain.firstOrNull()?.let(arguments::speciesId)
                 ?: return listOf(replies.line("command.spawn.usage", sender))
@@ -43,7 +45,16 @@ internal class MaSpawn(
         }
         val location =
             at ?: (sender as? Player)?.location ?: return listOf(replies.line("command.spawn.console", sender))
-        return actions.spawn(id, breed, genes, location, sender)
+        return actions.spawn(id, breed, genes, profile, location, sender)
+    }
+
+    private fun profile(raw: List<String>): String? {
+        val index = raw.indexOf(PROFILE)
+        return when {
+            index < 0 -> "legacy"
+            index != raw.lastIndexOf(PROFILE) -> null
+            else -> raw.getOrNull(index + 1)?.takeUnless { it.isBlank() || it == AT }
+        }
     }
 
     /** Adds one `name=value` argument to [genes]; returns the line that refuses it, or null when it is taken. */

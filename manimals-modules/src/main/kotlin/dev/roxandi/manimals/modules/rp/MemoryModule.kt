@@ -22,10 +22,13 @@ import org.bukkit.plugin.Plugin
 import java.util.UUID
 import java.util.WeakHashMap
 
-internal interface InspectionCooldown {
-    fun inspect(
+internal interface GestureCooldown {
+    fun gesture(
         animal: Animal,
         player: UUID,
+        action: (() -> Boolean)?,
+        cooldown: Long,
+        affection: Boolean,
     ): Boolean
 }
 
@@ -37,7 +40,7 @@ public class MemoryModule(
     private val scarsEnabled: Boolean = true,
 ) : AnimalModule,
     AnimalMemory,
-    InspectionCooldown,
+    GestureCooldown,
     Listener {
     private val drawn =
         java.util.Collections.newSetFromMap(
@@ -65,7 +68,7 @@ public class MemoryModule(
 
     private fun read(animal: Animal): Memories? =
         try {
-            control.readData(animal, MemoryData) ?: Memories()
+            if (control.allows(animal, "rp-memory")) control.readData(animal, MemoryData) ?: Memories() else null
         } catch (_: IllegalArgumentException) {
             null
         }
@@ -76,7 +79,7 @@ public class MemoryModule(
     ): Double = read(animal)?.scores?.get(player) ?: 0.0
 
     override fun scars(animal: Animal): Set<String> =
-        if (scarsEnabled) read(animal)?.scars.orEmpty().toSet() else emptySet()
+        if (scarsEnabled && control.allows(animal, "scars")) read(animal)?.scars.orEmpty().toSet() else emptySet()
 
     override fun fed(
         animal: Animal,
@@ -87,31 +90,32 @@ public class MemoryModule(
         control.writeData(animal, MemoryData, data)
     }
 
-    override fun inspect(
-        animal: Animal,
-        player: UUID,
-    ): Boolean = gesture(animal, player, null)
-
     override fun care(
         animal: Animal,
         player: UUID,
         action: () -> Boolean,
-    ): Boolean = gesture(animal, player, action)
+    ): Boolean = gesture(animal, player, action, settings.cooldown, affection = true)
 
-    private fun gesture(
+    override fun gesture(
         animal: Animal,
         player: UUID,
         action: (() -> Boolean)?,
+        cooldown: Long,
+        affection: Boolean,
     ): Boolean {
         val data = read(animal) ?: return false
         // The animal's clock survives a server restart, unlike the server tick counter.
-        if (!data.reserve(player, animal.livedTicks, settings.cooldown)) return false
+        if (!data.reserve(player, animal.livedTicks, cooldown)) return false
         if (action != null && !action()) {
             data.until.remove(player)
             return false
         }
-        if (action != null) data.change(player, settings.affection, settings.limit)
-        return control.writeData(animal, MemoryData, data)
+        // A real hand feed can already have changed the animal's attitude.
+        val latest = read(animal) ?: return false
+        latest.until.values.removeIf { it <= animal.livedTicks }
+        latest.until[player] = animal.livedTicks + cooldown
+        if (affection) latest.change(player, settings.affection, settings.limit)
+        return control.writeData(animal, MemoryData, latest)
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -129,7 +133,9 @@ public class MemoryModule(
         val data = read(animal) ?: return
         if (player != null) data.change(player, -settings.penalty, settings.limit)
         val random = SeededRandom(animal.id.leastSignificantBits xor services.gameTick())
-        if (scarsEnabled && scar(damage, settings.minimum, settings.chance, random.nextDouble())) {
+        if (scarsEnabled && control.allows(animal, "scars") &&
+            scar(damage, settings.minimum, settings.chance, random.nextDouble())
+        ) {
             val available = marks(animal) - data.scars
             if (available.isNotEmpty()) {
                 data.scars.add(available[random.nextInt(available.size)])

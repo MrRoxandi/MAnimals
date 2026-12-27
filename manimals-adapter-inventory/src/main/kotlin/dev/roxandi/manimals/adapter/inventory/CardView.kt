@@ -7,10 +7,10 @@ import me.devnatan.inventoryframework.context.OpenContext
 import me.devnatan.inventoryframework.context.RenderContext
 import me.devnatan.inventoryframework.context.SlotClickContext
 import net.kyori.adventure.text.Component
-import org.bukkit.Bukkit
 import org.bukkit.Material
 import org.bukkit.entity.Player
 import org.bukkit.inventory.ItemStack
+import java.util.UUID
 
 internal data class CardPage(
     val data: CardData,
@@ -25,6 +25,7 @@ internal data class CardPage(
 internal class CardView(
     private val services: MAnimals,
     private val nextTick: (Player, () -> Unit) -> Unit,
+    private val collection: (Player, UUID?) -> Boolean,
 ) : View() {
     override fun onInit(config: ViewConfigBuilder) {
         config.cancelInteractions()
@@ -44,22 +45,10 @@ internal class CardView(
             if (layout.section == "skins") icon.onClick { click -> changeSkin(click.player, page.data, line) }
         }
         layout.buttons.forEach { (slot, button) ->
+            if (!page.data.visible(button.action.substringAfterLast('/'))) return@forEach
+            if (button.action == "collection") return@forEach collectionButton(render, page.data, slot, button)
             if (button.action == "open:card/skins" && services.skins() == null) return@forEach
-            if (button.action == "cosmetics") {
-                val entity = page.data.entity ?: return@forEach
-                if (services.cosmetics() == null) return@forEach
-                val title = text(render.player, button.title, page.data.name)
-                render.slot(slot, item(button.item, title)).onClick { click ->
-                    val player = click.player
-                    val current = player.openInventory.topInventory
-                    nextTick(player) {
-                        if (player.openInventory.topInventory == current) {
-                            EquipmentMenu(services, entity, title).open(player)
-                        }
-                    }
-                }
-                return@forEach
-            }
+            if (button.action == "cosmetics") return@forEach equipmentButton(render, page.data, slot, button)
             val destination = destination(page, button.action)
             if (button.action in setOf("next", "previous") && destination == null) return@forEach
             val stack =
@@ -72,17 +61,57 @@ internal class CardView(
         }
     }
 
+    private fun equipmentButton(
+        render: RenderContext,
+        data: CardData,
+        slot: Int,
+        button: MenuButton,
+    ) {
+        if (data.entity == null || services.cosmetics() == null) return
+        val title = text(render.player, button.title, data.name)
+        render.slot(slot, item(button.item, title)).onClick { click ->
+            val player = click.player
+            val current = player.openInventory.topInventory
+            if (data.target(services, player, "cosmetics") == null) return@onClick
+            nextTick(player) {
+                if (player.openInventory.topInventory == current) {
+                    EquipmentMenu(services, title, data).open(player)
+                }
+            }
+        }
+    }
+
+    private fun collectionButton(
+        render: RenderContext,
+        data: CardData,
+        slot: Int,
+        button: MenuButton,
+    ) {
+        val id = data.id ?: return
+        val player = render.player
+        if (data.owner != player.uniqueId || !player.hasPermission(MANAGE) ||
+            services.companions()?.managed(id) != true
+        ) {
+            return
+        }
+        render.slot(slot, item(button.item, text(player, button.title, data.name))).onClick { click ->
+            val view = click.player.openInventory.topInventory
+            nextTick(player) {
+                if (player.openInventory.topInventory == view && data.current(services, player)) collection(player, id)
+            }
+        }
+    }
+
     private fun changeSkin(
         player: Player,
         data: CardData,
         line: CardLine,
     ) {
         val current = player.openInventory.topInventory
+        if (data.target(services, player, "skins") == null) return
         nextTick(player) {
-            if (player.openInventory.topInventory != current || !services.card().gui) return@nextTick
-            val body = data.entity?.let(Bukkit::getEntity) ?: return@nextTick
-            if (!Bukkit.isOwnedByCurrentRegion(body) || body.world != player.world) return@nextTick
-            val animal = services.animals().get(body) ?: return@nextTick
+            if (player.openInventory.topInventory != current) return@nextTick
+            val animal = data.target(services, player, "skins") ?: return@nextTick
             val skins = services.skins() ?: return@nextTick
             val reason = skins.set(animal, player, line.values["id"])
             val key = if (reason == null) "animals.skinned" else "animals.skin.$reason"
@@ -101,7 +130,7 @@ internal class CardView(
         if (action == "close" || destination != null) {
             nextTick(player) {
                 if (player.openInventory.topInventory == inventory) {
-                    if (destination == null || !services.card().gui) {
+                    if (destination == null || !services.card().gui || !destination.data.current(services, player)) {
                         click.closeForPlayer()
                     } else {
                         click.openForPlayer(CardView::class.java, destination)

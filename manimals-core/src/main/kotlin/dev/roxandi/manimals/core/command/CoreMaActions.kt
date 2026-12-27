@@ -25,6 +25,7 @@ internal class CoreMaActions(
     private val lang: () -> Localization = { core.localization },
 ) : MaActions {
     override val tools = MaTools(core)
+    override val diagnostics = MaDiagnostics(core)
 
     override fun reload(): LoadReport = core.reload()
 
@@ -50,27 +51,32 @@ internal class CoreMaActions(
         species: NamespacedId,
         breed: String?,
         genes: Map<String, Double>,
+        profile: String,
         at: Location,
         sender: CommandSender,
     ): List<String> {
-        if (regionized || !Bukkit.isPrimaryThread()) {
-            core.scheduler.runAtRegion(at) { core.spawnAnimal(species, at, breed, genes) }
-            return listOf(line("command.spawn.scheduled", sender, "where" to where(at)))
+        if (profile !in core.snapshot()?.profiles.orEmpty()) {
+            return listOf(line("command.spawn.profile", sender))
         }
-        val spawned = core.spawnAnimal(species, at, breed, genes)
-        return listOf(
-            if (spawned == null) {
-                line("command.spawn.cannot", sender, "species" to species.toString())
+        val message =
+            if (regionized || !Bukkit.isPrimaryThread()) {
+                core.scheduler.runAtRegion(at) { core.spawnAnimal(species, at, breed, genes, profile) }
+                line("command.spawn.scheduled", sender, "where" to where(at))
             } else {
-                line(
-                    "command.spawn.done",
-                    sender,
-                    "species" to spawned.animal.species.toString(),
-                    "id" to spawned.body.uniqueId.toString(),
-                    "where" to where(at),
-                )
-            },
-        )
+                val spawned = core.spawnAnimal(species, at, breed, genes, profile)
+                if (spawned == null) {
+                    line("command.spawn.cannot", sender, "species" to species.toString())
+                } else {
+                    line(
+                        "command.spawn.done",
+                        sender,
+                        "species" to spawned.animal.species.toString(),
+                        "id" to spawned.body.uniqueId.toString(),
+                        "where" to where(at),
+                    )
+                }
+            }
+        return listOf(message)
     }
 
     override fun inspect(

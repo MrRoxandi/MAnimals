@@ -48,6 +48,26 @@ class StorageApiTest {
 
 class PetApiTest {
     @Test
+    fun `legacy providers can acknowledge admission without promising execution`() {
+        val pet =
+            object : Pet {
+                override fun available(animal: Animal) = setOf("sit")
+
+                override fun command(
+                    animal: Animal,
+                    player: UUID,
+                    name: String,
+                ) = name == "sit"
+            }
+        val animal = mockk<Animal>()
+        val player = UUID(1, 2)
+        assertEquals(setOf("sit"), pet.available(animal, player))
+        val ticket = pet.submit(animal, player, "sit") as PetCommandResult.Accepted
+        assertEquals(PetCommandExecution.UNTRACKED, ticket.execution)
+        assertEquals(PetCommandResult.Rejected(PetCommandFailure.DENIED), pet.submit(animal, player, "stay"))
+    }
+
+    @Test
     fun `the commands are listed in order`() {
         assertEquals(listOf("follow", "stay", "sit", "home", "guard"), PetCommands.ALL)
         assertEquals("follow", PetCommands.FOLLOW)
@@ -104,6 +124,8 @@ class CosmeticsApiTest {
             }
         assertNull(services.cosmetics())
         assertNull(services.models())
+        assertNull(services.modelReadiness())
+        assertNull(services.populations())
         assertNull(services.pet())
         assertEquals(emptyMap<String, Cosmetic>(), services.cosmeticCatalog())
     }
@@ -113,6 +135,7 @@ class CosmeticsApiTest {
 class ControlDefaultsTest {
     @Test
     fun `the control has no tracker or model by default and an attachment keeps its fit`() {
+        val events = mutableListOf<Pair<String, Map<String, Any>>>()
         val control =
             object : AnimalControl {
                 override fun needs(animal: Animal) = emptyMap<NamespacedId, Double>()
@@ -133,7 +156,9 @@ class ControlDefaultsTest {
                     animal: Animal,
                     event: String,
                     args: Map<String, Any>,
-                ) = Unit
+                ) {
+                    events += event to args
+                }
 
                 override fun damage(
                     animal: Animal,
@@ -152,11 +177,25 @@ class ControlDefaultsTest {
                 override fun get(entity: org.bukkit.entity.Entity): Animal? = null
             }
         assertNull(animals.loaded(animal.id))
+        assertEquals(RetirementResult.UNAVAILABLE, animals.retire(animal.id).toCompletableFuture().join())
+        assertEquals(
+            PetCommandResult.Rejected(PetCommandFailure.UNAVAILABLE),
+            control.enqueuePetCommandFrom(animal, "sit", UUID(1, 2)) { true },
+        )
+        control.equipment(animal, emptyList())
+        control.ridingPose(animal, null, 0.0, 0.0)
         assertNull(control.tracker(animal))
         assertNull(control.modelOf(animal))
         assertNull(control.body(animal))
         assertNull(control.stationAt(mockk()))
         assertEquals(false, control.inState(animal, "a"))
+        assertEquals(false, control.handlesPetCommand(animal, "sit"))
+        assertEquals(
+            PetCommandResult.Rejected(PetCommandFailure.UNAVAILABLE),
+            control.enqueuePetCommand(animal, "sit") { error("an unsupported command cannot be dispatched") },
+        )
+        control.emit(animal, "owner_join")
+        assertEquals(listOf("owner_join" to emptyMap<String, Any>()), events)
         assertEquals(false, control.setSkin(animal, "x"))
         assertEquals(1.0, control.health(animal))
         assertEquals(CALM, control.mood(animal))
@@ -188,6 +227,10 @@ class ControlDefaultsTest {
         module.onEnable(snapshot)
         module.onReload(snapshot)
         module.onDisable()
+        module.onMaterialize(animal)
+        module.onCheckpoint(animal)
+        module.onDematerialize(animal)
+        module.onRetire(animal)
         module.onForget(animal)
         module.onSimulate(SimulationTurn(animal, Lod.FULL, 1))
         module.onLoad(mockk())

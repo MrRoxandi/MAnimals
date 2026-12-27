@@ -6,11 +6,15 @@ import dev.roxandi.manimals.api.Animal
 import dev.roxandi.manimals.api.AnimalControl
 import dev.roxandi.manimals.api.Animals
 import dev.roxandi.manimals.api.CardSettings
+import dev.roxandi.manimals.api.HomeAnchor
+import dev.roxandi.manimals.api.Homes
 import dev.roxandi.manimals.api.MAnimals
 import dev.roxandi.manimals.api.Modules
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.OwnedAnimal
+import dev.roxandi.manimals.api.OwnerRead
 import dev.roxandi.manimals.api.Ownership
+import dev.roxandi.manimals.api.RecallResult
 import dev.roxandi.manimals.api.Spawner
 import dev.roxandi.manimals.api.Species
 import dev.roxandi.manimals.api.Taming
@@ -39,11 +43,31 @@ private class OwnedPet : Animal {
 
 private class FakeOwnership(
     val entries: MutableList<OwnedAnimal>,
-) : Ownership {
+) : Ownership,
+    Homes {
+    override fun set(
+        animal: UUID,
+        player: Player,
+        region: String?,
+    ) = works.also { calls += "set $animal" }
+
+    override fun clear(
+        animal: UUID,
+        player: Player,
+    ) = works.also { calls += "clear $animal" }
+
+    override fun destination(
+        animal: UUID,
+        actor: UUID,
+    ): HomeAnchor? = null
+
     val calls = mutableListOf<String>()
     var works = true
-    var summoned = true
+    var recallResult = RecallResult.UNAVAILABLE
     var manage = true
+    var result: OwnerRead? = null
+
+    override fun ownedState(player: UUID): OwnerRead = result ?: super.ownedState(player)
 
     override fun can(
         animal: Animal,
@@ -81,7 +105,13 @@ private class FakeOwnership(
         animal: UUID,
         player: Player,
         done: (Boolean) -> Unit,
-    ) = done(summoned)
+    ) = error("the player needs a typed reason")
+
+    override fun recall(
+        animal: UUID,
+        player: Player,
+        done: (RecallResult) -> Unit,
+    ) = done(recallResult)
 }
 
 private class ServicesStub(
@@ -156,9 +186,11 @@ class AnimalsCommandTest {
         if (server.worlds.isEmpty()) server.addSimpleWorld("farm")
         if (load && server.getEntity(BODY_ID) == null) server.registerEntity(HorseMock(server, BODY_ID))
         val player = server.addPlayer()
+        ownership?.entries?.replaceAll { it.copy(owner = player.uniqueId) }
+        val bond = taming ?: mockk<Taming>().also { every { it.owner(any()) } returns player.uniqueId }
         return Triple(
             AnimalsCommand(
-                ServicesStub(ownership, OwnedPet(), petService, storageService, cosmeticsService, skinsService, taming),
+                ServicesStub(ownership, OwnedPet(), petService, storageService, cosmeticsService, skinsService, bond),
                 server,
                 { animal, sender, done -> done(storageService?.store(animal, sender) != null) },
             ) {
@@ -170,6 +202,55 @@ class AnimalsCommandTest {
     }
 
     private fun text(lines: List<String>) = lines.joinToString("\n")
+
+    @Test
+    fun `loading and unavailable have distinct replies for lists and indexed commands`() {
+        val ownership = FakeOwnership(mutableListOf())
+        val (command, player) = setup(ownership)
+        val empty = command.handle(player, emptyList())
+        ownership.result = OwnerRead.Loading
+        val loading = command.handle(player, emptyList())
+        assertEquals(loading, command.handle(player, listOf("release", "1")))
+        ownership.result = OwnerRead.Unavailable
+        val unavailable = command.handle(player, emptyList())
+        assertEquals(unavailable, command.handle(player, listOf("store", "1")))
+        assertEquals(3, setOf(empty, loading, unavailable).size)
+    }
+
+    @Test
+    fun `foreign observations are excluded before numbering and UUID lookup`() {
+        val ownership = FakeOwnership(mutableListOf(entry("Bella")))
+        val (command, player) = setup(ownership)
+        val foreign = entry("Transferred", UUID(3, 5))
+        ownership.entries.add(0, foreign)
+        assertTrue("Bella" in command.handle(player, listOf("list")).single())
+        command.handle(player, listOf("name", foreign.id.toString(), "Stale"))
+        assertTrue(ownership.calls.isEmpty())
+    }
+
+    @Test
+    fun `a stale list cannot rename release or grant access after transfer`() {
+        val ownership = FakeOwnership(mutableListOf(entry("Bella")))
+        val taming = mockk<Taming>()
+        every { taming.owner(any()) } returns UUID(3, 5)
+        val (command, player) = setup(ownership, taming = taming)
+        for (sub in listOf("name", "release", "access")) {
+            command.handle(player, listOf(sub, "1", "add", player.name))
+        }
+        assertTrue(ownership.calls.isEmpty())
+    }
+
+    @Test
+    fun `home actions resolve an owned id and require a loaded body`() {
+        val ownership = FakeOwnership(mutableListOf(entry("Bella")))
+        val (command, player) = setup(ownership)
+        command.handle(player, listOf("sethome", PET_ID.toString()))
+        command.handle(player, listOf("unsethome", "1"))
+        command.handle(player, listOf("sethome", "other"))
+        player.server.getEntity(BODY_ID)?.remove()
+        command.handle(player, listOf("sethome", "1"))
+        assertEquals(listOf("set $PET_ID", "clear $PET_ID"), ownership.calls)
+    }
 
     @Test
     fun `the list uses the containing block west and north of zero`() {
@@ -232,14 +313,16 @@ class AnimalsCommandTest {
     }
 
     @Test
-    fun `an animal that is not loaded must be whistled`() {
+    fun `whistle distinguishes an unloaded animal from a world mismatch`() {
         val (command, player, fake) = setup(FakeOwnership(mutableListOf(entry("Bella"))), load = false)
         assertTrue(command.handle(player, listOf("release", "1")).single().isNotBlank())
         assertEquals(emptyList<String>(), fake?.calls)
         assertEquals(emptyList<String>(), command.handle(player, listOf("whistle", "1")))
-        fake!!.summoned = false
+        val recipient = player as org.mockbukkit.mockbukkit.entity.PlayerMock
+        assertTrue("loaded" in checkNotNull(recipient.nextMessage()))
+        fake!!.recallResult = RecallResult.WRONG_WORLD
         assertEquals(emptyList<String>(), command.handle(player, listOf("whistle", "bella")))
-        assertTrue(text(emptyList()).isEmpty())
+        assertTrue("world" in checkNotNull(recipient.nextMessage()))
     }
 
     private class FakePet(
@@ -330,7 +413,8 @@ class AnimalsCommandTest {
         val pet = FakePet(true)
         val (command, player, _) = setup(FakeOwnership(mutableListOf(entry("Bella"))), pet)
         assertTrue("follow" in command.handle(player, listOf("command", "1")).single())
-        command.handle(player, listOf("command", "1", "FOLLOW"))
+        val receipt = command.handle(player, listOf("command", "1", "FOLLOW")).single()
+        assertTrue(receipt.contains("queued", ignoreCase = true), receipt)
         assertEquals(listOf("follow"), pet.given)
         val (refusing, other, _) = setup(FakeOwnership(mutableListOf(entry("Bella"))), FakePet(false))
         assertTrue(refusing.handle(other, listOf("command", "1", "guard")).single().isNotBlank())

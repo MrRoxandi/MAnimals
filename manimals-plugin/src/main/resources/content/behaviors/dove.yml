@@ -6,8 +6,15 @@ regions:
     interrupts:
       - on: damaged -> ^launch
         priority: 80
-      - on: sense{tag=#predator, r=10} -> ^launch
+      - on: sense{tag=#predator, r=10} -> ^alarm
         priority: 75
+      - on: player_near{r=3} -> ^alarm
+      - on: player_group{r=6} -> ^alarm
+      - on: signal{name=transport} -> ^alarm
+      - on: signal{name=depart} -> ^launch
+      - on: signal{name=noise} -> ^return
+      - on: night -> ^return
+      - on: weather_change -> ^return
     states:
       idle:
         choose:
@@ -24,6 +31,11 @@ regions:
         transitions:
           - on: goal_done -> ^idle
           - on: goal_failed -> ^idle
+      alarm:
+        animation: alert
+        on_enter:
+          - signal{name=depart} @flock{r=12}
+        after: 4t -> ^launch
       launch:
         animation: launch
         goal: stop
@@ -34,4 +46,10 @@ regions:
         on_enter:
           - jump{power=0.55}
         goal: flee{r=12, speed=1.6, height=3}
-        after: 3s -> ^idle
+        after: 3s -> ^return
+      return:
+        goal: move_to{target=roost}
+        transitions:
+          - on: goal_done -> ^idle
+          - on: no_path -> ^idle
+          - on: goal_failed -> ^idle

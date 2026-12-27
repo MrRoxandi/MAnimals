@@ -1,5 +1,6 @@
 package dev.roxandi.manimals.plugin
 
+import org.bukkit.configuration.file.YamlConfiguration
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
@@ -136,6 +137,20 @@ class ShadedJarTest {
     fun `the jar does not register JEXL as a script engine of the server`() {
         URLClassLoader(arrayOf(jar.toURI().toURL()), null).use {
             assertNull(it.getResource("META-INF/services/javax.script.ScriptEngineFactory"))
+        }
+    }
+
+    @Test
+    fun `the shipped descriptor loads BetterModel first when present and the jar excludes its API`() {
+        ZipFile(jar).use { zip ->
+            assertTrue(zip.entries().asSequence().none { it.name.startsWith("kr/toxicity/model/") })
+            val descriptor =
+                zip.getInputStream(zip.getEntry("paper-plugin.yml")).bufferedReader().use {
+                    YamlConfiguration.loadConfiguration(it)
+                }
+            val dependency = checkNotNull(descriptor.getConfigurationSection("dependencies.server.BetterModel"))
+            assertEquals("BEFORE", dependency.get("load"))
+            assertEquals(false, dependency.get("required"))
         }
     }
 

@@ -1,0 +1,7 @@
+config-version: 2
+name: Workshop Bird
+body: { type: CHICKEN, movement: ground }
+model:
+  profile: workshop_bird
+  stages:
+    adult: { model: workshop_bird }

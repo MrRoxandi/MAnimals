@@ -62,20 +62,18 @@ internal class IntentApplier(
         }
     }
 
-    // The deepest `goal:` of the first region that has one, `activity` first.
     private fun goals(
         brain: Brain,
         active: Map<String, List<State>>,
     ) {
         val activity = brain.activityPath(active)
         if (brain.order?.path != activity) brain.order = null
-        val ordered = active.entries.sortedBy { it.key != "activity" }
-        val state = ordered.firstNotNullOfOrNull { (_, chain) -> chain.lastOrNull { it.goal != null } }
+        val state = active.goalState()
         val had = brain.movement
-        val entered = state?.let { brain.entered[it.path] } ?: 0L
+        val entered = state?.let { brain.entered.getValue(it.path) } ?: 0L
         // A state that is entered again (`on: goal_done -> patrol`) starts its goal again, so the finished run goes.
         val now = brain.goal
-        val same = now != null && state?.path == now.path && state.goal === now.run.call && entered == now.entered
+        val same = now != null && state?.path == now.path && entered == now.entered && now.run.matches(state.goal)
         if (!same) {
             brain.goal = state?.let { Movement(run(brain, checkNotNull(it.goal), null), it.path, entered) }
         }
@@ -94,9 +92,24 @@ internal class IntentApplier(
         if (run.status != BehaviorStatus.RUNNING) return
         when (run.tick()) {
             BehaviorStatus.DONE -> brain.inbox += BehaviorEvent("goal_done")
-            BehaviorStatus.FAILED -> brain.inbox += BehaviorEvent("goal_failed")
+            BehaviorStatus.FAILED -> if (!run.interrupted) brain.inbox += BehaviorEvent("goal_failed")
             BehaviorStatus.RUNNING -> Unit
         }
+    }
+
+    // Keep the failed run until the state is entered again, including after a load.
+    fun interruptFollow(brain: Brain): Boolean {
+        brain.activeOwnerFollow()?.let { (state, entered) ->
+            val goal = brain.goal
+            if (goal?.path != state.path || goal.entered != entered || goal.run.call !== state.goal) {
+                brain.goal = Movement(run(brain, checkNotNull(state.goal), null), state.path, entered)
+            }
+        }
+        val ordered = brain.order?.run?.cancelOwnerFollow() == true
+        if (brain.goal?.run?.cancelOwnerFollow() != true && !ordered) return false
+        brain.inbox += BehaviorEvent("owner_unreachable")
+        brain.inbox += BehaviorEvent("goal_failed")
+        return true
     }
 
     // ponytail: a state that is left and entered again in one decision keeps its code instance.
@@ -131,6 +144,7 @@ internal class IntentApplier(
         state: State,
     ): Coded? {
         val type = stateId(checkNotNull(state.classId))?.let(states::get) ?: return null
+        if (brain.animal.profile.id != "legacy" && !brain.animal.profile.allows(type.id.value)) return null
         val animal: Animal = brain.animal
         val code: BehaviorState = guarded(state.path) { type.create(state.params) } ?: return null
         guarded(state.path) { code.onEnter(animal, brain.body) }
@@ -171,17 +185,14 @@ internal class IntentApplier(
             if (warned.add(call.name)) log("MAnimals: the mechanic ${call.name} does nothing yet")
             return
         }
-        if (!usable(mechanic)) return
+        if (!usable(mechanic) || !brain.allowed(mechanic)) return
         val order: (Call, Target?) -> Unit = { goal, target ->
             brain.order = Movement(run(brain, goal, target), activity)
         }
-        val targets = targets(brain, mechanic, targeter)
         if (mechanic.moves) {
-            if (targeter == null || targets.isNotEmpty()) {
-                mechanic.apply(use(brain, call, targets.firstOrNull(), order))
-            }
+            move(brain, mechanic, call, targeter, order)
         } else {
-            targets.forEach { target ->
+            targets(brain, mechanic, targeter).forEach { target ->
                 val entity = target.entity
                 val use = use(brain, call, target, order)
                 when {
@@ -197,10 +208,39 @@ internal class IntentApplier(
                     }
 
                     else -> {
-                        scheduler.runOnEntity(entity) { mechanic.apply(use) }
+                        scheduler.runOnEntity(entity) {
+                            if (current(use, mechanic, targeter)) mechanic.apply(use)
+                        }
                     }
                 }
             }
+        }
+    }
+
+    private fun current(
+        use: MechanicUse,
+        mechanic: Mechanic,
+        targeter: Call?,
+    ): Boolean {
+        val entity = use.target?.entity ?: return false
+        val receiver = brainOf(entity)
+        val inRange = targeter?.name != "flock" || targeters.inRange(use.self, receiver, targeter.args)
+        val bound = brainOf(use.self.body) === use.self && receiver === use.brain
+        return bound && inRange && receiver?.allowed(mechanic) != false
+    }
+
+    private fun move(
+        brain: Brain,
+        mechanic: Mechanic,
+        call: Call,
+        targeter: Call?,
+        order: (Call, Target?) -> Unit,
+    ) {
+        if (mechanic is MovementMechanic && targeter?.name == "owner") {
+            order(Call(call.name, call.args + ("target" to "owner"), call.source), null)
+        } else {
+            val target = targets(brain, mechanic, targeter).firstOrNull()
+            if (targeter == null || target != null) mechanic.apply(use(brain, call, target, order))
         }
     }
 
@@ -211,6 +251,18 @@ internal class IntentApplier(
             log("MAnimals: the mechanic ${mechanic.id} does nothing without the bridge of ${mechanic.plugin}")
         }
         return false
+    }
+
+    private fun Brain.allowed(mechanic: Mechanic): Boolean {
+        val policy = animal.profile
+        return when (mechanic) {
+            CommandMechanic, JumpMechanic, LeapMechanic -> edits(body.location)
+            ThrowRiderMechanic -> policy.allows("riding")
+            EmotionMechanic -> policy.allows("emotions")
+            NeedMechanic -> policy.allows("needs")
+            AnimationMechanic, TintMechanic, BoneVisibleMechanic -> policy.allows("animation")
+            else -> true
+        }
     }
 
     private fun use(

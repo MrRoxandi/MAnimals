@@ -3,6 +3,7 @@ contexts:
     idle: rest
     walk: strut
     run: strut
+    alert: alert
     launch: launch
     eat: peck
     sleep: roost
@@ -16,9 +17,16 @@ speeds: { ground.walk: 1.8 }
 idle_variants: [preen]
 transitions:
   default: { blend: 3t }
+  '* -> ground.alert': { interrupt: true, blend: 1t }
   '* -> ground.launch': { interrupt: true, blend: 1t }
   air -> ground: { animation: land, duration: 8t, blend_in: 2t, blend_out: 3t }
 layers:
+  blink:
+    clip: blink
+    priority: 3
+    interval: 4s
+    enabled_in: [ground.idle, ground.walk]
+    bones: [eyes]
   head_turn:
     clip: scan
     priority: 2

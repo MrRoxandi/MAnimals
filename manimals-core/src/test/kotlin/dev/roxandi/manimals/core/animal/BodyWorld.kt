@@ -7,7 +7,9 @@ import org.bukkit.entity.Entity
 import org.bukkit.entity.Horse
 import org.bukkit.entity.LivingEntity
 import org.bukkit.entity.Pig
+import org.bukkit.entity.Player
 import org.bukkit.event.entity.CreatureSpawnEvent
+import org.bukkit.inventory.EquipmentSlot
 import org.mockbukkit.mockbukkit.ServerMock
 import org.mockbukkit.mockbukkit.attribute.AttributeInstanceMock
 import org.mockbukkit.mockbukkit.entity.EntityMock
@@ -21,6 +23,12 @@ import java.util.function.Consumer
 private class HorseBody(
     server: ServerMock,
 ) : HorseMock(server, UUID.randomUUID()) {
+    override fun getTrackedBy(): Set<Player> = emptySet()
+
+    override fun isLeashed(): Boolean = false
+
+    override fun canUseEquipmentSlot(slot: EquipmentSlot): Boolean = true
+
     private var far = true
 
     override fun setRemoveWhenFarAway(remove: Boolean) {
@@ -30,9 +38,32 @@ private class HorseBody(
     override fun getRemoveWhenFarAway(): Boolean = far
 }
 
-private class PigBody(
+internal class PigBody(
     server: ServerMock,
+    private var stored: Boolean = false,
 ) : PigMock(server, UUID.randomUUID()) {
+    private var visible = true
+
+    override fun setVisibleByDefault(visible: Boolean) {
+        this.visible = visible
+    }
+
+    override fun isVisibleByDefault(): Boolean = visible
+
+    override fun isValid(): Boolean = !stored && super.isValid()
+
+    override fun spawnAt(location: Location): Boolean {
+        this.location = location
+        stored = false
+        server.registerEntity(this)
+        server.pluginManager.callEvent(CreatureSpawnEvent(this, CreatureSpawnEvent.SpawnReason.CUSTOM))
+        return true
+    }
+
+    override fun isLeashed(): Boolean = false
+
+    override fun canUseEquipmentSlot(slot: EquipmentSlot): Boolean = slot != EquipmentSlot.BODY
+
     private var far = true
 
     // A mock pig has no scale attribute.

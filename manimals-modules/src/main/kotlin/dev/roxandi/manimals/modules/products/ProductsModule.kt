@@ -7,6 +7,7 @@ import dev.roxandi.manimals.api.GeneSpec
 import dev.roxandi.manimals.api.MAnimals
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.ProductSpec
+import dev.roxandi.manimals.api.Registries
 import dev.roxandi.manimals.api.SimulationTurn
 import dev.roxandi.manimals.engine.life.atOldStage
 import dev.roxandi.manimals.modules.products.domain.Average
@@ -51,8 +52,8 @@ private const val YIELD_GENE = "yield"
  * are its `products:` section. A timer product is given to the station of the product or to the ground at the animal;
  * an action product is given to the player who right-clicked with the [ProductSpec.tool]. Either way the item carries
  * the data of [ProductItemFormat], and the behavior of the animal gets the event `product` with its `product`,
- * `quality` and `station`. The timers and the cooldowns live in memory and start again after a restart; that is the
- * accepted cost of this version (Q-243). The module reads the needs only through the API and knows the `comfort` need
+ * `quality` and `station`. Timers are checkpointed with the body.
+ * The module reads the needs only through the API and knows the `comfort` need
  * by its id: modules never import each other.
  */
 public class ProductsModule(
@@ -74,20 +75,44 @@ public class ProductsModule(
 
     private val states = ConcurrentHashMap<UUID, MutableMap<String, ProductState>>()
 
-    override fun onForget(animal: Animal) {
+    override fun onLoad(registries: Registries) {
+        registries.moduleData.register(ProductData)
+    }
+
+    override fun onDisable() = states.clear()
+
+    override fun onCheckpoint(animal: Animal) {
+        val state = states[animal.id] ?: return
+        services.control().writeData(animal, ProductData, state.mapValues { it.value.snapshot() })
+    }
+
+    override fun onForget(animal: Animal) = onDematerialize(animal)
+
+    override fun onDematerialize(animal: Animal) {
         states.remove(animal.id)
     }
+
+    private fun products(animal: Animal): MutableMap<String, ProductState>? =
+        try {
+            states.getOrPut(animal.id) {
+                val saved = services.control().readData(animal, ProductData).orEmpty()
+                saved.mapValuesTo(ConcurrentHashMap()) { ProductState(it.value) }
+            }
+        } catch (_: IllegalArgumentException) {
+            // Leave unreadable or newer progress intact and never grant fresh cooldowns.
+            null
+        }
 
     override fun onSimulate(turn: SimulationTurn) {
         val list = specs(turn.animal.species)
         if (list.isEmpty()) return
         val control = services.control()
         val species = services.species().get(turn.animal.species)
-        val byProduct = states.getOrPut(turn.animal.id) { ConcurrentHashMap() }
+        val byProduct = products(turn.animal) ?: return
         val needs = control.needs(turn.animal)
         list.forEach { spec ->
             val every = every(spec, species, turn.animal.stage)
-            val state = byProduct.getOrPut(spec.id) { ProductState(spec, every) }
+            val state = byProduct.getOrPut(spec.id) { ProductState() }
             state.average.add(satisfaction(needs), turn.elapsed)
             state.cooldown.tick(turn.elapsed)
             val due = state.timer(every)?.step(turn.elapsed) ?: 0
@@ -97,13 +122,6 @@ public class ProductsModule(
             if (due > 0) state.average.reset()
         }
     }
-
-    // R-LIFE-04: an old animal gives its products by the share the aging of its species asks for.
-    private fun every(
-        spec: ProductSpec,
-        species: CompiledSpecies?,
-        stage: String?,
-    ): Long? = spec.every?.let { Productivity.period(it, atOldStage(stage, species?.aging?.productivity ?: 1.0)) }
 
     override fun onInteract(
         animal: Animal,
@@ -126,7 +144,9 @@ public class ProductsModule(
         spec: ProductSpec,
     ): Int? {
         val control = services.control()
-        return stateOf(animal, spec).takeIf { it.cooldown.take(spec.cooldown) }?.let { state ->
+        if (!control.allows(animal, "products")) return null
+        val product = products(animal)?.getOrPut(spec.id) { ProductState() }
+        return product?.takeIf { it.cooldown.take(spec.cooldown) }?.let { state ->
             quality(animal, state, control.needs(animal)).also { state.average.reset() }
         }
     }
@@ -140,13 +160,14 @@ public class ProductsModule(
         val control = services.control()
         val data = ProductItem(spec.id, animal.species.toString(), null, quality, control.farm(animal))
         control.produce(animal, spec, ProductItemFormat.encode(data), player)
-        control.emit(animal, EVENT, args(spec, quality))
+        val args =
+            buildMap<String, Any> {
+                put("product", spec.id)
+                put("quality", quality)
+                spec.station?.let { put("station", it) }
+            }
+        control.emit(animal, EVENT, args)
     }
-
-    private fun stateOf(
-        animal: Animal,
-        spec: ProductSpec,
-    ): ProductState = states.getOrPut(animal.id) { ConcurrentHashMap() }.getOrPut(spec.id) { ProductState(spec, null) }
 
     private fun quality(
         animal: Animal,
@@ -161,28 +182,31 @@ public class ProductsModule(
         )
     }
 
-    private fun args(
-        spec: ProductSpec,
-        quality: Int,
-    ): Map<String, Any> =
-        buildMap {
-            put("product", spec.id)
-            put("quality", quality)
-            spec.station?.let { put("station", it) }
+    private class ProductState(
+        saved: ProductProgress? = null,
+    ) {
+        val cooldown = Cooldown(0)
+        val average = Average()
+        private var every = saved?.period?.takeIf { it > 0 }
+        private var timer: ProductTimer? = every?.let(::ProductTimer)
+
+        init {
+            if (saved != null) {
+                cooldown.take()
+                cooldown.tick(saved.sinceAction)
+                average.add(saved.mean, saved.span)
+                timer?.step(saved.progress)
+            }
         }
 
-    // The mean of the satisfactions of the needs of an animal; none known counts as no satisfaction.
-    private fun satisfaction(needs: Map<NamespacedId, Double>): Double =
-        if (needs.isEmpty()) 0.0 else needs.values.average()
-
-    private class ProductState(
-        spec: ProductSpec,
-        every: Long?,
-    ) {
-        val cooldown = Cooldown(spec.cooldown)
-        val average = Average()
-        private var every = every
-        private var timer: ProductTimer? = every?.let(::ProductTimer)
+        fun snapshot() =
+            ProductProgress(
+                every ?: 0L,
+                timer?.progress ?: 0L,
+                cooldown.sinceAction,
+                average.mean() ?: 0.0,
+                average.span,
+            )
 
         /** The timer of the product; a share of R-LIFE-04 that changed starts it again. */
         fun timer(every: Long?): ProductTimer? {
@@ -219,3 +243,13 @@ private fun yieldShare(
         ((value - bounds.min) / (bounds.max - bounds.min)).coerceIn(0.0, 1.0)
     }
 }
+
+private fun satisfaction(needs: Map<NamespacedId, Double>): Double =
+    if (needs.isEmpty()) 0.0 else needs.values.average()
+
+// R-LIFE-04: an old animal gives its products by the share the aging of its species asks for.
+private fun every(
+    spec: ProductSpec,
+    species: CompiledSpecies?,
+    stage: String?,
+): Long? = spec.every?.let { Productivity.period(it, atOldStage(stage, species?.aging?.productivity ?: 1.0)) }

@@ -70,6 +70,7 @@ private val sections =
     }
 
 internal val moduleSections = sections.values.flatten().toSet()
+internal val capabilities = sections.keys.filterNot { it.startsWith("bridge-") }.toSet()
 
 /** Startup switches and reloadable settings. Only a mechanic's own config sections can be overridden. */
 public class ModuleFiles internal constructor(
@@ -142,10 +143,16 @@ public class ModuleFiles internal constructor(
     internal fun settings(
         defaults: MapNode?,
         diagnostics: MutableList<Diagnostic>,
+        matrix: MutableList<String>? = null,
     ): MapNode? {
         val (requested, overrides) = read(defaults, diagnostics)
+        matrix?.add("modules configured on: ${requested.filterValues { it }.keys.joinToString()}")
+        matrix?.add("modules configured off: ${requested.filterValues { !it }.keys.joinToString()}")
         requested.forEach { (name, value) ->
-            if (switches[name] != value) log("MAnimals: restart to apply modules/$name.yaml enabled: $value")
+            if (switches[name] != value) {
+                log("MAnimals: restart to apply modules/$name.yaml enabled: $value")
+                matrix?.add("modules/$name.yaml: configured=$value startup=${switches[name]}; restart to apply")
+            }
         }
         return overrides.fold(defaults, ::overlay)
     }

@@ -237,6 +237,7 @@ public class ReproductionModule(
         if (SeededRandom(seed).nextDouble() >= fertility(1.0, kinship, dam.settings.inbreedingPenalty)) return false
         val event = AnimalBreedEvent(dam.animal, sire.animal, dam.body.location, pair.species)
         if (!event.callEvent()) return false
+        if (!control.allows(dam.animal, "reproduction") || !control.allows(sire.animal, "reproduction")) return false
         val sireData = Offspring(sire.animal.genes.toMap(), sire.animal.traits.toSet(), sire.animal.personality.toMap())
         val snapshot = ParentSnapshot(sire.animal.id, sire.species.id, sireData)
         val due = deadline(now, dam.settings.gestation)
@@ -276,25 +277,42 @@ public class ReproductionModule(
             )
                 ?: return
         val incubation = reproduction.incubation
-        val parents = Parents(pregnancy.sire.id, dam.id)
-        val next =
-            if (incubation != null) {
-                val egg =
-                    FertileEgg(
-                        UUID.nameUUIDFromBytes("${dam.id}/${pregnancy.seed}/${pregnancy.laid}".toByteArray()),
-                        pregnancy.species,
-                        dam.species,
-                        pregnancy.sire.id,
-                        dam.id,
-                        inherited,
-                    )
-                if (eggs?.lay(body.location, incubation, egg) != true) return
-                pregnancy.copy(laid = pregnancy.laid + 1).takeIf { it.laid < incubation.clutch }
-            } else {
-                if (!birth(pregnancy.species, parents, body.location, inherited, null)) return
-                null
+        if (incubation == null) {
+            val parents = Parents(pregnancy.sire.id, dam.id)
+            val where = body.location
+            val pre = AnimalBirthEvent.Pre(pregnancy.species, parents, where.clone(), inherited)
+            if (!pre.callEvent() || control.body(dam) !== body) return
+            deliver(dam, stored, null) {
+                spawn(pre, where, null, dam.profile.id) {
+                    control.body(dam) === body && control.profile(dam) === dam.profile &&
+                        state(dam) == stored.copy(pregnancy = null)
+                }
             }
-        control.writeData(dam, ReproductionData, stored.copy(pregnancy = next))
+        } else {
+            val egg =
+                FertileEgg(
+                    UUID.nameUUIDFromBytes("${dam.id}/${pregnancy.seed}/${pregnancy.laid}".toByteArray()),
+                    pregnancy.species,
+                    dam.species,
+                    pregnancy.sire.id,
+                    dam.id,
+                    inherited,
+                    profile = dam.profile.id,
+                )
+            val next = pregnancy.copy(laid = pregnancy.laid + 1).takeIf { it.laid < incubation.clutch }
+            deliver(dam, stored, next) { eggs?.lay(body.location, incubation, egg) == true }
+        }
+    }
+
+    private fun deliver(
+        dam: Animal,
+        stored: BreedingState,
+        next: Pregnancy?,
+        spawn: () -> Boolean,
+    ) {
+        if (state(dam) != stored) return
+        // Spawn and birth listeners can re-enter simulation or revoke reproduction.
+        control.reserveData(dam, ReproductionData, stored.copy(pregnancy = next), spawn)
     }
 
     private fun pauseUnsimulatedTime(
@@ -320,11 +338,25 @@ public class ReproductionModule(
         where: Location,
         inherited: Offspring,
         imprint: Imprint?,
+        profile: String,
     ): Boolean {
         val pre = AnimalBirthEvent.Pre(species, parents, where.clone(), inherited)
         if (!pre.callEvent()) return false
         if (imprint?.owner == true && !canImprint(imprint.player)) return false
-        val child = services.spawner().spawnOffspring(species, where, pre.offspring) ?: return false
+        return spawn(pre, where, imprint, profile)
+    }
+
+    private fun spawn(
+        pre: AnimalBirthEvent.Pre,
+        where: Location,
+        imprint: Imprint?,
+        profile: String,
+        valid: () -> Boolean = { true },
+    ): Boolean {
+        val species = pre.species
+        val parents = pre.parents
+        val child =
+            services.spawner().spawnOffspringIf(species, where, pre.offspring, profile, valid = valid) ?: return false
         if (imprint != null) control.writeData(child, ReproductionData, BreedingState(imprint = imprint))
         services.pedigree()?.birth(child.id, parents.sire, parents.dam, species, child.breed, services.gameTick())
         AnimalBirthEvent(child, parents).callEvent()
@@ -333,7 +365,15 @@ public class ReproductionModule(
 
     private fun state(animal: Animal): BreedingState? =
         try {
-            control.readData(animal, ReproductionData) ?: BreedingState()
+            if (control.allows(
+                    animal,
+                    "reproduction",
+                )
+            ) {
+                control.readData(animal, ReproductionData) ?: BreedingState()
+            } else {
+                null
+            }
         } catch (_: IllegalArgumentException) {
             null
         }

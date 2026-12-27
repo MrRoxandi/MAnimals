@@ -73,6 +73,15 @@ public data class NeedSpec(
  */
 @Suppress("TooManyFunctions")
 public interface AnimalControl {
+    /** Current effective policy by ID on the animal thread. Null for frozen or unavailable bodies. */
+    public fun profile(animal: Animal): AnimalProfile? = animal.profile
+
+    /** Recheck this before performing a module action, including from event callbacks. */
+    public fun allows(
+        animal: Animal,
+        capability: String,
+    ): Boolean = profile(animal)?.allows(capability) == true
+
     /** The loaded body of [animal]. Use it only on the owning entity thread. */
     public fun body(animal: Animal): Mob? = null
 
@@ -115,6 +124,19 @@ public interface AnimalControl {
         value: T,
     ): Boolean = false
 
+    /**
+     * Replaces an existing section before running [deliver] synchronously on the owning thread.
+     * Return true from [deliver] once the effect succeeds. An explicit false restores the old section
+     * if the same animal remains loaded and no listener replaced the reservation, even after revocation.
+     * Unsupported controls return false without running [deliver].
+     */
+    public fun <T : Any> reserveData(
+        animal: Animal,
+        codec: ModuleDataCodec<T>,
+        value: T,
+        deliver: () -> Boolean,
+    ): Boolean = false
+
     /** The satisfaction of each need of [animal] in 0…100, as it was last stored; empty before a needs module ran. */
     public fun needs(animal: Animal): Map<NamespacedId, Double>
 
@@ -151,6 +173,30 @@ public interface AnimalControl {
         event: String,
         args: Map<String, Any> = emptyMap(),
     )
+
+    /** Whether the current behavior can receive this command. Does not evaluate guards or player access. */
+    public fun handlesPetCommand(
+        animal: Animal,
+        name: String,
+    ): Boolean = false
+
+    /**
+     * For pet providers after authorization. Check the handler again and queue one event.
+     * [valid] rechecks access on the animal's thread before dispatch. Players should use [Pet.submit].
+     */
+    public fun enqueuePetCommand(
+        animal: Animal,
+        name: String,
+        valid: () -> Boolean,
+    ): PetCommandResult = PetCommandResult.Rejected(PetCommandFailure.UNAVAILABLE)
+
+    /** As [enqueuePetCommand], retaining the authorizing player ID for command observations. */
+    public fun enqueuePetCommandFrom(
+        animal: Animal,
+        name: String,
+        player: java.util.UUID,
+        valid: () -> Boolean,
+    ): PetCommandResult = enqueuePetCommand(animal, name, valid)
 
     /** Hurts [animal] by [amount] health points; [cause] is the reason, such as `starvation` (R-NEED-03). */
     public fun damage(

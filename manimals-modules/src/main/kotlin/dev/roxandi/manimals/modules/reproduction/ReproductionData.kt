@@ -47,6 +47,7 @@ internal data class FertileEgg(
     val dam: UUID,
     val inherited: Offspring,
     val incubation: Incubation = Incubation(),
+    val profile: String = "legacy",
 )
 
 internal object ReproductionData : ModuleDataCodec<BreedingState> {
@@ -118,6 +119,7 @@ internal fun PersistentDataContainer.egg(): FertileEgg? =
             data.uuid("dam"),
             data.offspring(),
             Incubation(data.time("progress").coerceAtLeast(0), data.time("cold").coerceAtLeast(0)),
+            data.get(key("profile"), PersistentDataType.STRING) ?: "legacy",
         )
     }
 
@@ -127,6 +129,7 @@ internal fun PersistentDataContainer.writeEgg(egg: FertileEgg) {
         text("id", egg.id.toString())
         text("species", egg.species.value)
         text("breeding_species", egg.breedingSpecies.value)
+        if (egg.profile != "legacy") text("profile", egg.profile)
         text("sire", egg.sire.toString())
         text("dam", egg.dam.toString())
         time("progress", egg.incubation.progress)

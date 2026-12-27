@@ -38,6 +38,8 @@ internal fun ownershipRules(
                 ) * MINUTE
             ).toLong().coerceAtLeast(1),
         whistleTrust = number("whistle", "trust", d.whistleTrust, 100.0),
+        whistleRange = number("whistle", "range", d.whistleRange),
+        whistleCooldown = number("whistle", "cooldown_ticks", d.whistleCooldown.toDouble()).toLong(),
         nameLength = number("limits", "name_length", d.nameLength.toDouble(), 64.0).toInt().coerceAtLeast(1),
     )
 }

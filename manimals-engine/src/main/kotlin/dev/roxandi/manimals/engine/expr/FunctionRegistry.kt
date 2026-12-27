@@ -99,6 +99,9 @@ class FunctionRegistry(
     /** Every registered word, for the pre-check of the plugins it needs. */
     internal fun all(): List<FunctionSignature> = functions.values.toList()
 
+    /** Registered expression signatures for the DSL reference. */
+    fun signatures(): List<FunctionSignature> = all()
+
     internal val words: Set<String> get() = functions.keys
 
     internal fun vocabularyOf(kind: String): Set<String>? = vocabularies[kind]

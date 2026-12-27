@@ -57,7 +57,7 @@ internal class FertileEggs(
     private val items: ItemProviders,
     private val nextTick: (Entity, Long, () -> Unit) -> Unit,
     private val nearbyEntities: (Location, Double) -> Collection<Entity>,
-    private val birth: (NamespacedId, Parents, Location, Offspring, Imprint?) -> Boolean,
+    private val birth: (NamespacedId, Parents, Location, Offspring, Imprint?, String) -> Boolean,
 ) : EggProtection() {
     private val eggs = ConcurrentHashMap<UUID, Any>()
 
@@ -123,6 +123,8 @@ internal class FertileEggs(
     ): Boolean {
         val stack = item.itemStack
         val egg = data(stack) ?: return false
+        val policy = services.profiles()
+        if (policy != null && policy.resolve(egg.profile, egg.species)?.allows("reproduction") != true) return true
         val config =
             services
                 .species()
@@ -147,6 +149,7 @@ internal class FertileEggs(
                     where,
                     egg.inherited,
                     imprint(where, egg.species, config),
+                    egg.profile,
                 )
             -> item.remove()
 

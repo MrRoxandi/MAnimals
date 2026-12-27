@@ -16,11 +16,11 @@ internal data class PetRules(
         ),
 )
 
-/** The commands that an animal with [trust] obeys, in the order of [PetCommands.ALL]. */
+/** Global commands in configuration order, followed by any profile-only commands. */
 internal fun available(
     rules: PetRules,
     trust: Double,
-): Set<String> = PetCommands.ALL.filterTo(linkedSetOf()) { allowed(rules, it, trust) }
+): Set<String> = rules.thresholds.keys.filterTo(linkedSetOf()) { allowed(rules, it, trust) }
 
 /** Whether [name] is a command and [trust] reaches its threshold. */
 internal fun allowed(

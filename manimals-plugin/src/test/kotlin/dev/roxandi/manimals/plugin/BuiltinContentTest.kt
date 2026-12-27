@@ -1,7 +1,10 @@
 package dev.roxandi.manimals.plugin
 
 import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.api.PopulationReason
+import dev.roxandi.manimals.core.command.MaCommands
 import dev.roxandi.manimals.core.content.CoreSnapshot
+import dev.roxandi.manimals.core.i18n.Localization
 import dev.roxandi.manimals.engine.behavior.BehaviorEvent
 import dev.roxandi.manimals.engine.config.ListNode
 import dev.roxandi.manimals.engine.config.MapNode
@@ -16,6 +19,7 @@ import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.mockbukkit.mockbukkit.MockBukkit
 import java.io.File
+import java.util.jar.JarFile
 
 internal fun installExamples(folder: File) {
     val species = folder.resolve("species").apply { mkdirs() }
@@ -26,6 +30,113 @@ internal fun installExamples(folder: File) {
 
 /** The content that ships in the jar: it loads without a diagnostic, and its species behave as the scenarios say. */
 class BuiltinContentTest {
+    @Test
+    @Tag("validateContent")
+    fun `validation identifies missing translations in partial server replacements without editing them`() {
+        MockBukkit.mock()
+        try {
+            val plugin = MockBukkit.load(MAnimalsPlugin::class.java)
+            val commands = MaCommands(plugin.core, plugin.server)
+            val languages = plugin.dataFolder.resolve("lang").apply { mkdirs() }
+            val custom = "# keep my changes\ncommand: {denied: Custom denial}\n"
+            val overrides = listOf("en.yml", "ru.yml").map { languages.resolve(it).apply { writeText(custom) } }
+            val revision = plugin.core.revision
+            val lines = commands.handle(plugin.server.consoleSender, "validate")
+            for (file in overrides) {
+                val prefix = "lang/${file.name}: missing keys: "
+                val missing = lines.filter { it.startsWith(prefix) }.flatMap { it.removePrefix(prefix).split(", ") }
+                val defaults = plugin.core.localization.keys(file.nameWithoutExtension)
+                assertEquals(defaults - "command.denied", missing.toSet())
+                assertTrue("pets.empty" in missing)
+                assertTrue(lines.any { "content/lang/${file.name}" in it && "merge" in it })
+                assertEquals(custom, file.readText())
+            }
+            assertEquals(revision, plugin.core.revision)
+            val published = checkNotNull(plugin.core.reload().snapshot)
+            val texts = Localization.of(published.files)
+            assertEquals(setOf("command.denied"), texts.keys("en"))
+            assertEquals(texts.keys("en"), texts.keys("ru"))
+            assertEquals(texts.keys("en"), plugin.core.localization.keys("en"))
+            val migrated = custom.replace("command:", "config-version: 1\ncommand:")
+            overrides.forEach { assertEquals(migrated, it.readText()) }
+            val active = commands.handle(plugin.server.consoleSender, "validate")
+            for (file in overrides) {
+                assertTrue(active.any { "lang/${file.name}: missing keys" in it && "pets.empty" in it })
+                assertTrue(active.any { "content/lang/${file.name}" in it && "merge" in it })
+                assertEquals(migrated, file.readText())
+            }
+        } finally {
+            MockBukkit.unmock()
+        }
+    }
+
+    @Test
+    @Tag("validateContent")
+    fun `production languages load alongside the jar content and translate every population reason`() {
+        withContent(includeExamples = false) { snapshot ->
+            val languages = Localization.of(snapshot.files)
+            assertEquals(setOf("en", "ru"), languages.ids)
+            assertEquals(languages.keys("en"), languages.keys("ru"))
+            PopulationReason.entries.forEach {
+                assertTrue("command.population.${it.name}" in languages.keys("en"), it.name)
+            }
+            JarFile(System.getProperty("plugin.jar")).use { jar ->
+                val paths =
+                    jar
+                        .entries()
+                        .asSequence()
+                        .map { it.name }
+                        .filter { it.startsWith("content/") && it.endsWith(".yml") && it != "content/curves.yml" }
+                        .map { it.removePrefix("content/").removeSuffix(".yml") }
+                        .toSet()
+                assertEquals(paths, snapshot.files.keys)
+                val manifest = jar.getInputStream(jar.getJarEntry("paper-plugin.yml")).bufferedReader().readText()
+                for (sub in listOf("doctor", "profile", "population", "explain")) {
+                    assertTrue("      manimals.admin.$sub: true" in manifest)
+                    assertTrue("\n  manimals.admin.$sub:" in manifest)
+                }
+            }
+        }
+    }
+
+    @Test
+    @Tag("validateContent")
+    fun `starter reacts to affection and play and pigeons share alarm then return to their roost`() {
+        withContent(includeExamples = false) { snapshot ->
+            val world = SimWorld(seed = 5)
+            val cat = world.add("cat", behavior(snapshot, "cat"), animalValues())
+            val pigeon = world.add("bird", behavior(snapshot, "pigeon"), animalValues())
+
+            fun fire(
+                id: String,
+                event: String,
+                name: String,
+            ) = world.tick(mapOf(id to listOf(BehaviorEvent(event, mapOf("name" to name)))))
+            fire("cat", "command", "pet")
+            assertEquals("activity/purr", cat.runtime.activePath("activity"))
+            fire("cat", "command", "play")
+            assertEquals("activity/play", cat.runtime.activePath("activity"))
+            world.tick(mapOf("bird" to listOf(BehaviorEvent("player_near", mapOf("r" to 3.0)))))
+            assertEquals("activity/alarm", pigeon.runtime.activePath("activity"))
+            val profile = checkNotNull(snapshot.species.getValue(NamespacedId.of("pigeon")).profile)
+            assertEquals("alert", profile.roles["ground.alert"])
+            assertEquals("blink", profile.layers["blink"]?.clip)
+            val markers = profile.markers
+            assertEquals(6, markers.getValue("peck").single().tick)
+            assertEquals(4, markers.getValue("launch").single().tick)
+            world.ticks(2)
+            assertEquals("activity/alarm", pigeon.runtime.activePath("activity"))
+            world.ticks(2)
+            assertEquals("activity/launch", pigeon.runtime.activePath("activity"))
+            fire("bird", "marker", "liftoff")
+            assertEquals("activity/flee", pigeon.runtime.activePath("activity"))
+            world.ticks(61)
+            assertEquals("activity/return", pigeon.runtime.activePath("activity"))
+            fire("bird", "signal", "depart")
+            assertEquals("activity/launch", pigeon.runtime.activePath("activity"))
+        }
+    }
+
     @Test
     @Tag("R-RIDE-09")
     fun `S-12 panic checks the rider once and a dismount ends the ride`() {
@@ -121,6 +232,52 @@ class BuiltinContentTest {
                 plugin.core.reload()
             }
             body(plugin.core.snapshot() ?: error("the content did not load"))
+        } finally {
+            MockBukkit.unmock()
+        }
+    }
+
+    @Test
+    @Tag("validateContent")
+    fun `the optional square compiles with the shipped pigeon and stays opt in`() {
+        MockBukkit.mock()
+        try {
+            val plugin = MockBukkit.load(MAnimalsPlugin::class.java)
+            val populations = plugin.core.populations()
+            assertTrue(populations.list().isEmpty())
+            val examples = Fixtures.all()
+            for (file in listOf("profiles/ambient.yml", "populations/city_square.yml")) {
+                val destination = plugin.dataFolder.resolve(file)
+                destination.parentFile.mkdirs()
+                destination.writeText(examples.getValue("optional/$file"))
+            }
+            val report = plugin.core.reload()
+            assertTrue(!report.failed, report.diagnostics.toString())
+            val square = populations.list().single()
+            assertEquals("manimals:pigeon", square.species)
+            assertEquals(12, square.target)
+            assertEquals(18, square.maximum)
+            assertEquals(80, square.worldMaximum)
+            assertEquals(80, square.worldModelMaximum)
+            val sender = plugin.server.consoleSender
+            val commands = MaCommands(plugin.core, plugin.server)
+            val revision = plugin.core.revision
+            val before = populations.metrics()
+            val validation = commands.handle(sender, "validate --profile companion")
+            assertTrue(validation.any { "manimals:cat" in it && "follow" in it && "unhandled=[]" in it })
+            assertTrue(validation.any { "manimals:pigeon" in it && "unhandled=[follow" in it })
+            assertTrue(validation.any { "model_readiness" in it && "pigeon_rock" in it && "BACKEND_UNAVAILABLE" in it })
+            assertEquals(listOf("city_square"), commands.suggest(sender, "population preview cit"))
+            assertTrue(commands.handle(sender, "population list").any { "city_square" in it })
+            assertTrue(commands.handle(sender, "population inspect city_square").any { "12" in it && "18" in it })
+            val lines = commands.handle(sender, "population preview city_square")
+            assertTrue(lines.any { "NO_WORLD" in it && "world" in it }, lines.toString())
+            assertTrue(lines.any { "BACKEND_UNAVAILABLE" in it }, lines.toString())
+            assertTrue(commands.handle(sender, "population preview nowhere").any { "UNKNOWN_AREA" in it })
+            assertEquals(revision, plugin.core.revision)
+            assertEquals(before.pending, populations.metrics().pending)
+            assertEquals(before.admitted, populations.metrics().admitted)
+            assertEquals(0, populations.inspect("city_square")?.reserved)
         } finally {
             MockBukkit.unmock()
         }

@@ -1,21 +1,39 @@
 package dev.roxandi.manimals.modules.rp
 
+import dev.roxandi.manimals.api.AnimalInteractionEvent
+import dev.roxandi.manimals.api.AnimalProfile
+import dev.roxandi.manimals.api.ContentSnapshot
+import dev.roxandi.manimals.api.InteractionDefinition
 import dev.roxandi.manimals.api.Lod
+import dev.roxandi.manimals.api.OwnedAnimal
+import dev.roxandi.manimals.api.OwnerRead
+import dev.roxandi.manimals.api.OwnerRecord
+import dev.roxandi.manimals.api.OwnerStatus
 import dev.roxandi.manimals.api.SimulationTurn
+import dev.roxandi.manimals.api.providers.ItemRef
 import dev.roxandi.manimals.api.providers.ModelTransform
+import dev.roxandi.manimals.api.providers.ProtectionProvider
 import dev.roxandi.manimals.api.providers.Vec3
+import dev.roxandi.manimals.core.registry.CoreRegistries
 import dev.roxandi.manimals.core.scheduler.nearbyEntities
 import dev.roxandi.manimals.modules.rp.domain.Memories
 import dev.roxandi.manimals.modules.shared.MODEL
 import dev.roxandi.manimals.modules.shared.ModuleRig
+import dev.roxandi.manimals.modules.shared.RegionPolicy
+import dev.roxandi.manimals.modules.shared.Reservation
 import dev.roxandi.quill.core.MapNode
 import dev.roxandi.quill.core.YamlLoader
 import org.bukkit.Location
 import org.bukkit.Material
 import org.bukkit.NamespacedKey
+import org.bukkit.entity.Player
+import org.bukkit.event.EventHandler
+import org.bukkit.event.Listener
 import org.bukkit.event.entity.EntityDamageByEntityEvent
 import org.bukkit.event.entity.EntityDamageEvent
 import org.bukkit.event.player.PlayerInteractAtEntityEvent
+import org.bukkit.event.player.PlayerInteractEntityEvent
+import org.bukkit.inventory.EquipmentSlot
 import org.bukkit.inventory.ItemStack
 import org.bukkit.persistence.PersistentDataType
 import org.bukkit.util.Vector
@@ -32,6 +50,7 @@ import org.junit.jupiter.api.io.TempDir
 import org.mockbukkit.mockbukkit.MockBukkit
 import org.mockbukkit.mockbukkit.entity.HorseMock
 import java.nio.file.Path
+import java.util.UUID
 import kotlin.io.path.writeText
 
 class MemoryModuleTest {
@@ -133,6 +152,162 @@ class MemoryModuleTest {
     }
 }
 
+class RoutedInteractionTest {
+    private var revision = 1L
+    private val reservation = Reservation(false)
+    private val rig =
+        object : ModuleRig() {
+            override fun companions() = reservation
+
+            override fun ownedState(player: UUID): OwnerRead {
+                val entry = OwnedAnimal(pony.id, player, pony.species, null, world.uid, 0.0, 100.0, 0.0, 0)
+                return OwnerRead.Ready(listOf(OwnerRecord(entry, OwnerStatus.ACTIVE, revision)))
+            }
+        }
+    private val plugin = MockBukkit.createMockPlugin("Test")
+    private val memory = MemoryModule(rig, plugin)
+    private val player = rig.server.addPlayer()
+    private val pony = rig.pony
+    private val body = checkNotNull(rig.server.getEntity(pony.id)) as HorseMock
+    private val actions = InteractionModule(rig, plugin, ::nearbyEntities, feed = { _, _ -> true }) { memory }
+    private val profile = AnimalProfile("town", setOf("rp-memory", "rp-interactions", "feeding", "ownership"))
+    private val snapshot =
+        object : ContentSnapshot {
+            override val revision = 1L
+            override val interactions =
+                listOf(
+                    InteractionDefinition(
+                        "town",
+                        "click",
+                        ItemRef("minecraft", "brush"),
+                        "pet",
+                        "town.pet",
+                        null,
+                        2,
+                        "pet",
+                    ),
+                    InteractionDefinition(
+                        "town",
+                        "sneak",
+                        ItemRef("minecraft", "brush"),
+                        "feed",
+                        null,
+                        null,
+                        null,
+                        "feed",
+                    ),
+                )
+        }
+
+    init {
+        body.location = Location(rig.world, 1.0, 100.0, 1.0)
+        player.teleport(body.location)
+        rig.bodyOf = body
+        rig.skinOwner = player.uniqueId
+        pony.profile = profile
+        player.inventory.setItemInMainHand(ItemStack(Material.BRUSH))
+        actions.onLoad(CoreRegistries())
+        actions.onEnable(snapshot)
+    }
+
+    @AfterEach
+    fun stop() = MockBukkit.unmock()
+
+    private fun click() = assertFalse(PlayerInteractEntityEvent(player, body).callEvent())
+
+    @Test
+    fun `explicit gestures share the cooldown and replace material gestures only on the matching profile`() {
+        click()
+        assertEquals("rp.denied", player.nextMessage())
+        player.addAttachment(plugin, "town.pet", true)
+        actions.clicked(PlayerInteractAtEntityEvent(player, body, Vector()))
+        assertTrue(rig.emitted.isEmpty())
+        click()
+        assertEquals("pet", player.nextMessage())
+        assertEquals(listOf("rp", "petted"), rig.emitted)
+        player.isSneaking = true
+        pony.livedTicks++
+        click()
+        assertEquals("rp.unavailable", player.nextMessage())
+        pony.livedTicks++
+        click()
+        assertEquals("feed", player.nextMessage())
+        assertEquals(listOf("rp", "petted", "rp"), rig.emitted)
+        assertEquals(0.1, memory.attitude(pony, player.uniqueId))
+        assertFalse(actions.onInteract(pony, player, ItemStack(Material.FEATHER)))
+        pony.profile = AnimalProfile("quiet")
+        assertTrue(PlayerInteractEntityEvent(player, body).callEvent())
+        pony.profile = AnimalProfile("worker", setOf("rp-interactions", "rp-memory"))
+        assertFalse(actions.onInteract(pony, player, ItemStack(Material.IRON_NUGGET)))
+        assertTrue(actions.onInteract(pony, player, ItemStack(Material.FEATHER)))
+        pony.profile = AnimalProfile.LEGACY
+        assertTrue(actions.onInteract(pony, player, ItemStack(Material.IRON_NUGGET)))
+        actions.onDisable()
+        assertTrue(PlayerInteractEntityEvent(player, body).callEvent())
+    }
+
+    @Test
+    fun `veto listeners may change rights region actor binding and lifecycle revision`() {
+        val access = player.addAttachment(plugin)
+        access.setPermission("town.pet", true)
+        var veto: (AnimalInteractionEvent) -> Unit = { it.isCancelled = true }
+        rig.server.pluginManager.registerEvents(
+            object : Listener {
+                @EventHandler
+                fun before(event: AnimalInteractionEvent) = veto(event)
+            },
+            plugin,
+        )
+        click()
+        veto = { revision++ }
+        click()
+        veto = { reservation.pending = true }
+        click()
+        reservation.pending = false
+        veto = { rig.policy = RegionPolicy { _, _, _ -> false } }
+        click()
+        rig.policy = RegionPolicy { _, _, _ -> true }
+        var allowed = true
+        rig.guard =
+            object : ProtectionProvider {
+                override val id = pony.species
+
+                override fun regions(location: Location) = emptySet<String>()
+
+                override fun allowed(
+                    flag: String,
+                    location: Location,
+                    player: Player?,
+                ) = allowed
+            }
+        veto = { allowed = false }
+        click()
+        allowed = true
+        veto = { rig.skinOwner = null }
+        click()
+        rig.skinOwner = player.uniqueId
+        veto = { player.teleport(body.location.add(1.0, 0.0, 0.0)) }
+        click()
+        veto = { rig.bodyOf = null }
+        click()
+        rig.bodyOf = body
+        veto = { player.inventory.setItemInMainHand(ItemStack(Material.BRUSH, 2)) }
+        click()
+        veto = { access.setPermission("town.pet", false) }
+        click()
+        access.setPermission("town.pet", true)
+        veto = { player.isSneaking = true }
+        click()
+        player.isSneaking = false
+        veto = { pony.profile = AnimalProfile("town", profile.capabilities) }
+        click()
+        assertTrue(rig.emitted.isEmpty())
+        veto = {}
+        click()
+        assertEquals(listOf("rp", "petted"), rig.emitted)
+    }
+}
+
 class InteractionModuleTest {
     private val rig = ModuleRig()
     private val plugin = MockBukkit.createMockPlugin("Test")
@@ -142,6 +317,139 @@ class InteractionModuleTest {
 
     @AfterEach
     fun stop() = MockBukkit.unmock()
+
+    @Test
+    fun `only one matching main hand hit can apply a zone route and it must retain access`() {
+        val body = checkNotNull(rig.server.getEntity(animal.id)) as HorseMock
+        body.location = Location(rig.world, 1.0, 100.0, 1.0)
+        player.teleport(body.location)
+        rig.bodyOf = body
+        val brush = ItemRef("clinic", "soft_brush")
+        val router = RoutedClicks(rig) { stack -> brush.takeIf { stack.type == Material.BRUSH } }
+        val route = InteractionDefinition("town", "click", brush, "brush", null, "neck", 1, "rp.brush")
+        router.definitions = listOf(route)
+        var zone = "neck"
+        var applied = 0
+
+        fun dispatch(event: PlayerInteractEntityEvent) =
+            router.dispatch(event, { _, _ -> zone }) { _, _, _, _, action ->
+                assertEquals(route, action)
+                applied++
+                true
+            }
+
+        fun hit() = PlayerInteractAtEntityEvent(player, body, Vector())
+        assertFalse(dispatch(hit()))
+        animal.profile = AnimalProfile("town", setOf("rp-memory", "rp-interactions"))
+        assertFalse(dispatch(hit()))
+        player.inventory.setItemInMainHand(ItemStack(Material.BRUSH))
+        assertFalse(dispatch(PlayerInteractEntityEvent(player, body, EquipmentSlot.OFF_HAND)))
+        player.isSneaking = true
+        assertFalse(dispatch(hit()))
+        player.isSneaking = false
+        var revoke = true
+        rig.server.pluginManager.registerEvents(
+            object : Listener {
+                @EventHandler
+                fun before(event: AnimalInteractionEvent) {
+                    if (event.definition === route) {
+                        assertTrue(dispatch(hit()))
+                        rig.mayManage = !revoke
+                    }
+                }
+            },
+            plugin,
+        )
+        assertTrue(dispatch(hit()))
+        assertEquals("rp.denied", player.nextMessage())
+        assertEquals(0, applied)
+        rig.mayManage = true
+        revoke = false
+        assertTrue(dispatch(hit()))
+        val paired = PlayerInteractEntityEvent(player, body)
+        assertTrue(dispatch(paired))
+        assertTrue(paired.isCancelled)
+        assertEquals(1, applied)
+        assertNull(player.nextMessage())
+        zone = "back"
+        assertTrue(dispatch(hit()))
+        assertEquals("rp.zone", player.nextMessage())
+        assertTrue(dispatch(PlayerInteractEntityEvent(player, body)))
+        assertNull(player.nextMessage())
+        assertEquals(1, applied)
+    }
+
+    @Test
+    fun `default companion lead respects profile entry and reevaluates management after vetoes`() {
+        var leashed = false
+        val body =
+            object : HorseMock(rig.server, animal.id) {
+                override fun isLeashed() = leashed
+
+                override fun setLeashHolder(holder: org.bukkit.entity.Entity?): Boolean {
+                    leashed = holder != null
+                    return true
+                }
+            }
+        body.location = Location(rig.world, 1.0, 100.0, 1.0)
+        player.teleport(body.location)
+        rig.bodyOf = body
+        animal.profile = AnimalProfile("companion", setOf("rp-memory", "rp-interactions"))
+        player.isSneaking = true
+        player.inventory.setItemInMainHand(ItemStack(Material.LEAD, 2))
+        val actions = InteractionModule(rig, plugin, ::nearbyEntities) { memory }
+        val lead = player.inventory.itemInMainHand
+        rig.policy = RegionPolicy { _, _, _ -> false }
+        assertTrue(actions.onInteract(animal, player, lead))
+        assertFalse(leashed)
+        rig.policy =
+            RegionPolicy { _, _, _ ->
+                rig.mayManage = false
+                true
+            }
+        assertTrue(actions.onInteract(animal, player, lead))
+        assertFalse(leashed)
+        assertEquals(2, lead.amount)
+        assertTrue(rig.emitted.isEmpty())
+        rig.mayManage = true
+        rig.policy = RegionPolicy { _, _, _ -> true }
+        assertTrue(actions.onInteract(animal, player, lead))
+        assertTrue(leashed)
+        assertEquals(1, lead.amount)
+    }
+
+    @Test
+    fun `default model hits respect protection while legacy tools retain their behavior`() {
+        val body = checkNotNull(rig.server.getEntity(animal.id)) as HorseMock
+        body.location = Location(rig.world, 1.0, 100.0, 1.0)
+        player.teleport(body.location)
+        rig.bodyOf = body
+        rig.backend.bones[MODEL] = setOf("hit#head")
+        rig.backend.transforms["hit#head"] = ModelTransform(offset = Vec3(1.0, 101.0, 1.0))
+        rig.guard =
+            object : ProtectionProvider {
+                override val id = animal.species
+
+                override fun regions(location: Location) = emptySet<String>()
+
+                override fun allowed(
+                    flag: String,
+                    location: Location,
+                    player: Player?,
+                ) = false
+            }
+        val actions = InteractionModule(rig, plugin, ::nearbyEntities) { memory }
+        player.isSneaking = true
+        player.inventory.setItemInMainHand(ItemStack(Material.BRUSH))
+        animal.profile = AnimalProfile("companion", setOf("rp-memory", "rp-interactions"))
+        val hit = PlayerInteractAtEntityEvent(player, body, Vector(0, 1, 0))
+        actions.clicked(hit)
+        assertTrue(hit.isCancelled)
+        assertTrue(rig.emitted.isEmpty())
+        animal.profile = AnimalProfile.LEGACY
+        actions.clicked(PlayerInteractAtEntityEvent(player, body, Vector(0, 1, 0)))
+        assertEquals(listOf("rp", "brushed"), rig.emitted)
+    }
 
     @Test
     fun `missing dependencies and failed pickup leave the cooldown available`() {

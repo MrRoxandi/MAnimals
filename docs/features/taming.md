@@ -16,6 +16,20 @@ taming: [feeding, breaking]
 | `capture` | For addons and items: `Taming.capture` with a tool chance. The chance is `base × (1 − health share)`. |
 | `purchase` | For shops: after taking the money, call `Taming.tame(animal, player, "purchase")`. |
 
+## Breaking in a wild animal
+
+One player must complete all the holds. If another player starts, their first hold replaces the previous
+player's progress. A gap longer than `taming.breaking.window`, quitting, or trying to hold with an item in
+your main hand ends your sequence. This includes feeding the animal any food it accepts, even if it is
+not a favourite. Breaking uses no items or inventory space.
+
+The final hold fires `AnimalTameEvent`. If a listener cancels it, the animal stays wild and nobody can start
+another sequence for one window (five seconds by default, at least one tick). Clicking during that time does not extend the wait.
+Purchases use their own taming method and do not depend on holds.
+
+Progress and retry timers are temporary. Reloading the configuration or restarting clears them. On upgrade,
+unfinished holds saved without a player are discarded; existing owners and trust are preserved.
+
 ## Trust
 
 A tamed animal has trust from 0 to 100. It grows when the owner offers the favourite food (once per

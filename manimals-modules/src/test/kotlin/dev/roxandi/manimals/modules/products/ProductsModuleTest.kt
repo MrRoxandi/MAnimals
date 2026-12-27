@@ -3,6 +3,7 @@ package dev.roxandi.manimals.modules.products
 import dev.roxandi.manimals.api.AgingSpec
 import dev.roxandi.manimals.api.Animal
 import dev.roxandi.manimals.api.AnimalControl
+import dev.roxandi.manimals.api.AnimalProfile
 import dev.roxandi.manimals.api.Animals
 import dev.roxandi.manimals.api.BodySpec
 import dev.roxandi.manimals.api.CardSettings
@@ -10,6 +11,7 @@ import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.GeneSpec
 import dev.roxandi.manimals.api.Lod
 import dev.roxandi.manimals.api.MAnimals
+import dev.roxandi.manimals.api.ModuleDataCodec
 import dev.roxandi.manimals.api.Modules
 import dev.roxandi.manimals.api.MovementClass
 import dev.roxandi.manimals.api.NamespacedId
@@ -77,6 +79,7 @@ private class Content(
 }
 
 private class Chicken(
+    override var profile: AnimalProfile = AnimalProfile.LEGACY,
     override val id: UUID = UUID.randomUUID(),
     override var stage: String? = null,
     override val geneNumbers: Map<String, Double> = mapOf("yield" to 1.5),
@@ -85,6 +88,27 @@ private class Chicken(
 }
 
 private class Control : AnimalControl {
+    val saved = mutableMapOf<UUID, Any>()
+    var readable = true
+
+    @Suppress("UNCHECKED_CAST")
+    override fun <T : Any> readData(
+        animal: Animal,
+        codec: ModuleDataCodec<T>,
+    ): T? {
+        require(readable)
+        return saved[animal.id] as T?
+    }
+
+    override fun <T : Any> writeData(
+        animal: Animal,
+        codec: ModuleDataCodec<T>,
+        value: T,
+    ): Boolean {
+        saved[animal.id] = value
+        return true
+    }
+
     var needs: Map<NamespacedId, Double> = emptyMap()
     val events = mutableListOf<Map<String, Any>>()
     val produced = mutableListOf<Pair<ProductSpec, Map<String, String>>>()
@@ -289,12 +313,43 @@ class ProductsModuleTest {
 
         module.onSimulate(turn(kept, DAY_TICKS / 2))
         module.onSimulate(turn(dead, DAY_TICKS / 2))
+        module.onCheckpoint(kept)
+        module.onDematerialize(kept)
+        assertEquals(setOf(kept.id), control.saved.keys)
         module.onForget(dead)
-        module.onSimulate(turn(kept, DAY_TICKS / 2))
+        module(control, EGG).onSimulate(turn(kept, DAY_TICKS / 2))
         module.onSimulate(turn(dead, DAY_TICKS / 2))
 
         // The timer of the dead hen started again from nothing, the other one finished its day.
         assertEquals(1, control.events.size)
+    }
+
+    @Test
+    fun `unknown saved progress cannot reset a cooldown or be overwritten on unload`() {
+        val control = Control().apply { readable = false }
+        val cow = Chicken()
+        val module = module(control, MILK)
+        assertNull(module.act(cow, MILK))
+        module.onSimulate(turn(cow, 80))
+        module.onCheckpoint(cow)
+        module.onDematerialize(cow)
+        assertTrue(control.saved.isEmpty())
+    }
+
+    @Test
+    fun `unloading during milking cooldown keeps only the remaining time`() {
+        val control = Control().apply { needs = needs(100.0) }
+        val cow = Chicken()
+        val module = module(control, MILK)
+        assertEquals(5, module.act(cow, MILK))
+        module.onSimulate(turn(cow, 80))
+        module.onCheckpoint(cow)
+        module.onDematerialize(cow)
+        val restored = module(control, MILK)
+        restored.onSimulate(turn(cow, 19))
+        assertNull(restored.act(cow, MILK))
+        restored.onSimulate(turn(cow, 1))
+        assertEquals(5, restored.act(cow, MILK))
     }
 
     @Test
@@ -321,6 +376,15 @@ class ProductsModuleTest {
         assertEquals(5, module.act(cow, MILK))
         module.onSimulate(turn(cow, 50))
         assertEquals(5, module.act(cow, MILK.copy(cooldown = 50)))
+    }
+
+    @Test
+    fun `a disabled action cannot spend the cooldown of a dormant product`() {
+        val cow = Chicken(profile = AnimalProfile("ambient"))
+        val module = module(Control().apply { needs = needs(100.0) }, MILK)
+        assertNull(module.act(cow, MILK))
+        cow.profile = AnimalProfile.LEGACY
+        assertEquals(5, module.act(cow, MILK))
     }
 
     @Test

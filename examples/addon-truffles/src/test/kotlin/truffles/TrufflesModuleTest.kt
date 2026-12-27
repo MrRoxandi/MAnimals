@@ -1,9 +1,13 @@
 package truffles
 
 import dev.roxandi.manimals.api.Animal
+import dev.roxandi.manimals.api.AnimalModule
+import dev.roxandi.manimals.api.AnimalProfile
+import dev.roxandi.manimals.api.AnimalProfileChanged
 import dev.roxandi.manimals.api.BehaviorStateType
 import dev.roxandi.manimals.api.BehaviorStatus
 import dev.roxandi.manimals.api.ControllerResolveEvent
+import dev.roxandi.manimals.api.ModuleRegistration
 import dev.roxandi.manimals.api.MovementController
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.Registries
@@ -16,12 +20,52 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
+import org.bukkit.Material
+import org.bukkit.entity.Mob
 import org.bukkit.entity.Player
 import org.bukkit.plugin.Plugin
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
+import java.util.UUID
 
 class TrufflesModuleTest {
+    @Test
+    fun `standalone entry skips missing riding and checks habitat and optional trait`() {
+        val addon = mockk<TrufflesPlugin>(relaxed = true)
+        val registration = mockk<ModuleRegistration>(relaxed = true)
+        every { addon.registerModules(any()) } answers { callOriginal() }
+        every { registration.hasBuiltin("manimals:riding") } returns false
+        addon.registerModules(registration)
+        verify(exactly = 0) { registration.register(any()) }
+        val slot = slot<AnimalModule>()
+        every { registration.hasBuiltin("manimals:riding") } returns true
+        every { registration.register(capture(slot)) } returns Unit
+        addon.registerModules(registration)
+        val truffles = slot.captured as TrufflesModule
+        val body = mockk<Mob>()
+        val animal = mockk<Animal>()
+        every { animal.traits } returns emptySet()
+        every {
+            body.location.block
+                .getRelative(0, -1, 0)
+                .type
+        } returns Material.PODZOL
+        val state = truffles.create(mapOf("trait" to "sniffer"))
+        assertEquals(BehaviorStatus.FAILED, state.onTick(animal, body))
+        every { animal.traits } returns setOf("sniffer")
+        assertEquals(BehaviorStatus.DONE, state.onTick(animal, body))
+        every {
+            body.location.block
+                .getRelative(0, -1, 0)
+                .type
+        } returns Material.STONE
+        assertEquals(BehaviorStatus.FAILED, state.onTick(animal, body))
+        val before = AnimalProfile("quiet")
+        val after = AnimalProfile("forest", setOf("truffles:hunting"))
+        truffles.changed(AnimalProfileChanged(UUID(1, 1), before, after))
+        verify { addon.logger.fine(any<String>()) }
+    }
+
     private val riding = mockk<Riding>()
     private val plugin = mockk<Plugin>(relaxed = true)
     private val module = TrufflesModule(riding, plugin) { animal, _ -> "sniffer" in animal.traits }
@@ -47,6 +91,7 @@ class TrufflesModuleTest {
         val animal = mockk<Animal>()
         val rider = mockk<Player>()
         every { animal.traits } returns setOf("war_flight")
+        every { animal.profile } returns AnimalProfile.LEGACY
 
         fun resolve(
             situation: String,
@@ -55,6 +100,9 @@ class TrufflesModuleTest {
         ) = ControllerResolveEvent(animal, player, situation, prior).also(module::resolve).controller
 
         assertEquals("flying", resolve("air"))
+        every { animal.profile } returns AnimalProfile("quiet")
+        assertEquals(null, resolve("air"))
+        every { animal.profile } returns AnimalProfile.LEGACY
         assertEquals("hover", resolve("air", prior = "hover"))
         assertEquals(null, resolve("ground"))
         assertEquals(null, resolve("air", null))

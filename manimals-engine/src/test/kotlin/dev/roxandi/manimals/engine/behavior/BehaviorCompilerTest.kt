@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.assertTimeoutPreemptively
 import java.time.Duration
 
@@ -48,6 +49,35 @@ private val BASE =
     """.trimIndent()
 
 class BehaviorCompilerTest {
+    @Test
+    fun `a factory cannot rewrite two compiled parameters shared by subsequent animals`() {
+        val source =
+            """
+            regions:
+              activity:
+                states:
+                  idle:
+                    class: manimals:breath_attack
+                    params: {type: fire, range: 3}
+            """
+        val behavior = checkNotNull(BehaviorTest().compileText("dragon", source))
+        val params = checkNotNull(behavior.state("activity/idle")).params
+        assertThrows<UnsupportedOperationException> { (params as MutableMap)["type"] = "ice" }
+        assertEquals(mapOf("type" to "fire", "range" to "3"), behavior.state("activity/idle")?.params)
+    }
+
+    @Test
+    fun `a registered state schema rejects unknown parameters and values at their source`() {
+        val source = "regions: {activity: {states: {search: {class: 'forest:hunt', params: {%s}}}}}"
+        for (invalid in listOf("surface: lava", "typo: dirt")) {
+            val test = BehaviorTest()
+            assertNull(test.compileText("hunter", source.format(invalid)))
+            assertTrue(test.diagnostics.any { invalid.substringAfter(": ") in it.message || "typo" in it.message })
+        }
+        val valid = BehaviorTest().compileText("hunter", source.format("surface: dirt"))
+        assertEquals("dirt", valid?.state("activity/search")?.params?.get("surface"))
+    }
+
     private fun messages(diagnostics: List<Diagnostic>) = diagnostics.map { "${it.code.id} ${it.pos}: ${it.message}" }
 
     private fun BehaviorTest.compiled(id: String): CompiledBehavior {

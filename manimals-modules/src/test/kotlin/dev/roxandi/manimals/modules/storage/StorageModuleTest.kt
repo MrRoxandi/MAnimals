@@ -3,6 +3,7 @@ package dev.roxandi.manimals.modules.storage
 import dev.roxandi.manimals.api.AccessGroupProvider
 import dev.roxandi.manimals.api.Animal
 import dev.roxandi.manimals.api.AnimalControl
+import dev.roxandi.manimals.api.AnimalProfile
 import dev.roxandi.manimals.api.Animals
 import dev.roxandi.manimals.api.CardSettings
 import dev.roxandi.manimals.api.ContentSnapshot
@@ -11,8 +12,10 @@ import dev.roxandi.manimals.api.ModuleDataCodec
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.OwnedAnimal
 import dev.roxandi.manimals.api.Ownership
+import dev.roxandi.manimals.api.ProfileAction
 import dev.roxandi.manimals.api.StoredAnimal
 import dev.roxandi.manimals.api.StoredAnimals
+import dev.roxandi.manimals.modules.shared.RegionPolicy
 import org.bukkit.Location
 import org.bukkit.Material
 import org.bukkit.block.BlockFace
@@ -39,6 +42,7 @@ private val HORSE = NamespacedId.of("horse")
 
 private class Pony(
     override val id: UUID,
+    override var profile: AnimalProfile = AnimalProfile.LEGACY,
 ) : Animal {
     override val species = HORSE
 }
@@ -122,7 +126,17 @@ private class Rig :
 
     override fun card() = CardSettings()
 
-    override fun get(entity: Entity): Animal? = bodies[entity.uniqueId]?.let { Pony(entity.uniqueId) }
+    var policy: RegionPolicy? = null
+    var restored: AnimalProfile? = null
+
+    var reservation: dev.roxandi.manimals.modules.shared.Reservation? = null
+
+    override fun companions() = reservation
+
+    override fun profiles() = policy
+
+    override fun get(entity: Entity): Animal? =
+        restored?.let { Pony(entity.uniqueId, it) } ?: bodies[entity.uniqueId]?.let { Pony(entity.uniqueId) }
 
     override fun body(animal: Animal): Mob? = bodies[animal.id]
 
@@ -267,6 +281,76 @@ class StorageModuleTest {
         module.used(event)
         if (hand == EquipmentSlot.HAND && event.isCancelled) assertTrue(player.inventory.itemInMainHand.type.isAir)
         return event.isCancelled
+    }
+
+    @Test
+    fun `storage requires a current profile until the database write completes`() {
+        val rig = Rig()
+        val database = ArrayDeque<() -> Unit>()
+        val module = module(rig, runAsync = database::addLast)
+        val player = rig.server.addPlayer()
+        val pony = rig.add(1)
+        pony.profile = AnimalProfile("quiet")
+        assertNull(module.store(pony, player))
+        val results = mutableListOf<Boolean>()
+        module.storeAsync(pony, player, { true }) { results += it }
+        assertTrue(database.isEmpty())
+        pony.profile = AnimalProfile("farm", setOf("storage"))
+        module.storeAsync(pony, player, { true }) { results += it }
+        pony.profile = AnimalProfile("farm", setOf("storage"))
+        database.removeFirst()()
+        database.removeFirst()()
+        assertEquals(listOf(false, false), results)
+        assertTrue(rig.table.rows.isEmpty())
+        assertFalse(rig.bodies.getValue(pony.id).isDead)
+        assertFalse(player.inventory.contains(Material.SADDLE))
+    }
+
+    @Test
+    fun `a frozen or denied release rolls back the claim and can be retried once`() {
+        val rig = Rig()
+        val module = module(rig)
+        val reservation =
+            dev.roxandi.manimals.modules.shared
+                .Reservation()
+        rig.reservation = reservation
+        val pony = rig.add(1)
+        val player = rig.server.addPlayer()
+        assertNull(module.store(pony, player))
+        reservation.pending = false
+        val item = checkNotNull(module.store(pony, player))
+        val token = checkNotNull(module.token(item))
+        val at = rig.world.spawnLocation
+        var denied: ProfileAction? = null
+        rig.policy =
+            RegionPolicy { profile, action, destination ->
+                assertEquals("farm", profile.id)
+                assertEquals(at, destination)
+                action != denied
+            }
+
+        fun refused() {
+            assertNull(module.release(item, at))
+            assertNull(rig.table.pending[token])
+            assertTrue(token in rig.table.rows)
+            assertEquals(0, spawned)
+        }
+        refused()
+        rig.restored = AnimalProfile("quiet")
+        refused()
+        rig.restored = AnimalProfile("farm", setOf("storage"))
+        reservation.pending = true
+        refused()
+        reservation.pending = false
+        denied = ProfileAction.SPAWN
+        refused()
+        denied = ProfileAction.ENTER
+        refused()
+        denied = null
+        assertEquals("farm", module.release(item, at)?.profile?.id)
+        assertNull(module.release(item, at))
+        assertEquals(1, spawned)
+        assertTrue(rig.table.rows.isEmpty())
     }
 
     @Test

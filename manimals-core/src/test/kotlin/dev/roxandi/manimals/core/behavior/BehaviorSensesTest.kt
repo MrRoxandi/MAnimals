@@ -64,6 +64,22 @@ class BehaviorSensesTest {
             }.also { effects.done.clear() }
 
     @Test
+    fun `a second passerby triggers a group once and spectators do not count`() {
+        val rig = rig("species/horse.yml" to listener("player_group{r=8}"))
+        val body = rig.spawn("horse")
+        val player = rig.mock.addPlayer()
+        player.teleport(body.location.add(4.0, 0.0, 0.0))
+        val other = rig.mock.addPlayer()
+        other.gameMode = org.bukkit.GameMode.SPECTATOR
+        other.teleport(body.location.add(5.0, 0.0, 0.0))
+        rig.run(8)
+        assertEquals(emptyList<String>(), rig.heard())
+        other.gameMode = org.bukkit.GameMode.SURVIVAL
+        rig.run(15)
+        assertEquals(listOf("player_group{r=8}"), rig.heard())
+    }
+
+    @Test
     fun `players and predators that come near are noticed once`() {
         val rig =
             rig(
@@ -249,6 +265,7 @@ class BehaviorSensesTest {
         assertEquals(listOf("walk 0 7 1.0"), walk(4))
 
         val player = rig.mock.addPlayer()
+        rig.world.loadChunk(0, -1)
         player.teleport(body.location.add(0.0, 0.0, -5.0))
         (body as LivingEntityMock).simulateDamage(1.0, player)
         assertEquals(listOf("walk 0 -5 1.0"), walk(4))
@@ -257,6 +274,20 @@ class BehaviorSensesTest {
         rig.world.unloadChunk(-1, 0)
         assertEquals(listOf("walk 0 -5 1.0"), walk(0))
         assertEquals(false, rig.world.isChunkLoaded(-1, 0))
+    }
+
+    @Test
+    fun `flee without a threat fails once on timeout instead of reporting arrival`() {
+        val behavior = horse("regions:\n  activity:\n    states:\n      escape:\n        goal: flee{r=6}")
+        val rig = rig("species/horse.yml" to behavior)
+        val body = rig.spawn("horse", 8.0, 8.0)
+        rig.run()
+        val brain = checkNotNull(rig.behaviors.brain(body))
+        repeat(100) { rig.effects.tickGoals() }
+        assertEquals(100, rig.effects.done.count { it.startsWith("walk") })
+        repeat(3) { rig.effects.tickGoals() }
+        assertEquals(listOf("no_path", "goal_failed"), brain.inbox.map { it.name })
+        assertEquals("halt", rig.effects.done.last())
     }
 
     @Test
@@ -292,6 +323,7 @@ class BehaviorSensesTest {
                         """,
                     ),
             )
+        rig.world.loadChunk(-1, 0)
         val body = rig.spawn("horse")
         val player = rig.mock.addPlayer()
         player.teleport(body.location.add(2.0, 0.0, 0.0))
@@ -306,6 +338,8 @@ class BehaviorSensesTest {
         assertEquals(listOf("walk -2 0 1.0"), tick().also { assertEquals("activity/flee", rig.state(body)) })
         player.teleport(body.location.add(9.0, 0.0, 0.0))
         tick()
+        // Only owner follow has a limit on consecutive attempts without progress.
+        repeat(110) { rig.effects.tickGoals() }
         assertEquals(listOf("walk 9 0 1.0"), tick())
         assertEquals("activity/follow", rig.state(body))
         rig.behaviors.raise(body, BehaviorEvent("petted"))
@@ -409,6 +443,77 @@ class BehaviorSensesTest {
 
         assertEquals(listOf("enter 4", "tick", "tick", "exit"), calls)
         assertEquals("activity/idle", rig.state(body))
+    }
+
+    @Test
+    @Tag("R-BHV-21")
+    fun `reload keeps a running state only while its class and parameters match`() {
+        val calls = mutableListOf<String>()
+
+        fun type(name: String) =
+            object : BehaviorStateType {
+                override val id = NamespacedId.of("dragons", name)
+
+                override fun create(params: Map<String, String>) =
+                    object : BehaviorState {
+                        private val key = "$name ${params.getValue("range")}"
+
+                        override fun onEnter(
+                            animal: Animal,
+                            body: Mob,
+                        ) {
+                            calls += "enter $key"
+                        }
+
+                        override fun onTick(
+                            animal: Animal,
+                            body: Mob,
+                        ): BehaviorStatus {
+                            if (calls.last() != "tick $key") calls += "tick $key"
+                            return BehaviorStatus.RUNNING
+                        }
+
+                        override fun onExit(
+                            animal: Animal,
+                            body: Mob,
+                        ) {
+                            calls += "exit $key"
+                        }
+                    }
+            }
+
+        fun species(
+            name: String,
+            range: Int,
+        ) = horse("regions: {activity: {states: {search: {class: 'dragons:$name', params: {range: $range}}}}}")
+
+        val file = "species/horse.yml"
+        val rig =
+            rig(file to species("hunt", 4)) {
+                registries.behaviorStates.register(type("hunt"))
+                registries.behaviorStates.register(type("track"))
+            }
+        val body = rig.spawn("horse")
+        rig.run(10)
+        for (replacement in listOf(species("hunt", 4), species("hunt", 6), species("track", 6))) {
+            val report = rig.reload(mapOf(file to replacement))
+            assertTrue(!report.failed, report.diagnostics.toString())
+            rig.run(10)
+        }
+        assertEquals("activity/search", rig.state(body))
+        assertEquals(
+            listOf(
+                "enter hunt 4",
+                "tick hunt 4",
+                "exit hunt 4",
+                "enter hunt 6",
+                "tick hunt 6",
+                "exit hunt 6",
+                "enter track 6",
+                "tick track 6",
+            ),
+            calls,
+        )
     }
 
     @Test

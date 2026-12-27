@@ -6,6 +6,10 @@ regions:
     interrupts:
       - on: damaged -> ^flee
         priority: 100
+      - on: command{name=pet} -> ^purr
+        priority: 80
+      - on: command{name=play} -> ^play
+        priority: 80
     states:
       idle:
         choose:
@@ -17,6 +21,11 @@ regions:
             - sleep: 0.36 ?!night & sheltered
             - wander: 0.16 + curiosity * 0.2
             - watch: 0.35 - bravery * 0.1
+      play:
+        goal: wander{r=4, speed=1.2}
+        on_enter:
+          - sound{s=entity.cat.purreow}
+        after: 4s -> ^visit
       sprint:
         goal: wander{r=6, speed=1.35}
         after: 3s -> ^idle
@@ -47,7 +56,9 @@ regions:
           - sound{s=entity.cat.purr, volume=0.5}
         after: 4s -> ^idle
       follow_owner:
+        goal: follow{target=owner, distance=3, speed=1.0}
         transitions:
+          - on: owner_unreachable -> ^idle
           - on: owner_leave -> ^idle
           - on: goal_failed -> ^idle
       flee:

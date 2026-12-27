@@ -76,3 +76,11 @@ disease: 2.0  # reserved for the disease rules of a later version
 
 The three presets are `light` (half speed), `medium` (the content as written) and `hardcore` (double). A preset
 only changes multipliers, never the content of a species.
+
+## Unload and reload
+
+The animal saves its need values and weight. A compatible content reload keeps threshold
+history and fractional damage in memory. Unload, freeze and restart discard these two
+temporary values. On the first turn after activation, the saved satisfaction sets the
+initial thresholds: a need already below a threshold sends no repeat warning. Damage
+below one health point starts accumulating again from zero.

@@ -26,11 +26,10 @@ import java.util.UUID
 private fun key(name: String) = NamespacedKey("manimals", name)
 
 /** Version 1 stored a count; version 2 renamed it. */
-private class CounterCodec(
+internal class CounterCodec(
     override val version: Int,
+    override val id: NamespacedId = NamespacedId.of("truffles", "hunting"),
 ) : ModuleDataCodec<Int> {
-    override val id: NamespacedId = NamespacedId.of("truffles", "hunting")
-
     override fun encode(
         value: Int,
         into: PersistentDataContainer,
@@ -192,7 +191,8 @@ class IndividualCodecTest {
         val saved = holder()
         codec.write(saved, read)
         val written = checkNotNull(saved.get(key("individual"), PersistentDataType.TAG_CONTAINER))
-        assertEquals(9, written.get(key("version"), PersistentDataType.INTEGER))
+        assertEquals(10, written.get(key("version"), PersistentDataType.INTEGER))
+        assertEquals("legacy", written.get(key("profile"), PersistentDataType.STRING))
     }
 
     @Test
@@ -262,7 +262,7 @@ class IndividualCodecTest {
                         data.set(key("seed"), PersistentDataType.LONG, seed + 1)
                     },
             )
-        assertEquals(10, third.version)
+        assertEquals(11, third.version)
         val holder = versionOne()
         val read = checkNotNull(third.read(holder))
         assertEquals(43L, read.seed)

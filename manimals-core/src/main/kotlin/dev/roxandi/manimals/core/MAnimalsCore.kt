@@ -9,10 +9,13 @@ import dev.roxandi.manimals.api.CardSettings
 import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.Genetics
 import dev.roxandi.manimals.api.MAnimals
+import dev.roxandi.manimals.api.ModelReadiness
 import dev.roxandi.manimals.api.Modules
 import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.api.NavigationMetrics
 import dev.roxandi.manimals.api.Navigator
 import dev.roxandi.manimals.api.Pedigree
+import dev.roxandi.manimals.api.Populations
 import dev.roxandi.manimals.api.Spawner
 import dev.roxandi.manimals.api.Species
 import dev.roxandi.manimals.api.Texts
@@ -23,12 +26,16 @@ import dev.roxandi.manimals.core.animal.ANIMATION_PERIOD
 import dev.roxandi.manimals.core.animal.AnimalBinder
 import dev.roxandi.manimals.core.animal.Appearance
 import dev.roxandi.manimals.core.animal.BodyListener
+import dev.roxandi.manimals.core.animal.CarrierAdmission
+import dev.roxandi.manimals.core.animal.CompanionBodies
+import dev.roxandi.manimals.core.animal.CoreCompanions
 import dev.roxandi.manimals.core.animal.CoreControl
 import dev.roxandi.manimals.core.animal.CoreSpawner
 import dev.roxandi.manimals.core.animal.DeathHandler
 import dev.roxandi.manimals.core.animal.GoalController
 import dev.roxandi.manimals.core.animal.Individual
 import dev.roxandi.manimals.core.animal.IndividualCodec
+import dev.roxandi.manimals.core.animal.ModelAccess
 import dev.roxandi.manimals.core.animal.PaperGoalController
 import dev.roxandi.manimals.core.animal.modelId
 import dev.roxandi.manimals.core.behavior.BehaviorContent
@@ -42,6 +49,7 @@ import dev.roxandi.manimals.core.behavior.CarrierPaths
 import dev.roxandi.manimals.core.behavior.GridNavigator
 import dev.roxandi.manimals.core.behavior.PaperEffects
 import dev.roxandi.manimals.core.behavior.coreBehaviorRegistries
+import dev.roxandi.manimals.core.behavior.fromHand
 import dev.roxandi.manimals.core.command.DebugTags
 import dev.roxandi.manimals.core.command.InspectFormat
 import dev.roxandi.manimals.core.command.InspectView
@@ -68,6 +76,7 @@ import dev.roxandi.manimals.core.module.ModuleRegistry
 import dev.roxandi.manimals.core.placeholder.CORE_ID
 import dev.roxandi.manimals.core.placeholder.CorePlaceholders
 import dev.roxandi.manimals.core.placeholder.UnknownPlaceholders
+import dev.roxandi.manimals.core.population.PopulationDirector
 import dev.roxandi.manimals.core.products.ProductDelivery
 import dev.roxandi.manimals.core.products.ProductListener
 import dev.roxandi.manimals.core.protection.ProtectionListener
@@ -84,7 +93,10 @@ import dev.roxandi.manimals.core.stations.StationListener
 import dev.roxandi.manimals.core.stations.StationSettings
 import dev.roxandi.manimals.core.stations.Stations
 import dev.roxandi.manimals.core.time.ClockFile
+import dev.roxandi.manimals.core.time.Phase
+import dev.roxandi.manimals.core.time.RuntimeTimings
 import dev.roxandi.manimals.core.time.ServerGameClock
+import dev.roxandi.manimals.core.time.measure
 import dev.roxandi.manimals.engine.behavior.CompiledBehavior
 import dev.roxandi.manimals.engine.config.GAME_VALUES
 import dev.roxandi.manimals.engine.emotion.EmotionState
@@ -101,6 +113,7 @@ import kotlinx.coroutines.SupervisorJob
 import org.bukkit.Location
 import org.bukkit.entity.Entity
 import org.bukkit.entity.Player
+import org.bukkit.event.HandlerList
 import org.bukkit.inventory.ItemStack
 import org.bukkit.plugin.Plugin
 import java.nio.file.Files
@@ -179,6 +192,7 @@ public class MAnimalsCore(
             sources = listOf(BuiltinContentSource(), DirectoryContentSource(contentRoot)),
             dataRoot = contentRoot,
             modules = moduleFiles,
+            implementations = modules,
             plugins = {
                 plugin.server.pluginManager.plugins
                     .filter { it.isEnabled || it == plugin }
@@ -217,9 +231,15 @@ public class MAnimalsCore(
     /** The text for players, `/ma` and the behaviors use it. */
     public val localization: Localization get() = localizationValue
 
-    /** Draws the animals, once it is set and [redraw] has run; without one they look vanilla. */
-    @Volatile
-    public var models: ModelBackend? = null
+    internal val access =
+        ModelAccess(plugin, speciesService) { (snapshot()?.simulation ?: SimulationSettings()).lod.simpleRadius }
+
+    /** A new backend generation invalidates previous viewer evidence. Null while reloading. */
+    public var models: ModelBackend?
+        get() = access.backend
+        set(value) = access.replace(value)
+
+    public override fun modelReadiness(): ModelReadiness = access
 
     /** The database of the pedigree and life journal, open from enable to disable (P3-03). */
     @Volatile
@@ -229,12 +249,17 @@ public class MAnimalsCore(
     private var pedigreeValue: Pedigree? = null
     private var ownerIndexValue: dev.roxandi.manimals.api.OwnerIndex? = null
     private var storedValue: dev.roxandi.manimals.api.StoredAnimals? = null
+    public var companionBodies: CompanionBodies = object : CompanionBodies {}
 
     /** R-STN-01…03: the stations of the world by chunk, their inventories being read on the thread of the animal. */
     private val stations: Stations =
         Stations({ registries.stations }, { snapshot()?.stations ?: StationSettings() }, log)
 
-    private val paths = CarrierPaths(this)
+    public val timings: RuntimeTimings = RuntimeTimings()
+    private val paths = CarrierPaths(this, timings)
+    public val steeringSteps: Long get() = paths.steeringSteps
+
+    override fun navigation(): NavigationMetrics = paths.metrics()
 
     override fun navigator(navigator: Navigator?) {
         paths.navigator = navigator ?: GridNavigator
@@ -267,9 +292,10 @@ public class MAnimalsCore(
             protection = protectionProvider,
             crops = { registries.cropProviders.all().firstOrNull() },
             bond = ::bondOf,
+            homes = ::homes,
             herd = { modules.get(NamespacedId.of("herd")) as? dev.roxandi.manimals.api.Herd },
             log = log,
-        )
+        ).also { it.timings = timings }
 
     private val axes: () -> Collection<String> = {
         if (!moduleFiles.enabled("personality")) {
@@ -294,18 +320,30 @@ public class MAnimalsCore(
             flushPeriod = { snapshot()?.flushPeriod ?: DEFAULT_FLUSH_PERIOD },
             log = log,
             mood = { snapshot()?.behavior?.mood ?: MoodSettings() },
-            appearance = Appearance({ models }, { snapshot()?.animation ?: AnimationSettings() }, log),
+            appearance =
+                Appearance({ models }, { snapshot()?.animation ?: AnimationSettings() }, log).also {
+                    it.access = access
+                },
             behaviors = behaviors.takeIf { moduleFiles.enabled("behavior") },
             enabled = moduleFiles::enabled,
+            profiles = { snapshot()?.profiles.orEmpty() },
             storing = { isStoring(it) },
             simulation = { snapshot()?.simulation ?: SimulationSettings() },
             modules = { modules.all() },
             axes = axes,
             onTurn = { body, elapsed -> if (moduleFiles.enabled("stations")) stations.simulate(body, elapsed) },
-            onDeath = { body -> stations.forget(body.uniqueId) },
-            seasonOf = { body -> seasons()?.season(body.world)?.lowercase() },
-        )
+            onUnbind = { body -> stations.forget(body.uniqueId) },
+            protectionTicks = { snapshot()?.behavior?.threatMemory ?: BehaviorSettings().threatMemory },
+            claimRetirement = { id, claim -> databaseValue?.claimRetirement(id, claim) == true },
+            recorded = { id ->
+                val index = ownerIndexValue
+                val ownerSafe = index != null && index.available() && index.get(id) == null
+                !ownerSafe || pedigreeValue?.journal(id, 1)?.isEmpty() != true
+            },
+            seasonOf = { body -> timings.measure(Phase.PROVIDER) { seasons()?.season(body.world)?.lowercase() } },
+        ).also { it.timings = timings }
 
+    internal val carriers = CarrierAdmission(binder, speciesService, access, log)
     private val spawnerService =
         CoreSpawner(
             speciesService,
@@ -314,8 +352,23 @@ public class MAnimalsCore(
             { snapshot()?.behavior?.mood ?: MoodSettings() },
             axes,
             { binder.bind(it) },
+            binder.policies,
+            carriers::admit,
             log,
         )
+
+    private val population =
+        PopulationDirector(plugin.server, this, scheduler, binder, spawnerService, random, log).also {
+            behaviors.population(it, paths)
+        }
+
+    override fun populations(): Populations = population
+
+    /** Materialize a new copy only. A reconciled world body bypasses admission. */
+    public fun spawnStored(
+        body: Entity,
+        at: Location,
+    ): Boolean = carriers.spawnStored(body, at)
 
     private val control: CoreControl =
         CoreControl(
@@ -350,6 +403,12 @@ public class MAnimalsCore(
         stack: ItemStack,
     ): Boolean = moduleFiles.enabled("feeding") && feeding.food(species, stack) != null
 
+    /** A routed feed uses the regular diet, callbacks and hand consumption. */
+    public fun feedFromHand(
+        body: org.bukkit.entity.Mob,
+        player: org.bukkit.entity.Player,
+    ): Boolean = moduleFiles.enabled("feeding") && feeding.fromHand(body, player)
+
     /** R-PRD-01 and R-PRD-02: what the animals eat, from the tags and the item providers of the content. */
     private val feeding: Feeding =
         Feeding(
@@ -369,6 +428,9 @@ public class MAnimalsCore(
             },
             treated = { animal, player -> onTreat(animal, player) },
         )
+
+    /** Every accepted hand feeding, before the favourite-only [onTreat] callback. */
+    public var onHandFeed: (dev.roxandi.manimals.api.Animal, UUID) -> Unit by feeding::onHandFeed
 
     private val deaths =
         DeathHandler(
@@ -412,7 +474,7 @@ public class MAnimalsCore(
 
     // The name, the mood icon and the hunger bar of an animal; null when the card is off or it is not an animal.
     private fun cardRows(entity: Entity): List<String>? {
-        val data = binder.get(entity)?.takeIf { cardSettings().tags } ?: return null
+        val data = binder.get(entity)?.takeIf { cardSettings().tags && it.profile.allows("card") } ?: return null
         val label = speciesService.get(data.species)?.name ?: data.species.path
         val name = localization.find(label, locale = null) ?: label
         val hunger = data.needs[NamespacedId.of(HUNGER)] ?: FULL_SATISFACTION
@@ -448,31 +510,46 @@ public class MAnimalsCore(
             if (moduleFiles.enabled("card")) nameplates.tick()
         },
         save: () -> Unit = { clockFile.save(gameClock.tick) },
-    ) {
-        serverTicks++
-        gameClock.advance()
-        binder.think(serverTicks)
-        if (moduleFiles.enabled("animation") && !scheduler.independentRegions &&
-            serverTicks % ANIMATION_PERIOD == 0L
-        ) {
-            animate()
+    ): Unit =
+        timings.measure(Phase.TICK) {
+            serverTicks++
+            paths.advance(serverTicks, behaviors.steeringTurns())
+            gameClock.advance()
+            timings.measure(Phase.SIMULATION) { binder.think(serverTicks) }
+            if (!scheduler.independentRegions) {
+                behaviors.steerSimple { !isStoring(it) && binder.companionLifecycle?.busy(it) != true }
+            }
+            if (!scheduler.independentRegions &&
+                serverTicks % ANIMATION_PERIOD == 0L
+            ) {
+                timings.measure(Phase.ANIMATION, animate)
+            }
+            if (serverTicks % DEBUG_PERIOD == 0L) timings.measure(Phase.DEBUG, debug)
+            if (serverTicks % CLOCK_SAVE_PERIOD == 0L) timings.measure(Phase.SAVE, save)
+            timings.measure(Phase.POPULATION) { population.tick() }
         }
-        if (serverTicks % DEBUG_PERIOD == 0L) debug()
-        if (serverTicks % CLOCK_SAVE_PERIOD == 0L) save()
-    }
 
     /** The revision of the snapshot in use, or 0 before the first successful load. */
     public val revision: Long get() = snapshot()?.revision ?: 0
 
     /** Registers [modules], calls their `onLoad` in dependency order and freezes the registries. */
     public fun onLoad(modules: List<AnimalModule>) {
+        loadBuiltins(modules)
+        freeze()
+    }
+
+    /** Paper loads dependent plugins after this step. Their registrations close before the first content load. */
+    public fun loadBuiltins(modules: List<AnimalModule>) {
         registries.placeholders.register(placeholders)
         registries.placeholderProviders.register(UnknownPlaceholders)
         modules.forEach(this.modules::register)
         val ordered = this.modules.resolve(moduleFiles.disabled(modules))
         ordered.forEach { it.onLoad(registries) }
         this.modules.loaded(ordered)
-        this.modules.freeze()
+    }
+
+    private fun freeze() {
+        modules.freeze()
         registries.freeze()
     }
 
@@ -483,14 +560,24 @@ public class MAnimalsCore(
 
     /** A failed first load must not redirect persistent writes to the default SQLite file. */
     public fun onEnable() {
+        freeze()
         gameClock.advance(clockFile.load())
         clockLoaded = true
         val report = loader.reload()
-        logSummary("load", report)
+        log(report.summary("load", revision))
         val snapshot =
             checkNotNull(report.snapshot) { "Invalid MAnimals content; correct the errors above and restart" }
         localizationValue = Localization.of(snapshot.files, log)
+        access.configure(snapshot.modelPackId)
+        plugin.server.pluginManager.registerEvents(access, plugin)
         openDatabase(snapshot.db)
+        // Register the dismissal guard before modules can consume a LOWEST interaction.
+        databaseValue?.let { db ->
+            val pets = CoreCompanions(this, binder, spawnerService, db, plugin, log)
+            binder.companionLifecycle = pets
+            plugin.server.pluginManager.registerEvents(pets, plugin)
+        }
+        population.enable(plugin, snapshot.populations)
         modules.all().forEach { it.onEnable(snapshot) }
         plugin.server.pluginManager.registerEvents(BodyListener(binder, deaths), plugin)
         if (moduleFiles.enabled("behavior") || moduleFiles.enabled("feeding")) {
@@ -504,7 +591,7 @@ public class MAnimalsCore(
         plugin.server.pluginManager.registerEvents(
             ProductListener(binder) { animal, player, item ->
                 modules.all().any {
-                    it.onInteract(animal, player, item)
+                    binder.current(animal)?.allows(it.id.value) == true && it.onInteract(animal, player, item)
                 }
             },
             plugin,
@@ -539,9 +626,11 @@ public class MAnimalsCore(
     ): LoadReport = publish(loader.toggle(id, enabled))
 
     private fun publish(report: LoadReport): LoadReport {
-        logSummary("reload", report)
+        log(report.summary("reload", revision))
         report.snapshot?.let { snapshot ->
             localizationValue = Localization.of(snapshot.files, log)
+            access.configure(snapshot.modelPackId)
+            population.configure(snapshot.populations)
             binder.refresh()
             modules.all().forEach { it.onReload(snapshot) }
             devMode.configure(snapshot.devMode) { reload() }
@@ -549,8 +638,8 @@ public class MAnimalsCore(
         return report
     }
 
-    /** Applies the content to the loaded animals again, after the model plugin loaded new models. */
-    public val redraw: () -> Unit get() = binder::refresh
+    /** Invalidate model evidence and redraw in bounded batches after a backend reload. */
+    public val redraw: () -> Unit get() = { synchronized(access) { access.replace(models) } }
 
     /** Runs the pipeline without publishing anything; used by `/ma validate`. */
     public fun validate(): LoadReport = loader.validate()
@@ -566,12 +655,20 @@ public class MAnimalsCore(
     /** Stops the modules; the snapshot stays for whoever reads it while the plugin goes down. */
     public fun onDisable() {
         // A running calculation may finish, but the scheduler must discard its result.
+        population.disable()
         jobs.cancel()
+        binder.companionLifecycle?.close()
+        // The last simulation turn still needs the managed IDs to protect companion bonds.
         binder.releaseAll()
+        binder.companionLifecycle = null
+        val (external, builtins) = modules.all().partition { it.origin != null }
+        external.asReversed().forEach { it.onDisable() }
+        HandlerList.unregisterAll(access)
+        access.replace(null)
         if (clockLoaded) clockFile.save(gameClock.tick)
         debugTags.removeAll()
         nameplates.removeAll()
-        modules.all().forEach { it.onDisable() }
+        builtins.forEach { it.onDisable() }
         // Every queued write is finished before the pool closes.
         pedigreeValue = null
         ownerIndexValue = null
@@ -588,9 +685,11 @@ public class MAnimalsCore(
         ownerIndexValue = null
         storedValue = null
         val database = Database.open(settings, contentRoot, gameClock.tick, log) ?: return
+        database.writer.timings = timings
+        database.onAnimalRecord = binder::recorded
         databaseValue = database
         pedigreeValue = SqlPedigree(database)
-        ownerIndexValue = SqlOwnerIndex(database)
+        ownerIndexValue = SqlOwnerIndex(database, log)
         storedValue = SqlStoredAnimals(database)
     }
 
@@ -599,10 +698,21 @@ public class MAnimalsCore(
     private fun bondOf(entity: Entity): Bond? {
         val taming = taming() ?: return null
         val animal = binder.get(entity) ?: return null
-        return taming.owner(animal)?.let { Bond(it, taming.trust(animal)) }
+        val owner = taming.owner(animal) ?: return null
+        val pets = companionService
+        if (pets?.managed(animal.id) == true && !pets.identities.session(owner).allows(animal.id)) return null
+        return Bond(owner, taming.trust(animal))
     }
 
     public override fun animals(): Animals = binder
+
+    internal val companionService: CoreCompanions? get() = binder.companionLifecycle
+
+    override fun companions(): dev.roxandi.manimals.api.Companions? = companionService
+
+    override fun identities(): dev.roxandi.manimals.api.Identities? = companionService?.identities
+
+    public override fun profiles(): dev.roxandi.manimals.api.AnimalProfiles = binder.policies
 
     /** Dispatch to a loaded animal even if its parent or offspring lives in a different region. */
     public fun onAnimal(
@@ -679,6 +789,10 @@ public class MAnimalsCore(
     /** The behavior of [entity], or null when it has none; `/ma behavior` uses it. */
     internal fun brainOf(entity: Entity): Brain? = behaviors.brain(entity)
 
+    internal fun diagnosticAnimal(id: UUID): Individual? = binder.diagnosticId(id)?.let(binder::loaded)
+
+    internal fun diagnosticBrain(id: UUID): Brain? = binder.activeBody(id)?.let(::brainOf)
+
     internal fun trackedAnimals(): Int = binder.tracked()
 
     internal fun trackedBehaviors(): Int = behaviors.running()
@@ -699,8 +813,9 @@ public class MAnimalsCore(
         location: Location,
         breed: String?,
         genes: Map<String, Double>,
+        profile: String,
     ) = spawnerService
-        .spawnBody(species, location, breed, genes)
+        .spawnBody(species, location, breed, genes, profile, cause = dev.roxandi.manimals.api.SpawnCause.COMMAND)
         .also { spawned ->
             if (spawned != null) {
                 val where = "${location.world?.name} ${location.x} ${location.y} ${location.z}"
@@ -751,20 +866,6 @@ public class MAnimalsCore(
         return animations.toSet().takeIf { it.isNotEmpty() }
     }
 
-    private fun logSummary(
-        action: String,
-        report: LoadReport,
-    ) {
-        val revision = snapshot()?.revision ?: 0
-        val warnings = report.diagnostics.count { it.severity == Severity.WARNING }
-        if (report.failed) {
-            log("MAnimals: $action failed; content revision $revision stays")
-        } else {
-            val files = report.snapshot?.files?.size ?: 0
-            log("MAnimals: $action ok; content revision $revision, $files files, $warnings warnings")
-        }
-    }
-
     private companion object {
         private const val TUNE_ARGS = 7
         private const val FIT_VALUES = 4
@@ -785,4 +886,14 @@ public class MAnimalsCore(
         // A crash loses at most a minute of game time.
         private const val CLOCK_SAVE_PERIOD = 1_200L
     }
+}
+
+private fun LoadReport.summary(
+    action: String,
+    revision: Long,
+): String {
+    if (failed) return "MAnimals: $action failed; content revision $revision stays"
+    val warnings = diagnostics.count { it.severity == Severity.WARNING }
+    val files = snapshot?.files?.size ?: 0
+    return "MAnimals: $action ok; content revision $revision, $files files, $warnings warnings"
 }

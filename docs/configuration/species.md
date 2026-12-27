@@ -2,7 +2,8 @@
 
 Only `cat` (vanilla `CAT` body with custom behavior) and `pigeon` load by default.
 
-Run `/ma spawn cat`. The cat watches its surroundings, naps under cover during the day,
+For an owned companion, follow the [starter cat instructions](../features/companions.md#first-cat).
+For a `legacy` animal, run `/ma spawn cat`. The cat watches its surroundings, naps under cover during the day,
 and runs at night. A startled cat hisses and flees, even if told to sit. Offer raw salmon
 to [tame it](../features/taming.md); raw cod is also a snack. A social cat visits its
 owner and purrs. Build trust to unlock [pet commands](../features/pet-commands.md).
@@ -64,7 +65,7 @@ The plugin reads these keys now; it draws [models](../features/models.md), ages 
 | `stages.<name>.behavior` | `add_templates: [templates…]` added to the behavior of the species while the animal is in that stage. |
 | `growth` | `feed_bonus` and `max_bonus_per_day`: how a delicacy shortens the growth of a young animal. |
 | `aging` | `productivity`, `speed` and `fertility`: the shares an `old` animal keeps of them, 1 being no change. |
-| `modules` | Module ids; a name without `:` belongs to `manimals`. |
+| `modules` | Legacy metadata. A name without `:` belongs to `manimals`. This list does not filter dispatch. Choose an [individual profile](profiles.md) to limit mechanics. |
 | `tags` | Tags of the species, for example `['#prey']`. |
 | `genes.<name>` | Either `min` and `max` (numbers, or durations) with an optional `mutation`, or `alleles` with a `dominance` order that lists each allele. Names use `a-z`, `0-9`, `_`, `-`, `.`. A numeric gene may set `sd`, the spread of a wild roll around the mean of a breed. |
 | `traits.<name>` | `chance` from 0 to 1 (or a percentage) of the trait at birth; `active`, `cost` and `cooldown` are accepted and reserved for later versions. See [Genetics](../features/genetics.md). |
@@ -159,7 +160,8 @@ Goals that were removed come back only when the chunk is loaded again, also afte
 A `carrier` is an invisible, silent pig without AI. The hitbox of a pig can only be scaled as a whole, so a carrier
 gets the largest cube that fits into `width` and `height`: `{ width: 3, height: 2 }` gives 2 x 2 blocks. Players cannot
 saddle, feed or leash it, and it drops nothing. A carrier is seen only through its
-[model](../features/models.md); without one it is invisible.
+[model](../features/models.md). Configure the [client pack](../features/models.md#client-pack)
+before creating carriers. Existing carriers stay hidden from viewers without that pack.
 
 Changing `body.type` of a species affects only newly spawned animals.
 
@@ -193,9 +195,18 @@ without either it keeps the vanilla drops of its body. The reason of every death
 [Death and drops](../features/death.md).
 
 ## Removing a species
-Animals of a species that is no longer in the content are frozen: they stay in the world as vanilla entities (carriers
-stay invisible), their data is kept, their time stops, and the server log has a warning. Restore the species file and run `/ma reload` to bring them back.
-Keep the file name: renaming it makes a different species.
+When a species disappears, its animals freeze and the server logs a warning. Their simulation stops, but the
+vanilla bodies stay in the world (carriers stay invisible). Surviving animals keep their data across chunk unloads.
+Restore the species under the same file name and run `/ma reload`, or re-enable its [pack](packs.md), to resume them.
+
+Frozen animals can still die. A cancelled death leaves the animal, its owner and its cargo intact. A confirmed
+death drops saved bag contents once and records the death when the health module and journal are available.
+Ordinary animals leave the owner's list. If the death policy for a [companion](../features/companions.md#status-and-safety)
+cannot be read, its record stays `PENDING` and retains its owner and slot. Check the logged animal ID before
+intervening. Without a species there is no custom loot: vanilla bodies keep their
+usual drops. Carrier pig drops and experience are suppressed if the death is uncancelled at `HIGHEST`.
+If another listener later reinstates a cancelled death, MAnimals finalizes the death at `MONITOR`
+without changing loot there. Restoring the species cannot revive a dead animal.
 
 ## Animals in the world
 

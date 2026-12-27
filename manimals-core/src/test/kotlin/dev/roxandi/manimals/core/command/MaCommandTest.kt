@@ -84,6 +84,7 @@ internal class FakeActions(
         species: NamespacedId,
         breed: String?,
         genes: Map<String, Double>,
+        profile: String,
         at: Location,
         sender: CommandSender,
     ): List<String> {
@@ -186,7 +187,8 @@ class MaCommandTest {
     @Test
     fun `no subcommand shows the usage`() {
         val lines = command.handle(server.consoleSender, emptyList())
-        assertEquals(6, lines.size)
+        assertTrue(lines.any { "doctor" in it && "--profile" in it })
+        assertTrue(lines.any { "population" in it && "preview" in it })
         assertTrue(lines.first().contains("reload|validate|spawn"))
         assertEquals(lines, command.handle(server.consoleSender, listOf("help")))
         assertEquals(lines, command.handle(server.consoleSender, listOf("wat")))

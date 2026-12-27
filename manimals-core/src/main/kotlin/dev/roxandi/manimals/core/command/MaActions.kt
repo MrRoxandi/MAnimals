@@ -14,6 +14,7 @@ import org.bukkit.entity.Entity
 @Suppress("TooManyFunctions")
 internal interface MaActions {
     val tools: MaTools? get() = null
+    val diagnostics: MaDiagnostics? get() = null
 
     fun reload(): LoadReport
 
@@ -40,6 +41,7 @@ internal interface MaActions {
         species: NamespacedId,
         breed: String?,
         genes: Map<String, Double>,
+        profile: String,
         at: Location,
         sender: CommandSender,
     ): List<String>

@@ -1,7 +1,12 @@
 package dev.roxandi.manimals.core.animal
 
 import dev.roxandi.manimals.api.BodySpec
+import dev.roxandi.manimals.api.DematerializationCause
+import dev.roxandi.manimals.api.ModelStatus
 import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.api.ProfileAction
+import dev.roxandi.manimals.api.Species
+import org.bukkit.Location
 import org.bukkit.NamespacedKey
 import org.bukkit.attribute.Attribute
 import org.bukkit.entity.Entity
@@ -44,4 +49,51 @@ internal fun dressCarrier(
     (mob as? Pig)?.setAdult()
     val scale = min(body.width, body.height) / PIG_SIZE
     mob.getAttribute(Attribute.SCALE)?.baseValue = scale.coerceIn(MIN_SCALE, MAX_SCALE)
+}
+
+internal class CarrierAdmission(
+    private val binder: AnimalBinder,
+    private val species: Species,
+    private val access: ModelAccess,
+    private val log: (String) -> Unit,
+) {
+    fun admit(
+        data: Individual,
+        at: Location,
+        body: Entity?,
+        ownerReady: () -> Boolean = { true },
+    ): Boolean {
+        val policy = data.profile
+        val visible = binder.policies.permits(policy, ProfileAction.VISIBILITY, at)
+        val result = access.admit(data, at)
+        if (result != ModelStatus.READY) log("MAnimals: model_readiness ${data.species}: $result")
+        val current = binder.policies.resolve(policy.id, data.species)
+        val ready = visible && result == ModelStatus.READY && current === policy
+        if (body == null) return ready
+        val present = ready && ownerReady() && body.isValid
+        val drawn = present && binder.readyForAdmission(data, body)
+        if (!drawn) {
+            log("MAnimals: model_readiness ${data.species}: no current visible tracker")
+            binder.release(body, DematerializationCause.REMOVE)
+        }
+        return drawn
+    }
+
+    @Suppress("ReturnCount")
+    fun spawnStored(
+        body: Entity,
+        at: Location,
+    ): Boolean {
+        if (body.isValid) return false
+        val data = binder.get(body) ?: return false
+        val spec = species.get(data.species) ?: return false
+        if (!body.isCarrier) return spec.body is BodySpec.Vanilla && body.spawnAt(at)
+        if (spec.body !is BodySpec.Carrier || !admit(data, at, null)) return false
+        body.isVisibleByDefault = false
+        if (!body.spawnAt(at)) return false
+        if (body.isValid) binder.bind(body)
+        if (admit(data, body.location, body)) return true
+        body.remove()
+        return false
+    }
 }

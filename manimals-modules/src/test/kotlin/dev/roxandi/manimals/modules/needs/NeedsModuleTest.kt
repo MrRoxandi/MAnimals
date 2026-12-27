@@ -150,6 +150,24 @@ private fun need(
 private fun needId(name: String): NamespacedId = NamespacedId.parse(name) ?: NamespacedId.of(name)
 
 class NeedsModuleTest {
+    @Test
+    fun `a hundred unbinds discard threshold and fractional damage caches`() {
+        module.onEnable(SNAPSHOT)
+        val hunger = needId("hunger")
+        val thirst = needId("thirst")
+        control.weight = 0.5
+        repeat(100) {
+            val cow = TestAnimal(NamespacedId.of("cow"))
+            control.values = mapOf(hunger to 0.0, thirst to 0.0)
+            module.onSimulate(SimulationTurn(cow, dev.roxandi.manimals.api.Lod.FULL, 10_000))
+            module.onDematerialize(cow)
+        }
+        for (field in listOf("statuses", "pendingDamage")) {
+            val cache = module.javaClass.getDeclaredField(field).apply { isAccessible = true }
+            assertTrue((cache.get(module) as Map<*, *>).isEmpty())
+        }
+    }
+
     private val control = FakeControl()
     private val cow = species(mapOf(need("hunger", 4.0), need("thirst", 6.0)))
     private val services = FakeServices(mapOf(NamespacedId.of("cow") to cow), control)

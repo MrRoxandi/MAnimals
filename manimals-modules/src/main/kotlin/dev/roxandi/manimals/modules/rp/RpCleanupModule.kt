@@ -42,8 +42,8 @@ public class RpCleanupModule(
     }
 
     private fun revoke(animal: Animal) {
-        if (services.modules().get(PassportData.id) != null) return
         val control = services.control()
+        if (services.modules().get(PassportData.id) != null && control.allows(animal, "rp-documents")) return
         val passport =
             try {
                 control.readData(animal, PassportData)

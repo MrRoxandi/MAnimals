@@ -4,6 +4,7 @@ import dev.roxandi.manimals.api.AccessRights
 import dev.roxandi.manimals.api.Animal
 import dev.roxandi.manimals.api.Lod
 import dev.roxandi.manimals.api.MAnimals
+import dev.roxandi.manimals.api.ProfileAction
 import dev.roxandi.manimals.api.SimulationTurn
 import dev.roxandi.manimals.modules.rp.domain.tail
 import org.bukkit.Location
@@ -77,7 +78,7 @@ internal class Workers(
             val here = body.location
             local
                 .filter { it.location.distanceSquared(here) > rules.spacing * rules.spacing }
-                .filter { herdMember(it, owner) }
+                .filter { herdMember(it, owner, here) }
                 .forEach { it.pathfinder.moveTo(here, rules.speed) }
         }
     }
@@ -86,15 +87,17 @@ internal class Workers(
     fun herdMember(
         mob: Mob,
         owner: UUID,
+        destination: Location = mob.location,
     ): Boolean {
         if (mob.isLeashed || mob.passengers.isNotEmpty() || mob.vehicle != null) return false
         val animal = services.animals().get(mob) ?: return false
+        if (services.profiles()?.permits(animal.profile, ProfileAction.ENTER, destination) == false) return false
         val tags =
             services
                 .species()
                 .get(animal.species)
                 ?.tags
                 .orEmpty()
-        return "herd" in tags && services.taming()?.owner(animal) == owner
+        return animal.profile.allows("herd") && "herd" in tags && services.taming()?.owner(animal) == owner
     }
 }

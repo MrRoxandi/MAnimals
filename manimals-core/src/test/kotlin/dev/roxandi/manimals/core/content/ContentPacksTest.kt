@@ -1,6 +1,12 @@
 package dev.roxandi.manimals.core.content
 
+import dev.roxandi.manimals.core.behavior.BehaviorContent
+import dev.roxandi.manimals.core.behavior.coreBehaviorRegistries
+import dev.roxandi.manimals.core.registry.CoreRegistries
+import dev.roxandi.manimals.core.species.SpeciesCompiler
+import dev.roxandi.manimals.engine.config.DiagnosticCode
 import dev.roxandi.manimals.engine.config.GAME_VALUES
+import dev.roxandi.manimals.testkit.VirtualClock
 import dev.roxandi.quill.core.ScalarNode
 import dev.roxandi.quill.core.SchemaRegistry
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -54,8 +60,132 @@ class ContentPacksTest {
             listOf(ContentSource { files.toList() }),
             SchemaRegistry(GAME_VALUES, hasFeature = { false }),
             dataRoot = root,
-            plugins = { mapOf("manimals" to "0.4.0", "craftengine" to "1.0") },
+            plugins = { mapOf("manimals" to "0.4.0", "craftengine" to "1.0", "BetterModel" to "3.8.0") },
         )
+
+    @Test
+    fun `movement targets with and without the at sign warn in legacy packs and fail in strict packs`() {
+        val states = CoreRegistries().behaviorStates
+        val loader =
+            ContentLoader(
+                emptyList(),
+                SchemaRegistry(GAME_VALUES, hasFeature = { false }),
+                compiler = SpeciesCompiler(),
+                behaviors =
+                    BehaviorContent(
+                        { inert, hasPlugin -> coreBehaviorRegistries(states, inert, hasPlugin) },
+                        VirtualClock(),
+                        { false },
+                        { null },
+                    ) {},
+                dataRoot = root,
+            )
+        val moves = listOf("move_to", "look_at", "follow", "flee", "stop", "eat")
+        for ((id, target) in listOf("plain" to "rider", "prefixed" to "@rider")) {
+            pack(id)
+            val actions = moves.joinToString { "'$it{target=$target}'" }
+            write(
+                "$id/species/horse.yml",
+                """
+                body: { type: HORSE, movement: ground }
+                behavior:
+                  regions:
+                    activity:
+                      states:
+                        idle:
+                          goal: follow{target=$target}
+                          on_enter: [$actions, 'goal{name=follow,target=$target}', 'follow{target=@owner}']
+                          after: 1h -> idle
+                """.trimIndent(),
+            )
+        }
+        val legacy = loader.reload()
+        assertFalse(legacy.failed, legacy.diagnostics.toString())
+        pack("plain", "strict: true")
+        pack("prefixed", "strict: true")
+        val strict = loader.validate()
+        val expected = listOf(legacy to DiagnosticCode.RESERVED_WORD, strict to DiagnosticCode.UNKNOWN_ACTION)
+        for (id in listOf("plain", "prefixed")) {
+            val path = "packs/$id/species/horse.yml"
+            for ((report, code) in expected) {
+                val issues = report.diagnostics.filter { it.pos.file == path && it.code == code }
+                assertEquals(moves.size + 2, issues.size, "$id $code: ${report.diagnostics}")
+                assertTrue(issues.all { "\"@rider\"" in it.message && it.pos.line > 1 })
+            }
+        }
+        assertTrue(strict.failed)
+    }
+
+    @Test
+    fun `strict words follow the plugin minimum separately from the pack version`() {
+        pack("older", "requires: {manimals: '>=0.2.0'}")
+        pack("maximum", "requires: {manimals: '<=0.4.0'}")
+        pack("modern", "requires: {MAnimals: '>=0.3.0'}")
+        pack("current", "requires: {manimals: '0.4.0'}")
+        pack("opted", "strict: true")
+        val batch = ContentPacks(root.resolve("packs"), null, mutableListOf())
+        batch.read { mapOf("manimals" to "0.4.0") }
+        assertEquals(setOf("modern", "current", "opted"), batch.info.filterValues { it.strict }.keys)
+    }
+
+    @Test
+    fun `without BetterModel a mixed pack loads vanilla content and leaves the model directory alone`() {
+        root = root.resolve("MAnimals").createDirectories()
+        pack("sky", "assets: {bettermodel: models/, craftengine: items/}")
+        write("sky/species/cat.yml", "name: cat")
+        write("sky/models/wing.bbmodel", "model")
+        write("sky/items/gear.yml", "gear")
+        pack("birds", "requires: {bettermodel: '*'}")
+        write("birds/species/bird.yml", "name: bird")
+        val loader =
+            ContentLoader(
+                emptyList(),
+                SchemaRegistry(GAME_VALUES, hasFeature = { false }),
+                dataRoot = root,
+                plugins = { mapOf("CraftEngine" to "1.0") },
+            )
+        val models = root.resolveSibling("BetterModel")
+        val snapshot = loader.reload().snapshot
+        assertEquals(setOf("species/sky:cat"), snapshot?.files?.keys)
+        assertFalse(models.exists())
+        assertEquals("gear", root.resolveSibling("CraftEngine/resources/sky/configuration/gear.yml").readText())
+        val old = models.resolve("models/old").createDirectories().resolve("wing.bbmodel")
+        old.writeText("old")
+        assertFalse(loader.validate().failed)
+        assertFalse(loader.reload().failed)
+        assertEquals("old", old.readText())
+        assertFalse(models.resolve("models/sky").exists())
+    }
+
+    @Test
+    fun `an installed external model blocks an ambiguous pack but the packs own path can reload`() {
+        root = root.resolve("MAnimals").createDirectories()
+        pack("north", "assets: {bettermodel: models/}")
+        write("north/models/animals/wing.bbmodel", "first")
+        val loader = loader()
+        assertFalse(loader.reload().failed)
+        assertFalse(loader.reload().failed)
+        val external = root.resolveSibling("BetterModel/models/external").createDirectories()
+        external.resolve("wing.bbmodel").writeText("other")
+        assertTrue(loader.validate().failed)
+        assertTrue(loader.reload().failed)
+    }
+
+    @Test
+    fun `duplicate global model names fail before publishing or installing the second pack`() {
+        root = root.resolve("MAnimals").createDirectories()
+        pack("north", "assets: {bettermodel: models/}")
+        write("north/models/animals/wing.bbmodel", "first")
+        val loader = loader()
+        val before = loader.reload().snapshot
+        assertTrue(before != null)
+        pack("south", "assets: {bettermodel: models/}")
+        write("south/models/wing.bbmodel", "second")
+        assertTrue(loader.validate().failed)
+        assertTrue(loader.reload().failed)
+        assertTrue(loader.snapshot() === before)
+        assertFalse(root.resolveSibling("BetterModel/models/south/wing.bbmodel").exists())
+    }
 
     @Test
     fun `missing dependencies cascade and skip broken content without blocking other packs`() {

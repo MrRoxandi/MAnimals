@@ -21,17 +21,11 @@ internal fun cosmeticMatrix(
     backend: ModelBackend?,
     diagnostics: MutableList<Diagnostic>,
 ): List<String> {
-    val names = mutableMapOf<String, String>()
     val cache = mutableMapOf<String, Set<String>>()
 
     fun bones(model: String): Set<String> =
         cache.getOrPut(model) {
             val pos = SourcePos(model, 1, 1)
-            val name = model.substringAfter(':').substringAfterLast('/')
-            val previous = names.put(name, model)
-            if (previous != null) {
-                diagnostics += Diagnostic(DiagnosticCode.MISSING_BONE, "duplicate model name: $previous, $model", pos)
-            }
             val id = modelId(model)
             val found = id?.let { backend?.listBones(it) }.orEmpty()
             BoneTagParser.parseAll(found.toList()).problems.forEach {

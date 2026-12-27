@@ -1,5 +1,5 @@
-# What an owned animal does for its owner: it follows, stays, sits, goes home and guards on a command (`command{name}`
-# of /animals command, which the trust of the animal allows), and it is glad when its owner comes online or pets it.
+# These interrupts make commands available to managers with enough trust.
+# The default guard is stationary. Override it to add alerts or other behavior.
 # A wild animal never gets these events, so the template changes nothing for it.
 id: pet
 abstract: true
@@ -10,6 +10,9 @@ regions:
       follow_owner:
         animation: walk
         goal: follow{target=owner, speed=${follow_speed}}
+        transitions:
+          - on: owner_leave -> ^stay
+          - on: owner_unreachable -> ^stay
       stay:
         animation: idle
         goal: stop

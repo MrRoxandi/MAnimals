@@ -16,12 +16,23 @@ public class MaCommands(
 ) {
     private val command = MaCommand(CoreMaActions(core), server, { core.localization })
     private val animals = AnimalsCommand(core, server, store) { core.localization }
+    private val companions = CompanionCommands(core, server)
+
+    /** Optional inventory adapter. A disabled GUI retains the text collection. */
+    public var openCollection: ((Player) -> Boolean)? = null
 
     /** The lines of `/animals` for [sender]. */
     public fun animals(
         sender: CommandSender,
         args: List<String>,
-    ): List<String> = animals.handle(sender, args)
+    ): List<String> {
+        if (!args.firstOrNull().equals("collection", ignoreCase = true)) {
+            return companions.handle(sender, args) ?: animals.handle(sender, args)
+        }
+        val opened =
+            sender is Player && sender.hasPermission("manimals.animals") && openCollection?.invoke(sender) == true
+        return if (opened) emptyList() else checkNotNull(companions.handle(sender, listOf("pets")))
+    }
 
     public fun handle(
         sender: CommandSender,

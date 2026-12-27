@@ -81,6 +81,21 @@ class BehaviorRunTest {
     }
 
     @Test
+    fun `a herd alarm skips a nearby companion of the same species without herd`() {
+        val rig = rig(HERD)
+        val hurt = rig.spawn("horse")
+        val member = rig.spawn("horse", x = 6.0)
+        val companion = rig.spawn("horse", x = 3.0)
+        assertTrue(!rig.reload(mapOf("profiles/pet.yml" to "capabilities: {behavior: true}")).failed)
+        assertTrue(rig.binder.policies.change(checkNotNull(rig.binder.get(companion)), "pet"))
+        rig.run()
+        rig.hit(hurt)
+        rig.run(12)
+        assertEquals("activity/alarmed", rig.state(member))
+        assertEquals("activity/idle", rig.state(companion))
+    }
+
+    @Test
     @Tag("R-BHV-08")
     fun `a hit moves the state machine, makes a sound and warns the herd in the radius`() {
         val rig = rig(HERD)
@@ -116,6 +131,7 @@ class BehaviorRunTest {
     @Test
     fun `the goal of a state runs as an AI goal and leaves with the state`() {
         val rig = rig(HERD)
+        rig.world.loadChunk(-1, 0)
         val hurt = rig.spawn("horse")
         rig.run()
         rig.hit(hurt)

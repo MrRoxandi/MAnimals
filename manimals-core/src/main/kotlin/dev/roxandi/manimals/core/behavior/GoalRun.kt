@@ -1,11 +1,16 @@
 package dev.roxandi.manimals.core.behavior
 
+import dev.roxandi.manimals.api.AnimalPathEvent
 import dev.roxandi.manimals.api.BehaviorStatus
+import dev.roxandi.manimals.api.DamagePolicy
+import dev.roxandi.manimals.api.PathResult
+import dev.roxandi.manimals.api.ProfileAction
 import dev.roxandi.manimals.api.StationUse
 import dev.roxandi.manimals.core.scheduler.nearby
 import dev.roxandi.manimals.core.scheduler.ownsSightLine
 import dev.roxandi.manimals.core.scheduler.regionized
 import dev.roxandi.manimals.core.stations.Station
+import dev.roxandi.manimals.engine.behavior.BehaviorEvent
 import dev.roxandi.manimals.engine.behavior.Call
 import org.bukkit.Location
 import org.bukkit.Material
@@ -27,6 +32,8 @@ private const val STATION_RADIUS = 16.0
 
 // A walk that takes longer than this, in goal ticks, is given up: the place cannot be reached.
 private const val PATIENCE = 100
+
+internal fun Call.targetsOwner(): Boolean = (args["target"] as? String)?.removePrefix("@") == "owner"
 
 /**
  * One run of a goal (`goal: flee{speed=1.6}` or a movement mechanic). [tick] is called on the thread of the animal
@@ -57,6 +64,31 @@ internal class GoalRun(
     private var stationPoint: Station? = null
 
     private val speed = number("speed", 1.0)
+    private val targetsOwner = fixed?.owner != null || (fixed == null && call.targetsOwner())
+    private val homeCommand =
+        fixed == null && brain.animal.profile.id != "legacy" &&
+            (call.args["target"] as? String)?.removePrefix("@") == "home"
+    private val targetsHome = fixed?.home != null || homeCommand
+    private val roost = fixed?.roost == true || (call.args["target"] as? String)?.removePrefix("@") == "roost"
+    private val travel = Travel()
+    private var outcome: PathResult? = null
+    private val expectedOwner = fixed?.owner ?: brain.world?.owner
+    private var ownerEntityId: Int? = null
+    private var ownerAt: Location? = null
+    var interrupted = false
+        private set
+
+    // Reload replaces the compiled call object even when the owner order has already ended.
+    fun matches(next: Call?): Boolean =
+        call === next || (targetsOwner && status != BehaviorStatus.RUNNING && next?.targetsOwner() == true)
+
+    fun cancelOwnerFollow(): Boolean {
+        if (!targetsOwner || status != BehaviorStatus.RUNNING) return false
+        interrupted = true
+        status = BehaviorStatus.FAILED
+        travel.reset()
+        return true
+    }
 
     private fun number(
         key: String,
@@ -66,7 +98,7 @@ internal class GoalRun(
     /** The status after this tick. */
     fun tick(): BehaviorStatus {
         if (status != BehaviorStatus.RUNNING) return status
-        status =
+        val result =
             when (call.name) {
                 "wander" -> wander()
                 "graze" -> graze()
@@ -79,8 +111,18 @@ internal class GoalRun(
                 "look_at" -> lookAt()
                 else -> stop()
             }
-        if (status != BehaviorStatus.RUNNING) effects.halt(brain.body)
+        finish(result)
         return status
+    }
+
+    private fun finish(result: BehaviorStatus) {
+        if (status != BehaviorStatus.RUNNING) return
+        status = if (outcome == PathResult.NoPath) BehaviorStatus.FAILED else result
+        if (status != BehaviorStatus.RUNNING) {
+            if (homeCommand) brain.homeOrder = null
+            travel.reset()
+            effects.halt(brain.body)
+        }
     }
 
     // `r` belongs to the goal, not to its targeter; [reach] widens the search of a goal that needs it.
@@ -88,6 +130,11 @@ internal class GoalRun(
         otherwise: String,
         reach: Double = 0.0,
     ): Target? {
+        if (targetsOwner) return ownerTarget()
+        if (targetsHome) {
+            val home = targeters.find(brain, "home", emptyMap(), now()).firstOrNull() ?: return null
+            return home.takeIf { if (fixed != null) fixed.home == home.home else brain.homeOrder != null }
+        }
         // A target of a mechanic is followed where it goes.
         if (fixed != null) {
             val entity = fixed.entity ?: return fixed
@@ -100,21 +147,87 @@ internal class GoalRun(
         return targeters.find(brain, name, args + ("r" to reach), now()).firstOrNull()
     }
 
+    private fun ownerTarget(): Target? {
+        val owner = targeters.find(brain, "owner", emptyMap(), now()).firstOrNull()
+        val id = owner?.entity?.entityId
+        val sameSession = ownerEntityId == null || ownerEntityId == id
+        if (id != null && owner.owner == expectedOwner && sameSession) {
+            ownerEntityId = id
+            ownerAt = owner.at
+            return owner
+        }
+        brain.inbox += BehaviorEvent("owner_unreachable")
+        return null
+    }
+
     private fun distance(to: Location): Double {
         val here = brain.body.location
         return if (here.world == to.world) here.distance(to) else Double.MAX_VALUE
     }
 
-    private fun walk(to: Location) {
-        effects.walk(brain.body, to, speed)
+    // A region listener may replace the assignment or revoke the order during the movement check.
+    private fun homeCurrent(to: Location): Boolean =
+        (!homeCommand || brain.homeOrder?.invoke() == true) && target("home")?.at == to
+
+    private fun report(
+        result: PathResult?,
+        to: Location?,
+    ) {
+        if (outcome == result || status != BehaviorStatus.RUNNING) return
+        outcome = result
+        if (result == null) return
+        if (result == PathResult.NoPath) {
+            brain.inbox += BehaviorEvent("no_path")
+            if (targetsOwner) brain.inbox += BehaviorEvent("owner_unreachable")
+        }
+        AnimalPathEvent(brain.animal.id, brain.body.uniqueId, result, to?.cell()).callEvent()
+    }
+
+    private fun mayWalk(to: Location): Boolean = brain.body.canTarget(to) && targeters.permitted(brain, to)
+
+    private fun ownerCurrent(): Boolean {
+        val owner = targeters.find(brain, "owner", emptyMap(), now()).firstOrNull() ?: return false
+        return owner.owner == expectedOwner && owner.entity?.entityId == ownerEntityId && owner.at == ownerAt
+    }
+
+    private fun current(
+        to: Location,
+        revision: Long,
+    ): Boolean {
+        if (status != BehaviorStatus.RUNNING || !mayWalk(to)) return false
+        if (targetsOwner && !ownerCurrent()) return false
+        if (roost && landing() != to) return false
+        if (targetsHome && !homeCurrent(to)) return false
+        return status == BehaviorStatus.RUNNING && brain.awake && brain.revision == revision &&
+            brain.movement?.run === this && brain.policyCurrent() && brain.body.canTarget(to)
+    }
+
+    @Suppress("TooGenericExceptionCaught")
+    private fun walk(to: Location): Boolean {
+        val revision = brain.revision
+        val result =
+            try {
+                if (mayWalk(to)) {
+                    effects.walk(brain, to, speed, travel) { current(to, revision) }
+                } else {
+                    PathResult.NoPath
+                }
+            } catch (failure: RuntimeException) {
+                brain.warn("navigation failed: $failure")
+                PathResult.NoPath
+            }
+        if (result != null && result != PathResult.NoPath) effects.halt(brain.body)
+        report(result, to)
+        return result != PathResult.NoPath && status == BehaviorStatus.RUNNING
     }
 
     private fun wander(): BehaviorStatus {
         val current = point
-        if (current == null || distance(current) <= ARRIVED || ++ticks > PATIENCE) {
+        if (current == null || distance(current) <= ARRIVED) {
             point = somewhere(number("r", brain.settings().wanderRadius))
             ticks = 0
         }
+        if (++ticks > PATIENCE) return noPath(point)
         walk(checkNotNull(point))
         return BehaviorStatus.RUNNING
     }
@@ -147,8 +260,10 @@ internal class GoalRun(
         place: Location,
         types: List<String>,
     ): Boolean {
-        if (!brain.feedingEnabled || !place.isChunkLoaded) return false
+        if (!place.isChunkLoaded) return false
         val block = place.block.getRelative(BlockFace.DOWN)
+        if (!brain.edits(block.location)) return true
+        if (!brain.feedingEnabled) return false
         val type = block.type.key.toString()
         if (type !in types && block.type.key.key !in types) return false
         val asked = call.args["to"] as? String
@@ -183,6 +298,7 @@ internal class GoalRun(
             return BehaviorStatus.RUNNING
         }
         if (!contact()) return BehaviorStatus.RUNNING
+        if (!brain.edits(item.location)) return BehaviorStatus.DONE
         if (!brain.feed(food)) return BehaviorStatus.FAILED
         val left = item.itemStack
         left.amount -= 1
@@ -206,6 +322,12 @@ internal class GoalRun(
         }
         effects.halt(brain.body)
         effects.look(brain.body, place)
+        if (!brain.edits(place)) return BehaviorStatus.DONE
+        if (found.use in listOf(StationUse.FEED, StationUse.DRINK) &&
+            !brain.feedingEnabled
+        ) {
+            return BehaviorStatus.FAILED
+        }
         return when (found.use) {
             StationUse.FEED -> feedFrom(found)
             StationUse.DRINK -> drinkFrom(found)
@@ -268,6 +390,7 @@ internal class GoalRun(
         val reach = number("r", brain.settings().fleeRadius)
         val altitude = escapeY ?: (brain.body.location.y + number("height", 0.0)).also { escapeY = it }
         val threat = target("threat", reach)
+        if (targetsOwner && threat == null) return BehaviorStatus.FAILED
         if (threat != null && threat.at.world == brain.body.world) {
             if (distance(threat.at) >= reach) return BehaviorStatus.DONE
             val away =
@@ -283,12 +406,21 @@ internal class GoalRun(
         }
         val place = point ?: somewhere(reach).also { it.y = altitude }
         point = place
-        if (distance(place) <= ARRIVED || ++ticks > PATIENCE) return BehaviorStatus.DONE
+        if (distance(place) <= ARRIVED) {
+            report(PathResult.Reached, place)
+            return BehaviorStatus.DONE
+        }
+        if (++ticks > PATIENCE) return noPath(place)
         walk(place)
         return BehaviorStatus.RUNNING
     }
 
     private fun hunt(): BehaviorStatus {
+        if (brain.animal.profile.damage == DamagePolicy.SAFE ||
+            !brain.permits(ProfileAction.HARM, brain.body.location)
+        ) {
+            return BehaviorStatus.FAILED
+        }
         val name = if (call.args["target"] == "threat") "threat" else "prey"
         val prey = targeters.find(brain, name, call.args, now()).firstOrNull() ?: return BehaviorStatus.FAILED
         val body = brain.body
@@ -303,30 +435,92 @@ internal class GoalRun(
             walk(prey.at)
             return BehaviorStatus.RUNNING
         }
+        if (!brain.permits(ProfileAction.HARM, victim.location)) return BehaviorStatus.FAILED
         body.attack(victim)
         return BehaviorStatus.DONE
     }
 
     private fun follow(): BehaviorStatus {
+        if (targetsOwner && !brain.animal.profile.allows("pet")) return followFailed()
         val target = target("herd") ?: return BehaviorStatus.FAILED
-        if (distance(target.at) >
-            number("distance", brain.settings().followDistance)
-        ) {
+        if (!brain.body.canTarget(target.at)) return followFailed()
+        val distance = distance(target.at)
+        if (distance > number("distance", brain.settings().followDistance)) {
+            if (targetsOwner && stalled(target.at, distance)) return noPath(target.at)
             walk(target.at)
+            if (targetsOwner && outcome != PathResult.Deferred) ticks++
         } else {
+            point = null
+            ticks = 0
+            travel.reset()
             effects.halt(brain.body)
+            report(PathResult.Reached, target.at)
         }
         return BehaviorStatus.RUNNING
     }
 
+    private fun followFailed(): BehaviorStatus {
+        if (targetsOwner) brain.inbox += BehaviorEvent("owner_unreachable")
+        return BehaviorStatus.FAILED
+    }
+
+    // Measure the body's progress towards the current target, so owner movement alone cannot reset the limit.
+    private fun stalled(
+        target: Location,
+        distance: Double,
+    ): Boolean {
+        val previous = point
+        if (previous == null || previous.world != target.world || previous.distance(target) - distance >= HALF) {
+            point = brain.body.location
+            ticks = 0
+        }
+        return ticks >= PATIENCE
+    }
+
     private fun moveTo(): BehaviorStatus {
+        if (roost) return land()
         // The place is taken once: an animal sent to a block goes to that block.
         val place = point ?: target("self")?.takeIf { it.entity != brain.body }?.at ?: return BehaviorStatus.FAILED
-        point = place
-        if (distance(place) <= number("distance", ARRIVED)) return BehaviorStatus.DONE
-        if (++ticks > PATIENCE) return BehaviorStatus.FAILED
+        if (!brain.body.canTarget(place)) return noPath(place)
+        if (targetsHome) return goHome(place)
+        if (!targetsOwner) point = place
+        if (distance(place) <= number("distance", ARRIVED)) {
+            report(PathResult.Reached, place)
+            return BehaviorStatus.DONE
+        }
+        if (++ticks > PATIENCE) return noPath(place)
         walk(place)
         return BehaviorStatus.RUNNING
+    }
+
+    private fun goHome(place: Location): BehaviorStatus {
+        val destination = place.cell()
+        if (brain.body.location.cell() == destination) {
+            if (!current(place, brain.revision) || !brain.body.isValid || brain.body.location.cell() != destination) {
+                return BehaviorStatus.FAILED
+            }
+            report(PathResult.Reached, place)
+            return BehaviorStatus.DONE
+        }
+        if (++ticks > PATIENCE) return noPath(place)
+        return if (walk(place)) BehaviorStatus.RUNNING else BehaviorStatus.FAILED
+    }
+
+    private fun noPath(place: Location?): BehaviorStatus {
+        report(PathResult.NoPath, place)
+        return BehaviorStatus.FAILED
+    }
+
+    private fun landing(): Location? = targeters.roost(brain, fixed?.anchor ?: call.args["name"] as? String)?.at
+
+    private fun land(): BehaviorStatus {
+        val place = landing() ?: return noPath(null)
+        if (distance(place) <= LANDING_DISTANCE) {
+            report(PathResult.Reached, place)
+            return BehaviorStatus.DONE
+        }
+        if (++ticks > PATIENCE) return noPath(place)
+        return if (walk(place)) BehaviorStatus.RUNNING else BehaviorStatus.FAILED
     }
 
     private fun lookAt(): BehaviorStatus {
@@ -342,5 +536,6 @@ internal class GoalRun(
 
     private companion object {
         private const val HALF = 0.5
+        private const val LANDING_DISTANCE = 0.15
     }
 }

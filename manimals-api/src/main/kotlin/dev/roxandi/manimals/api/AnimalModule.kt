@@ -6,6 +6,9 @@ import java.util.UUID
 
 /** One animal of the world. The core keeps its data; modules and addons only read it. */
 public interface Animal {
+    /** Immutable policy at observation time. Recheck through AnimalControl before acting. */
+    public val profile: AnimalProfile get() = AnimalProfile.LEGACY
+
     /** The id of this animal; it survives a server restart and a move to an item. */
     public val id: UUID
 
@@ -61,12 +64,15 @@ public enum class Lod {
 }
 
 /**
- * A unit of the plugin, built in exactly like an addon: a built-in module and a third-party one implement the same
- * interface. The core registers every module in `onLoad` and then calls [onLoad]; after that the type registries are
- * frozen. [onEnable], [onReload] and [onDisable] follow the plugin lifecycle. [onSimulate] receives both regular
- * turns and catch-up turns; check [SimulationTurn.catchUp] to distinguish them.
+ * A built-in or external capability. [AnimalAddon] submits external modules before content compilation.
+ * The host calls [onLoad] in dependency order and then freezes the registries. [onEnable], [onReload]
+ * and [onDisable] follow the owning plugin's lifecycle. [onSimulate] receives both regular turns and
+ * catch-up turns; check [SimulationTurn.catchUp] to distinguish them.
  */
 public interface AnimalModule {
+    /** Assigned by the host for external modules. Null for built-ins and older implementations. */
+    public val origin: ModuleOrigin? get() = null
+
     /** The id of the module, such as `manimals:needs` or `truffles:hunting`. */
     public val id: NamespacedId
 
@@ -88,6 +94,18 @@ public interface AnimalModule {
     /** The plugin stops: save what is dirty and let go of the world. */
     public fun onDisable() {}
 
+    /** An active body is ready on its owning thread. Reloading a compatible binding does not repeat this. */
+    public fun onMaterialize(animal: Animal) {}
+
+    /** Flush cached data to this module's section before the body is saved or copied. Do not start another save. */
+    public fun onCheckpoint(animal: Animal) {}
+
+    /** Release body caches on unload, freeze, shutdown, death or retirement. Keep durable ownership and cargo. */
+    public fun onDematerialize(animal: Animal) {}
+
+    /** An ephemeral animal was permanently removed without dying. */
+    public fun onRetire(animal: Animal) {}
+
     /**
      * One simulation turn of [turn]'s animal. A usual tick stands for one game tick; after a load the turn stands for
      * the whole gap (R-SIM-05), so a module that multiplies by [SimulationTurn.elapsed] gives the same result as the
@@ -96,8 +114,7 @@ public interface AnimalModule {
     public fun onSimulate(turn: SimulationTurn) {}
 
     /**
-     * [animal] is gone for good, it died: drop everything the module keeps for [Animal.id]. An animal that only
-     * unloads keeps its state, because it comes back.
+     * Confirmed death only, including a frozen body. Drop permanent state for [Animal.id].
      */
     public fun onForget(animal: Animal) {}
 

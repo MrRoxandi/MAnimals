@@ -3,6 +3,7 @@ package dev.roxandi.manimals.engine.behavior
 import dev.roxandi.manimals.engine.config.Diagnostic
 import dev.roxandi.manimals.engine.config.Ticks
 import dev.roxandi.manimals.engine.config.ValueParser
+import dev.roxandi.manimals.engine.config.ValueType
 import dev.roxandi.manimals.engine.expr.ExpressionCompiler
 import dev.roxandi.manimals.engine.expr.testRegistry
 import dev.roxandi.manimals.testkit.VirtualClock
@@ -29,6 +30,40 @@ class ActionParserTest {
     }
 
     private fun codes() = diagnostics.map { it.code.id }
+
+    @Test
+    fun `only goal and mechanic target arguments resolve targeters and preserve their spelling`() {
+        val words = behaviorRegistries()
+        val targeters =
+            object : BehaviorWords by words.targeters {
+                override fun reserved(id: String) = id == "herd"
+            }
+        val schema = wordSchema { required("target", ValueType.TEXT) }
+        val moves = BehaviorWordRegistry { false }.apply { register(BehaviorWord("follow", schema)) }
+        val events = BehaviorWordRegistry { false }.apply { register(BehaviorWord("signal", schema)) }
+        val goals = BehaviorWordRegistry { false }.apply { register(BehaviorWord("follow", schema)) }
+        val checked =
+            ActionParser(
+                diagnostics,
+                BehaviorRegistries(moves, targeters, events, words.states, goals),
+                ExpressionCompiler(testRegistry(), VirtualClock()) {},
+                values,
+            )
+        val input =
+            behaviorYaml(
+                """
+                goal: follow{target=@herd}
+                actions: ['follow{target=herd}', 'follow{target=@self}', 'follow{target=self} @herd']
+                event: signal{target=herd}
+                """,
+            )
+        assertEquals("@herd", checked.goal(checkNotNull(input["goal"]))?.args?.get("target"))
+        val targets = checked.actions(input["actions"]).map { it.mechanic.args["target"] }
+        assertEquals(listOf("herd", "@self", "self"), targets)
+        assertEquals("herd", checked.event(checkNotNull(input["event"]))?.args?.get("target"))
+        assertEquals(listOf("MA-BHV-013", "MA-BHV-013", "MA-BHV-013"), codes())
+        assertEquals(listOf(1, 2, 2), diagnostics.map { it.pos.line })
+    }
 
     @Test
     @Tag("R-BHV-05")

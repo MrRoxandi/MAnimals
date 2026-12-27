@@ -2,21 +2,28 @@ package dev.roxandi.manimals.plugin
 
 import dev.roxandi.manimals.adapter.bettermodel.BetterModelBackend
 import dev.roxandi.manimals.adapter.bettermodel.onBetterModelReload
+import dev.roxandi.manimals.adapter.inventory.AnimalCard
+import dev.roxandi.manimals.api.MAnimals
+import dev.roxandi.manimals.api.ModelStatus
+import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.core.MAnimalsCore
 import dev.roxandi.manimals.core.animal.Individual
 import dev.roxandi.manimals.core.command.MaCommands
 import dev.roxandi.manimals.modules.BuiltinModules
 import dev.roxandi.manimals.modules.storage.StorageModule
 import org.bukkit.Server
+import org.bukkit.plugin.ServicePriority
 import org.bukkit.plugin.java.JavaPlugin
 
 // Open because MockBukkit loads a generated subclass.
 open class MAnimalsPlugin : JavaPlugin() {
     // Internal for the tests that drive the lifecycle.
     internal lateinit var core: MAnimalsCore
+    private lateinit var external: ExternalModules
 
     override fun onLoad() {
         core = MAnimalsCore(this)
+        external = ExternalModules(core)
         val files = core.moduleFiles
         val bridges =
             builtinModules(
@@ -25,7 +32,7 @@ open class MAnimalsPlugin : JavaPlugin() {
                 enabled = { files.enabled("bridge-$it") },
                 version = pluginMeta.version,
             )
-        core.onLoad(
+        core.loadBuiltins(
             BuiltinModules.modules(core, dataFolder.toPath(), logger::warning) +
                 bridges +
                 reproductionModule(this, core) +
@@ -43,16 +50,19 @@ open class MAnimalsPlugin : JavaPlugin() {
     }
 
     override fun onEnable() {
-        // A server cannot enable the plugin without BetterModel; only the tests run without it.
         if (server.pluginManager.isPluginEnabled("BetterModel")) {
             val backend = BetterModelBackend { logger.warning(it) }
-            // BetterModel reads its models after every plugin is enabled; until then nothing is missing.
-            onBetterModelReload(this) {
-                core.models = backend
-                core.redraw()
+            backend.filterViewers(this) { viewer ->
+                core.models === backend && core.modelReadiness().pack(viewer) == ModelStatus.READY
             }
+            onBetterModelReload(this) { ready -> core.models = backend.takeIf { ready } }
         }
+        val plugins = server.pluginManager.plugins
+        external.collect(plugins)
         core.onEnable()
+        server.pluginManager.registerEvents(external, this)
+        server.servicesManager.register(MAnimals::class.java, core, this, ServicePriority.Normal)
+        external.startReady()
         BuiltinModules.protectDisabled(core, this)
         core.moduleFiles.install()
         MaRuntime.enable?.invoke()
@@ -60,7 +70,12 @@ open class MAnimalsPlugin : JavaPlugin() {
     }
 
     override fun onDisable() {
-        if (::core.isInitialized) core.onDisable()
+        try {
+            if (::core.isInitialized) core.onDisable()
+        } finally {
+            if (::external.isInitialized) external.close()
+            server.servicesManager.unregisterAll(this)
+        }
     }
 }
 
@@ -70,16 +85,22 @@ internal fun commands(
 ): MaCommands {
     val builtin = core.storage() as? StorageModule
     if (builtin != null) core.isStoring = builtin.isStoring
-    return MaCommands(core, server) { animal, player, done ->
-        val storage = core.storage()
-        if (storage is StorageModule && animal is Individual) {
-            storage.storeAsync(animal, player, {
-                (core.animals().loaded(animal.id) as? Individual)?.copy(loadedTicks = 0)
-            }) { ok -> core.scheduler.runOnEntity(player) { done(ok) } }
-        } else {
-            done(storage?.store(animal, player) != null)
+    val router =
+        MaCommands(core, server) { animal, player, done ->
+            val storage = core.storage()
+            if (storage is StorageModule && animal is Individual) {
+                storage.storeAsync(animal, player, {
+                    (core.animals().loaded(animal.id) as? Individual)?.copy(loadedTicks = 0)
+                }) { ok -> core.scheduler.runOnEntity(player) { done(ok) } }
+            } else {
+                done(storage?.store(animal, player) != null)
+            }
         }
+    router.openCollection = { player ->
+        val card = core.modules().get(NamespacedId.of("adapter/inventory")) as? AnimalCard
+        card?.openCollection(player) == true
     }
+    return router
 }
 
 /** The Cloud manager and the commands, filled by the bootstrap and by [MAnimalsPlugin]. */

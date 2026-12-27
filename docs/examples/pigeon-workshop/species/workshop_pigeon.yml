@@ -1,0 +1,14 @@
+name: Workshop pigeon
+body: { type: carrier, movement: flying, hitbox: { width: 0.45, height: 0.65 } }
+model:
+  profile: birds/pigeon
+  stages:
+    adult: { model: pigeon_rock }
+behavior:
+  regions:
+    activity:
+      initial: idle
+      states:
+        idle: { goal: stop, final: true }
+cosmetic_slots:
+  band: { order: 1 }

@@ -1,0 +1,26 @@
+id: farm
+lifecycle: persistent
+capabilities:
+  behavior: true
+  animation: true
+  personality: true
+  emotions: true
+  herd: true
+  simulation: true
+  growth: true
+  feeding: true
+  needs: true
+  stations: true
+  genetics: true
+  reproduction: true
+  health: true
+  products: true
+  drops: true
+  taming: true
+  ownership: true
+  card: true
+policies:
+  damage: normal
+  forage: full
+  lod: distance
+  offline-simulation: simulate

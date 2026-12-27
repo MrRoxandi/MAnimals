@@ -1,0 +1,11 @@
+contexts:
+  ground:
+    idle: rest
+    walk: rest
+    run: rest
+layers:
+  look_around:
+    clip: scan
+    bones: [head]
+    enabled_in: [ground.idle]
+    priority: 2

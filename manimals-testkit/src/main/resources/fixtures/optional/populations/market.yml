@@ -1,0 +1,17 @@
+profile: stray
+species: manimals:cat
+habitat:
+  world: city
+  anchors:
+    awning: {x: 38, y: 65, z: 8}
+  surfaces: [STONE, STONE_BRICKS]
+population:
+  target-per-area: 1
+  max-per-area: 1
+  max-per-world: 80
+  max-models-per-world: 80
+  group-size: 1..1
+  minimum-distance: 12
+  activation-radius: 48
+  deactivation-radius: 80
+  respawn-delay: 45s

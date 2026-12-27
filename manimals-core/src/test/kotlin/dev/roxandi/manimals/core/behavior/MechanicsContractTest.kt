@@ -1,6 +1,9 @@
 package dev.roxandi.manimals.core.behavior
 
 import dev.roxandi.manimals.engine.behavior.BehaviorEvent
+import io.mockk.every
+import io.mockk.mockk
+import org.bukkit.plugin.Plugin
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -73,6 +76,55 @@ class MechanicsContractTest {
     }
 
     @Test
+    fun `queued console effects expire on profile change reload and freeze`() {
+        val files =
+            mutableMapOf(
+                "species/horse.yml" to species("command{cmd=say hi}"),
+                "profiles/farm.yml" to "capabilities: {behavior: true}\npolicies: {forage: full}",
+                "profiles/city.yml" to "capabilities: {behavior: true}\npolicies: {forage: visual-forage}",
+            )
+        BehaviorRig(files).use { rig ->
+            assertTrue(!rig.load().failed)
+            val body = rig.spawn("horse")
+            val queued = ArrayDeque<() -> Unit>()
+            rig.threads.global = queued::addLast
+            val commands = mutableListOf<String>()
+            val plugin = mockk<Plugin>(relaxed = true)
+            every { plugin.server.dispatchCommand(any(), capture(commands)) } returns true
+            rig.effects.console = PaperEffects(plugin, rig.threads)
+
+            fun change(id: String) = assertTrue(rig.binder.policies.change(checkNotNull(rig.binder.get(body)), id))
+
+            fun queue() {
+                rig.behaviors.raise(body, BehaviorEvent("petted"))
+                rig.run()
+                assertEquals(1, queued.size)
+            }
+            change("farm")
+            queue()
+            queued.removeFirst()()
+            assertEquals(listOf("say hi"), commands)
+            queue()
+            change("city")
+            queued.removeFirst()()
+            change("farm")
+            queue()
+            // A snapshot can be published before the animal's region applies the reload.
+            assertTrue(!rig.load().failed)
+            queued.removeFirst()()
+            rig.binder.refresh()
+            queue()
+            assertTrue(!rig.reload(emptyMap()).failed)
+            queued.removeFirst()()
+            queue()
+            files.remove("profiles/farm.yml")
+            assertTrue(!rig.reload(emptyMap()).failed)
+            queued.removeFirst()()
+            assertEquals(listOf("say hi"), commands)
+        }
+    }
+
+    @Test
     fun `a leap with no matching players does not fall back to a forward leap`() {
         for (target in listOf(" @players", "")) {
             BehaviorRig(mutableMapOf("species/horse.yml" to species("leap$target"))).use { rig ->
@@ -96,6 +148,7 @@ class MechanicsContractTest {
             BehaviorRig(mutableMapOf("species/horse.yml" to species(contract.line))).use { rig ->
                 val report = rig.load()
                 assertEquals(emptyList<Any>(), report.diagnostics, id)
+                rig.world.loadChunk(-1, 0)
                 val body = rig.spawn("horse")
                 rig.spawn("horse", x = 6.0)
                 rig.mock.addPlayer().teleport(body.location.add(3.0, 0.0, 0.0))

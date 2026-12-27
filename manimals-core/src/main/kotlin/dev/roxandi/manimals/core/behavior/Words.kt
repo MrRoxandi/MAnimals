@@ -9,6 +9,7 @@ import dev.roxandi.manimals.engine.behavior.BehaviorWord
 import dev.roxandi.manimals.engine.behavior.BehaviorWordRegistry
 import dev.roxandi.manimals.engine.behavior.BehaviorWords
 import dev.roxandi.manimals.engine.behavior.WordArgsBuilder
+import dev.roxandi.manimals.engine.behavior.WordsOf
 import dev.roxandi.manimals.engine.behavior.wordChoice
 import dev.roxandi.manimals.engine.behavior.wordList
 import dev.roxandi.manimals.engine.behavior.wordSchema
@@ -40,8 +41,10 @@ private class Noted(
     private val kind: String,
     private val used: MutableSet<String>,
 ) : BehaviorWords by words {
+    override fun reserved(id: String): Boolean = inert.any { it.id == id }
+
     override fun find(id: String): BehaviorWord? {
-        if (inert.any { it.id == id }) used += "$kind$id"
+        if (reserved(id)) used += "$kind$id"
         return words.find(id)
     }
 }
@@ -120,6 +123,8 @@ private val WORKING_TARGETERS =
         word("prey") { optional("r", NUMBER) },
         word("attacker"),
         word("herd") { optional("r", NUMBER) },
+        word("flock") { optional("r", NUMBER) },
+        word("roost") { optional("name", TEXT) },
         word("nearest") {
             optional("species", TEXT)
             optional("tag", TAG)
@@ -170,6 +175,7 @@ private val WORKING_EVENTS =
         },
         word("sound") { optional("type", wordChoice("thunder")) },
         word("player_near") { required("r", NUMBER) },
+        word("player_group") { required("r", NUMBER) },
         word("petted"),
         word("brushed"),
         word("rp") {
@@ -187,12 +193,14 @@ private val WORKING_EVENTS =
         word("thunder"),
         word("goal_done"),
         word("goal_failed"),
+        word("no_path"),
         word("stage_change"),
         word("mount"),
         word("dismount"),
         word("command") { optional("name", TEXT) },
         word("owner_join"),
         word("owner_leave"),
+        word("owner_unreachable"),
         word("herd_leader_changed"),
         word("danger") { optional("defend", ValueType.BOOL) },
         word("marker") { required("name", TEXT) },
@@ -250,7 +258,9 @@ private class StateWords(
     private val states: Registry<BehaviorStateType>,
 ) : BehaviorWords {
     override fun find(id: String): BehaviorWord? =
-        stateId(id)?.takeIf { states.get(it) != null }?.let { BehaviorWord(id) }
+        stateId(id)?.let(states::get)?.let { state ->
+            word(id) { state.parameterChoices.forEach { (key, values) -> optional(key, WordsOf(values)) } }
+        }
 
     override val ids: Set<String> get() = states.all().map { it.id.toString() }.toSet()
 

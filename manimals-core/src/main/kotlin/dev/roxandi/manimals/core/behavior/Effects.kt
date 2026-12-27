@@ -4,9 +4,11 @@ import com.destroystokyo.paper.entity.ai.Goal
 import com.destroystokyo.paper.entity.ai.GoalKey
 import com.destroystokyo.paper.entity.ai.GoalType
 import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.api.PathResult
 import dev.roxandi.manimals.core.animal.isCarrier
 import dev.roxandi.manimals.core.scheduler.AnimalScheduler
-import dev.roxandi.manimals.core.scheduler.regionized
+import dev.roxandi.manimals.core.time.Phase
+import dev.roxandi.manimals.core.time.measure
 import net.kyori.adventure.text.minimessage.MiniMessage
 import org.bukkit.Location
 import org.bukkit.NamespacedKey
@@ -64,6 +66,14 @@ public interface BehaviorEffects {
     /** Runs a command as the console. */
     public fun command(line: String)
 
+    /** Deferred implementations check [valid] on the global thread immediately before dispatch. */
+    public fun command(
+        line: String,
+        valid: () -> Boolean,
+    ) {
+        if (valid()) command(line)
+    }
+
     /** Walks [mob] towards [to]; [speed] multiplies its own speed. Called again and again while it walks. */
     public fun walk(
         mob: Mob,
@@ -95,6 +105,39 @@ public interface BehaviorEffects {
 }
 
 private const val HALF_TURN = 180.0
+
+/** Recheck the order after provider calls, including a replacement navigator. */
+internal fun BehaviorEffects.walk(
+    brain: Brain,
+    to: Location,
+    speed: Double,
+    travel: Travel,
+    valid: () -> Boolean,
+): PathResult? {
+    val paths = (this as? PaperEffects)?.paths
+    val mob = brain.body
+    return when {
+        !speed.isFinite() || speed <= 0 || !mob.canTarget(to) -> {
+            PathResult.NoPath
+        }
+
+        paths == null -> {
+            if (!valid()) return PathResult.NoPath
+            walk(mob, to, speed)
+            null
+        }
+
+        brain.carrier -> {
+            paths.timings.measure(Phase.MOVEMENT) {
+                paths.steer(mob, to, brain.settings().carrierSpeed * speed, travel, brain, valid)
+            }
+        }
+
+        else -> {
+            paths.timings.measure(Phase.MOVEMENT) { paths.native(brain, to, speed, travel, valid) }
+        }
+    }
+}
 
 /** [BehaviorEffects] of a Paper server. [text] turns a config text into the language of a player: a key of `lang/`. */
 @Suppress("TooManyFunctions")
@@ -156,8 +199,15 @@ public class PaperEffects(
         player.sendActionBar(MiniMessage.miniMessage().deserialize(localize(text, player)))
     }
 
-    public override fun command(line: String) {
-        scheduler.runGlobal { plugin.server.dispatchCommand(plugin.server.consoleSender, line.removePrefix("/")) }
+    public override fun command(line: String) = command(line) { true }
+
+    public override fun command(
+        line: String,
+        valid: () -> Boolean,
+    ) {
+        scheduler.runGlobal {
+            if (valid()) plugin.server.dispatchCommand(plugin.server.consoleSender, line.removePrefix("/"))
+        }
     }
 
     public override fun walk(
@@ -165,7 +215,7 @@ public class PaperEffects(
         to: Location,
         speed: Double,
     ) {
-        if (regionized && !mob.server.isOwnedByCurrentRegion(to)) return
+        if (!mob.canTarget(to)) return halt(mob)
         if (!mob.isCarrier) {
             mob.pathfinder.moveTo(to, speed)
             return
@@ -175,7 +225,11 @@ public class PaperEffects(
 
     public override fun halt(mob: Mob) {
         if (mob.isCarrier) {
-            if (mob.passengers.none { it is Player }) mob.velocity = Vector()
+            paths?.forget(mob)
+            if (mob.passengers.none { it is Player }) {
+                mob.velocity = Vector()
+                mob.setGravity(true)
+            }
         } else {
             mob.pathfinder.stopPathfinding()
         }
@@ -185,7 +239,7 @@ public class PaperEffects(
         mob: Mob,
         at: Location,
     ) {
-        if (regionized && !mob.server.isOwnedByCurrentRegion(at)) return
+        if (!mob.canTarget(at)) return
         if (mob.isCarrier) {
             val way = at.toVector().subtract(mob.location.toVector())
             mob.setRotation(yaw(way), 0f)
@@ -208,7 +262,10 @@ public class PaperEffects(
     ): () -> Unit {
         val goal = BehaviorGoal(active, tick)
         plugin.server.mobGoals.addGoal(mob, 0, goal)
-        return { plugin.server.mobGoals.removeGoal(mob, goal) }
+        return {
+            if (mob.isValid && active()) halt(mob)
+            plugin.server.mobGoals.removeGoal(mob, goal)
+        }
     }
 
     private fun yaw(way: Vector): Float = (atan2(-way.x, way.z) * HALF_TURN / Math.PI).toFloat()

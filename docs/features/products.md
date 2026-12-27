@@ -10,6 +10,10 @@ product has a quality from 1 to 5 and is written onto its item with the data of 
 - An **action product** (milking, shearing) comes at most once per cooldown. An action during the cooldown gives
   nothing.
 
+When a dismissed companion returns, timer products drop only after placement succeeds. A cancelled
+placement leaves the interval available for the next attempt. Milking and shearing pause while
+the animal is being stored in a saddle. Recovery after death preserves the remaining cooldown.
+
 ## Quality
 
 The quality is computed when the product comes, from the inputs of the animal:
@@ -72,7 +76,9 @@ A product is also sent to the behavior of the animal as the event `product`, wit
 
 ## Limits of this version
 
-- The timers and the cooldowns are kept in memory: a restart starts them again.
+- On save, transfer, unload, freeze or orderly shutdown, the animal saves timer progress, elapsed
+  cooldown and average satisfaction. A changed timer period restarts that timer.
+  Existing animals without a saved product section start with fresh timers.
 - The age of an animal does not reach the quality yet, so every animal counts as a prime-age one; the `yield` gene
   does (its place within the bounds of the species).
 - The formula of the quality and its weights are fixed in the plugin.

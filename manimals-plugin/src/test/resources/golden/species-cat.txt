@@ -22,6 +22,25 @@ species/cat:
   behavior:
     extends:
       -: house_cat
+  variants:
+    vanilla_tabby:
+      weight: 3
+    vanilla_red:
+      weight: 1
+  skins:
+    owner_bound: true
+    available:
+      calico:
+        name: collection.calico
+      black:
+        name: collection.black
+  cosmetic_slots:
+    collar:
+      order: 1
+    tag:
+      order: 2
+    coat:
+      order: 3
   personality:
     bravery: 0.35
     aggression: 0.15

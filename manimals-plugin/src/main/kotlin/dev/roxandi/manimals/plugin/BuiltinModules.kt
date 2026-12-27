@@ -11,6 +11,7 @@ import dev.roxandi.manimals.bridge.realisticseasons.RealisticSeasonsBridge
 import dev.roxandi.manimals.bridge.roseloot.RoseLootBridge
 import dev.roxandi.manimals.bridge.worldguard.WorldGuardBridge
 import dev.roxandi.manimals.core.MAnimalsCore
+import dev.roxandi.manimals.core.command.submitOrder
 import dev.roxandi.manimals.core.scheduler.nearbyEntities
 import dev.roxandi.manimals.modules.cosmetics.CosmeticsModule
 import dev.roxandi.manimals.modules.health.HealthModule
@@ -25,6 +26,7 @@ import dev.roxandi.manimals.modules.rp.RpCleanupModule
 import dev.roxandi.manimals.modules.skins.SkinsModule
 import dev.roxandi.manimals.modules.storage.StorageModule
 import dev.roxandi.manimals.modules.taming.TamingModule
+import net.kyori.adventure.text.minimessage.MiniMessage
 import org.bukkit.plugin.Plugin
 
 internal fun reproductionModule(
@@ -46,6 +48,7 @@ internal fun tamingModule(
     core: MAnimalsCore,
 ): AnimalModule =
     TamingModule(core, plugin, plugin.dataFolder.toPath(), plugin.logger::warning).also { module ->
+        core.onHandFeed = { animal, player -> if (core.taming() === module) module.interruptBreaking(animal, player) }
         core.onTreat = { animal, player -> if (core.taming() === module) module.accept(animal, player) }
     }
 
@@ -58,9 +61,16 @@ internal fun rpModules(
 ): List<AnimalModule> =
     listOf(
         RpCleanupModule(core, plugin),
-        DocumentsModule(core, plugin, core::onAnimal, core.scheduler::runOnEntity),
         MemoryModule(core, plugin, scarsEnabled = core.moduleFiles.enabled("scars")),
-        InteractionModule(core, plugin, ::nearbyEntities, enabled = core.moduleFiles::enabled),
+        InteractionModule(
+            core,
+            plugin,
+            ::nearbyEntities,
+            enabled = core.moduleFiles::enabled,
+            feed = core::feedFromHand,
+        ),
+        // Explicit gestures claim ordinary paper before the passport fallback can reissue a seal.
+        DocumentsModule(core, plugin, core::onAnimal, core.scheduler::runOnEntity),
     )
 
 internal fun ridingModule(
@@ -85,7 +95,13 @@ internal fun storageModule(
     plugin: Plugin,
     core: MAnimalsCore,
 ): AnimalModule =
-    StorageModule(core, plugin, runAsync = core.scheduler::runAsync, schedule = core.scheduler::runAtRegion)
+    StorageModule(
+        core,
+        plugin,
+        spawn = core::spawnStored,
+        runAsync = core.scheduler::runAsync,
+        schedule = core.scheduler::runAtRegion,
+    )
 
 internal fun ownershipModule(
     plugin: Plugin,
@@ -147,7 +163,14 @@ internal fun cardModule(
 ): AnimalModule =
     AnimalCard(plugin, core, core.scheduler::runAsync, { player, task ->
         core.scheduler.runOnEntityLater(player, 1, task)
-    }, plugin.logger::warning)
+    }, plugin.logger::warning).also { card ->
+        card.order = core::submitOrder
+        card.claim = { player ->
+            commands(core, plugin.server).animals(player, listOf("starter")).forEach {
+                player.sendMessage(MiniMessage.miniMessage().deserialize(it))
+            }
+        }
+    }
 
 private const val CRAFT_ENGINE = "CraftEngine"
 private const val CUSTOM_CROPS = "CustomCrops"

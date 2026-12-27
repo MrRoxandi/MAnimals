@@ -1,9 +1,12 @@
 package dev.roxandi.manimals.core.behavior
 
 import dev.roxandi.manimals.api.BehaviorStateType
+import dev.roxandi.manimals.api.BehaviorStatus
 import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.Herd
 import dev.roxandi.manimals.api.NamespacedId
+import dev.roxandi.manimals.api.NavigationLimits
+import dev.roxandi.manimals.api.PetCommandExecution
 import dev.roxandi.manimals.api.Registry
 import dev.roxandi.manimals.api.providers.CropProvider
 import dev.roxandi.manimals.api.providers.ItemProviders
@@ -14,8 +17,12 @@ import dev.roxandi.manimals.core.animal.Individual
 import dev.roxandi.manimals.core.content.Tags
 import dev.roxandi.manimals.core.feeding.Feeding
 import dev.roxandi.manimals.core.placeholder.UnknownPlaceholders
+import dev.roxandi.manimals.core.population.PopulationDirector
 import dev.roxandi.manimals.core.scheduler.AnimalScheduler
 import dev.roxandi.manimals.core.stations.Stations
+import dev.roxandi.manimals.core.time.Phase
+import dev.roxandi.manimals.core.time.RuntimeTimings
+import dev.roxandi.manimals.core.time.measure
 import dev.roxandi.manimals.engine.behavior.BehaviorEvent
 import dev.roxandi.manimals.engine.behavior.CompiledBehavior
 import dev.roxandi.manimals.engine.behavior.Intent
@@ -56,14 +63,19 @@ public class Behaviors(
     /** The owner and the trust of an animal (R-TAME-06); null for a wild one. */
     private val bond: (Entity) -> Bond? = { null },
     private val herd: () -> Herd? = { null },
+    private val homes: () -> dev.roxandi.manimals.api.Homes? = { null },
     private val log: (String) -> Unit,
 ) {
     private val brains = ConcurrentHashMap<UUID, Brain>()
+    internal var timings: RuntimeTimings? = null
+    private val simplified = linkedSetOf<Brain>()
+    private val steering = setOf("wander", "follow", "flee", "move_to")
 
     private val warned = ConcurrentHashMap.newKeySet<String>()
 
     /** The species of any loaded animal, with or without a behavior; set by whoever keeps the animals. */
     internal var speciesOf: (Entity) -> CompiledSpecies? = { null }
+    internal var herdMember: (Entity) -> Boolean = { false }
     internal var current: (Brain) -> Individual = { it.animal }
 
     private val collector =
@@ -76,7 +88,17 @@ public class Behaviors(
             protection,
         )
 
-    private val targeters = Targeters({ speciesOf(it) }, settings, stations, crops) { tags().ofEntity(it) }
+    private val targeters =
+        Targeters(
+            { speciesOf(it) },
+            settings,
+            stations,
+            crops,
+            protection,
+            { bond(it.body)?.owner },
+            { herdMember(it) },
+            homes,
+        ) { tags().ofEntity(it) }
     private val flocks = Flocks(::brain, targeters, scheduler, clock) { current(it) }
     private val applier =
         IntentApplier(
@@ -91,6 +113,14 @@ public class Behaviors(
         )
 
     internal fun brain(entity: Entity): Brain? = brains[entity.uniqueId]?.takeIf { it.body === entity }
+
+    internal fun population(
+        director: PopulationDirector,
+        paths: CarrierPaths,
+    ) {
+        targeters.population = director
+        targeters.paths = paths
+    }
 
     /** How many behaviors run now; a test uses it to see that a cancelled spawn has none. */
     internal fun running(): Int = brains.size
@@ -119,15 +149,25 @@ public class Behaviors(
             return null
         }
         if (old != null) {
+            if (!scheduler.independentRegions) simplified.remove(old)
+            if (old.carrier && old.movement != null) effects.halt(body)
             old.animal = animal
             old.species = species
+            val previous = old.behavior
             old.rebind(behavior)
+            flocks.remove(old)
+            flocks.index(old)
+            leaveChangedStates(old, previous)
             return old
         }
         val brain = Brain(body, animal, species, behavior, clock, settings, placeholders, ::warn, tags, feeding, update)
         brain.perceiveAt = clock.tick
         brain.inbox += BehaviorEvent(if (born) "spawn" else "load")
+        if (!born && animal.behavior?.behaviorId == behavior.id && applier.interruptFollow(brain)) {
+            effects.halt(body)
+        }
         brains[body.uniqueId] = brain
+        flocks.index(brain)
         if (!brain.carrier) {
             brain.release =
                 effects.drive(body, { brain.awake && brain.movement != null }) {
@@ -135,6 +175,19 @@ public class Behaviors(
                 }
         }
         return brain
+    }
+
+    private fun leaveChangedStates(
+        brain: Brain,
+        previous: CompiledBehavior,
+    ) {
+        if (brain.coded.isEmpty()) return
+        val current = brain.behavior
+        for (path in brain.coded.keys.toList()) {
+            val before = previous.state(path)
+            val after = current.state(path)
+            if (before?.classId != after?.classId || before?.params != after?.params) applier.leave(brain, path)
+        }
     }
 
     /** P3-01: the graph of the stage of [species] the animal is in, or the one of the species itself. */
@@ -146,6 +199,11 @@ public class Behaviors(
     /** Forgets the behavior of an animal; call it on its thread. */
     internal fun detach(brain: Brain) {
         if (!brains.remove(brain.body.uniqueId, brain)) return
+        flocks.remove(brain)
+        brain.revision++
+        if (!scheduler.independentRegions) simplified.remove(brain)
+        if ((brain.carrier && brain.movement != null) || brain.homeOrder != null) effects.halt(brain.body)
+        brain.finishCommand(PetCommandExecution.FAILED_STALE)
         brain.coded.keys
             .toList()
             .forEach { applier.leave(brain, it) }
@@ -158,8 +216,15 @@ public class Behaviors(
     ) {
         if (brain.awake == awake) return
         brain.awake = awake
+        if (awake) flocks.index(brain) else flocks.remove(brain)
         brain.revision++
-        if (!awake) effects.halt(brain.body)
+        if (!awake) {
+            brain.homeOrder = null
+            if (!scheduler.independentRegions) simplified.remove(brain)
+            brain.finishCommand(PetCommandExecution.FAILED_STALE)
+            applier.interruptFollow(brain)
+            effects.halt(brain.body)
+        }
     }
 
     /** One server tick of one animal; call it on its thread. [full] is the level of detail of the animal now. */
@@ -169,20 +234,53 @@ public class Behaviors(
         full: Boolean = true,
     ) {
         if (!brain.awake || brains[brain.body.uniqueId] !== brain) return
+        flocks.index(brain)
         brain.fullDetail = full
-        if (brain.carrier) applier.move(brain)
+        if (full && !scheduler.independentRegions) simplified.remove(brain)
+        if (brain.carrier && brain !in simplified) applier.move(brain)
         if (brain.deciding || brain.decidedAt == clock.tick) return
         brain.decidedAt = clock.tick
         brain.deciding = true
         try {
             val revision = brain.revision
-            val events = events(brain)
+            val events = timings.measure(Phase.PERCEPTION) { events(brain) }
             val conditions = brain.conditionsDue(clock.tick, full)
             scheduler.runAsync { think(brain, events, conditions, revision) }
         } catch (e: RuntimeException) {
+            brain.finishCommand(PetCommandExecution.FAILED_ERROR)
             brain.deciding = false
             warn("MAnimals: cannot prepare behavior of ${brain.species.id}: $e")
         }
+    }
+
+    // Keep off-turn SIMPLE requests in the queue. Native and FULL bodies can request every tick.
+    internal fun steeringTurns(): (UUID) -> Boolean {
+        if (simplified.size <= NavigationLimits.STEPS) return { true }
+        val due = simplified.take(NavigationLimits.STEPS).toSet()
+        return { id ->
+            val brain = brains[id]
+            brain !in simplified || brain in due
+        }
+    }
+
+    // Crowd decisions can be a second apart. Revalidate each steering step at server cadence.
+    internal fun steerSimple(active: (UUID) -> Boolean) {
+        for (brain in simplified.take(NavigationLimits.STEPS)) {
+            if (!simplified.remove(brain) || !brain.steering()) continue
+            simplified.add(brain)
+            if (active(brain.animal.id)) applier.move(brain)
+        }
+    }
+
+    private fun Brain.steering(): Boolean {
+        val run = movement?.run ?: return false
+        val moving = run.status == BehaviorStatus.RUNNING && run.call.name in steering
+        return moving && awake && body.isValid
+    }
+
+    private fun track(brain: Brain) {
+        if (scheduler.independentRegions || effects !is PaperEffects || !brain.carrier) return
+        if (!brain.fullDetail && brain.steering()) simplified.add(brain) else simplified.remove(brain)
     }
 
     // Timers advance between world scans. An incoming event needs a fresh snapshot for its guards.
@@ -191,7 +289,11 @@ public class Behaviors(
         if (brain.fullDetail && now < brain.perceiveAt && brain.inbox.isEmpty()) return emptyList()
         val events = brain.perceive(collector)
         if (now >= brain.perceiveAt) brain.perceiveAt = now + settings().period
-        if ("herd" in brain.species.tags) herd()?.let { flocks.update(brain, it, events) }
+        if ("herd" in brain.species.tags &&
+            brain.animal.profile.allows("herd")
+        ) {
+            herd()?.let { flocks.update(brain, it, events) }
+        }
         return events
     }
 
@@ -203,19 +305,31 @@ public class Behaviors(
         revision: Long,
     ) {
         try {
-            val (intents, active) = brain.decide(events, conditions, revision)
+            val (intents, active) = timings.measure(Phase.DECISION) { brain.decide(events, conditions, revision) }
             if (brain.trace) {
                 val paths = active.mapValues { (_, chain) -> chain.lastOrNull()?.path }
-                log("MAnimals: trace ${brain.body.uniqueId} ${brain.species.id} $paths -> ${intents.map(::describe)}")
+                log("MAnimals: trace ${brain.animal.id} ${brain.species.id} $paths -> ${intents.map(::describe)}")
             }
             scheduler.runOnEntity(brain.body) {
                 brain.deciding = false
-                if (brain.awake && brain.revision == revision && brains[brain.body.uniqueId] === brain) {
-                    applier.apply(brain, intents, active)
+                try {
+                    val current = brain.awake && brain.revision == revision && brains[brain.body.uniqueId] === brain
+                    if (current && brain.commit(events)) {
+                        timings.measure(Phase.APPLY) { applier.apply(brain, intents, active) }
+                        track(brain)
+                    }
+                } catch (e: RuntimeException) {
+                    brain.finishCommand(PetCommandExecution.FAILED_ERROR, events)
+                    warn("MAnimals: cannot apply behavior of ${brain.species.id}: $e")
+                } finally {
+                    brain.finishCommand(null, events)
                 }
             }
         } catch (e: RuntimeException) {
-            brain.deciding = false
+            scheduler.runOnEntity(brain.body) {
+                brain.deciding = false
+                brain.finishCommand(PetCommandExecution.FAILED_ERROR, events)
+            }
             warn("MAnimals: the behavior of ${brain.species.id} failed: $e")
         }
     }
@@ -225,7 +339,9 @@ public class Behaviors(
         entity: Entity,
         event: BehaviorEvent,
     ) {
-        brain(entity)?.inbox?.add(event)
+        val brain = brain(entity) ?: return
+        brain.inbox.add(event)
+        if (event.name == "owner_leave" && applier.interruptFollow(brain)) effects.halt(brain.body)
     }
 
     private fun describe(intent: Intent): String =

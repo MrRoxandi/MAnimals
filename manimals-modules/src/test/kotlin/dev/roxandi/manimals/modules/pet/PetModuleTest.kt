@@ -3,16 +3,24 @@ package dev.roxandi.manimals.modules.pet
 import dev.roxandi.manimals.api.AccessGroupProvider
 import dev.roxandi.manimals.api.Animal
 import dev.roxandi.manimals.api.AnimalControl
+import dev.roxandi.manimals.api.AnimalProfile
 import dev.roxandi.manimals.api.Animals
 import dev.roxandi.manimals.api.CardSettings
 import dev.roxandi.manimals.api.ContentSnapshot
+import dev.roxandi.manimals.api.HomeAnchor
+import dev.roxandi.manimals.api.Homes
 import dev.roxandi.manimals.api.MAnimals
 import dev.roxandi.manimals.api.ModuleDataCodec
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.OwnedAnimal
 import dev.roxandi.manimals.api.OwnerIndex
 import dev.roxandi.manimals.api.Ownership
+import dev.roxandi.manimals.api.PetCommandFailure
+import dev.roxandi.manimals.api.PetCommandResult
+import dev.roxandi.manimals.api.PetCommands
+import dev.roxandi.manimals.api.ProfileAction
 import dev.roxandi.manimals.api.Taming
+import dev.roxandi.manimals.modules.shared.RegionPolicy
 import net.kyori.adventure.text.Component
 import org.bukkit.Location
 import org.bukkit.entity.Entity
@@ -38,6 +46,7 @@ private val HORSE = NamespacedId.of("horse")
 private class Pony(
     override val id: UUID,
 ) : Animal {
+    override var profile = AnimalProfile.LEGACY
     override val species = HORSE
 }
 
@@ -48,14 +57,28 @@ private class Rig :
     Ownership,
     Taming,
     OwnerIndex {
-    val server = MockBukkit.mock()
+    var local = true
+    val server =
+        MockBukkit.mock(
+            object : org.mockbukkit.mockbukkit.ServerMock() {
+                override fun isOwnedByCurrentRegion(entity: Entity) = local
+            },
+        )
     val world = server.addSimpleWorld("farm")
     val emitted = mutableListOf<Pair<UUID, String>>()
     val orders = mutableListOf<Map<String, Any>>()
+    var handlers = PetCommands.ALL.toSet()
+    lateinit var validOrder: () -> Boolean
     var trust = 60.0
     var manage = true
-    var owner: UUID = UUID(5, 5)
+    var owner: UUID = server.addPlayer().apply { isOp = true }.uniqueId
     val pony = Pony(UUID(1, 1))
+    var homes: Homes? = null
+    var policy: RegionPolicy? = RegionPolicy { _, _, _ -> true }
+
+    override fun profiles() = policy
+
+    override fun homes() = homes
 
     init {
         server.registerEntity(HorseMock(server, UUID(2, 1)).apply { location = Location(world, 0.0, 100.0, 0.0) })
@@ -84,6 +107,22 @@ private class Rig :
     override fun get(entity: Entity): Animal? = pony.takeIf { entity.uniqueId == UUID(2, 1) }
 
     override fun loaded(id: UUID): Animal? = pony.takeIf { it.id == id }
+
+    override fun handlesPetCommand(
+        animal: Animal,
+        name: String,
+    ) = name in handlers
+
+    override fun enqueuePetCommand(
+        animal: Animal,
+        name: String,
+        valid: () -> Boolean,
+    ): PetCommandResult {
+        if (name !in handlers) return PetCommandResult.Rejected(PetCommandFailure.UNHANDLED)
+        validOrder = valid
+        emit(animal, "command", mapOf("name" to name))
+        return PetCommandResult.Accepted(UUID(1, 2))
+    }
 
     override fun emit(
         animal: Animal,
@@ -114,7 +153,7 @@ private class Rig :
         cause: String,
     ) = Unit
 
-    override fun body(animal: Animal): Mob? = null
+    override fun body(animal: Animal): Mob? = server.getEntity(UUID(2, 1)) as? Mob
 
     override fun <T : Any> readData(
         animal: Animal,
@@ -232,6 +271,78 @@ class PetModuleTest {
     }
 
     @Test
+    fun `region restrictions apply to a manager at admission and dispatch`() {
+        val rig = Rig()
+        val module = module(rig)
+        val manager =
+            rig.server
+                .addPlayer()
+                .apply { isOp = true }
+                .uniqueId
+        rig.pony.profile = AnimalProfile("companion", setOf("pet"))
+        var allowed = true
+        rig.policy = RegionPolicy { _, action, at -> allowed && action == ProfileAction.CHANGE && at.blockY == 100 }
+        assertTrue(module.command(rig.pony, manager, "follow"))
+        assertTrue(rig.validOrder())
+        allowed = false
+        assertFalse(rig.validOrder())
+        assertFalse(module.command(rig.pony, manager, "follow"))
+        assertTrue(module.available(rig.pony, manager).isEmpty())
+        allowed = true
+        rig.local = false
+        assertFalse(rig.validOrder())
+        rig.local = true
+        rig.server.getEntity(UUID(2, 1))?.remove()
+        assertFalse(rig.validOrder())
+        assertEquals(1, rig.orders.size)
+    }
+
+    @Test
+    fun `home requires current owner and a replacement at the same place invalidates a queued order`() {
+        val rig = Rig()
+        val module = module(rig)
+        val pet = rig.pony
+        pet.profile = AnimalProfile("companion", setOf("pet"), commandTrust = mapOf("home" to 10.0))
+        rig.trust = 10.0
+        assertFalse("home" in module.available(pet))
+        assertFalse(module.command(pet, rig.owner, "home"))
+        var home = HomeAnchor(pet.id, rig.owner, rig.world.uid, 5, 65, 8)
+        rig.homes =
+            object : Homes {
+                override fun destination(
+                    animal: UUID,
+                    actor: UUID,
+                ) = home.takeIf {
+                    it.animal == animal &&
+                        it.owner == actor
+                }
+
+                override fun set(
+                    animal: UUID,
+                    player: Player,
+                    region: String?,
+                ) = error("unused")
+
+                override fun clear(
+                    animal: UUID,
+                    player: Player,
+                ) = error("unused")
+            }
+        val manager = UUID(2, 1)
+        assertFalse("home" in module.available(pet, manager))
+        assertFalse(module.command(pet, manager, "home"))
+        assertTrue("home" in module.available(pet))
+        assertTrue("home" in module.available(pet, rig.owner))
+        assertTrue(module.command(pet, rig.owner, "home"))
+        assertTrue(rig.validOrder())
+        home = home.copy(assignment = UUID(3, 5))
+        assertFalse(rig.validOrder())
+        assertTrue(module.command(pet, rig.owner, "home"))
+        rig.homes = null
+        assertFalse(rig.validOrder())
+    }
+
+    @Test
     fun `an owner gives only the commands that the trust allows`() {
         val rig = Rig()
         val module = module(rig)
@@ -242,6 +353,79 @@ class PetModuleTest {
         assertFalse(module.command(rig.pony, rig.owner, "guard"))
         assertTrue(module.command(rig.pony, rig.owner, "sit"))
         assertEquals(listOf(mapOf("name" to "guard"), mapOf("name" to "sit")), rig.orders)
+    }
+
+    @Test
+    fun `the live handler set intersects trust and management rights`() {
+        val rig = Rig()
+        val module = module(rig)
+        rig.handlers = setOf("guard", "work")
+        assertEquals(setOf("guard"), module.available(rig.pony, rig.owner))
+
+        fun rejection(name: String) = (module.submit(rig.pony, rig.owner, name) as PetCommandResult.Rejected).reason
+
+        assertEquals(PetCommandFailure.UNKNOWN, rejection("work"))
+        assertEquals(PetCommandFailure.UNHANDLED, rejection("follow"))
+        rig.trust = 49.0
+        assertEquals(PetCommandFailure.LOW_TRUST, rejection("guard"))
+        rig.trust = 60.0
+        rig.manage = false
+        assertTrue(module.available(rig.pony, rig.owner).isEmpty())
+        assertEquals(PetCommandFailure.DENIED, rejection("guard"))
+        assertTrue(rig.orders.isEmpty())
+    }
+
+    @Test
+    fun `command trust is per pet and revocation also invalidates a queued order`() {
+        val rig = Rig()
+        val module = module(rig)
+        rig.trust = 10.0
+        rig.pony.profile = AnimalProfile("companion", setOf("pet"), commandTrust = mapOf("follow" to 10.0))
+        assertTrue("follow" in module.available(rig.pony, rig.owner))
+        assertTrue(module.command(rig.pony, rig.owner, "follow"))
+        assertTrue(rig.validOrder())
+        rig.pony.profile = AnimalProfile("quiet")
+        assertFalse(rig.validOrder())
+        assertTrue(module.available(rig.pony).isEmpty())
+        assertFalse(module.command(rig.pony, rig.owner, "follow"))
+        assertEquals(1, rig.orders.size)
+    }
+
+    @Test
+    fun `the dispatch check rejects transferred pets revoked access and lost trust`() {
+        val rig = Rig()
+        val module = module(rig)
+        assertTrue(module.command(rig.pony, rig.owner, "follow"))
+        assertTrue(rig.validOrder())
+        rig.manage = false
+        assertFalse(rig.validOrder())
+        rig.manage = true
+        rig.trust = 19.0
+        assertFalse(rig.validOrder())
+        rig.trust = 20.0
+        rig.owner = UUID(3, 5)
+        assertFalse(rig.validOrder())
+    }
+
+    @Test
+    fun `a stale animal cannot receive an order even when its old permissions allow it`() {
+        val rig = Rig()
+        val module = module(rig)
+        val stale = Pony(UUID(7, 7))
+        assertFalse(module.command(stale, rig.owner, "sit"))
+        assertTrue(module.available(stale).isEmpty())
+        assertTrue(rig.emitted.isEmpty())
+    }
+
+    @Test
+    fun `an unknown command and a disabled service never emit orders`() {
+        val rig = Rig()
+        val module = module(rig)
+        assertFalse(module.command(rig.pony, rig.owner, "work"))
+        module.onDisable()
+        assertFalse(module.command(rig.pony, rig.owner, "follow"))
+        assertTrue(module.available(rig.pony).isEmpty())
+        assertTrue(rig.emitted.isEmpty())
     }
 
     @Test

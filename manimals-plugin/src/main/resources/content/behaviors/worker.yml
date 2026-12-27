@@ -9,6 +9,9 @@ regions:
       gather:
         animation: walk
         goal: follow{target=owner, speed=${follow_speed}}
+        transitions:
+          - on: owner_leave -> ^stay
+          - on: owner_unreachable -> ^stay
       guard:
         after: 1t -> ^watch
       watch:

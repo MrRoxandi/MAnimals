@@ -49,7 +49,7 @@ public class HealthModule(
     override val id: NamespacedId = NamespacedId.of("health")
     private val control get() = services.control()
     private lateinit var registries: Registries
-    private val awaitingKinship = ConcurrentHashMap.newKeySet<UUID>()
+    private val awaitingKinship = ConcurrentHashMap<UUID, Any>()
 
     override fun onLoad(registries: Registries) {
         this.registries = registries
@@ -66,13 +66,15 @@ public class HealthModule(
         awaitingKinship.clear()
     }
 
-    override fun onForget(animal: Animal) {
+    override fun onForget(animal: Animal) = onDematerialize(animal)
+
+    override fun onDematerialize(animal: Animal) {
         awaitingKinship.remove(animal.id)
     }
 
     @EventHandler
     public fun died(event: AnimalDeathEvent) {
-        journal(event.animal, JournalKind.DEATH, event.cause)
+        if (event.animal.profile.allows("health")) journal(event.animal, JournalKind.DEATH, event.cause)
     }
 
     override fun onSimulate(turn: SimulationTurn) {
@@ -256,7 +258,8 @@ public class HealthModule(
     ): Boolean {
         val pedigree = services.pedigree() ?: return true
         if (before.inbreeding != null) return true
-        if (awaitingKinship.add(animal.id)) {
+        val request = Any()
+        if (awaitingKinship.putIfAbsent(animal.id, request) == null) {
             async {
                 val kinship =
                     try {
@@ -266,7 +269,7 @@ public class HealthModule(
                         null
                     }
                 nextTick(body) {
-                    awaitingKinship.remove(animal.id)
+                    if (!awaitingKinship.remove(animal.id, request)) return@nextTick
                     val current = state(animal)
                     if (kinship != null && current != null) save(animal, current.copy(inbreeding = kinship))
                 }
@@ -307,7 +310,7 @@ public class HealthModule(
 
     private fun state(animal: Animal): HealthState? =
         try {
-            control.readData(animal, HealthData) ?: HealthState()
+            if (control.allows(animal, "health")) control.readData(animal, HealthData) ?: HealthState() else null
         } catch (_: IllegalArgumentException) {
             null
         }

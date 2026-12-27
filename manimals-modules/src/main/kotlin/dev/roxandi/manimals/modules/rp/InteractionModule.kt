@@ -6,6 +6,7 @@ import dev.roxandi.manimals.api.AnimalDeathEvent
 import dev.roxandi.manimals.api.AnimalMemory
 import dev.roxandi.manimals.api.AnimalModule
 import dev.roxandi.manimals.api.ContentSnapshot
+import dev.roxandi.manimals.api.InteractionDefinition
 import dev.roxandi.manimals.api.MAnimals
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.Registries
@@ -19,14 +20,17 @@ import org.bukkit.entity.Entity
 import org.bukkit.entity.Mob
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
+import org.bukkit.event.EventPriority
 import org.bukkit.event.HandlerList
 import org.bukkit.event.Listener
 import org.bukkit.event.player.PlayerInteractAtEntityEvent
+import org.bukkit.event.player.PlayerInteractEntityEvent
 import org.bukkit.inventory.EquipmentSlot
 import org.bukkit.inventory.ItemStack
 import org.bukkit.plugin.Plugin
 import org.bukkit.util.Vector
 
+private val neutral = setOf("pet", "brush", "carry", "leash", "inspect")
 private val gestures =
     mapOf(
         Material.FEATHER to "pet",
@@ -47,21 +51,24 @@ public class InteractionModule(
     private val plugin: Plugin,
     private val nearbyEntities: (Location, Double) -> Collection<Entity>,
     private val enabled: (String) -> Boolean = { true },
+    private val feed: (Mob, Player) -> Boolean = { _, _ -> false },
     private val memory: () -> AnimalMemory? = { services.modules().get(MemoryData.id) as? AnimalMemory },
 ) : AnimalModule,
     Listener {
     override val id = NamespacedId.of("rp-interactions")
     override val requires = setOf(MemoryData.id)
     private val workers = Workers(services, nearbyEntities)
+    private var routes = RoutedClicks(services) { null }
 
     @Volatile internal var settings = RpRules()
 
     override fun onLoad(registries: Registries) {
         registries.moduleData.register(Bags)
+        routes = RoutedClicks(services) { registries.itemProviders.refOf(it) }
     }
 
     override fun onSimulate(turn: SimulationTurn) {
-        if (enabled("workers")) workers.work(turn, settings)
+        if (enabled("workers") && turn.animal.profile.allows("workers")) workers.work(turn, settings)
     }
 
     @EventHandler
@@ -74,15 +81,28 @@ public class InteractionModule(
 
     override fun onReload(snapshot: ContentSnapshot) {
         settings = RpRules(snapshot.settings(plugin.dataFolder.toPath()), plugin.logger::warning)
+        routes.definitions = snapshot.interactions
     }
 
     override fun onDisable() = HandlerList.unregisterAll(this as Listener)
 
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public fun routed(event: PlayerInteractEntityEvent) {
+        if (event !is PlayerInteractAtEntityEvent) route(event)
+    }
+
+    private fun route(event: PlayerInteractEntityEvent): Boolean =
+        routes.dispatch(event, ::hit) { animal, player, item, zone, definition ->
+            act(animal, player, item, zone, definition)
+        }
+
     @EventHandler(ignoreCancelled = true)
     @Suppress("ReturnCount")
     public fun clicked(event: PlayerInteractAtEntityEvent) {
+        if (route(event)) return
         if (event.hand != EquipmentSlot.HAND || !event.player.isSneaking) return
         val animal = services.animals().get(event.rightClicked) ?: return
+        if (!animal.profile.allows("rp-interactions")) return
         val zone =
             hit(
                 animal,
@@ -118,7 +138,8 @@ public class InteractionModule(
         player: Player,
         item: ItemStack,
     ): Boolean {
-        if (item.type != Material.CHEST || !enabled("bags") || !workers.pack(animal)) {
+        val bags = enabled("bags") && animal.profile.allows("bags")
+        if (item.type != Material.CHEST || !bags || !workers.pack(animal)) {
             return player.isSneaking && act(animal, player, item, "body")
         }
         openBags(animal, player)
@@ -150,47 +171,105 @@ public class InteractionModule(
         player: Player,
         item: ItemStack,
         zone: String,
+        route: InteractionDefinition? = null,
     ): Boolean {
-        val action = gestures[item.type] ?: return false
+        val action = route?.action ?: fallback(animal, item) ?: return false
         val body = services.control().body(animal) ?: return false
-        if (services.ownership()?.can(animal, player.uniqueId, AccessRights.MANAGE) != true) return true
+        if (route == null && !routes.allowsDefault(body, player, animal)) return true
         val records = memory() ?: return false
         val values = mapOf("player" to player.name, "zone" to zone)
+        val apply = { perform(action, animal, player, body, item) }
+        val work = apply.takeUnless { action == "inspect" }
+        if (!records.attempt(animal, player, route, work)) return route == null
+        reward(action, animal, player, records)
+        services.control().emit(animal, "rp", values + ("action" to action))
+        if (action == "pet") services.control().emit(animal, "petted")
+        if (action == "brush") services.control().emit(animal, "brushed")
+        val key = route?.emote ?: "rp.$action"
+        if (route != null) tell(player, key, values)
+        announce(body, key, values, player.takeIf { route != null })
+        return true
+    }
+
+    @Suppress("ReturnCount")
+    private fun fallback(
+        animal: Animal,
+        item: ItemStack,
+    ): String? {
+        val action = gestures[item.type] ?: return null
+        if (animal.profile.id == "legacy") return action
+        return action.takeIf {
+            it in neutral && routes.definitions.none { route -> route.profile == animal.profile.id }
+        }
+    }
+
+    private fun AnimalMemory.attempt(
+        animal: Animal,
+        player: Player,
+        route: InteractionDefinition?,
+        work: (() -> Boolean)?,
+    ): Boolean =
+        when {
+            this is GestureCooldown -> {
+                val delay = route?.cooldownTicks ?: settings.cooldown
+                gesture(animal, player.uniqueId, work, delay, affection = work != null && route?.action != "feed")
+            }
+
+            route?.cooldownTicks != null || work == null -> {
+                false
+            }
+
+            else -> {
+                care(animal, player.uniqueId, work)
+            }
+        }
+
+    private fun reward(
+        action: String,
+        animal: Animal,
+        player: Player,
+        records: AnimalMemory,
+    ) {
         if (action == "inspect") {
-            if ((records as? InspectionCooldown)?.inspect(animal, player.uniqueId) != true) return true
             val info =
                 mapOf(
                     "attitude" to records.attitude(animal, player.uniqueId).toString(),
                     "scars" to records.scars(animal).joinToString().ifEmpty { "—" },
                 )
             tell(player, "rp.info", info)
-        } else {
-            if (!records.care(animal, player.uniqueId) { perform(action, player, body, item) }) return true
-            val rates = if (enabled("professions")) settings.rates else emptyMap()
+        } else if (action != "feed") {
+            val rates =
+                if (enabled("professions") &&
+                    animal.profile.allows("professions")
+                ) {
+                    settings.rates
+                } else {
+                    emptyMap()
+                }
             val gain = settings.trust * bonus(action, rates, player::hasPermission)
             services.taming()?.addTrust(animal, gain, "rp:$action")
         }
-        services.control().emit(animal, "rp", values + ("action" to action))
-        if (action == "pet") services.control().emit(animal, "petted")
-        if (action == "brush") services.control().emit(animal, "brushed")
-        announce(body, "rp.$action", values)
-        return true
     }
 
     private fun perform(
         action: String,
+        animal: Animal,
         player: Player,
         body: Mob,
         item: ItemStack,
     ): Boolean =
         when (action) {
+            "feed" -> {
+                feed(body, player)
+            }
+
             "carry" -> {
                 body.width <= settings.carrySize && body.height <= settings.carrySize &&
                     body.vehicle == null && body.passengers.isEmpty() && player.addPassenger(body)
             }
 
             "leash" -> {
-                leash(body, player, item)
+                leash(animal, body, player, item)
             }
 
             "treat" -> {
@@ -204,13 +283,16 @@ public class InteractionModule(
         }
 
     private fun leash(
+        animal: Animal,
         body: Mob,
         player: Player,
         item: ItemStack,
     ): Boolean {
         if (body.isLeashed) return false
         val holder =
-            if (enabled("workers") && player.inventory.itemInOffHand.type == Material.STRING) {
+            if (enabled("workers") && services.control().allows(animal, "workers") &&
+                player.inventory.itemInOffHand.type == Material.STRING
+            ) {
                 workers.hitch(body, player, settings.radiusOfWork)
             } else {
                 player
@@ -222,12 +304,14 @@ public class InteractionModule(
         body: Mob,
         key: String,
         values: Map<String, String>,
+        exclude: Player?,
     ) {
         val radius = settings.radius
         if (radius <= 0) return
         val here = body.location
         nearbyEntities(here, radius)
             .filterIsInstance<Player>()
+            .filter { it !== exclude }
             .filter { plugin.server.isOwnedByCurrentRegion(it) && it.location.distanceSquared(here) <= radius * radius }
             .forEach { tell(it, key, values) }
     }

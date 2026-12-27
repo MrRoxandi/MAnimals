@@ -36,7 +36,7 @@ the `GAME_VERSIONS` list against the tested Paper and BetterModel versions.
 | `v0.1.0` | release | Release | latest |
 
 Push only the intended tag after the preview succeeds. Each destination receives the
-same shaded JAR and SHA-256 in the notes. BetterModel is required. If an upload failed,
+same shaded JAR and SHA-256 in the notes. Both platforms list BetterModel as optional. If an upload failed,
 rerun the same workflow: the job checks existing files and skips matching uploads.
 If hashes or channels differ, stop and investigate. Never move an existing tag.
 For a bad release, mark it as affected, direct users to the last working build and

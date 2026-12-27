@@ -1,0 +1,10 @@
+name: Truffles
+version: "${version}"
+main: truffles.TrufflesPlugin
+api-version: "1.21.4"
+dependencies:
+  server:
+    MAnimals:
+      load: BEFORE
+      required: true
+      join-classpath: true

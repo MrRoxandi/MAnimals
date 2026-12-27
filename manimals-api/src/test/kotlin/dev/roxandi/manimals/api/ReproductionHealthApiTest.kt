@@ -148,11 +148,27 @@ class ReproductionHealthApiTest {
     fun `default control and spawner members do nothing`() {
         val animal = Plain()
         val control = QuietBody()
+        assertTrue(control.allows(animal, "example:legacy"))
+        val spawner =
+            object : Spawner {
+                override fun spawn(
+                    species: NamespacedId,
+                    location: Location,
+                    breed: String?,
+                ): Animal = animal
+            }
+        val at = Location(null, 0.0, 0.0, 0.0)
+        assertNull(spawner.spawnProfile(HORSE, at, "unknown"))
+        assertNull(spawner.spawnOffspringProfile(HORSE, at, offspring, "unknown"))
+        assertNull(spawner.spawnOffspringProfile(HORSE, at, offspring, "legacy"))
+        assertNull(spawner.spawnOffspringIf(HORSE, at, offspring, "legacy") { true })
+        assertNull(spawner.spawnOffspringIf(HORSE, at, offspring, "legacy") { false })
         assertNull(control.body(animal))
         assertNull(control.stationAt(Location(null, 0.0, 0.0, 0.0)))
         assertFalse(control.inState(animal, "activity/rest"))
         assertNull(control.readData(animal, PlainCodec))
         assertFalse(control.writeData(animal, PlainCodec, "x"))
+        assertFalse(control.reserveData(animal, PlainCodec, "x") { error("unsupported") })
         assertNull(
             object : Spawner {
                 override fun spawn(

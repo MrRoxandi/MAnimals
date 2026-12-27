@@ -1,5 +1,11 @@
 # Behavior
 
+Run `/ma docs export` to generate `plugins/MAnimals/docs/dsl.md` from this server's registries.
+`supported` means an implementation exists. `requires_module` names a module to enable
+for the server and profile. `requires_provider` names an integration. `reserved` words do
+nothing and fail [strict pack validation](../configuration/packs.md). Check `/ma doctor`
+for registrations and `/ma validate --profile` for effective capabilities.
+
 An animal whose species has a `behavior:` section decides what to do a few times a second while a player is near
 it. Further away it decides less often, and with no player within 96 blocks it does not decide at all; see
 [`simulation`](../configuration/config.md). Behaviors are state
@@ -8,6 +14,11 @@ machines: files in `plugins/MAnimals/behaviors/`, which a species takes with `ex
 comes back in the state it was in.
 
 The numbers of this page can be changed in the [`behavior` section of config.yml](../configuration/config.md).
+
+An [installed add-on](../api/README.md) can provide a state such as `class: truffles:hunting`.
+Set optional arguments in the state's `params` map. `/ma docs export` lists registered
+states and their declared choices. Include the qualified capability and its dependencies in
+[named profiles](../configuration/profiles.md) that should run the state.
 
 ## Goals
 
@@ -51,6 +62,8 @@ movement mechanics and `leap` the targeter says where to.
 | `eat` | `r`; eats one dropped item of the diet (see [Feeding](feeding.md)) |
 | `jump`, `leap` | `power` |
 | `emotion` | `type`, `add`; raises the emotion of the animal or of the target by `add` (0…1) |
+| `need` | `type`, `add`; changes the named need on the receiving animal |
+| `throw_rider` | `chance` (always by default); ejects passengers |
 | `signal` | `name`; the receiver gets the event `signal:<name>` and learns who the sender fears |
 | `goto` | `state` |
 | `cooldown` | `state`, `time` |
@@ -59,9 +72,7 @@ movement mechanics and `leap` the targeter says where to.
 | `command` | `cmd`, run **by the console** once per target. Check what content packs run. |
 | `eat_crop`, `fertilize`, `till` | no arguments; the planting or the ground at the target. They need the [CustomCrops bridge](crops.md). |
 
-`need`, `trust`, `give_item`, `drop`, `loot`, `place_block`, `break_block`, `damage`, `heal`, `effect`,
-`chat_emote`, `throw_rider` and `notify_owner` are accepted and do nothing yet. A load names the words of this kind
-that your behaviors use, targeters and events included.
+The `trust` action is reserved. The `trust` condition below reads the current bond.
 
 `goto`, `cooldown` and `var` change only the animal itself: another targeter than `@self` is an error. To reach other
 animals, send a `signal`.
@@ -112,14 +123,25 @@ That compiles a behavior of its own for the `baby` stage; the other stages run t
 
 ## Targeters
 
-`@self`, `@threat`, `@attacker`, `@herd{r}`, `@nearest{species, tag, r}`, `@players{r, owner_only}`,
+`@self`, `@threat`, `@attacker`, `@herd{r}`, `@flock{r}`, `@roost{name}`, `@nearest{species, tag, r}`, `@players{r, owner_only}`,
 `@block{type, r}`, `@station{type, r}`, `@var{name}`, `@home`.
 
-`@home` is the nearest stall ([station](stations.md)) within the search radius of a station.
+For `legacy`, `@home` is the nearest stall ([station](stations.md)) within the station search radius.
+Other profiles use the owner's [individual assignment](companions.md#home-and-travel).
+The `pet` template's `move_to{target=home}` requires a fresh home order. A lost
+destination fails the goal. Stall cleanliness still uses the nearest stall.
 
 `@crop{r, ripe}` is the nearest planting of the [CustomCrops bridge](crops.md), ripe by default.
 
-`@owner`, `@rider`, `@target`, `@mate`, `@young` and `@parent` find nobody yet.
+`@owner` and `@players{owner_only=true}` require a live, reachable owner in the same world.
+An owner-directed `follow`, `move_to` or `look_at` stops and emits `owner_unreachable` and
+`goal_failed` if the owner disappears, changes worlds or enters a blocked location.
+Owner follow also stops after 100 movement attempts without at least half a block of progress.
+The `pet` template switches to `stay` when the route fails, the owner leaves, or the animal
+sleeps or unloads. Send a new follow command after returning.
+[Manual recall](ownership.md#manual-recall) is a separate action.
+
+`@rider`, `@target`, `@mate`, `@young` and `@parent` find nobody yet.
 
 ### Herds and predators
 
@@ -137,14 +159,17 @@ To make outside mobs trigger alarms, add their entity types to `predator` in
 
 ## Events
 
-`spawn`, `load`, `damaged{by}`, `low_health`, `sense{tag, r}`, `sound{type=thunder}`, `player_near{r}`,
+`spawn`, `load`, `damaged{by}`, `low_health`, `sense{tag, r}`, `sound{type=thunder}`, `player_near{r}`, `player_group{r}`,
 `interact{item, bone}`, `fed{item, quality, favorite}`, `drank{quality}`, `product{product, quality, station}`, `day`, `night`, `weather_change`,
-`thunder`, `season_change{from, to}`, `goal_done`, `goal_failed`, `signal:<name>`, `timeout`. With
+`thunder`, `season_change{from, to}`, `goal_done`, `goal_failed`, `no_path`, `signal:<name>`, `timeout`. With
 RealisticSeasons installed, `season_change` is raised when the season of the world turns; `from` and `to` are
 `spring`, `summer`, `autumn` and `winter`. See [Seasons](seasons.md).
 
-`tag` is one of the `tags` of a species. The other events of the examples (`petted`, `mount`, ...) load but are
-not raised yet.
+`tag` is one of the `tags` of a species. [RP interactions](roleplay.md) raise `rp`, `petted`
+and `brushed`. [Riding](riding.md) raises `mount`, `dismount` and `ability`.
+The pet module sends `command`, `owner_join` and `owner_leave`. For example,
+`on: command{name=sit} -> ^sit` requires a reachable `sit` state. Use
+`/ma explain <uuid>` to see which commands the live behavior can handle.
 
 A Shift+right-click with an empty hand opens the [animal card](card.md) instead of doing nothing; a click with an
 item still goes to feeding and to the animal first.
@@ -154,8 +179,9 @@ item still goes to feeding and to the animal first.
 `night`, `time`, `weather`, `biome`, `block_below`, `light`, `sheltered`, `in_water`, `ridden`, `age`, `gene(...)`,
 `bravery`, `aggression`, `sociability`, `curiosity`, `docility`, `emotion(...)`, `near(tag, r)` and
 `holding(item|#tag)` have values. `holding` is true when a player around holds the item in either hand; the item is
-`minecraft:apple`, the id of another provider, or a tag of [`tags/items.yml`](../configuration/tags.md). Needs,
-stage, trust and owners are not there yet; the console says so when a condition first asks for one. With
+`minecraft:apple`, the id of another provider, or a tag of [`tags/items.yml`](../configuration/tags.md).
+`owner_online` checks presence, while `owner_near(r)` also requires a reachable location within `r` blocks.
+Use `trust` for the animal's bond with its owner. With
 PlaceholderAPI installed, `papi('%…%')` is the value of a placeholder for the rider of the animal; see
 [Localization and placeholders](../configuration/localization.md). With RealisticSeasons installed, `season` is the
 season of the world (`spring`, `summer`, `autumn`, `winter`) and `temperature` its temperature where the animal stands,
@@ -203,8 +229,88 @@ Addons register a `BehaviorStateType` in `AnimalModule.onLoad`; a behavior uses 
 
 ## Carrier bodies
 
-A [carrier](../configuration/species.md#carrier-bodies) has no AI of its own: the plugin pushes it towards its goal,
-without finding a way around obstacles.
+A [carrier](../configuration/species.md#carrier-bodies) steers around obstacles using the larger of its
+configured and live dimensions. Ground routes can climb or descend one block per step, including partial
+surfaces. Swimmers need water. Flying and hovering carriers check overhead space, the flight ceiling and
+`manimals-fly` along the route. An amphibious carrier uses its current medium. Routes stay in loaded chunks.
+An addon can [replace carrier navigation](riding.md#flight-and-swimming) with `MAnimals.navigator(navigator)`.
+
+Native mobs use Paper pathfinding. Both kinds share 64 steering steps and 8 searches per server tick.
+Carrier searches expand up to 48 nodes with up to 512 distinct blocks per terrain probe. Cached routes
+last at most 20 ticks; the next step is checked again before movement. Three consecutive obstructions or
+stalls end a run. A stall means 20 steering attempts without moving a quarter block. A missing or unsafe
+landing fails immediately.
+
+`AnimalPathEvent` reports changes to `Reached`, `Blocked` (retry), `Deferred` (waiting for budget)
+or `NoPath` (stopped). A failed route sends `no_path` and `goal_failed`. Use a rest state or wait for
+a new command before trying again. `MAnimals.navigation()` exposes cumulative searches, deferrals,
+pending steering and search turns, and flock work. See `NavigationLimits` for the caps.
+
+### Companion cat
+
+With the pet capability enabled, this activity starts stationary and waits for a follow command.
+After losing its owner or failing to reach them, the cat needs a fresh command.
+
+```yaml
+behavior:
+  regions:
+    activity:
+      initial: stay
+      states:
+        stay:
+          goal: stop
+        following:
+          goal: follow{target=owner, distance=3, speed=1.0}
+          transitions:
+            - on: owner_unreachable -> stay
+            - on: owner_leave -> stay
+      interrupts:
+        - on: command{name=follow} -> ^following
+```
+
+### City birds
+
+For a flying [population](../configuration/populations.md), `move_to{target=roost}` lands at the
+resident's own anchor. `move_to{target=roost, name=arch}` selects `arch` in the same habitat. Keep the
+landing surface clear. `@flock{r=12}` selects nearby active members of the admission group, excluding
+the sender. It works without the herd module. Groups contain at most 16 members. Flock lookups and
+uncached herd elections share 16 turns per server tick; excess broadcasts are skipped.
+
+`player_near` fires when the first passerby enters range and `player_group` when at least two are in
+range. Spectators do not count. An addon can alert a loaded bird on its entity thread with
+`core.control().emit(animal, "signal", mapOf("name" to "transport"))` or use `"noise"` as the name.
+This example sends one alarm to the flock. Recipients take off without rebroadcasting it.
+
+```yaml
+behavior:
+  regions:
+    activity:
+      initial: rest
+      states:
+        rest:
+          goal: stop
+          transitions:
+            - on: signal{name=transport} -> alarm
+            - on: signal{name=noise} -> return
+            - on: signal{name=depart} -> escape
+            - on: player_group{r=6} -> alarm
+            - on: player_near{r=3} -> alarm
+            - on: sense{tag=#predator, r=10} -> alarm
+            - on: night -> return
+            - on: weather_change -> return
+        alarm:
+          on_enter:
+            - signal{name=depart} @flock{r=12}
+          after: 1t -> escape
+        escape:
+          goal: flee{height=3, r=6}
+          after: 2s -> return
+        return:
+          goal: move_to{target=roost}
+          transitions:
+            - on: goal_done -> rest
+            - on: no_path -> rest
+```
 
 ## Death
 

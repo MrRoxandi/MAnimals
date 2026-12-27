@@ -22,12 +22,14 @@ class CompiledBehavior(
 
     fun state(path: String): State? = states[path]
 
-    /** Every event a transition or a reaction listens to, for the host that has to raise them. */
-    fun events(): List<Call> {
+    /** Host subscriptions include empty reactions; handler coverage requires an action or a transition. */
+    @JvmOverloads
+    fun events(includeEmptyReactions: Boolean = true): List<Call> {
         val transitions =
             regions.flatMap { it.transitions + it.interrupts } +
                 states.values.flatMap { it.transitions + it.interrupts }
-        return transitions.mapNotNull { (it.trigger as? Trigger.On)?.event } + triggers.map { it.event }
+        return transitions.mapNotNull { (it.trigger as? Trigger.On)?.event } +
+            triggers.mapNotNull { if (includeEmptyReactions || it.actions.isNotEmpty()) it.event else null }
     }
 }
 

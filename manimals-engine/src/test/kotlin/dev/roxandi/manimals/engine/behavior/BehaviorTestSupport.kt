@@ -186,6 +186,7 @@ internal fun behaviorRegistries(hasPlugin: (String) -> Boolean = { false }): Beh
         states =
             BehaviorWordRegistry(hasPlugin).apply {
                 register(BehaviorWord("manimals:breath_attack"))
+                register(BehaviorWord("forest:hunt", wordSchema { optional("surface", wordChoice("grass", "dirt")) }))
                 register(BehaviorWord("dragons:claw", plugin = "Dragons"))
             },
     )

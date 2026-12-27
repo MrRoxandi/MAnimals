@@ -10,6 +10,40 @@ import org.junit.jupiter.api.Test
 
 class HerdTest {
     @Test
+    fun `dense flocks are bounded and share a cached election`() {
+        val sheep = horse("regions: { activity: { initial: idle, states: { idle: {} } } }", "tags: ['#herd']")
+        BehaviorRig(mutableMapOf("species/sheep.yml" to sheep)).use { rig ->
+            assertFalse(rig.load().failed)
+            val bodies = List(40) { rig.spawn("sheep", x = it * 0.1) }
+            var elections = 0
+            rig.herd =
+                object : Herd {
+                    override fun leader(adults: Collection<Animal>): Animal? {
+                        elections++
+                        return adults.firstOrNull()
+                    }
+
+                    override fun defends(
+                        animal: Animal,
+                        threshold: Double,
+                    ) = false
+                }
+            rig.run()
+            val flock = checkNotNull(rig.behaviors.brain(bodies.first())?.flock)
+            assertEquals(16, flock.members.size)
+            assertEquals(3, elections)
+            assertTrue(flock.members.all { it.flock === flock })
+            rig.run(5)
+            assertTrue(elections > 3)
+            val first = checkNotNull(rig.behaviors.brain(bodies.first()))
+            val refreshed = checkNotNull(first.flock)
+            assertTrue(refreshed.tick > flock.tick)
+            rig.binder.release(bodies.first())
+            assertTrue(refreshed.members.all { it.flock == null && it.leader == null })
+        }
+    }
+
+    @Test
     @Tag("R-HERD-01")
     fun `the leader election compares all ages at the same tick`() {
         val behavior = "regions: { activity: { initial: idle, states: { idle: {} } } }"

@@ -6,7 +6,6 @@ import dev.roxandi.manimals.core.MAnimalsCore
 import dev.roxandi.manimals.core.animal.AnimalBinder
 import dev.roxandi.manimals.core.animal.GoalController
 import dev.roxandi.manimals.core.behavior.BehaviorEffects
-import dev.roxandi.manimals.core.time.SystemNanoClock
 import dev.roxandi.manimals.modules.BuiltinModules
 import org.bukkit.Location
 import org.bukkit.entity.Chicken
@@ -40,11 +39,8 @@ import kotlin.io.path.createDirectories
 private const val EYE_X = 0.0
 private const val EYE_Y = 100.0
 
-private const val WARMUP_TICKS = 200
-private const val MEASURED_TICKS = 600
 private const val PEN_SIZE = 100
 private const val PEN_SPACING = 256.0
-private const val NANOS_PER_MS = 1_000_000.0
 
 // MockBukkit throws on the vanilla despawn flag, so the bodies of the test keep it themselves.
 private class FarmChicken(
@@ -138,7 +134,7 @@ internal object NoEffects : BehaviorEffects {
 }
 
 /** A world that spawns the bodies of the farm without the despawn flag that MockBukkit does not implement. */
-private class FarmWorld(
+internal class FarmWorld(
     private val server: ServerMock,
 ) : WorldMock() {
     override fun <T : Entity> spawn(
@@ -149,11 +145,57 @@ private class FarmWorld(
     ): T {
         val body: EntityMock =
             when (clazz) {
-                Chicken::class.java -> FarmChicken(server)
-                Cow::class.java -> FarmCow(server)
-                Sheep::class.java -> FarmSheep(server)
-                Goat::class.java -> FarmGoat(server)
-                else -> return super.spawn(location, clazz, function, reason)
+                org.bukkit.entity.Pig::class.java -> {
+                    object : org.mockbukkit.mockbukkit.entity.PigMock(server, UUID.randomUUID()) {
+                        override fun setRemoveWhenFarAway(remove: Boolean) = Unit
+
+                        override fun setVisibleByDefault(visible: Boolean) = Unit
+
+                        override fun isLeashed() = false
+
+                        override fun getTrackedBy() = emptySet<Player>()
+
+                        override fun getWidth() = 0.6
+
+                        override fun getHeight() = 0.8
+                    }
+                }
+
+                org.bukkit.entity.Cat::class.java -> {
+                    object : org.mockbukkit.mockbukkit.entity.CatMock(server, UUID.randomUUID()) {
+                        override fun canUseEquipmentSlot(slot: org.bukkit.inventory.EquipmentSlot) = true
+
+                        override fun setRemoveWhenFarAway(remove: Boolean) = Unit
+
+                        override fun isLeashed() = false
+
+                        override fun getTrackedBy() = emptySet<org.bukkit.entity.Player>()
+
+                        override fun getWidth() = 0.6
+
+                        override fun getHeight() = 0.8
+                    }
+                }
+
+                Chicken::class.java -> {
+                    FarmChicken(server)
+                }
+
+                Cow::class.java -> {
+                    FarmCow(server)
+                }
+
+                Sheep::class.java -> {
+                    FarmSheep(server)
+                }
+
+                Goat::class.java -> {
+                    FarmGoat(server)
+                }
+
+                else -> {
+                    return super.spawn(location, clazz, function, reason)
+                }
             }
         body.location = location
         val entity = clazz.cast(body)
@@ -197,6 +239,7 @@ class LoadTest {
                     },
                 )
             core.onLoad(BuiltinModules.modules(core, folder))
+            core.timings.enabled = true
             core.onEnable()
 
             val world = FarmWorld(server).also(server::addWorld)
@@ -205,9 +248,9 @@ class LoadTest {
                     val center = EYE_X + pen * PEN_SPACING
                     server.addPlayer("tester$pen").teleport(Location(world, center, EYE_Y, 0.0))
                     populate(core, world, center)
-                    if (pen == 0) sample(core.animals() as AnimalBinder, PEN_SIZE, 20.0)
+                    if (pen == 0) sample(core, PEN_SIZE, 20.0)
                 }
-                if (pens > 1) sample(core.animals() as AnimalBinder, pens * PEN_SIZE, 40.0)
+                if (pens > 1) sample(core, pens * PEN_SIZE, 40.0)
             } finally {
                 core.onDisable()
             }
@@ -233,31 +276,16 @@ class LoadTest {
     }
 
     private fun sample(
-        binder: AnimalBinder,
+        core: MAnimalsCore,
         count: Int,
         target: Double,
     ) {
         val scheduler = checkNotNull(MockBukkit.getMock()).scheduler
-        val clock = SystemNanoClock()
+        val binder = core.animals() as AnimalBinder
         repeat(WARMUP_TICKS) { scheduler.performTicks(1) }
-        var served = 0
-        val simulation = DoubleArray(MEASURED_TICKS)
-        val ticks =
-            DoubleArray(MEASURED_TICKS) { index ->
-                val start = clock.nanos()
-                scheduler.performTicks(1)
-                val elapsed = clock.nanos() - start
-                simulation[index] = binder.lastMillis()
-                served += binder.lastServed
-                elapsed / NANOS_PER_MS
-            }
+        val window = Window("farm$count", core).run()
         check(binder.lodCounts() == mapOf(Lod.FULL to count)) { "unexpected levels: ${binder.lodCounts()}" }
-        check(served >= count) { "only $served turns for $count animals" }
-        println(
-            "MAnimals: $count animals, $MEASURED_TICKS ticks, $served turns, " +
-                "simulation mean ${simulation.average()} ms, mock mean ${ticks.average()} ms, max ${ticks.max()} ms",
-        )
-        val average = if (count == PEN_SIZE) simulation.average() else ticks.average()
+        val average = if (count == PEN_SIZE) window.simulationMean else window.mockMean
         check(average <= target) { "average $average ms per tick is above the $target ms target" }
     }
 }

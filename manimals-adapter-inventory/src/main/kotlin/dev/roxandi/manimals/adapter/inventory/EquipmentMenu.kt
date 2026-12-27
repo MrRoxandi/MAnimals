@@ -14,24 +14,19 @@ import org.bukkit.event.inventory.InventoryDragEvent
 import org.bukkit.inventory.Inventory
 import org.bukkit.inventory.InventoryHolder
 import org.bukkit.inventory.ItemStack
-import java.util.UUID
 
 /** Icons are previews only. Recheck the real cursor and live animal after the cancelled inventory transaction. */
 internal class EquipmentMenu(
     private val services: MAnimals,
-    private val entity: UUID,
     title: Component,
+    private val data: CardData,
 ) : InventoryHolder {
     private val view = Bukkit.createInventory(this, SLOTS_PER_ROW * 6, title)
     private var slots = emptyList<String>()
 
     override fun getInventory(): Inventory = view
 
-    private fun target(player: Player): Animal? {
-        val body = Bukkit.getEntity(entity) ?: return null
-        val accessible = services.card().gui && Bukkit.isOwnedByCurrentRegion(body) && body.world == player.world
-        return if (accessible) services.animals().get(body) else null
-    }
+    private fun target(player: Player) = data.target(services, player, "cosmetics")
 
     fun open(player: Player) {
         val animal = target(player) ?: return
@@ -41,8 +36,12 @@ internal class EquipmentMenu(
                 .sortedBy { it.value.order }
                 .take(view.size)
                 .map { it.key }
-        refresh(animal)
-        player.openInventory(view)
+        if (slots.isEmpty()) {
+            player.sendMessage(localize(player, CardLine("collection.visuals"), services))
+        } else {
+            refresh(animal)
+            player.openInventory(view)
+        }
     }
 
     private fun refresh(animal: Animal) {
@@ -61,6 +60,7 @@ internal class EquipmentMenu(
         nextTick: (Player, () -> Unit) -> Unit,
     ) {
         val slot = slots.getOrNull(index) ?: return
+        if (target(player) == null) return
         val before = player.itemOnCursor.clone()
         nextTick(player) {
             if (player.openInventory.topInventory != view || player.itemOnCursor != before) return@nextTick
@@ -68,8 +68,16 @@ internal class EquipmentMenu(
             val cosmetics = services.cosmetics() ?: return@nextTick
             if (before.type.isAir) {
                 cosmetics.unequip(animal, player, slot)
-            } else if (cosmetics.of(before)?.slot == slot && cosmetics.equip(animal, player, before) == null) {
-                player.setItemOnCursor(before)
+            } else if (cosmetics.of(before)?.slot == slot) {
+                val reason = cosmetics.equip(animal, player, before)
+                if (reason == null) {
+                    player.setItemOnCursor(before)
+                } else {
+                    val line = CardLine("animals.cosmetic.$reason", mapOf("name" to data.name))
+                    player.sendMessage(localize(player, line, services))
+                }
+            } else {
+                player.sendMessage(localize(player, CardLine("collection.equipment"), services))
             }
             refresh(animal)
         }
