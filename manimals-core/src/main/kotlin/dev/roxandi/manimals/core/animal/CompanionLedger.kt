@@ -4,6 +4,7 @@ import dev.roxandi.manimals.api.CompanionOutcome
 import dev.roxandi.manimals.api.CompanionResult
 import dev.roxandi.manimals.api.OwnedAnimal
 import dev.roxandi.manimals.core.MAnimalsCore
+import dev.roxandi.manimals.core.db.CompanionDeath
 import dev.roxandi.manimals.core.db.Database
 import dev.roxandi.manimals.core.db.OwnerChange
 import dev.roxandi.manimals.core.db.PetRow
@@ -45,6 +46,7 @@ internal class CompanionLedger(
     val table = SqlCompanions(database)
     val rows = ConcurrentHashMap<UUID, PetRow>()
     val pending = ConcurrentHashMap<UUID, PetChange>()
+    val deaths = Deaths()
     private val requests = ConcurrentHashMap<CompletableFuture<*>, () -> Unit>()
     val loaded = CompletableFuture<Boolean>()
 
@@ -57,13 +59,70 @@ internal class CompanionLedger(
         private set
 
     init {
-        table.submit(table::all) { result ->
-            result
-                .onSuccess { loaded ->
-                    loaded.forEach { rows[it.id] = it }
-                    ready = true
-                }.onFailure { log("Companion collection unavailable: $it") }
+        database.writer.submit {
+            runCatching {
+                deaths.load()
+                ready = true
+            }.onFailure { log("Companion collection unavailable: $it") }
             loaded.complete(ready)
+        }
+    }
+
+    inner class Deaths {
+        private val waiting = ConcurrentHashMap<UUID, UUID>()
+        private val recovery = database.deathRecovery
+
+        fun load() {
+            recovery.load { death ->
+                if (!commit(death, replay = true)) {
+                    waiting[death.next.id] = death.next.owner
+                    rows[death.next.id] = death.next.copy(state = PetState.PENDING)
+                }
+            }
+            database.onWriter { table.all() }.forEach { row ->
+                rows[row.id] = if (waiting.containsKey(row.id)) row.copy(body = null, state = PetState.PENDING) else row
+            }
+        }
+
+        fun unconfirmed(
+            owner: UUID,
+            owned: List<PetRow>,
+        ): Boolean = waiting.containsValue(owner) || owned.any { waiting.containsKey(it.id) }
+
+        fun record(
+            death: CompanionDeath,
+            confirmed: () -> Unit,
+        ) {
+            val id = death.next.id
+            val pending = death.next.copy(state = PetState.PENDING)
+            waiting[id] = death.next.owner
+            rows[id] = pending
+            database.writer.submit {
+                if (commit(death, replay = false) && !closed) {
+                    core.scheduler.runGlobal {
+                        if (!closed && rows.replace(id, pending, death.next)) {
+                            waiting.remove(id)
+                            confirmed()
+                        }
+                    }
+                }
+            }
+        }
+
+        private fun commit(
+            death: CompanionDeath,
+            replay: Boolean,
+        ): Boolean {
+            val id = death.next.id
+            val saved =
+                replay ||
+                    runCatching { recovery.save(death) }
+                        .onFailure { log("Cannot journal companion death for $id: $it") }
+                        .isSuccess
+            return runCatching {
+                database.onWriter { death.commit(table) }
+                if (saved) recovery.clear(id)
+            }.onFailure { log("Companion death unconfirmed for $id; check companion-deaths-pending: $it") }.isSuccess
         }
     }
 

@@ -24,11 +24,10 @@ import dev.roxandi.manimals.api.ProfileAction
 import dev.roxandi.manimals.api.RecallResult
 import dev.roxandi.manimals.api.providers.ProtectionFlags
 import dev.roxandi.manimals.core.MAnimalsCore
+import dev.roxandi.manimals.core.db.CompanionDeath
 import dev.roxandi.manimals.core.db.Database
-import dev.roxandi.manimals.core.db.OwnerChange
 import dev.roxandi.manimals.core.db.PetRow
 import dev.roxandi.manimals.core.db.PetState
-import dev.roxandi.manimals.core.db.applyChange
 import org.bukkit.Location
 import org.bukkit.entity.Entity
 import org.bukkit.entity.Mob
@@ -200,7 +199,7 @@ internal class CoreCompanions(
                         val current = records(owner)
                         val rows = reply.getOrNull()
                         result.complete(
-                            if (rows == null || current == null) {
+                            if (rows == null || current == null || ledger.deaths.unconfirmed(owner, rows)) {
                                 CompanionRead.Unavailable
                             } else {
                                 CompanionRead.Ready(rows.map { entry(it, current.find { r -> r.entry.id == it.id }) })
@@ -802,17 +801,47 @@ internal class CoreCompanions(
         entity: Entity,
     ) {
         val id = data.id
-        val interrupted = ledger.pending.remove(id)
-        val row = if (interrupted?.assigned == true) interrupted.next else ledger.rows[id]
+        if (binder.bodyOf(data) !== entity) return
+        val interrupted = ledger.pending[id]
+        val row = interrupted?.boundDestination(entity) ?: ledger.rows[id]
         if (row == null) {
             // A death before promotion still belongs to the source animal's ordinary cleanup.
-            interrupted?.let(ledger::rollback)
+            ledger.pending.remove(id)?.let(ledger::rollback)
             return
         }
-        val bodyId = entity.uniqueId
-        val policy = deathPolicy(row)
+        if (!row.matches(data, entity, row.profile) || row.variant != data.variant) {
+            log("Ignoring mismatched companion death for $id")
+            return
+        }
+        ledger.pending.remove(id)
+        val death = deathRecord(row, interrupted?.pending, data, entity.location)
+        ledger.deaths.record(death) {
+            if (death.next.state == PetState.DECEASED) {
+                (core.ownership() as? OwnershipLifecycle)?.detached(id, OwnerStatus.DECEASED)
+            } else if (death.snapshot != null) {
+                records(row.owner)?.find { it.entry.id == id }?.let { ownership?.inactive(it.entry) }
+            }
+        }
+    }
+
+    // A transfer changes the bond at assignment; an activation binds the new body before SQL confirmation.
+    private fun PetChange.boundDestination(entity: Entity): PetRow? =
+        if (assigned || (sourceProfile == null && next.body == entity.uniqueId)) {
+            next.copy(revision = next.revision + 1)
+        } else {
+            null
+        }
+
+    private fun deathRecord(
+        row: PetRow,
+        reservation: PetRow?,
+        data: Individual,
+        at: Location,
+    ): CompanionDeath {
+        val policy = core.profiles().resolve(row.profile, row.species)?.takeIf { it.maxActivePerOwner != null }
+        if (policy == null) log("Companion ${row.id} pending: no death policy for ${row.species}/${row.profile}")
         val cooldown = policy?.recoveryTicks
-        val bytes = cooldown?.let { recovery(data, entity.location) }
+        val bytes = cooldown?.let { recovery(data, at) }
         val status =
             when {
                 policy == null -> PetState.PENDING
@@ -820,38 +849,7 @@ internal class CoreCompanions(
                 bytes == null -> PetState.PENDING
                 else -> PetState.RECOVERING
             }
-        val next =
-            row.copy(
-                body = null,
-                revision = row.revision + 2,
-                ready = core.gameTick() + (cooldown ?: 0),
-                state = status,
-            )
-        ledger.rows[id] = next.copy(state = PetState.PENDING)
-        val entry = records(row.owner)?.find { it.entry.id == id }?.entry
-        ledger.sql({
-            val current = checkNotNull(ledger.table.get(id))
-            check(current.body == bodyId || current.state == PetState.PENDING)
-            check(ledger.table.replace(current, next, bytes))
-            if (status == PetState.DECEASED) applyChange(OwnerChange(id), true)
-        }) { written ->
-            written
-                .onSuccess {
-                    ledger.rows[id] = next
-                    if (status == PetState.DECEASED) {
-                        (core.ownership() as? OwnershipLifecycle)?.detached(id, OwnerStatus.DECEASED)
-                    }
-                    if (entry != null && bytes != null) ownership?.inactive(entry)
-                }.onFailure {
-                    log("Companion death unconfirmed for $id: $it")
-                }
-        }
-    }
-
-    private fun deathPolicy(row: PetRow): AnimalProfile? {
-        val policy = core.profiles().resolve(row.profile, row.species)?.takeIf { it.maxActivePerOwner != null }
-        if (policy == null) log("Companion ${row.id} pending: no death policy for ${row.species}/${row.profile}")
-        return policy
+        return CompanionDeath(row, reservation, status, core.gameTick() + (cooldown ?: 0), bytes)
     }
 
     private fun recovery(

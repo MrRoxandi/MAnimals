@@ -5,6 +5,7 @@ import dev.roxandi.manimals.api.OwnedAnimal
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
+import java.nio.ByteBuffer
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.Path
@@ -34,31 +35,70 @@ internal data class OwnerChange(
 }
 
 /** One local record per unresolved animal. A partial write or mismatched database requires operator intervention. */
-internal class OwnerRecovery(
+internal open class RecoveryFiles(
     private val directory: Path,
     private val target: UUID,
+    private val maxBytes: Long,
 ) {
     private fun path(id: UUID): Path = directory.resolve("$id.pending")
 
-    fun load(): Map<UUID, OwnerChange> {
-        if (Files.notExists(directory, LinkOption.NOFOLLOW_LINKS)) return emptyMap()
+    protected fun forEach(consume: (UUID, DataInputStream) -> Unit) {
+        if (Files.notExists(directory, LinkOption.NOFOLLOW_LINKS)) return
         require(Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) { "Invalid recovery directory: $directory" }
-        return Files.newDirectoryStream(directory).use { files ->
-            files.associate { file ->
-                require(Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) && Files.size(file) <= MAX_RECORD_BYTES)
-                val change = decode(Files.readAllBytes(file))
-                require(file == path(change.id)) { "Unexpected owner recovery file: $file" }
-                change.id to change
+        Files.newDirectoryStream(directory).use { files ->
+            for (file in files) {
+                require(Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) && Files.size(file) <= maxBytes)
+                val bytes = Files.readAllBytes(file)
+                val size = bytes.size - Long.SIZE_BYTES
+                val checksum = CRC32().apply { update(bytes, 0, size) }.value
+                require(ByteBuffer.wrap(bytes).getLong(size) == checksum) { "Damaged recovery file: $file" }
+                val input = DataInputStream(bytes.inputStream(0, size))
+                require(input.readInt() == VERSION && input.readUTF() == target.toString()) {
+                    "Wrong recovery target: $file"
+                }
+                val id = UUID.fromString(input.readUTF())
+                require(file == path(id)) { "Unexpected recovery file: $file" }
+                consume(id, input)
             }
         }
     }
 
-    fun save(change: OwnerChange) {
+    protected fun save(
+        id: UUID,
+        encode: (DataOutputStream) -> Unit,
+    ) {
         val bytes = ByteArrayOutputStream()
         DataOutputStream(bytes).use { out ->
             out.writeInt(VERSION)
             out.writeUTF(target.toString())
-            out.writeUTF(change.id.toString())
+            out.writeUTF(id.toString())
+            encode(out)
+            out.writeLong(CRC32().apply { update(bytes.toByteArray()) }.value)
+        }
+        require(bytes.size() <= maxBytes) { "Recovery record too large for $id" }
+        Files.createDirectories(directory)
+        require(!Files.isSymbolicLink(directory)) { "Invalid recovery directory: $directory" }
+        val temp = Files.createTempFile(directory, id.toString(), ".tmp")
+        Files.write(temp, bytes.toByteArray(), StandardOpenOption.SYNC)
+        Files.move(temp, path(id), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+    }
+
+    fun clear(id: UUID) {
+        Files.delete(path(id))
+    }
+}
+
+internal class OwnerRecovery(
+    directory: Path,
+    target: UUID,
+) : RecoveryFiles(directory, target, MAX_RECORD_BYTES) {
+    fun load(): Map<UUID, OwnerChange> =
+        buildMap {
+            this@OwnerRecovery.forEach { id, input -> put(id, decode(id, input)) }
+        }
+
+    fun save(change: OwnerChange) =
+        save(change.id) { out ->
             out.writeBoolean(change.preserveSince)
             change.entry?.let { row ->
                 out.writeUTF(row.owner.toString())
@@ -71,27 +111,15 @@ internal class OwnerRecovery(
                 out.writeDouble(row.z)
                 out.writeLong(row.since)
             }
-            out.writeLong(CRC32().apply { update(bytes.toByteArray()) }.value)
         }
-        Files.createDirectories(directory)
-        require(!Files.isSymbolicLink(directory)) { "Invalid recovery directory: $directory" }
-        val temp = Files.createTempFile(directory, change.id.toString(), ".tmp")
-        Files.write(temp, bytes.toByteArray(), StandardOpenOption.SYNC)
-        Files.move(temp, path(change.id), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-    }
 
-    fun clear(id: UUID) {
-        Files.delete(path(id))
-    }
-
-    private fun decode(bytes: ByteArray): OwnerChange {
-        val size = bytes.size - Long.SIZE_BYTES
-        val input = DataInputStream(bytes.inputStream())
-        require(input.readInt() == VERSION && input.readUTF() == target.toString()) { "Wrong owner recovery target" }
-        val id = UUID.fromString(input.readUTF())
+    private fun decode(
+        id: UUID,
+        input: DataInputStream,
+    ): OwnerChange {
         val preserve = input.readBoolean()
         val row =
-            if (input.available() == Long.SIZE_BYTES) {
+            if (input.available() == 0) {
                 null
             } else {
                 OwnedAnimal(
@@ -106,8 +134,7 @@ internal class OwnerRecovery(
                     input.readLong(),
                 )
             }
-        val checksum = CRC32().apply { update(bytes, 0, size) }.value
-        require(input.readLong() == checksum && input.available() == 0) { "Damaged owner recovery record for $id" }
+        require(input.available() == 0) { "Damaged owner recovery record for $id" }
         return OwnerChange(id, row, preserve)
     }
 }

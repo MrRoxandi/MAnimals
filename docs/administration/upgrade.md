@@ -10,18 +10,33 @@ Use a separate copy of the database. Never point a test server at production sto
    model or item configurations. Back up **all worlds**, including entity and world data,
    player inventories and containers holding stored-animal items.
 2. Save the entire `plugins/MAnimals/` directory, including `config.yml`, `modules/`, `packs/`,
-   `packs/.disabled/`, `data/game-time` and `owner-index-pending/` when present.
+   `packs/.disabled/`, `data/game-time`, `owner-index-pending/` and `companion-deaths-pending/`
+   when present. Keep the pending files private: they can contain owner IDs and animal snapshots.
 3. Back up the database at the same stop. Copy the closed SQLite database and any sidecars,
    including an external `db.file`, or take a consistent server database backup.
-   Record the database target and the resolved absolute SQLite path. Owner recovery is bound
+   Record the database target and the resolved absolute SQLite path. Both journals are bound
    to that target. Changing the SQLite location can invalidate pending recovery even for an
-   identical copy. If the index has pending changes, resolve them on the original target
-   before relocating or cloning it. Never discard the pending directory to bypass a warning.
+   identical copy. Resolve pending changes on the original target before relocating or
+   cloning it. Never discard either pending directory to bypass a warning.
 
 First startup can apply additive database migrations. Saving an older version 9 individual
 writes version 10 with the `legacy` profile. The original animal UUID, ownership and stored
 data remain attached. Installing a named profile does not convert an existing animal.
 The `.backup/` folder contains earlier YAML files only. It cannot roll back world or database data.
+
+## Recover a failed companion death
+
+If the log reports an unconfirmed death, keep the animal's `<uuid>.pending` file in
+`companion-deaths-pending/`. The pet keeps its active slot and the affected collection
+can report unavailable. Back up the stopped server, restore database access and disk
+permissions, then restart with the original database settings. Startup automatically
+retries the death, including its original recovery deadline and snapshot or permanent
+owner removal. Check the log and `/animals pets` before admitting players.
+
+A different database, damaged file or conflicting revision, body or owner requires
+investigation. Preserve both journals and the matching database and worlds. Compare
+the logged UUID with the last consistent backup before restoring anything. If both
+the local journal and SQL write failed, automatic recovery may be impossible.
 
 ## Keep local edits
 
@@ -69,7 +84,7 @@ Repeat the backup and upgrade on production only after the isolated test succeed
 ## Roll back
 
 Stop the server. Preserve the failed state separately for diagnosis. Restore the old jars,
-all worlds and player data, the full plugin directory **including the matching journal**,
+all worlds and player data, the full plugin directory **including both matching journals**,
 the original database at the original target and path, and the matching external assets
 from the same backup. Restart and check the logs, owner list and a known animal.
 Replacing only the jar risks mixing newer individual data, storage tokens and SQL records
