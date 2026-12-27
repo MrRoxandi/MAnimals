@@ -37,6 +37,9 @@
 - Set up [ambient populations](docs/configuration/populations.md) at named anchors.
   Visitors share area and world limits. Adopting a stray keeps its animal ID and
   frees its population slot. Automatic spawning and native spawn conversion are opt-in.
+- Start with small population limits and measure the slowest ticks before increasing
+  them. The [workload guide](docs/administration/performance.md) includes a 30-minute
+  city test and shows why average tick times can hide large spikes on crowded farms.
 - Animals can step around obstacles and birds can take off in a flock and land
   at a safe roost. See the [movement examples](docs/features/behavior.md).
 - Use `/animals sethome <id>` and `/animals command <id> home` to send a pet to

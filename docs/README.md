@@ -54,6 +54,7 @@ Before replacing a jar, follow [upgrade, backup and rollback](administration/upg
 - [Commands](administration/commands.md)
 - [WorldGuard integration](features/worldguard.md)
 - [Region scheduling and performance checks](development/region-scheduling.md)
+- [Load tests, measurements and live server checklist](administration/performance.md)
 
 ## Release
 
