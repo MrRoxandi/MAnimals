@@ -25,13 +25,15 @@
   The [Blockbench workshop](docs/models/README.md) starts with six cubes and ends
   with a flock, tagged bones and a [removable brass band](docs/models/brass-band.md).
 - `/animals` distinguishes loading, database failure and an empty collection.
-  Failed ownership writes can be retried after restart. Keep `owner-index-pending/`
-  writable and back it up with the database.
+  Keep `owner-index-pending/` and `companion-deaths-pending/` writable and private.
+  Back them up with the database. Restarting with the same database settings retries
+  journaled ownership changes and companion deaths.
 
 ### Companions, wildlife and farming
 
-- Open `/animals collection` to adopt a cat, name it, give orders or try a temporary
-  coat. The menu supports English and Russian. With the GUI off, use `/animals starter`,
+- Open `/animals collection` to adopt a cat, name it or give orders. The menu also
+  shows temporary coats granted by an add-on. It supports English and Russian.
+  With the GUI off, use `/animals starter`,
   `/animals pets` and `/animals activate <id>`. [Companions](docs/features/companions.md)
   keep their identity when dismissed. The starter profile pauses offline needs and
   allows recovery after a cooldown.
@@ -77,8 +79,9 @@
   spawn callbacks. Moving across a visibility boundary updates the model in batches.
 - Cancelling a wildlife spawn frees the reserved slot. If a natural conversion
   loses its last observer during placement, an unclaimed animal keeps its
-  original body and despawn setting.
-- Product timers and collection cooldowns survive unloading. Needs keep their values;
+  original body, AI goals and despawn setting.
+- Product timers and collection cooldowns survive unloading and companion recovery.
+  Cancelled activations no longer deliver overdue products. Needs keep their values;
   a new binding starts with fresh thresholds and no fractional damage carried over.
 
 ### Packs and add-ons
@@ -92,6 +95,8 @@
   retiring temporary wildlife and confirmed death. Use `Pet.submit` to
   [track an order](docs/features/pet-commands.md) and `AnimalPathEvent` to
   observe blocked or deferred routes. Add-ons can veto a recall or read its result.
+  If your add-on can stop before MAnimals, write persistent changes as they happen:
+  a stopped module cannot receive the final checkpoint.
 - Shops can grant a pet with a unique payment key and retry the same grant safely.
 
 ## [0.2.0] - 2026-12-25
