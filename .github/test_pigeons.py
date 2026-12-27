@@ -71,6 +71,9 @@ class PigeonTest(unittest.TestCase):
                         self.assertTrue(all(0 <= n <= 128 for n in face["uv"]), cube["name"])
                 bones = {g["uuid"]: g["name"] for g, _ in groups(model["outliner"])}
                 parents = {g["name"]: p for g, p in groups(model["outliner"])}
+                origins = {g["name"]: g["origin"] for g, _ in groups(model["outliner"])}
+                self.assertEqual(origins["hit#head"], [0, 9.7, -3.7])
+                self.assertEqual(origins["hit#body"], [0, 5, 0])
                 for name, parent in [
                     ("hit#head", "head"), ("hit#body", "body"), ("cos#neck@small", "neck"),
                     ("part#band/brass", "foot_l"), ("scar#wing", "wing_l"),

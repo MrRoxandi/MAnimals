@@ -70,12 +70,17 @@ These switches enable [RP](../features/roleplay.md#profile-gestures)
 server-wide; the two routes select only `workshop`. Restart, validate and
 let the owner's client load the pack again. Activate the same bird if dismissed.
 
-As the owner, stand normally and right-click with the item in your main hand:
+As the owner, stand close, look down and wait for the bird to stand upright.
+Picture a box 0.45 blocks high and wide rising from its feet. The visible head
+extends above the box. Aim at the **top of the box** and right-click with
+the item in your main hand:
+
+![Side view: click the front of the top face for the head, or the centre for the chest](pigeon-targets.png)
 
 | Item | Aim | Expected response |
 | --- | --- | --- |
-| Feather | Head, near `hit#head` | Petting message with `(head)` |
-| Brush | Chest, near `hit#body` | Brushing message with `(body)` |
+| Feather | Just inside the front edge, under the beak (`hit#head`) | Petting message with `(head)` |
+| Brush | Centre, over the chest (`hit#body`) | Brushing message with `(body)` |
 
 Wait 20 loaded ticks (about a second) between successes. Try the feather on
 the chest: the aim prompt means the nearest anchor was wrong or out of range.

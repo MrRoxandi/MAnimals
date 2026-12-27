@@ -139,7 +139,13 @@ internal class PigeonWorkshopTest : CompanionFixture() {
                     bone: String,
                 ): ModelTransform {
                     val at = body.location
-                    return ModelTransform(Vec3(at.x, at.y + if (bone == "hit#head") 0.5 else 0.2, at.z))
+                    val pivot =
+                        when (bone) {
+                            "hit#head" -> Vec3(at.x, at.y + 9.7 / 16, at.z - 3.7 / 16)
+                            "hit#body" -> Vec3(at.x, at.y + 5.0 / 16, at.z)
+                            else -> error("Unexpected hit anchor: $bone")
+                        }
+                    return ModelTransform(pivot)
                 }
             }
     }
@@ -176,15 +182,18 @@ internal class PigeonWorkshopTest : CompanionFixture() {
 
         fun click(
             item: Material,
-            y: Double,
+            point: Vector,
         ): String {
             player.inventory.setItemInMainHand(ItemStack(item))
-            PlayerInteractAtEntityEvent(player, body, Vector(0.0, y, 0.0)).callEvent()
+            PlayerInteractAtEntityEvent(player, body, point).callEvent()
             return generateSequence(player::nextMessage).joinToString()
         }
-        assertTrue("Aim" in click(Material.FEATHER, 0.2))
-        assertTrue("pets the animal (head)" in click(Material.FEATHER, 0.5))
+        // The 0.45-block carrier faces -Z in this rest pose. Both clicks land on its top face.
+        val centre = Vector(0.0, 0.45, 0.0)
+        val front = Vector(0.0, 0.45, -0.20)
+        assertTrue("Aim" in click(Material.FEATHER, centre))
+        assertTrue("pets the animal (head)" in click(Material.FEATHER, front))
         repeat(30) { drain() }
-        assertTrue("brushes the animal (body)" in click(Material.BRUSH, 0.2))
+        assertTrue("brushes the animal (body)" in click(Material.BRUSH, centre))
     }
 }
