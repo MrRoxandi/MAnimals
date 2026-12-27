@@ -8,6 +8,7 @@ import dev.roxandi.manimals.core.animal.isCarrier
 import dev.roxandi.manimals.engine.behavior.BehaviorEvent
 import org.bukkit.Material
 import org.bukkit.entity.Cat
+import org.bukkit.entity.Mob
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
@@ -44,7 +45,9 @@ internal class ProductListener(
             return
         }
         val item = event.player.inventory.itemInMainHand
-        if (offer(animal, event.player, item)) {
+        // A held RP lead takes precedence over mounting the same animal with an empty hand.
+        val removing = managed && item.type.isAir && heldByPlayer(event, animal)
+        if (!removing && offer(animal, event.player, item)) {
             event.isCancelled = true
         } else if (managed && !nativeLead(event, item, animal)) {
             event.isCancelled = true
@@ -55,24 +58,33 @@ internal class ProductListener(
         }
     }
 
+    private fun heldByPlayer(
+        event: PlayerInteractEntityEvent,
+        animal: Individual,
+    ): Boolean {
+        val body = event.rightClicked as? Mob ?: return false
+        return (body is Cat || animal.profile.allows("rp-interactions")) &&
+            body.isLeashed && body.leashHolder === event.player
+    }
+
     // RP owns attachment. Paper handles removal and its cancellable unleash event.
     private fun nativeLead(
         event: PlayerInteractEntityEvent,
         item: ItemStack,
         animal: Individual,
     ): Boolean {
-        val cat = event.rightClicked as? Cat ?: return false
+        val body = event.rightClicked
         val player = event.player
         val type = item.type
 
         fun matches() =
             when {
-                type.isAir -> cat.isLeashed && cat.leashHolder === player
-                type == Material.LEAD -> !animal.profile.allows("rp-interactions") && !cat.isLeashed
+                type.isAir -> heldByPlayer(event, animal)
+                type == Material.LEAD -> body is Cat && !animal.profile.allows("rp-interactions") && !body.isLeashed
                 else -> false
             }
 
-        return matches() && animals.companionLifecycle?.nativeLead(animal, cat, player) == true &&
+        return matches() && animals.companionLifecycle?.nativeLead(animal, body, player) == true &&
             player.inventory.itemInMainHand.type == type && matches()
     }
 }

@@ -61,7 +61,6 @@ internal fun rpModules(
 ): List<AnimalModule> =
     listOf(
         RpCleanupModule(core, plugin),
-        DocumentsModule(core, plugin, core::onAnimal, core.scheduler::runOnEntity),
         MemoryModule(core, plugin, scarsEnabled = core.moduleFiles.enabled("scars")),
         InteractionModule(
             core,
@@ -70,6 +69,8 @@ internal fun rpModules(
             enabled = core.moduleFiles::enabled,
             feed = core::feedFromHand,
         ),
+        // Explicit gestures claim ordinary paper before the passport fallback can reissue a seal.
+        DocumentsModule(core, plugin, core::onAnimal, core.scheduler::runOnEntity),
     )
 
 internal fun ridingModule(

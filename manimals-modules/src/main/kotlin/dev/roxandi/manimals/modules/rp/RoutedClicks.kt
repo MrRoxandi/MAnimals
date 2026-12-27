@@ -12,6 +12,7 @@ import dev.roxandi.manimals.api.ProfileAction
 import dev.roxandi.manimals.api.providers.ItemRef
 import dev.roxandi.manimals.api.providers.ProtectionFlags
 import net.kyori.adventure.text.minimessage.MiniMessage
+import org.bukkit.Material
 import org.bukkit.entity.Entity
 import org.bukkit.entity.Player
 import org.bukkit.event.player.PlayerInteractAtEntityEvent
@@ -85,7 +86,11 @@ internal class RoutedClicks(
         player: Player,
     ): InteractionDefinition? {
         if (!animal.profile.allows("rp-interactions")) return null
-        val item = ref(player.inventory.itemInMainHand) ?: return null
+        val held = player.inventory.itemInMainHand
+        // Sealed paper, including stale copies, must go through passport validation.
+        val paper = held.type == Material.PAPER && player.isSneaking && animal.profile.allows("rp-documents")
+        if (paper && held.itemMeta.persistentDataContainer.has(PassportData.seal)) return null
+        val item = ref(held) ?: return null
         return definitions.firstOrNull {
             it.profile == animal.profile.id && it.item == item && it.gesture == gesture(player)
         }

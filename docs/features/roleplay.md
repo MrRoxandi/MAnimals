@@ -33,7 +33,8 @@ including hits from projectiles. Each animal remembers the strongest likes and d
 ## Profile gestures
 
 Enable `rp-memory` and `rp-interactions` on the server and in the profile.
-The bundled `companion` profile requests both when available. Put your routes
+Gestures also need `ownership` and its dependency `taming` for access checks.
+The bundled `companion` profile requests these when available. Put your routes
 in `modules/rp-interactions.yaml`, for example:
 
 ```yaml
@@ -57,6 +58,10 @@ on denial. Unknown profiles, invalid actions and conflicting routes reject reloa
 Without explicit routes, other RP profiles keep the neutral sneak tools
 (feather, brush, book, bundle and lead). Adding a route replaces those defaults
 for that profile. `legacy` keeps all unmatched [legacy tools](#legacy-tools).
+
+To remove a lead you hold, right-click the animal with an empty main hand.
+You must still have management access, including character custody if required.
+Remove the lead before recalling or dismissing a companion.
 
 `feed` needs feeding access and a food in the species' diet. It uses normal
 food consumption, taming and trust rules. Other actions require management access.
@@ -124,6 +129,10 @@ Sneak and right-click your animal with **one sheet of paper** in your main hand.
 shows the animal ID, its owner's UUID (the brand) and up to 50 recent life events in game ticks.
 Present it again to refresh the journal. If you lose it, present one blank sheet
 to reissue it. Reissue is recorded in the journal and invalidates the previous copy.
+
+A matching `sneak` gesture on blank paper takes precedence over issuing or
+reissuing a passport, even if the gesture is denied. Choose another tool if
+you need both actions. Sealed passports still go through document validation.
 
 For companions, enable `rp-documents: true` under the profile's `capabilities`
 to issue papers. Use `/animals transfer <id> <player>` to transfer an active

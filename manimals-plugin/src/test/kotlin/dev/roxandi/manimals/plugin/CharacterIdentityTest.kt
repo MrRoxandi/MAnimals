@@ -10,6 +10,7 @@ import dev.roxandi.manimals.api.CompanionOutcome
 import dev.roxandi.manimals.api.CompanionRead
 import dev.roxandi.manimals.api.IdentityProvider
 import dev.roxandi.manimals.api.MAnimals
+import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.OwnerStatus
 import dev.roxandi.manimals.api.Ownership
 import dev.roxandi.manimals.api.OwnershipLifecycle
@@ -21,6 +22,7 @@ import dev.roxandi.manimals.core.animal.Individual
 import dev.roxandi.manimals.core.command.MaCommands
 import org.bukkit.Location
 import org.bukkit.Material
+import org.bukkit.entity.Entity
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
 import org.bukkit.event.Listener
@@ -35,7 +37,10 @@ import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
+import org.junit.jupiter.params.provider.ValueSource
 import org.mockbukkit.mockbukkit.MockBukkit
+import org.mockbukkit.mockbukkit.entity.EntityMock
+import org.mockbukkit.mockbukkit.entity.HorseMock
 import java.util.UUID
 
 @Tag("MA-S09")
@@ -670,5 +675,150 @@ internal class CharacterIdentityTest : CompanionFixture() {
             }.use { assertFalse(homes.clear(id, player)) }
         assertEquals(home, homes.destination(id, player.uniqueId))
         assertEquals(player.uniqueId, core.taming()?.owner(animal))
+    }
+}
+
+@Tag("MA-S09")
+internal class GesturePriorityTest : CompanionFixture() {
+    private val gestures = plugin.dataFolder.resolve("modules/rp-interactions.yaml")
+
+    override fun startCore() {
+        val files = plugin.dataFolder.resolve("modules").apply { mkdirs() }
+        files.resolve("rp-documents.yaml").writeText("enabled: true")
+        files.resolve("rp-memory.yaml").writeText("enabled: true")
+        gestures.writeText("enabled: true")
+        plugin.dataFolder.resolve("species").mkdirs()
+        plugin.dataFolder.resolve("species/horse.yml").writeText(
+            """
+            name: Horse
+            body: {type: HORSE, movement: ground}
+            behavior: {extends: [house_cat]}
+            taming: [feeding]
+            """.trimIndent(),
+        )
+        val profiles = plugin.dataFolder.resolve("profiles").apply { mkdirs() }
+        profiles.resolve("stray.yml").writeText("capabilities: {behavior: true}\npolicies: {adoption: allow}")
+        profiles.resolve("clinic.yml").writeText(
+            "capabilities: {taming: true, ownership: true, rp-memory: true, rp-interactions: true, rp-documents: true}",
+        )
+        enable()
+    }
+
+    private fun bind(
+        body: EntityMock,
+        species: NamespacedId,
+        adopt: Boolean = false,
+    ): Individual {
+        body.location = player.location
+        val id = UUID.randomUUID()
+        val profile = checkNotNull(core.profiles().resolve(if (adopt) "stray" else "clinic", species))
+        codec.write(body.persistentDataContainer, Individual(id, species, null, 2, emptyMap(), profile = profile))
+        server.registerEntity(body)
+        binder.bind(body)
+        if (adopt) {
+            assertEquals(CompanionOutcome.OK, pets.adopt(player, id, "companion").await().outcome)
+        } else {
+            assertTrue(checkNotNull(core.taming()).tame(checkNotNull(binder.loaded(id)), player.uniqueId, "feeding"))
+        }
+        return checkNotNull(binder.loaded(id))
+    }
+
+    @Test
+    @Tag("R-RP-05")
+    fun `explicit paper inspection owns blank paper even on denial and preserves sealed transfers`() {
+        val source = body()
+        val animal = bind(source, cat)
+
+        fun present(
+            actor: Player,
+            item: ItemStack,
+        ): ItemStack {
+            actor.isSneaking = true
+            actor.inventory.setItemInMainHand(item.clone())
+            assertFalse(PlayerInteractEntityEvent(actor, source).callEvent())
+            return actor.inventory.itemInMainHand.clone()
+        }
+        val blank = ItemStack(Material.PAPER)
+        val original = present(player, blank)
+        assertTrue(original.itemMeta.hasLore())
+        gestures.writeText(
+            """
+            enabled: true
+            rp:
+              interactions:
+                - {profile: clinic, gesture: sneak, item: minecraft:paper, action: inspect, permission: clinic.inspect}
+            """.trimIndent(),
+        )
+        assertFalse(core.reload().failed)
+        var inspections = 0
+        server.pluginManager.registerEvents(
+            object : Listener {
+                @EventHandler
+                fun before(event: AnimalInteractionEvent) {
+                    if (event.definition.action == "inspect") inspections++
+                }
+            },
+            plugin,
+        )
+        assertEquals(blank, present(player, blank))
+        assertEquals(0, inspections)
+        player.addAttachment(plugin, "clinic.inspect", true)
+        assertEquals(blank, present(player, blank))
+        assertEquals(1, inspections)
+        present(other, original)
+        assertEquals(other.uniqueId, core.taming()?.owner(checkNotNull(binder.loaded(animal.id))))
+        present(player, original)
+        assertEquals(other.uniqueId, core.taming()?.owner(checkNotNull(binder.loaded(animal.id))))
+        assertEquals(1, inspections)
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = [true, false])
+    fun `only a current manager holding the RP horse lead can remove it`(companion: Boolean) {
+        var session = UUID.randomUUID()
+        checkNotNull(core.identities()).register(
+            object : IdentityProvider {
+                override fun current(account: UUID) = CharacterIdentity(account, session)
+
+                override fun custody(
+                    actor: CharacterIdentity,
+                    ownerCharacter: UUID,
+                    animal: UUID,
+                    right: String,
+                ) = actor.character == other.uniqueId && right == AccessRights.MANAGE
+            },
+        )
+        val horse =
+            object : HorseMock(server, UUID.randomUUID()) {
+                private var tether: Entity? = null
+
+                override fun isLeashed() = tether != null
+
+                override fun getLeashHolder(): Entity = checkNotNull(tether)
+
+                override fun setLeashHolder(holder: Entity?): Boolean {
+                    tether = holder
+                    return true
+                }
+            }
+        val animal = bind(horse, NamespacedId.of("horse"), companion)
+        val ownership = checkNotNull(core.ownership())
+        assertTrue(ownership.grant(animal, other.uniqueId, setOf(AccessRights.MANAGE)))
+        other.isSneaking = true
+        other.inventory.setItemInMainHand(ItemStack(Material.LEAD))
+        assertFalse(PlayerInteractEntityEvent(other, horse).callEvent())
+        assertEquals(other, horse.leashHolder)
+        other.isSneaking = false
+        other.inventory.setItemInMainHand(ItemStack(Material.AIR))
+        assertFalse(PlayerInteractEntityEvent(player, horse).callEvent())
+        core
+            .profiles()
+            .restrict { _, action, _ ->
+                if (action == ProfileAction.CHANGE) session = UUID.randomUUID()
+                true
+            }.use { assertFalse(PlayerInteractEntityEvent(other, horse).callEvent()) }
+        assertTrue(PlayerInteractEntityEvent(other, horse).callEvent())
+        assertTrue(ownership.revoke(animal, other.uniqueId))
+        assertFalse(PlayerInteractEntityEvent(other, horse).callEvent())
     }
 }
