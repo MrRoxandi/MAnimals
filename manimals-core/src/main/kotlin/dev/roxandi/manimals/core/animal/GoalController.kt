@@ -13,6 +13,37 @@ public fun interface GoalController {
     )
 }
 
+// Paper conversions are serialized. A listener can redraw the same mob before final approval.
+internal class ConversionGoals(
+    private val controller: GoalController,
+) {
+    private var converting: Mob? = null
+    private var deferred: Set<NamespacedId>? = null
+
+    fun remove(
+        body: Mob,
+        goals: Set<NamespacedId>,
+    ) {
+        if (body === converting) deferred = goals else controller.remove(body, goals)
+    }
+
+    fun confirm(
+        native: Mob?,
+        approve: () -> Boolean,
+    ): Boolean {
+        if (native == null) return approve()
+        converting = native
+        try {
+            val approved = approve()
+            if (approved) deferred?.let { controller.remove(native, it) }
+            return approved
+        } finally {
+            converting = null
+            deferred = null
+        }
+    }
+}
+
 /** [GoalController] on the Mob Goals API of Paper. Mobs with a brain, such as goats, have no goals to take away. */
 public class PaperGoalController(
     private val mobGoals: () -> MobGoals,

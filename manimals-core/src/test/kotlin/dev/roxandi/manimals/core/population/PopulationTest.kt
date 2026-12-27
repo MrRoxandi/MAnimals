@@ -70,9 +70,12 @@ abstract class PopulationFixture : SpawnerFixture() {
           respawn-delay: 2t
         """.trimIndent()
 
-    protected fun configure(text: String = yaml) {
+    protected fun configure(
+        text: String = yaml,
+        capabilities: String = "{}",
+    ) {
         val profile = root.resolve("profiles/ambient.yml").createParentDirectories()
-        profile.writeText("lifecycle: ephemeral\ncapabilities: {}")
+        profile.writeText("lifecycle: ephemeral\ncapabilities: $capabilities")
         file.writeText(text)
         val report = core.reload()
         assertFalse(report.failed, report.diagnostics.toString())
@@ -410,6 +413,36 @@ class PopulationTest : PopulationFixture() {
         assertEquals(2, core.trackedAnimals())
     }
 
+    @ParameterizedTest
+    @ValueSource(
+        strings = [
+            "variants: { tabby: { model: tabby_model } }",
+            "skins: { available: { calico: { stages: { adult: { model: calico_model } } } } }",
+            "breeds: { arab: { model: { stages: { adult: { model: breed_model } } } } }",
+            "breeds: { arab: { variants: { red: { model: red_model } } } }",
+        ],
+    )
+    fun `market colors and skin names reserve no model until an override references one`(override: String) {
+        val source = root.resolve("species/horse.yml")
+        val base = "body: { type: HORSE, movement: ground }\n"
+        source.writeText(
+            base + "variants: { tabby: { weight: 3 } }\n" +
+                "skins: { available: { calico: { name: collection.calico } } }\n" +
+                "breeds: { arab: { variants: { red: { weight: 1 } }, model: { stages: { adult: { scale: 1.1 } } } } }",
+        )
+        configure("$yaml\n  max-models-per-world: 0")
+        floor()
+        mock.addPlayer().teleport(location)
+        assertEquals(PopulationReason.READY, service.preview("plaza"))
+        core.runServerTick()
+        assertEquals(1, service.inspect("plaza")?.active)
+        assertEquals(0, service.inspect("plaza")?.worldModels)
+        source.writeText(base + (if (override.startsWith("breeds")) "" else "breeds: { arab: {} }\n") + override)
+        assertFalse(core.reload().failed)
+        assertEquals(1, service.inspect("plaza")?.worldModels)
+        assertEquals(PopulationReason.MODEL_LIMIT, service.preview("plaza"))
+    }
+
     @Test
     fun `a dormant native slot reserves its new model on reload`() {
         configure("$yaml\n  max-models-per-world: 1")
@@ -510,7 +543,7 @@ class AdmissionTest : PopulationFixture() {
     @ParameterizedTest
     @ValueSource(booleans = [true, false])
     fun `late observer loss restores the original native animal`(despawn: Boolean) {
-        configure("$yaml\nconvert: [NATURAL]")
+        configure("$yaml\nconvert: [NATURAL]", "{behavior: true}")
         floor()
         val observer = mock.addPlayer()
         observer.teleport(location)
@@ -537,7 +570,42 @@ class AdmissionTest : PopulationFixture() {
         assertNull(core.animals().get(native))
         assertTrue(native.persistentDataContainer.keys.isEmpty())
         assertEquals(despawn, native.removeWhenFarAway)
+        assertTrue(removedGoals.isEmpty())
         assertVacant()
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["bind", "confirm", "approve"])
+    fun `conversion removes native goals only after approval`(phase: String) {
+        configure("$yaml\nconvert: [NATURAL]", "{behavior: true}")
+        floor()
+        mock.addPlayer().teleport(location)
+        val at = location.clone().add(24.5, 0.0, 8.5)
+        val native = world.spawn(at, Horse::class.java, CreatureSpawnEvent.SpawnReason.NATURAL) {}
+        var goalsAtConfirmation: List<UUID>? = null
+        core
+            .profiles()
+            .restrict { _, action, _ ->
+                if (native.persistentDataContainer.keys.isNotEmpty()) {
+                    if (action == ProfileAction.VISIBILITY && phase == "bind") error("binding unavailable")
+                    if (action == ProfileAction.SPAWN) {
+                        goalsAtConfirmation = removedGoals.toList()
+                        if (phase == "confirm") error("confirmation unavailable")
+                    }
+                }
+                true
+            }.use { core.runServerTick() }
+        if (phase == "approve") {
+            assertEquals(emptyList<UUID>(), goalsAtConfirmation)
+            assertEquals(listOf(native.uniqueId), removedGoals)
+            assertEquals(1, service.metrics().admitted)
+        } else {
+            assertTrue(logs.any { "unavailable" in it })
+            assertTrue(native.isValid)
+            assertTrue(native.persistentDataContainer.keys.isEmpty())
+            assertTrue(removedGoals.isEmpty())
+            assertVacant()
+        }
     }
 
     private fun assertVacant() {
@@ -568,6 +636,42 @@ class AdmissionTest : PopulationFixture() {
 }
 
 class PlacementTest : PopulationFixture() {
+    @Test
+    fun `throwing final restriction keeps a protected resident counted through reload`() {
+        configure(yaml.replace("target-per-area: 2", "target-per-area: 1"))
+        floor()
+        mock.addPlayer().teleport(location)
+        var resident: UUID? = null
+        mock.pluginManager.registerEvents(
+            object : Listener {
+                @EventHandler
+                fun bound(event: AnimalMaterialized) {
+                    resident = event.id
+                    checkNotNull(mock.getEntity(event.bodyId)).customName(Component.text("Protected"))
+                }
+            },
+            plugin,
+        )
+        val request = service.spawnPopulation("plaza").toCompletableFuture()
+        core
+            .profiles()
+            .restrict { _, action, _ ->
+                if (resident != null && action == ProfileAction.SPAWN) error("restriction unavailable")
+                true
+            }.use { core.runServerTick() }
+        assertEquals(PopulationReason.UNAVAILABLE, request.join().reason)
+        assertEquals(0, service.metrics().admitted)
+        val id = checkNotNull(resident)
+        assertEquals(1, service.inspect("plaza")?.worldOccupied)
+        val restored = PopulationSlots(mock, core.animals() as AnimalBinder) {}
+        restored.restore(world)
+        assertEquals(setOf(id), restored.all.keys)
+        assertFalse(core.reload().failed)
+        repeat(5) { core.runServerTick() }
+        assertEquals(PopulationReason.AREA_FULL, service.preview("plaza"))
+        assertEquals(id, core.animals().get(world.entities.filterIsInstance<Horse>().single())?.id)
+    }
+
     @ParameterizedTest
     @ValueSource(strings = ["moved", "viewer", "spectator", "surface", "denied", "vanished", "promoted"])
     fun `materialization cannot confirm a stale habitat or observer`(change: String) {

@@ -77,6 +77,7 @@ abstract class SpawnerFixture {
     protected lateinit var core: MAnimalsCore
     protected lateinit var location: Location
     protected val logs = mutableListOf<String>()
+    protected val removedGoals = mutableListOf<UUID>()
     protected val cores = mutableListOf<MAnimalsCore>()
     protected val horse = NamespacedId.of("horse")
 
@@ -91,7 +92,8 @@ abstract class SpawnerFixture {
         root.resolve("species/drake.yml").writeText(
             "body: { type: carrier, hitbox: { width: 3, height: 2 }, movement: flying }",
         )
-        core = MAnimalsCore(plugin, root, SeededRandom(1), { _, _ -> }) { logs += it }.also { cores += it }
+        val goals = GoalController { mob, names -> if (names.isNotEmpty()) removedGoals.add(mob.uniqueId) }
+        core = MAnimalsCore(plugin, root, SeededRandom(1), goals) { logs += it }.also { cores += it }
         core.onLoad(emptyList())
         core.onEnable()
     }

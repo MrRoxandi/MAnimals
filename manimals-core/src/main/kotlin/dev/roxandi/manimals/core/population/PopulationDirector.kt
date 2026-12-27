@@ -2,6 +2,7 @@ package dev.roxandi.manimals.core.population
 
 import dev.roxandi.manimals.api.AnimalLifecycle
 import dev.roxandi.manimals.api.BodySpec
+import dev.roxandi.manimals.api.CompiledSkin
 import dev.roxandi.manimals.api.CompiledSpecies
 import dev.roxandi.manimals.api.MAnimals
 import dev.roxandi.manimals.api.PopulationAnchor
@@ -38,9 +39,14 @@ private const val MAX_RETRIES = 3
 private const val NANOS_PER_MILLI = 1_000_000
 private const val MAX_PROBES = 4
 
+private fun CompiledSkin.hasModel() = stages.values.any { it.model != null }
+
 private fun CompiledSpecies.needsModel() =
-    body is BodySpec.Carrier || stages.any { it.model != null } || variants.isNotEmpty() ||
-        skins.isNotEmpty() || breeds.values.any { it.stages.isNotEmpty() || it.variants.isNotEmpty() }
+    body is BodySpec.Carrier || stages.any { it.model != null } ||
+        variants.values.any(CompiledSkin::hasModel) || skins.values.any(CompiledSkin::hasModel) ||
+        breeds.values.any { breed ->
+            breed.stages.values.any { it.model != null } || breed.variants.values.any(CompiledSkin::hasModel)
+        }
 
 private fun PopulationAnchor.matches(at: Location) =
     world == at.world.name && x == at.blockX && y == at.blockY && z == at.blockZ
@@ -408,7 +414,9 @@ internal class PopulationDirector(
                 state.group = limits.group.first + random.nextInt(limits.group.last - limits.group.first + 1)
                 state.leader = null
             }
-            val confirm = { placement: SpawnedAnimal -> confirm(state, plan, conversion, placement) }
+            val confirm = { placement: SpawnedAnimal ->
+                binder.goals.confirm(plan.native) { confirm(state, plan, conversion, placement) }
+            }
             val spawned =
                 spawner.populate(area.species.id, plan.at, area.profile.id, plan.breed, plan.native, confirm) {
                     valid(state, plan, conversion)
@@ -441,15 +449,21 @@ internal class PopulationDirector(
         val body = spawned.body
         // A cancelled spawn never entered the world. An unobserved disappearance can still be an unload.
         if (!body.isValid && cancelled[body.uniqueId]?.isCancelled == true) return false
-        val confirmed = valid(state, plan, conversion, body) && present(plan, spawned)
+        val approval =
+            runCatching {
+                spawner.bindPopulation(spawned)
+                valid(state, plan, conversion, body) && present(plan, spawned)
+            }
+        val confirmed = approval.getOrDefault(false)
         val id = spawned.animal.id
         val persistent = binder.loaded(id)?.profile?.lifecycle == AnimalLifecycle.PERSISTENT
-        val restored = !confirmed && conversion != null && restoreNative(spawned)
-        if (!persistent && !restored && body.hasIndividual) {
+        val restored = runCatching { !confirmed && conversion != null && restoreNative(spawned) }
+        if (!persistent && !restored.getOrDefault(false) && body.hasIndividual) {
             commit(state, plan, conversion, spawned)
         }
         if (!confirmed && conversion == null && !persistent) retireRejected(spawned)
-        return confirmed
+        restored.getOrThrow()
+        return approval.getOrThrow()
     }
 
     private fun restoreNative(spawned: SpawnedAnimal) =

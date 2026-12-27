@@ -87,6 +87,8 @@ for every animal you want on the ground.
 
 Use the same world limits in every file for the world. The model limit counts
 carriers and potentially modeled vanilla animals even during native fallback.
+Vanilla species reserve a model slot if a stage, breed, variant or skin
+references a model. Variant weights and skin names alone use no model slots.
 Lowering a limit stops further admissions. The coordinator leaves existing
 bodies alone. Returning residents and new admissions share one turn per server
 tick. Returning residents take priority, including during startup and when
@@ -112,8 +114,8 @@ or both. Each world, entity type and reason must identify exactly one area.
 The native spawn must be on an anchor to enter the queue. The coordinator
 checks the location and cancellation again in its turn. It binds the original body in place with
 its native UUID and spawn reason. Custom spawns, existing individuals, marked,
-named, ridden, leashed, equipped or tamed bodies are excluded. A refused
-conversion leaves the vanilla body with its provider.
+named, ridden, leashed, equipped or tamed bodies are excluded. Native AI goals
+stay in place until the coordinator approves the conversion.
 
 ## Lifecycle and diagnosis
 
@@ -122,7 +124,9 @@ Run `/ma population list`, `/ma population inspect city_square` and
 See [population diagnostics](../administration/commands.md#population-diagnostics)
 for the difference between the last decision and a read-only preview.
 
-Only admitted individuals occupy slots. The world stores each slot under
+If final checks fail, the coordinator tries to restore the native body or
+retire the new animal. A surviving temporary resident keeps its slot until
+the coordinator can safely release it. The world stores each slot under
 `manimals:population/<animal UUID>` with its body UUID, area, anchor, model
 reservation, source, group and species. Model reservations follow the resident
 species across area changes. Older slots reserve a model until their body
