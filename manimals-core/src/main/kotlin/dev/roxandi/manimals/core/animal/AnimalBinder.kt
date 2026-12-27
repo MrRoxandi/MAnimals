@@ -944,7 +944,7 @@ private class ModelUpdates(
 public class AnimalBinder(
     private val species: Species,
     private val codec: IndividualCodec,
-    private val goals: GoalController,
+    goals: GoalController,
     private val clock: GameClock,
     private val scheduler: AnimalScheduler,
     private val flushPeriod: () -> Long,
@@ -979,6 +979,7 @@ public class AnimalBinder(
     private val changes = lifecycle.changes
 
     private val reader = AnimalReader(species, codec, log, profiles)
+    internal val goals = ConversionGoals(goals)
     internal var wakeups: ResidentWakeups? = null
     private val retirements = Retirements(scheduler, recorded, claimRetirement, ::retire)
     private val active = ActiveProfiles(reader, species, ::owned, storing, lifecycle, clock, ::apply)
@@ -1610,11 +1611,9 @@ public class AnimalBinder(
         policy: AnimalProfile,
     ): Boolean {
         val body = animal.body
-        if (body is Mob) {
-            if (policy.allows("behavior")) goals.remove(body, spec.removedGoals)
-            val shape = spec.body
-            if (shape is BodySpec.Carrier && body.isCarrier) dressCarrier(body, shape)
-        }
+        if (body is Mob && policy.allows("behavior")) goals.remove(body, spec.removedGoals)
+        val shape = spec.body
+        if (shape is BodySpec.Carrier && body is Mob && body.isCarrier) dressCarrier(body, shape)
         val visible = policies.permits(policy, ProfileAction.VISIBILITY, body.location)
         val active = animal.at(clock.tick).view(spec)
         if (animal.active(policy)) animal.draw(spec, active, appearance, clock.tick, visible)

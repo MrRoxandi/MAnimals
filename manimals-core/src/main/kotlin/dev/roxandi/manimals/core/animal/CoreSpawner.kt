@@ -337,7 +337,7 @@ public class CoreSpawner(
             if (native == null) {
                 place(data, spec.body, bodyClass(spec.body), location, spawn.cause == SpawnCause.POPULATION)
             } else {
-                convert(native, data)
+                SpawnedAnimal(data, native, native.removeWhenFarAway)
             }
         return result ?: spawn.failed(SpawnFailure.CANCELLED)
     }
@@ -354,15 +354,14 @@ public class CoreSpawner(
         return current(spec, data, at)
     }
 
-    private fun convert(
-        native: Mob,
-        data: Individual,
-    ): SpawnedAnimal {
-        val despawn = native.removeWhenFarAway
-        codec.write(native.persistentDataContainer, data)
-        native.removeWhenFarAway = false
-        onSpawned(native)
-        return SpawnedAnimal(data, native, despawn)
+    // The director must have the body and its original despawn policy before binding can call listeners.
+    internal fun bindPopulation(placed: SpawnedAnimal) {
+        val body = placed.body
+        if (placed.nativeDespawn != null) {
+            codec.write(body.persistentDataContainer, placed.animal)
+            (body as Mob).removeWhenFarAway = false
+        }
+        if (body.isValid) onSpawned(body)
     }
 
     private fun permitted(
@@ -403,9 +402,9 @@ public class CoreSpawner(
                 }
                 codec.write(spawned.persistentDataContainer, data)
             }
-        if (entity.isValid) onSpawned(entity)
         // The director accounts for even an ambiguous disappearance before reporting its result.
         if (population) return SpawnedAnimal(data, entity)
+        if (entity.isValid) onSpawned(entity)
         // Binding can itself fire listeners. A carrier needs a live tracker before we publish success.
         val accepted = body !is BodySpec.Carrier || admitCarrier(data, entity.location, entity)
         if (!accepted && !entity.isDead && codec.read(entity.persistentDataContainer)?.id == data.id) entity.remove()
