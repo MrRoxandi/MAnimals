@@ -28,11 +28,12 @@ command at a time on an idle machine. Record the revision, processor, heap, GC, 
 ./gradlew :manimals-benchmarks:jmh
 ```
 
-The load task runs 200 warmup and 600 measured ticks per case. Each pen has a nearby player and 100 animals
+See [Measuring animal workloads](../administration/performance.md) for the cat and city cases, overload,
+recovery and soak runs. Farm cases use 200 warmup and 600 measured ticks. Each pen has a nearby player and 100 animals
 split equally between chickens, cows, sheep, goats and ducks. It checks full detail and reports simulation
 time, mock scheduler time and turns served. The 100-animal regression limit is **20 ms mean simulation time**.
 The ten-pen limit is **40 ms mean mock tick time**; inspect the maximum separately. The normal turn budget
-still applies. MockBukkit omits rendering, movement effects and real chunk ticking; wall time includes queued
+still applies. Farm tests omit rendering, movement effects and real chunk ticking; wall time includes queued
 callbacks but does not wait for outstanding async decisions. These numbers are not production MSPT.
 
 `HerdBenchmark.tick` advances 1,000 separate grazer runtimes on one thread in each operation. Its target is

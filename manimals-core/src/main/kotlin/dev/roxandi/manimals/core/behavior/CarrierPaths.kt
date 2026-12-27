@@ -11,6 +11,7 @@ import dev.roxandi.manimals.api.Navigator
 import dev.roxandi.manimals.api.PathResult
 import dev.roxandi.manimals.api.providers.ProtectionFlags
 import dev.roxandi.manimals.core.scheduler.regionized
+import dev.roxandi.manimals.core.time.RuntimeTimings
 import dev.roxandi.manimals.engine.navigation.Waypoint
 import org.bukkit.Location
 import org.bukkit.entity.Mob
@@ -29,9 +30,11 @@ private fun MovementClass.mode(mob: Mob) =
 @Suppress("ReturnCount", "LongParameterList")
 internal class CarrierPaths(
     private val services: MAnimals,
+    val timings: RuntimeTimings? = null,
 ) {
     private val searches = WorkBudget(NavigationLimits.SEARCHES)
     private val steps = WorkBudget(NavigationLimits.STEPS)
+    val steeringSteps get() = steps.served
     private val pushed = mutableMapOf<Mob, MovementClass>()
     val flocks = WorkBudget(NavigationLimits.FLOCKS)
 

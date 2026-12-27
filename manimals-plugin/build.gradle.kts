@@ -46,16 +46,31 @@ tasks.register<Test>("validateContent") {
     useJUnitPlatform { includeTags("validateContent") }
 }
 
-// Keep the large scenario opt-in so normal unit tests do not start a thousand mock mobs.
+tasks.test {
+    useJUnitPlatform { excludeTags("workload") }
+}
+
+// Coverage verification must not run timing gates or instrument a benchmark fork.
+kover.currentProject.instrumentation {
+    disabledForTestTasks.add("loadTest")
+}
+
+// Each runtime gets a fresh mock scheduler and async dispatcher.
 tasks.register<Test>("loadTest") {
     group = "verification"
-    description = "Measures 100 and 1,000 loaded farm animals against the 20 and 40 ms tick targets."
+    description = "Measures MockBukkit farm, companion, population and movement workloads."
     systemProperty("manimals.largeFarm", "true")
+    systemProperty("manimals.soakMinutes", providers.gradleProperty("soakMinutes").getOrElse("0"))
+    forkEvery = 1
+    maxParallelForks = 1
+    include("**/*LoadTest.class")
+    outputs.upToDateWhen { false }
+    outputs.doNotCacheIf("timings require a fresh run") { true }
     testLogging.showStandardStreams = true
     val test = sourceSets["test"]
     testClassesDirs = test.output.classesDirs
     classpath = test.runtimeClasspath
-    useJUnitPlatform { includeTags("loadTest") }
+    useJUnitPlatform { includeTags("loadTest", "workload") }
 }
 
 tasks.processResources {

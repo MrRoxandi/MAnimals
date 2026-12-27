@@ -7,6 +7,8 @@ import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.PathResult
 import dev.roxandi.manimals.core.animal.isCarrier
 import dev.roxandi.manimals.core.scheduler.AnimalScheduler
+import dev.roxandi.manimals.core.time.Phase
+import dev.roxandi.manimals.core.time.measure
 import net.kyori.adventure.text.minimessage.MiniMessage
 import org.bukkit.Location
 import org.bukkit.NamespacedKey
@@ -126,11 +128,13 @@ internal fun BehaviorEffects.walk(
         }
 
         brain.carrier -> {
-            paths.steer(mob, to, brain.settings().carrierSpeed * speed, travel, brain, valid)
+            paths.timings.measure(Phase.MOVEMENT) {
+                paths.steer(mob, to, brain.settings().carrierSpeed * speed, travel, brain, valid)
+            }
         }
 
         else -> {
-            paths.native(brain, to, speed, travel, valid)
+            paths.timings.measure(Phase.MOVEMENT) { paths.native(brain, to, speed, travel, valid) }
         }
     }
 }
