@@ -48,6 +48,7 @@ Before replacing a jar, follow [upgrade, backup and rollback](administration/upg
 - [Seasons](features/seasons.md)
 - [Animal card and nameplate](features/card.md)
 - [Models](features/models.md)
+- [Blockbench workshop: build your first bird and set up a pigeon square](models/README.md)
 
 ## Administration
 

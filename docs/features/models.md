@@ -1,5 +1,8 @@
 # Models
 
+New to Blockbench? [Build a bird from six cubes](../models/README.md), animate it,
+test it on Paper and open the four finished pigeons to see how their rigs work.
+
 The built-in cat and other vanilla bodies work without BetterModel or a custom pack.
 For custom models and carriers such as pigeons, install
 [BetterModel](https://github.com/toxicity188/BetterModel) 3.8.0 or newer. Put the `.bbmodel` files
@@ -174,22 +177,22 @@ For actions such as eating and sleeping, match the animation names in the
 
 ## Bone names
 
-A bone named `<type>#<name>` or `<type>#<name>@<size>` is a tag; other bones are ordinary parts of the model. The size
-is `small`, `medium` or `large`.
+Name the **group** in Blockbench. `head` is an ordinary bone; `hit#head` is a tagged bone.
+Use `<type>#<name>` with an optional `@small`, `@medium` or `@large` suffix. A `part` needs
+`<slot>/<variant>` after `#`. Give each bone a unique lowercase name: BetterModel folds case.
+See the [worked examples for all nine tags](../models/README.md#bone-tags).
 
-| Type | Example | Meant for |
-| --- | --- | --- |
-| `cos` | `cos#head@large` | A place where a cosmetic is attached |
-| `part` | `part#saddle/leather` | A built-in detail, written `part#<slot>/<variant>` |
-| `seat` | `seat#rider` | One passenger place. Paper positions passengers on the body. |
-| `fx` | `fx#mouth` | A place for effects |
-| `lead` | `lead#neck` | Where the lead is tied |
-| `harness` | `harness#back` | Where a cart or a plough is hitched |
-| `hit` | `hit#head` | A zone that can be hit or clicked |
-| `hide` | `hide#mane` | Bones hidden under a cosmetic |
-| `scar` | `scar#flank` | A place for scars and brands |
+| Group name | What MAnimals does with it |
+| --- | --- |
+| `cos#neck@small` | [Attach](cosmetics.md) replaces a transparent textured cube on this bone with an accessory. `size_from_bone: true` requests the small model. |
+| `part#band/brass` | Starts hidden with its children. A cosmetic with `mode: part` and `part: band/brass` reveals it. |
+| `hide#mane` | Normally visible. A cosmetic with `hides: [mane]` hides this subtree while worn. |
+| `hit#head` | [Roleplay](roleplay.md#profile-gestures) picks the nearest `hit#` point within `rp.hit_radius` for precise clicks. It creates no damage hitbox. |
+| `scar#wing` | Starts hidden with its children. With memory and scars enabled, qualifying damage can reveal a random unused mark and save its name. |
+| `seat#rider` | [Riding](riding.md) counts `seat#` bones, with a minimum of one place. The first rider steers. Paper positions passengers on the body. |
+| `fx#mouth` | Recognized name only. Marker sounds and particles play at the body location. |
+| `lead#neck` | Recognized name only. Leashing uses the native entity. |
+| `harness#back` | Recognized name only. [Trailer hitching](riding.md#trailers) uses a cosmetic enabling `harness` and a separate hitch action. |
 
-Only `part` bones do something now: they are hidden, together with the bones inside them. The other tags are for
-features that are not there yet.
-
-Give every bone of a model its own name. BetterModel ignores case, so `Head` and `head` are the same bone.
+Keep the same rig across colours. A replacement skin model is checked for missing `cos#`,
+`part#` and `seat#` names (ignoring size). Check the other tags and animation masks yourself.
