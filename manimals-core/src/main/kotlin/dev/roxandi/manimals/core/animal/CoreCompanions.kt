@@ -114,24 +114,25 @@ internal class CoreCompanions(
         body: Entity,
         player: Player,
     ): Boolean {
-        val row = ledger.rows[animal.id] ?: return false
+        val row = ledger.rows[animal.id]
+        val policy = animal.profile
+        val owner = core.taming()?.owner(animal)
+        if (!row.allowsLead(animal, body, player, owner)) return false
         val actor = identities.session(player.uniqueId)
         val at = body.location
-        val policy = animal.profile
-        return player.canHandle(row, body) && policy.allows("pet") &&
+        return player.canHandle(animal.id, body) &&
             core.profiles().permits(policy, ProfileAction.CHANGE, at) &&
             core.ownership()?.can(animal, player.uniqueId, AccessRights.MANAGE) == true &&
-            core.taming()?.owner(animal) == player.uniqueId && binder.current(animal) === policy &&
-            ledger.rows[animal.id] == row && !changing(animal.id) && actor.allows(animal.id) &&
-            player.canHandle(row, body) && body.location == at
+            actor.allows(animal.id, AccessRights.MANAGE) && actor.current() &&
+            core.taming()?.owner(animal) == owner && binder.current(animal) === policy &&
+            ledger.rows[animal.id] == row && !changing(animal.id) &&
+            player.canHandle(animal.id, body) && body.location == at
     }
 
     private fun Player.canHandle(
-        row: PetRow,
+        id: UUID,
         body: Entity,
-    ): Boolean =
-        row.owner == uniqueId && row.body == body.uniqueId && current() &&
-            binder.activeBody(row.id) === body && body.isValid && !body.isDead && body.world == world
+    ): Boolean = current() && binder.activeBody(id) === body && body.isValid && !body.isDead && body.world == world
 
     override fun reserved(owner: UUID): Int = ledger.pending.values.count { it.newSlot && it.next.owner == owner }
 
@@ -882,6 +883,18 @@ private fun Reply.fail(
 }
 
 private fun Mob.free() = isValid && !isDead && !isLeashed && !isInsideVehicle && passengers.isEmpty()
+
+private fun PetRow?.allowsLead(
+    animal: Individual,
+    entity: Entity,
+    player: Player,
+    bonded: UUID?,
+): Boolean {
+    val rp = animal.profile.allows("rp-interactions")
+    if (this == null) return rp
+    return (rp || owner == player.uniqueId) && owner == bonded && animal.profile.allows("pet") &&
+        matches(animal, entity, profile)
+}
 
 private fun PetRow.matches(
     data: Individual,
