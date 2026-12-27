@@ -48,7 +48,9 @@ These are observations. Check capabilities before taking gameplay actions. Use l
 initialization for state needed in catch-up. Clear transient data by animal ID on
 dematerialization. In `onCheckpoint` flush cached progress to your own data section
 with `control().writeData`. This runs before periodic saves, transfers, freeze and
-unload. Do not trigger a nested save. Keep permanent owner, cargo and journal data intact.
+unload. On a recoverable companion death, the host also checkpoints the active body's
+modules after death listeners run and before copying the recovery snapshot. Do not
+restore dropped cargo or trigger a nested save. Keep permanent owner and journal data intact.
 Release remaining resources in `onDisable`.
 
 `AnimalMaterialized` precedes the module hooks. If a listener or hook ends the binding,

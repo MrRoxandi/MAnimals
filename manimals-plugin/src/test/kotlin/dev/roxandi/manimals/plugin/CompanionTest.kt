@@ -35,6 +35,7 @@ import dev.roxandi.manimals.core.time.ServerGameClock
 import dev.roxandi.manimals.modules.BuiltinModules
 import dev.roxandi.manimals.modules.ownership.OwnershipModule
 import dev.roxandi.manimals.modules.products.ProductsModule
+import dev.roxandi.manimals.modules.storage.StorageModule
 import dev.roxandi.manimals.testkit.FakeModelBackend
 import org.bukkit.Location
 import org.bukkit.Material
@@ -1236,28 +1237,32 @@ internal class CompanionTest : CompanionFixture() {
         assertTrue(checkNotNull(core.control().body(checkNotNull(binder.loaded(id)))).isValid)
     }
 
-    private fun producer(): UUID {
+    private fun configureProducer(): NamespacedId {
         val root = plugin.dataFolder
         root.resolve("profiles").mkdirs()
         root.resolve("profiles/farm.yml").writeText(
             "capabilities: {behavior: true, taming: true, ownership: true, pet: true, needs: true, " +
                 "simulation: true, products: true}\n" +
-                "policies: {max-active-per-owner: 1, summon: same-world-safe}",
+                "policies: {max-active-per-owner: 1, summon: same-world-safe, recovery-ticks: 5}",
         )
         root.resolve("species").mkdirs()
         root.resolve("species/producer.yml").writeText(
             """
             body: {type: CAT, movement: ground}
+            taming: [feeding]
             products:
               milk: {item: minecraft:milk_bucket, tool: minecraft:bucket, cooldown: 5s, consume_tool: true}
               egg: {item: minecraft:egg, every: 1s}
             """.trimIndent(),
         )
         assertFalse(core.reload().failed)
-        val species = NamespacedId.of("producer")
-        val id = pets.grant(player, species, "farm", "milk").await().id
-        assertEquals(CompanionOutcome.OK, pets.activate(player, id).await().outcome)
         player.inventory.setItemInMainHand(ItemStack(Material.BUCKET))
+        return NamespacedId.of("producer")
+    }
+
+    private fun producer(): UUID {
+        val id = pets.grant(player, configureProducer(), "farm", "milk").await().id
+        assertEquals(CompanionOutcome.OK, pets.activate(player, id).await().outcome)
         return id
     }
 
@@ -1266,20 +1271,111 @@ internal class CompanionTest : CompanionFixture() {
         assertFalse(PlayerInteractEntityEvent(player, body).callEvent())
     }
 
+    private fun eggs() =
+        world.entities
+            .filterIsInstance<Item>()
+            .map { it.itemStack }
+            .filter { it.type == Material.EGG }
+            .sumOf { it.amount }
+
+    @Test
+    @Tag("R-SIM-05")
+    fun `rejected placement pays no timer products and retry catches up once`() {
+        val id = producer()
+        assertEquals(CompanionOutcome.OK, pets.dismiss(player, id).await().outcome)
+        (core.clock as ServerGameClock).advance(20)
+        val floor = world.getBlockAt(8, 99, 10)
+        onPlacement = {
+            binder.bind(world.entities.filterIsInstance<Cat>().single { it.isValid })
+            collect(id)
+            floor.type = Material.AIR
+        }
+        assertEquals(CompanionOutcome.CANCELLED, pets.activate(player, id).await().outcome)
+        assertEquals(Material.BUCKET, player.inventory.itemInMainHand.type)
+        assertEquals(0, eggs())
+        onPlacement = {}
+        floor.type = Material.STONE
+        assertEquals(CompanionOutcome.OK, pets.activate(player, id).await().outcome)
+        assertEquals(1, eggs())
+        core.control().save(checkNotNull(binder.loaded(id)))
+        assertEquals(1, eggs())
+    }
+
+    @Test
+    @Tag("R-PRD-03")
+    fun `saddle storage blocks milking until the saved producer is released`() {
+        val id = UUID.randomUUID()
+        val source = body().apply { location = player.location }
+        codec.write(source.persistentDataContainer, Individual(id, configureProducer(), null, 2, emptyMap()))
+        server.registerEntity(source)
+        binder.bind(source)
+        val live = checkNotNull(binder.loaded(id))
+        assertTrue(checkNotNull(core.taming()).tame(live, player.uniqueId, "feeding"))
+        val database = ArrayDeque<() -> Unit>()
+        val storage =
+            StorageModule(
+                core,
+                plugin,
+                save = { save(it as Mob) },
+                load = ::load,
+                spawn = { entity, at -> place(entity as Mob, at) },
+                runAsync = database::addLast,
+            )
+        core.isStoring = storage.isStoring
+        var stored = false
+        storage.storeAsync(live, player, { binder.loaded(id)?.copy(loadedTicks = 0) }) { stored = it }
+        collect(id)
+        assertFalse(player.inventory.contains(Material.MILK_BUCKET))
+        assertEquals(Material.BUCKET, player.inventory.itemInMainHand.type)
+        database.removeFirst()()
+        assertTrue(stored)
+        binder.release(source)
+        val saddle =
+            player.inventory
+                .all(Material.SADDLE)
+                .values
+                .single()
+        assertEquals(id, storage.release(saddle, player.location)?.id)
+        collect(id)
+        assertTrue(player.inventory.contains(Material.MILK_BUCKET))
+        player.inventory.setItemInMainHand(ItemStack(Material.BUCKET))
+        collect(id)
+        assertEquals(Material.BUCKET, player.inventory.itemInMainHand.type)
+    }
+
+    @Test
+    @Tag("R-PRD-03")
+    fun `recovery preserves a milking cooldown spent since the last checkpoint`() {
+        val id = producer()
+        val body = core.control().body(checkNotNull(binder.loaded(id))) as Mob
+        collect(id)
+        assertTrue(player.inventory.contains(Material.MILK_BUCKET))
+        player.inventory.remove(Material.MILK_BUCKET)
+        player.inventory.setItemInMainHand(ItemStack(Material.BUCKET))
+        val clock = core.clock as ServerGameClock
+        clock.advance(20)
+        EntityDeathEvent(body, DamageSource.builder(DamageType.GENERIC).build(), mutableListOf()).callEvent()
+        assertEquals(0, eggs())
+        body.remove()
+        drain()
+        assertEquals(CompanionStatus.RECOVERING, collection().single().status)
+        clock.advance(5)
+        assertEquals(CompanionOutcome.OK, pets.activate(player, id).await().outcome)
+        collect(id)
+        assertFalse(player.inventory.contains(Material.MILK_BUCKET))
+        assertEquals(Material.BUCKET, player.inventory.itemInMainHand.type)
+        clock.advance(100)
+        core.control().save(checkNotNull(binder.loaded(id)))
+        collect(id)
+        assertTrue(player.inventory.contains(Material.MILK_BUCKET))
+    }
+
     @Test
     fun `late dismissal veto keeps the scheduled product from skipped ticks exactly once`() {
         val id = producer()
         val live = checkNotNull(binder.loaded(id))
         val egg = checkNotNull(core.species().get(live.species)).products.getValue("egg")
         val control = core.control()
-
-        fun eggs() =
-            world.entities
-                .filterIsInstance<Item>()
-                .map { it.itemStack }
-                .filter { it.type == Material.EGG }
-                .sumOf { it.amount }
-
         (core.clock as ServerGameClock).advance(20)
         assertEquals(0, eggs())
         var checks = 0
