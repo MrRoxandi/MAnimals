@@ -50,6 +50,7 @@ import org.bukkit.plugin.Plugin
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionStage
+import java.util.concurrent.ConcurrentHashMap
 import dev.roxandi.manimals.api.CompanionOutcome as Code
 
 private val PURCHASE = Regex("[a-z0-9._:/-]{1,128}")
@@ -75,6 +76,7 @@ internal class CoreCompanions(
 
     // Keep dismissal guarded through synchronous callbacks until ledger.pending takes over.
     private val checking = mutableMapOf<UUID, Boolean>()
+    private val activating = ConcurrentHashMap.newKeySet<Activation>()
     val ready: Boolean get() = ledger.ready
 
     fun assigned(id: UUID) {
@@ -395,6 +397,8 @@ internal class CoreCompanions(
                 records(row.owner)?.find { it.entry.id == animal }
                     ?: return@request reply.fail(animal, Code.UNAVAILABLE)
             val attempt = Activation(player, row, policy, record, actor)
+            activating.add(attempt)
+            reply.whenComplete { _, _ -> activating.remove(attempt) }
             attempt.invalid()?.let { return@request reply.fail(animal, it) }
             ledger.sql({ checkNotNull(ledger.table.data(animal)) }) { read ->
                 reply.guarded(animal) { attempt.start(read.getOrThrow(), reply) }
@@ -414,7 +418,7 @@ internal class CoreCompanions(
         private fun observation() = records(row.owner)?.find { it.entry.id == id }
 
         fun invalid(reserved: Boolean = false): Code? {
-            if (!player.current() || !actor.current()) return Code.STALE
+            if (this !in activating || !player.current() || !actor.current()) return Code.STALE
             if (player.location != origin || profile(row) !== policy) return Code.STALE
             if (ledger.rows[id] !== row || binder.binding(id) != null ||
                 core.ownerIndex()?.available() != true
@@ -459,7 +463,7 @@ internal class CoreCompanions(
             return player.current() && actor.allows(id) && ownership?.landing(player, body, live) == at &&
                 core.profiles().permits(policy, ProfileAction.VISIBILITY, at) &&
                 visible(live, body) && actor.current() && player.current() && player.location == origin &&
-                body.free() && body.world == at.world && body.location.distanceSquared(at) == 0.0
+                this in activating && body.free() && body.world == at.world && body.location.distanceSquared(at) == 0.0
         }
 
         private fun drawn(
@@ -736,6 +740,7 @@ internal class CoreCompanions(
 
     @EventHandler(priority = EventPriority.LOWEST)
     fun leaving(event: PlayerQuitEvent) {
+        activating.removeIf { it.player === event.player }
         departures(event.player, true)
     }
 

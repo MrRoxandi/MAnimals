@@ -634,6 +634,17 @@ internal class CarrierCompanionTest : CompanionFixture() {
     }
 
     @Test
+    fun `a confirmed bystander cannot replace a carrier owner who becomes a spectator during placement`() {
+        val id = grantBird()
+        confirm(Status.SUCCESSFULLY_LOADED)
+        onPlacement = { player.gameMode = org.bukkit.GameMode.SPECTATOR }
+        assertEquals(CompanionOutcome.CANCELLED, pets.activate(player, id).await().outcome)
+        assertEquals(OwnerStatus.STORED, observation().status)
+        assertTrue(spawned.isEmpty())
+        assertNull(binder.loaded(id))
+    }
+
+    @Test
     fun `only owner pack confirmation admits a purchased or dismissed carrier`() {
         val id = grantBird()
         assertEquals(CompanionOutcome.UNAVAILABLE, pets.activate(player, id).await().outcome)
@@ -864,7 +875,7 @@ internal class CompanionPersistenceTest : CompanionFixture() {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = ["body", "actor", "permission", "landing", "selection", "policy"])
+    @ValueSource(strings = ["body", "actor", "permission", "landing", "selection", "policy", "reconnect"])
     fun `native placement rechecks the owner and actual destination before success`(change: String) {
         var identity = CharacterIdentity(UUID.randomUUID(), UUID.randomUUID())
         checkNotNull(core.identities()).register { identity }
@@ -885,6 +896,11 @@ internal class CompanionPersistenceTest : CompanionFixture() {
 
                 "actor" -> {
                     player.teleport(origin.clone().add(1.0, 0.0, 0.0))
+                }
+
+                "reconnect" -> {
+                    check(player.disconnect() && player.reconnect())
+                    player.teleport(origin)
                 }
 
                 "permission" -> {
