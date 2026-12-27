@@ -22,6 +22,8 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 import java.util.UUID
 
 @Tag("R-RIDE-12")
@@ -120,8 +122,9 @@ class NavigatorTest {
         return brain to goal
     }
 
-    @Test
-    fun `all 128 native animals get repeated searches in stable order despite alternating step turns`() {
+    @ParameterizedTest
+    @ValueSource(ints = [64, 128])
+    fun `all animals get repeated searches with rotating batches or every animal requesting`(batchSize: Int) {
         val paths = CarrierPaths(mockk(relaxed = true))
         val (brain, goal) = nativeRoute()
         val ids = List(128) { UUID(1, it.toLong()) }
@@ -129,17 +132,21 @@ class NavigatorTest {
         val moves = IntArray(ids.size)
         var current = 0
         every { brain.body.uniqueId } answers { ids[current] }
-        // A deferred native goal halts its path. Every turn here needs a fresh search.
+        // Force a fresh search on every turn through the shared steering and search budgets.
         every { brain.body.pathfinder.hasPath() } returns false
         repeat(48) { tick ->
-            paths.advance(tick.toLong())
+            val first = tick * batchSize % ids.size
+            val batch = ids.subList(first, first + batchSize)
+            paths.advance(tick.toLong(), batch::contains)
             val before = paths.metrics().searches
-            for (index in ids.indices) {
+            val steps = paths.steeringSteps
+            for (index in first until first + batchSize) {
                 current = index
                 val result = paths.native(brain, goal, 1.0, travel[index]) { true }
                 if (result == null) moves[index]++ else assertEquals(PathResult.Deferred, result)
             }
-            assertTrue(paths.metrics().searches - before <= NavigationLimits.SEARCHES)
+            assertTrue(paths.steeringSteps - steps in 1..NavigationLimits.STEPS)
+            assertTrue(paths.metrics().searches - before in 1..NavigationLimits.SEARCHES)
         }
         assertTrue(moves.all { it >= 2 }, "No turns: ${moves.count { it == 0 }}, fewest: ${moves.min()}")
     }

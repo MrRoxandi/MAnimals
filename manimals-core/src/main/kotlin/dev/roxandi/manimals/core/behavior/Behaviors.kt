@@ -238,6 +238,16 @@ public class Behaviors(
         }
     }
 
+    // Keep off-turn SIMPLE requests in the queue. Native and FULL bodies can request every tick.
+    internal fun steeringTurns(): (UUID) -> Boolean {
+        if (simplified.size <= NavigationLimits.STEPS) return { true }
+        val due = simplified.take(NavigationLimits.STEPS).toSet()
+        return { id ->
+            val brain = brains[id]
+            brain !in simplified || brain in due
+        }
+    }
+
     // Crowd decisions can be a second apart. Revalidate each steering step at server cadence.
     internal fun steerSimple(active: (UUID) -> Boolean) {
         for (brain in simplified.take(NavigationLimits.STEPS)) {

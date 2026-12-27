@@ -23,6 +23,7 @@ internal class WorkBudget(
     fun advance(
         now: Long,
         priority: List<UUID> = emptyList(),
+        eligible: (UUID) -> Boolean = { true },
     ) {
         if (now <= tick) return
         reserved.clear()
@@ -34,7 +35,9 @@ internal class WorkBudget(
             }
             val queue = waiting.iterator()
             while (queue.hasNext() && reserved.size < limit) {
-                reserved += queue.next()
+                val id = queue.next()
+                if (!eligible(id)) continue
+                reserved += id
                 queue.remove()
             }
         } else {

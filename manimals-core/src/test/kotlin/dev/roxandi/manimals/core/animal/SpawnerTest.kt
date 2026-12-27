@@ -498,6 +498,35 @@ class CarrierAdmissionTest : SpawnerFixture() {
     }
 
     @Test
+    fun `zero simulation allowance still updates one body at a time after a viewer loses the pack`() {
+        root.resolve("species/horse.yml").writeText(HORSE_FILE + "\nmodel: {stages: {adult: {model: test_quadruped}}}")
+        configureBird()
+        root.resolve("config.yml").writeText(
+            "model_readiness: { pack_id: '$pack' }\nsimulation: {budget: {max_animals: 0}}",
+        )
+        assertFalse(core.reload().failed)
+        val player = mock.addPlayer()
+        player.teleport(location)
+        PlayerResourcePackStatusEvent(player, pack, Status.SUCCESSFULLY_LOADED).callEvent()
+        val native = spawn()
+        val carrier = checkNotNull(core.spawner().spawn(bird, location))
+        val binder = core.animals() as AnimalBinder
+        val horseBody = checkNotNull(binder.bodyOf(native))
+        val birdBody = checkNotNull(binder.bodyOf(carrier))
+        assertNotNull(binder.trackerOf(native))
+        assertTrue(player.canSee(birdBody))
+
+        PlayerResourcePackStatusEvent(player, pack, Status.DISCARDED).callEvent()
+        repeat(2) { core.runServerTick() }
+        assertTrue((binder.trackerOf(native) == null) xor !player.canSee(birdBody))
+        repeat(2) { core.runServerTick() }
+        assertNull(binder.trackerOf(native))
+        assertFalse(player.canSee(birdBody))
+        assertSame(horseBody, binder.bodyOf(checkNotNull(binder.loaded(native.id))))
+        assertSame(birdBody, binder.bodyOf(checkNotNull(binder.loaded(carrier.id))))
+    }
+
+    @Test
     fun `viewer readiness is scoped to the current pack and connection and stale redraws keep the body`() {
         configureBird()
         val player = mock.addPlayer()

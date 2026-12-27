@@ -513,7 +513,7 @@ public class MAnimalsCore(
     ): Unit =
         timings.measure(Phase.TICK) {
             serverTicks++
-            paths.advance(serverTicks)
+            paths.advance(serverTicks, behaviors.steeringTurns())
             gameClock.advance()
             timings.measure(Phase.SIMULATION) { binder.think(serverTicks) }
             if (!scheduler.independentRegions) {
