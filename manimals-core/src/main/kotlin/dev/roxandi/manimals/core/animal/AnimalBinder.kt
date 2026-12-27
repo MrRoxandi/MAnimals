@@ -56,10 +56,7 @@ import dev.roxandi.manimals.engine.time.GameClock
 import org.bukkit.Location
 import org.bukkit.entity.Entity
 import org.bukkit.entity.Mob
-import org.bukkit.entity.Steerable
 import org.bukkit.entity.Tameable
-import org.bukkit.inventory.EquipmentSlot
-import org.bukkit.inventory.InventoryHolder
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionStage
@@ -322,12 +319,19 @@ private fun LiveAnimal.readyForAdmission(
     return drawn && modelVersion === appearance.version && viewerVersion === appearance.access?.viewerVersion
 }
 
-internal fun Mob.carriesItems(): Boolean {
-    // The saddle slot first appeared in 1.21.5. Older pigs and striders keep a separate saddle flag.
-    if (this is Steerable && hasSaddle()) return true
-    val inventoryItems = this is InventoryHolder && inventory.contents.any { it != null && !it.type.isAir }
-    val gear = equipment
-    return inventoryItems || EquipmentSlot.entries.any { canUseEquipmentSlot(it) && !gear.getItem(it).type.isAir }
+private fun BodyLifecycle.undoConversion(
+    placed: SpawnedAnimal,
+    now: Long,
+): Boolean {
+    val animal =
+        byId[placed.animal.id]?.takeIf {
+            it.body === placed.body && it.data.profile === placed.animal.profile && !it.protected(now)
+        } ?: return false
+    // Restore the native body before callbacks; a checkpoint would write the rejected identity again.
+    (placed.body as Mob).removeWhenFarAway = checkNotNull(placed.nativeDespawn)
+    placed.body.clearIndividual()
+    release(animal, DematerializationCause.REMOVE)
+    return true
 }
 
 private fun LiveAnimal.protected(now: Long): Boolean {
@@ -992,6 +996,8 @@ public class AnimalBinder(
     ): Boolean = active.change(animal, profile, edit)
 
     internal fun dismiss(body: Mob) = lifecycle.dismiss(checkNotNull(find(body)))
+
+    internal fun undoConversion(placed: SpawnedAnimal) = lifecycle.undoConversion(placed, serverTick)
 
     internal fun current(animal: Animal): AnimalProfile? = active.current(animal)
 

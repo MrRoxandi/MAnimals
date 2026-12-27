@@ -482,6 +482,91 @@ class PopulationTest : PopulationFixture() {
     }
 }
 
+class AdmissionTest : PopulationFixture() {
+    @Test
+    fun `a cancelled creation leaves no resident or persisted reservation`() {
+        configure(yaml.replace("target-per-area: 2", "target-per-area: 1"))
+        floor()
+        mock.addPlayer().teleport(location)
+        var cancel = true
+        mock.pluginManager.registerEvents(
+            object : Listener {
+                @EventHandler
+                fun spawning(event: CreatureSpawnEvent) {
+                    if (cancel) event.isCancelled = true
+                }
+            },
+            plugin,
+        )
+        val request = service.spawnPopulation("plaza").toCompletableFuture()
+        core.runServerTick()
+        assertEquals(PopulationReason.REJECTED, request.join().reason)
+        assertVacant()
+        cancel = false
+        repeat(4) { core.runServerTick() }
+        assertEquals(1, service.inspect("plaza")?.active)
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = [true, false])
+    fun `late observer loss restores the original native animal`(despawn: Boolean) {
+        configure("$yaml\nconvert: [NATURAL]")
+        floor()
+        val observer = mock.addPlayer()
+        observer.teleport(location)
+        var bound = false
+        mock.pluginManager.registerEvents(
+            object : Listener {
+                @EventHandler
+                fun materialized(event: AnimalMaterialized) {
+                    bound = true
+                    observer.teleport(location.clone().add(100.0, 0.0, 0.0))
+                }
+            },
+            plugin,
+        )
+        val at = location.clone().add(24.5, 0.0, 8.5)
+        val native =
+            world.spawn(at, Horse::class.java, CreatureSpawnEvent.SpawnReason.NATURAL) {
+                it.removeWhenFarAway = despawn
+            }
+        core.runServerTick()
+        assertTrue(bound)
+        assertEquals(0, service.metrics().admitted)
+        assertEquals(native, mock.getEntity(native.uniqueId))
+        assertNull(core.animals().get(native))
+        assertTrue(native.persistentDataContainer.keys.isEmpty())
+        assertEquals(despawn, native.removeWhenFarAway)
+        assertVacant()
+    }
+
+    private fun assertVacant() {
+        assertEquals(0, core.trackedAnimals())
+        assertEquals(0, service.inspect("plaza")?.worldOccupied)
+        assertFalse(world.persistentDataContainer.keys.any { it.key.startsWith("population/") })
+    }
+
+    @Test
+    fun `spawn observers count the committed resident once`() {
+        configure()
+        floor()
+        mock.addPlayer().teleport(location)
+        var observed: Pair<Int, Int>? = null
+        mock.pluginManager.registerEvents(
+            object : Listener {
+                @EventHandler
+                fun spawned(event: AnimalSpawned) {
+                    val view = checkNotNull(service.inspect("plaza"))
+                    observed = view.worldOccupied to view.reserved
+                }
+            },
+            plugin,
+        )
+        core.runServerTick()
+        assertEquals(1 to 0, observed)
+    }
+}
+
 class PlacementTest : PopulationFixture() {
     @ParameterizedTest
     @ValueSource(strings = ["moved", "viewer", "spectator", "surface", "denied", "vanished", "promoted"])

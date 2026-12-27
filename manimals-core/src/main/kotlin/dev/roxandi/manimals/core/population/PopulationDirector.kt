@@ -92,6 +92,7 @@ internal class PopulationDirector(
     private var nanos = 0L
     private var busy = false
     private var reservation: Area? = null
+    private val cancelled = mutableMapOf<UUID, CreatureSpawnEvent>()
     private val slots = PopulationSlots(server, binder) { id -> areas[id]?.pause(now) }
     private val wakeups = slots.wakeups
 
@@ -157,6 +158,11 @@ internal class PopulationDirector(
                 }
             }
         }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    fun cancellation(event: CreatureSpawnEvent) {
+        if (reservation != null && event.isCancelled) cancelled[event.entity.uniqueId] = event
+    }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     fun conversion(event: CreatureSpawnEvent) {
@@ -422,6 +428,7 @@ internal class PopulationDirector(
             return PopulationResult(PopulationReason.SPAWNED, id)
         } finally {
             reservation = null
+            cancelled.clear()
         }
     }
 
@@ -431,36 +438,57 @@ internal class PopulationDirector(
         conversion: CreatureSpawnEvent?,
         spawned: SpawnedAnimal,
     ): Boolean {
+        val body = spawned.body
+        // A cancelled spawn never entered the world. An unobserved disappearance can still be an unload.
+        if (!body.isValid && cancelled[body.uniqueId]?.isCancelled == true) return false
+        val confirmed = valid(state, plan, conversion, body) && present(plan, spawned)
+        val id = spawned.animal.id
+        val persistent = binder.loaded(id)?.profile?.lifecycle == AnimalLifecycle.PERSISTENT
+        val restored = !confirmed && conversion != null && restoreNative(spawned)
+        if (!persistent && !restored && body.hasIndividual) {
+            commit(state, plan, conversion, spawned)
+        }
+        if (!confirmed && conversion == null && !persistent) retireRejected(spawned)
+        return confirmed
+    }
+
+    private fun restoreNative(spawned: SpawnedAnimal) =
+        !reserved(spawned.animal.id) && spawner.matches(spawned) && binder.undoConversion(spawned)
+
+    private fun retireRejected(spawned: SpawnedAnimal) {
+        if (!spawned.body.isValid) return
+        val id = spawned.animal.id
+        binder.retireIf(id) {
+            it === spawned.body && it.isValid && binder.loaded(id)?.profile === spawned.animal.profile &&
+                !reserved(id) && spawner.matches(spawned)
+        }
+    }
+
+    private fun commit(
+        state: Area,
+        plan: Placement,
+        conversion: CreatureSpawnEvent?,
+        spawned: SpawnedAnimal,
+    ) {
         val area = state.habitat
         val id = spawned.animal.id
-        val body = spawned.body
-        if (binder.loaded(id)?.profile?.lifecycle == AnimalLifecycle.PERSISTENT) return false
-        if (body.hasIndividual) {
-            val source = conversion?.spawnReason?.name ?: "POPULATION"
-            val group = state.leader ?: id.also { state.leader = it }
-            slots.admit(
-                Slot(
-                    id,
-                    body.uniqueId,
-                    area.world,
-                    area.id,
-                    plan.anchor.name,
-                    state.model,
-                    source,
-                    group,
-                    area.species.id,
-                ),
-                plan.at.world,
-            )
-        }
-        val confirmed = valid(state, plan, conversion, body) && present(plan, spawned)
-        if (!confirmed && conversion == null && body.isValid) {
-            binder.retireIf(id) {
-                it === body && it.isValid && binder.loaded(id)?.profile === area.profile &&
-                    !reserved(id) && spawner.matches(spawned)
-            }
-        }
-        return confirmed
+        val source = conversion?.spawnReason?.name ?: "POPULATION"
+        val group = state.leader ?: id.also { state.leader = it }
+        slots.admit(
+            Slot(
+                id,
+                spawned.body.uniqueId,
+                area.world,
+                area.id,
+                plan.anchor.name,
+                state.model,
+                source,
+                group,
+                area.species.id,
+            ),
+            plan.at.world,
+        )
+        reservation = null
     }
 
     private fun present(

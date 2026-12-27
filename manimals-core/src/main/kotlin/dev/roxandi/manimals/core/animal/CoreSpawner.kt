@@ -53,6 +53,7 @@ internal fun Individual.withNewGenes(spec: CompiledSpecies): Individual {
 internal class SpawnedAnimal(
     val animal: Individual,
     val body: Entity,
+    val nativeDespawn: Boolean? = null,
 )
 
 /** Spawns animals without parents: every gene falls inside the bounds of the species (R-GEN-06). */
@@ -357,10 +358,11 @@ public class CoreSpawner(
         native: Mob,
         data: Individual,
     ): SpawnedAnimal {
+        val despawn = native.removeWhenFarAway
         codec.write(native.persistentDataContainer, data)
         native.removeWhenFarAway = false
         onSpawned(native)
-        return SpawnedAnimal(data, native)
+        return SpawnedAnimal(data, native, despawn)
     }
 
     private fun permitted(

@@ -17,9 +17,20 @@ import org.bukkit.attribute.Attribute
 import org.bukkit.attribute.AttributeModifier
 import org.bukkit.entity.Mob
 import org.bukkit.entity.Player
+import org.bukkit.entity.Steerable
+import org.bukkit.inventory.EquipmentSlot
+import org.bukkit.inventory.InventoryHolder
 
 private const val FULL_SATISFACTION = 100.0
 private val COSMETIC_ARMOR = NamespacedKey("manimals", "cosmetic_armor")
+
+internal fun Mob.carriesItems(): Boolean {
+    // The saddle slot first appeared in 1.21.5. Older pigs and striders keep a separate saddle flag.
+    if (this is Steerable && hasSaddle()) return true
+    val inventoryItems = this is InventoryHolder && inventory.contents.any { it != null && !it.type.isAir }
+    val gear = equipment
+    return inventoryItems || EquipmentSlot.entries.any { canUseEquipmentSlot(it) && !gear.getItem(it).type.isAir }
+}
 
 internal fun Mob.cosmeticArmor(bonus: Double) {
     val armor = getAttribute(Attribute.ARMOR) ?: return
