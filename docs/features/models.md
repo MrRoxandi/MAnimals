@@ -99,14 +99,18 @@ with matching bones. Use `model` for a different silhouette.
 
 Copy all four [pigeon models](../models/) to BetterModel, rebuild and [send the pack](#client-pack), then run
 `/ma spawn pigeon rock` and `/ma spawn pigeon fantail`. Compare the tail and idle pose, then
-startle a bird. The head scans on the ground, the wings open at launch and the landing clip leads
+startle a bird. The head rises in alarm, the wings open at launch and the landing clip leads
 back to the ground cycle. The example uses a carrier, so install the models before spawning it.
 
 ![Offline pose preview of the four pigeon variants on the ground and in flight](pigeons.png)
 
 Set `model.profile: birds/pigeon` in a species to load
 [animations/birds/pigeon.yml](../../manimals-plugin/src/main/resources/content/animations/birds/pigeon.yml).
-A derived profile can use `extends: birds/pigeon` and replace only selected entries:
+See [the annotated rig and pose timings](../models/README.md#6-read-the-finished-pigeon-rig)
+and [fit a removable leg band](../models/brass-band.md).
+A derived profile can use `extends: birds/pigeon` and replace only selected entries.
+The example below requires a model with extra `steps`, `hurry`, `limp`, `paddle`
+and `dive` clips. Use the bundled profile unchanged for the four pigeons.
 
 ```yaml
 extends: birds/pigeon
@@ -120,7 +124,7 @@ transitions:
   ground.walk -> ground.run: { sync: true, blend: 2t }
   air -> ground: { animation: land, duration: 8t, blend_in: 2t, blend_out: 3t }
 layers:
-  blink: { clip: blink, bones: [eye_l, eye_r], priority: 3, interval: 4s }
+  blink: { clip: blink, bones: [eyes], priority: 3, interval: 4s, enabled_in: [ground.idle, ground.walk] }
 markers:
   steps:
     3t: { event: foot_down, sound: minecraft:block.grass.step }

@@ -37,6 +37,18 @@ internal class PigeonWorkshopTest : CompanionFixture() {
         plugin.dataFolder.resolve("config.yml").writeText("model_readiness: { pack_id: '$pack' }")
     }
 
+    @Test
+    fun `the six cube tutorial loads both clips from the files a beginner installs`() {
+        installFiles("first-bird")
+        enable { appearanceModules(it) }
+        val report = core.reload()
+        assertTrue(report.diagnostics.isEmpty(), report.diagnostics.toString())
+        val bird = checkNotNull(report.snapshot).species.getValue(NamespacedId.of("workshop_bird"))
+        val profile = checkNotNull(bird.profile)
+        assertEquals("rest", profile.roles["ground.idle"])
+        assertEquals("scan", profile.layers.getValue("look_around").clip)
+    }
+
     // CompanionFixture restores only the built-in pigeon as a carrier.
     override fun load(
         data: ByteArray,
@@ -49,8 +61,11 @@ internal class PigeonWorkshopTest : CompanionFixture() {
         }
     }
 
-    private fun activate(gestures: Boolean = false): Animal {
-        val workshop = Fixtures.all().filterKeys { it.startsWith("pigeon-workshop/") }
+    private fun installFiles(
+        folder: String,
+        gestures: Boolean = false,
+    ) {
+        val workshop = Fixtures.all().filterKeys { it.startsWith("$folder/") }
         for ((path, text) in workshop) {
             val name = path.substringAfter('/')
             if (!gestures && name.startsWith("modules/")) continue
@@ -58,6 +73,10 @@ internal class PigeonWorkshopTest : CompanionFixture() {
             target.parentFile.mkdirs()
             target.writeText(text)
         }
+    }
+
+    private fun activate(gestures: Boolean = false): Animal {
+        installFiles("pigeon-workshop", gestures)
         enable { appearanceModules(it) }
         installModels()
         val validation = router.handle(server.consoleSender, "validate")

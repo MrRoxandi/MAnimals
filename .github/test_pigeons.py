@@ -21,6 +21,14 @@ def groups(nodes, parent=None):
 
 
 class PigeonTest(unittest.TestCase):
+    def test_pasted_yaml_matches_the_downloads(self):
+        lesson = (MODELS / "README.md").read_text(encoding="utf-8")
+        for folder in ("species", "animations"):
+            path = f"{folder}/workshop_bird.yml"
+            download = MODELS.parent / "examples/first-bird" / path
+            snippet = lesson.split(f"[{path}]", 1)[1].split("```yaml\n", 1)[1].split("```", 1)[0]
+            self.assertEqual(download.read_text(encoding="utf-8"), snippet)
+
     def test_first_bird_matches_the_lesson(self):
         model = json.loads((MODELS / "workshop_bird.bbmodel").read_text(encoding="utf-8"))
         bones = {g["name"]: g for g, _ in groups(model["outliner"])}

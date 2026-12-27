@@ -7,6 +7,13 @@ texture, two short animations and two YAML files. No drawing tablet or code requ
 Then open a finished pigeon to see how to fold a wing, time a peck, fit a leg band
 and give a flock somewhere to land.
 
+![The six-cube blue bird, its three joint positions and its 32 × 32 texture](first-bird.png)
+
+**Want to see the result first?** Download [workshop_bird.bbmodel](workshop_bird.bbmodel)
+using **Download raw file** on GitHub. Open it with **File → Open Model** in
+Blockbench. In **Animate**, select `rest` and press Play. Keep that file in
+a separate folder so you can compare it with your own project at each step.
+
 1. [Start a project](#1-start-a-project)
 2. [Build the bird](#2-build-the-bird)
 3. [Paint the six cubes](#3-paint-the-six-cubes)
@@ -129,6 +136,10 @@ two sides, top and bottom each need a piece.
    of the crown, one pixel back from the beak end and one down from the top.
    Use **Face** fill mode if you want to lighten just the front of the breast.
 
+The finished project packs the faces by hand onto a 32 × 32 sheet. A generated
+template can put them in different places. Select the face on the bird to find
+its rectangle instead of copying the eye's location from the picture.
+
 **Check:** Change one eye to white for a moment. If both eyes change, their
 rectangles overlap. Undo, then move one face to unused space in the UV panel
 and repaint it. Regenerating a template after painting can rearrange the whole
@@ -213,7 +224,8 @@ Create these two new files under `plugins/MAnimals/`. Create the folders if
 needed. Use spaces for indentation. If these names are already taken, choose
 fresh names and update the references as well.
 
-**`species/workshop_bird.yml`**
+Download [species/workshop_bird.yml](../examples/first-bird/species/workshop_bird.yml)
+or paste the following into that file:
 
 ```yaml
 config-version: 2
@@ -225,7 +237,8 @@ model:
     adult: { model: workshop_bird }
 ```
 
-**`animations/workshop_bird.yml`**
+Download [animations/workshop_bird.yml](../examples/first-bird/animations/workshop_bird.yml)
+or paste the following into that file:
 
 ```yaml
 contexts:
@@ -321,6 +334,8 @@ Expand `body`. Recognize `neck → head`? Now find the moving feet, two wing
 segments on each side and the tail. Here are some pivots to try in Edit.
 Undo each test before trying the next.
 
+![Rock dove with moving joints in green and five tagged groups in orange](pigeon-rig.png)
+
 | Group | Pivot X, Y, Z | Test |
 | --- | --- | --- |
 | `neck` | `0, 6, -2` | Bend forward. The head comes along. |
@@ -329,6 +344,10 @@ Undo each test before trying the next.
 | `tip_l` | `-2.94, 4.4, 1.8` | Fold the outer section. The shoulder stays still. |
 | `foot_l` | `-1.34, 2.7, 0.3` | Swing the foot. The band follows the leg. |
 | `tail` | `0, 4.7, 4` | Tip up the feathers at their base. |
+
+The orange dots are positions **inside** the model, projected onto this view.
+For example, `hit#body` shares the body's pivot. The dot on the folded wing
+marks the chest behind it. Rotate the view to check depth.
 
 For the other wing, `wing_r` starts at `2.5, 6.8, -1.5`. Try equal and opposite
 Z rotations at the two shoulders. If one wing opens and the other folds against
@@ -345,6 +364,8 @@ hitbox is 0.45 blocks wide and 0.65 high. Model dimensions and tags don't resize
 | `rock` | `pigeon_rock` | blue or `pigeon_silver` | `rest` |
 | `fantail` | `pigeon_fantail` | pearl or `pigeon_pied` | `display` |
 
+![The two rock dove colours and the two fantail colours standing and in flight](../features/pigeons.png)
+
 The command selects a breed; the colour is rolled separately.
 `textures: pigeon_silver` refers to another baked model with matching bones. BetterModel
 substitutes the items on matching bones while keeping the original rig. Use
@@ -359,9 +380,15 @@ The behavior decides when to eat or flee. The profile chooses the motion and
 signals when a pose is reached. The following lines are a reading aid; the
 complete profile is already bundled.
 
+![Nine poses with playback times, from a glance and a blink to landing and sleep](pigeon-poses.png)
+
+Select one clip at a time in Blockbench and scrub to the time under its picture.
+These are times in the **source** clip. Playback on the server can be faster:
+`speeds: { ground.walk: 1.8 }` requests `strut` at 1.8 times its normal speed.
+
 ```yaml
 contexts:
-  ground: { eat: peck, launch: launch }
+  ground: { eat: peck, alert: alert, launch: launch }
 markers:
   peck:
     6t: { event: contact }
@@ -378,18 +405,27 @@ markers:
    `ground.eat`, which resolves to `peck`. The `contact` marker supplies the
    bite time; `contact=6` is the fallback. Actual feeding rechecks the food.
    The square uses `visual-forage`, so a peck there leaves the dropped item alone.
-3. Pick `launch`. Scrub to `0.20` seconds, or tick 4. The marker sends
+3. Walk within three blocks of a calm pigeon. Its `alarm` state requests
+   `ground.alert`. Watch the neck stretch and the head rise. At the start
+   of that state the bird sends `depart` to its flock within 12 blocks.
+   The lookout has a four-tick pause before `launch`. Birds receiving
+   `depart` and birds taking damage can go straight to `launch`.
+4. Pick `launch`. Scrub to `0.20` seconds, or tick 4 **of this new clip**. The marker sends
    `marker{name=liftoff}` to the behavior. Its launch state can now enter
    `flee`; `after: 10t` gives it a way out if the event never arrives.
    Lifting a bone in the editor alone doesn't lift the entity.
-4. Compare the airborne clips `flap`, `climb` and `glide`. On return, the
+5. Compare the airborne clips `flap`, `climb` and `glide`. On return, the
    `air -> ground` transition plays `land` for `8t` (0.40 seconds) with
    `blend_in: 2t` and `blend_out: 3t`. Those fades smooth the changes at
    each end. Watch the feet as the ground loop resumes.
 
-The `head_turn` layer plays `scan` on `[head]` during `ground.idle` and
-`ground.walk`. The `enabled_in` list leaves the head free during a peck.
-An `interval` makes a layer repeat a one-shot. Put gameplay markers on the
+Two **layers** can add movement during `ground.idle` and `ground.walk`.
+`head_turn` plays `scan` on `[head]`. Every four seconds `blink` plays
+on `[eyes]`. Expand `head → eyes` and scrub `blink` to `0.05` seconds:
+the eyes flatten vertically while the bill stays still. Moving the bill
+into `eyes` would squash it too. Both layers use `enabled_in` to leave the
+head free during a peck. `preen` is an occasional idle variant, while
+`roost` is the sleep loop. Put gameplay markers on the
 main clip: the marker clock follows the main sequence. Layers have no marker clock.
 
 For a new profile, map every role you intend to use. For example, a stage
@@ -416,12 +452,25 @@ body
 ├── neck
 │   ├── cos#neck@small
 │   └── head
+│       ├── eyes
 │       └── hit#head
 ├── foot_l
 │   └── part#band/brass
 └── wing_l
     └── scar#wing
 ```
+
+For an exact match, select the folder in **Edit** and compare its **Pivot**
+fields with this table. The numbers are model coordinates in the rest pose.
+Leave each cube in the group that should control it.
+
+| Group | Pivot X, Y, Z | Contents in the finished project |
+| --- | --- | --- |
+| `hit#head` | `0, 9.7, -3.7` | `cap` and `crown`; the eyes are in the neighbouring `eyes` group. |
+| `hit#body` | `0, 5, 0` | `breast`; the chest moves as the bird breathes. |
+| `cos#neck@small` | `0, 7.25, -4.9` | `socket`, a transparent cube a quarter of a unit on each side. |
+| `part#band/brass` | `-1.34, 1.08, 0.315` | `anklet`, the removable ring. |
+| `scar#wing` | `-3.56, 5.55, -0.56` | `nick`, the lighter mark on the folded wing. |
 
 ### `part#`: put a brass band around a leg
 
@@ -432,7 +481,7 @@ covering the toes. Keep the foot itself outside the band group.
 
 MAnimals initially hides the entire `part#` subtree. A species needs a `band`
 slot and a cosmetic needs a matching render, `{ mode: part, part: band/brass }`.
-For an in-game test use the [optional managed bird workshop](../examples/pigeon-workshop/README.md).
+For an in-game test use the [optional managed bird workshop](brass-band.md).
 The player needs management access. A staff spawn alone doesn't give ownership,
 and ambient pigeons don't have a wardrobe.
 
@@ -472,8 +521,9 @@ inside `body`, near the breast. On the workshop bird try `0, 9.5, -3` and
 `0, 4.5, 0`. The points move with their parents. They don't create extra
 collision boxes or cause headshot damage.
 
-With [roleplay gestures](../features/roleplay.md#profile-gestures) enabled
-on a managed animal, `zone: head` on a brush route requires an exact click.
+In the [managed pigeon exercise](brass-band.md#3-optional-aim-at-two-bones),
+the feather route uses `zone: head` and the brush route uses `zone: body`.
+Both [roleplay gestures](../features/roleplay.md#profile-gestures) require a precise click.
 The closest `hit#` point within `rp.hit_radius` (default 0.6 blocks) wins.
 Aim at the crown, then the breast: only the first should match `head`.
 This needs a live model, a click on the entity and the required access.
@@ -522,6 +572,8 @@ their pivots:
 The word **anchor** can mean two different points. A neck attachment follows
 one bird and uses model units. A **habitat anchor** stays in the world and
 uses block coordinates. Turning a wing never changes where a flock can spawn.
+
+![Side view: stone at Y 64, feet at Y 65 and the centred point at 24.5, 65, 8.5](landing-spot.png)
 
 1. Install the four finished models and confirm the pack. Copy
    [ambient.yml](../examples/optional/profiles/ambient.yml) into
