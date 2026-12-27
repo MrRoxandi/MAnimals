@@ -271,6 +271,37 @@ class CarrierAdmissionTest : SpawnerFixture() {
     }
 
     @Test
+    fun `a loaded carrier crosses visibility restrictions independently of viewer changes`() {
+        configureBird()
+        val first = mock.addPlayer()
+        val second = mock.addPlayer()
+        first.teleport(location)
+        second.teleport(location)
+        PlayerResourcePackStatusEvent(first, pack, Status.SUCCESSFULLY_LOADED).callEvent()
+        core.profiles().restrict { _, action, at -> action != ProfileAction.VISIBILITY || at.x < 1 }
+        val animal = checkNotNull(core.spawner().spawn(bird, location))
+        val binder = core.animals() as AnimalBinder
+        val body = checkNotNull(binder.bodyOf(animal))
+        val animator = checkNotNull(binder.animatorOf(animal))
+        binder.animate()
+        assertSame(animator, binder.animatorOf(animal))
+        body.teleport(location.clone().add(2.0, 0.0, 0.0))
+        binder.animate()
+        assertNull(binder.animatorOf(animal))
+        assertFalse(first.canSee(body))
+        PlayerResourcePackStatusEvent(second, pack, Status.SUCCESSFULLY_LOADED).callEvent()
+        binder.animate()
+        assertFalse(second.canSee(body))
+        assertNull(binder.animatorOf(animal))
+        body.teleport(location)
+        binder.animate()
+        val restored = checkNotNull(binder.animatorOf(animal))
+        assertTrue(first.canSee(body) && second.canSee(body))
+        binder.animate()
+        assertSame(restored, binder.animatorOf(animal))
+    }
+
+    @Test
     fun `changing viewers updates the carrier in place without restarting its animation`() {
         configureBird()
         val first = mock.addPlayer()

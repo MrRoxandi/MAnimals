@@ -235,6 +235,7 @@ private class LiveAnimal(
     }
 
     var modelVersion: Any? = null
+    var visibleByPolicy = false
     var viewerVersion: Any? = null
     var viewerRetry: ViewerRetry? = null
 
@@ -246,6 +247,7 @@ private class LiveAnimal(
         visible: Boolean,
     ) {
         modelVersion = appearance.version
+        visibleByPolicy = visible
         viewerVersion = null
         viewerRetry = null
         if (!visible) {
@@ -833,7 +835,8 @@ private class ModelUpdates(
     private val clock: GameClock,
     private val scheduler: AnimalScheduler,
     private val enabled: () -> Boolean,
-    private val redraw: (LiveAnimal) -> Unit,
+    private val policies: AnimalProfiles,
+    private val redraw: (LiveAnimal, Boolean) -> Unit,
 ) {
     private var drawings = emptyList<LiveAnimal>().iterator()
 
@@ -857,7 +860,14 @@ private class ModelUpdates(
     }
 
     private fun animate(animal: LiveAnimal) {
-        if (animal.modelVersion !== appearance.version) redraw(animal) else updateViewers(animal)
+        val policy = animal.data.profile
+        val visible = policies.permits(policy, ProfileAction.VISIBILITY, animal.body.location)
+        if (!animal.active(policy)) return
+        if (animal.modelVersion !== appearance.version || visible != animal.visibleByPolicy) {
+            redraw(animal, visible)
+        } else if (visible) {
+            updateViewers(animal)
+        }
         if (!animal.active() || animal.modelVersion !== appearance.version) return
         if (enabled() && animal.data.profile.allows("animation")) {
             animal.profile?.tick(clock.tick) ?: animal.animator?.tick(clock.tick)
@@ -873,12 +883,12 @@ private class ModelUpdates(
         val carrier = body.isCarrier
         val tracker = animal.animator?.tracker
         if (tracker == null) {
-            if (access.canDraw(body)) redraw(animal) else animal.viewerVersion = version
+            if (access.canDraw(body)) redraw(animal, true) else animal.viewerVersion = version
         } else if (carrier || access.allReady) {
             if (carrier && failures == 0) access.show(body, true)
             refresh(animal, tracker, access, version, failures)
         } else {
-            redraw(animal)
+            redraw(animal, true)
         }
     }
 
@@ -903,7 +913,9 @@ private class ModelUpdates(
 
     fun schedule(animal: LiveAnimal) {
         if (!scheduler.independentRegions || animal.animationPending) return
-        if (animal.animator == null && animal.profile == null && appearance.access == null) return
+        if (animal.visibleByPolicy && animal.animator == null && animal.profile == null && appearance.access == null) {
+            return
+        }
         animal.animationPending = true
         scheduler.runOnEntityLater(animal.body, ANIMATION_PERIOD) {
             try {
@@ -1191,21 +1203,22 @@ public class AnimalBinder(
     @Volatile
     private var serverTick = 0L
 
-    private val updates = ModelUpdates(appearance, clock, scheduler, { enabled("animation") }, ::redraw)
+    private val updates = ModelUpdates(appearance, clock, scheduler, { enabled("animation") }, policies, ::redraw)
     internal var timings: RuntimeTimings? = null
 
     /** Rotate through a bounded slice even when animation is disabled: pack changes still affect visibility. */
     public fun animate(): Unit = updates.tick(live.values, simulation().budget.maxAnimals, timings, ::onBody)
 
-    private fun redraw(animal: LiveAnimal) {
+    private fun redraw(
+        animal: LiveAnimal,
+        visible: Boolean,
+    ) {
         val spec = reader.spec(animal.data) ?: return
         val policy = animal.data.profile
-        val visible = policies.permits(policy, ProfileAction.VISIBILITY, animal.body.location)
-        if (!animal.active(policy) || reader.spec(animal.data) !== spec) return
         lifecycle.closing(animal.data.id, "stop animation") { animal.animator?.stop() }
         animal.animator = null
         animal.profile = null
-        appearance.strip(animal.body)
+        if (visible) appearance.strip(animal.body)
         if (animal.active(policy) && reader.spec(animal.data) === spec) {
             animal.draw(spec, animal.at(clock.tick).view(spec), appearance, clock.tick, visible)
             animal.brain?.animator = animal.animator.takeIf { enabled("animation") && policy.allows("animation") }
