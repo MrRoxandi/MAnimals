@@ -22,6 +22,7 @@ internal class PetChange(
     val newSlot: Boolean,
     val snapshot: ByteArray? = null,
     val projection: OwnedAnimal? = null,
+    val sourceProfile: String? = null,
     val confirmed: () -> Unit = {},
     val perform: PetChange.() -> CompanionOutcome,
 ) {

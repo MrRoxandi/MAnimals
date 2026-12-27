@@ -152,8 +152,16 @@ internal class CoreCompanions(
         }
         val change = ledger.pending[data.id]
         val row = change?.next?.takeIf { it.body != null } ?: ledger.rows[data.id] ?: return true
-        if (row.body != entity.uniqueId || !row.state.occupies() || row.profile != data.profile.id) return false
-        val bond = Assignment(core, row.owner, row.owner, data.profile)
+        // A reservation does not rewrite the source PDC. Only the binder's assignment commits the new bond.
+        val source = change?.takeIf { !it.assigned && it.sourceProfile != null }
+        val profile = source?.sourceProfile ?: row.profile
+        if (row.body != entity.uniqueId || !row.state.occupies() || profile != data.profile.id ||
+            row.species != data.species
+        ) {
+            return false
+        }
+        val previous = if (source == null) row.owner else source.expectedOwner
+        val bond = Assignment(core, previous, row.owner, data.profile)
         return runCatching { bond.apply(data, entity as Mob) != null }.getOrDefault(false)
     }
 
@@ -353,7 +361,7 @@ internal class CoreCompanions(
             val (data, body) = checkNotNull(spawner.prepare(spec, player.location, bodies, id, assign::apply))
             val entry = OwnedAnimal(id, row.owner, species, null, null, 0.0, 0.0, 0.0, core.gameTick())
             val change =
-                PetChange(null, row.copy(variant = data.variant), true, bodies.save(body), entry, {
+                PetChange(null, row.copy(variant = data.variant), true, bodies.save(body), entry, confirmed = {
                     ownership?.inactive(entry)
                     OwnershipChanged(id, null, row.owner).callEvent()
                 }) {
@@ -578,7 +586,7 @@ internal class CoreCompanions(
         quota(recipient, policy, newSlot, true)?.let { return reply.fail(id, it) }
         val edit = Assignment(core, owner, recipientId, policy)
         val change =
-            PetChange(old, next, newSlot, confirmed = {
+            PetChange(old, next, newSlot, sourceProfile = animal.profile.id, confirmed = {
                 if (newSlot) OwnershipChanged(id, owner, recipientId).callEvent()
             }) {
                 if (!valid()) return@PetChange Code.STALE
