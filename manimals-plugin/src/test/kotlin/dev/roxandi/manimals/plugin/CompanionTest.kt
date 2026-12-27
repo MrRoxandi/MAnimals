@@ -1110,6 +1110,36 @@ internal class CompanionTest : CompanionFixture() {
     }
 
     @Test
+    @Tag("R-TAME-07")
+    fun `a hungry companion cannot lose its bond on the final skipped day at shutdown`() {
+        plugin.dataFolder.resolve("config.yml").writeText("taming: {trust: {flee_chance: 1}}")
+        val profile = plugin.dataFolder.resolve("profiles/companion.yml")
+        profile.parentFile.mkdirs()
+        profile.writeText(
+            """
+            capabilities: {behavior: true, simulation: true, needs: true, taming: true, ownership: true, pet: true}
+            policies: {max-active-per-owner: 1, summon: same-world-safe}
+            """.trimIndent(),
+        )
+        assertFalse(core.reload().failed)
+        val id = grant("hungry").id
+        assertEquals(CompanionOutcome.OK, pets.activate(player, id).await().outcome)
+        val animal = checkNotNull(binder.loaded(id))
+        val original = checkNotNull(core.control().body(animal))
+        core.control().setNeeds(animal, mapOf(NamespacedId.of("hunger") to 0.0))
+        checkNotNull(core.taming()).addTrust(animal, -100.0, "test")
+        (core.clock as ServerGameClock).advance(24_000)
+        core.onDisable()
+        enable()
+        binder.bind(original)
+        val restored = checkNotNull(binder.loaded(id))
+        assertEquals(player.uniqueId, core.taming()?.owner(restored))
+        assertEquals(original, core.control().body(restored))
+        assertEquals(CompanionStatus.ACTIVE, collection().single().status)
+        assertEquals(CompanionOutcome.ACTIVE_LIMIT, pets.activate(player, grant("another").id).await().outcome)
+    }
+
+    @Test
     fun `only the original body binds on restart and grants survive transfer`() {
         val id = grant("shop").id
         assertEquals(CompanionOutcome.OK, pets.activate(player, id).await().outcome)

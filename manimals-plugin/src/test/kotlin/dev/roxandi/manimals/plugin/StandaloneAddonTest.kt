@@ -105,6 +105,8 @@ class StandaloneAddonTest {
         assertTrue(core.profiles().change(hunt, "quiet"))
         manager.disablePlugin(addon)
         assertFalse(registered(addon))
+        val report = commands(core, server).handle(server.consoleSender, "doctor")
+        assertTrue(report.any { it.startsWith("registered modules:") && id.value in it }, report.toString())
         val stopped = checkNotNull(core.spawner().spawnProfile(species, at, "hunter"))
         tickUntil { core.control().inState(stopped, "activity/missed") }
     }

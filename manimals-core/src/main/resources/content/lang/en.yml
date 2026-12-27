@@ -16,7 +16,7 @@ command:
     MAnimals: /ma debug <lod|tag>
     MAnimals: /ma behavior <trace|graph|set|emit>
     MAnimals: /ma time [multiplier]
-  validationHint: "Run /ma validate --profile to compare pending files with active modules and check model assets."
+  validationHint: "Run /ma validate --profile to compare pending files with registered modules and check model assets."
   population:
     empty: "No active areas. Check populations/ and run /ma validate."
     vanilla: "The native body works without a custom display."

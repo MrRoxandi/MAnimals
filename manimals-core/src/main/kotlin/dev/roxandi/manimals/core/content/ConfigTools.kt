@@ -147,7 +147,7 @@ private fun StringBuilder.appendProfileReference(modules: Collection<String>) {
         appendLine("- `command{name=$name}` — $trust")
     }
     appendLine("\n## Profile capabilities\n")
-    appendLine("Use `/ma validate --profile` to check availability with the active modules and dependencies.\n")
+    appendLine("Use `/ma validate --profile` to check availability with the registered modules and dependencies.\n")
     (capabilities + modules).sorted().forEach { appendLine("- `$it`") }
 }
 
@@ -169,7 +169,7 @@ internal fun exportReference(
         buildString {
             appendLine("# MAnimals DSL")
             appendLine("\n`?` marks an optional argument. All behaviors require behavior.")
-            appendLine("Reserved words have no effect. Check active modules and providers with `/ma doctor`.")
+            appendLine("Reserved words have no effect. Check registered modules and providers with `/ma doctor`.")
             sections.forEach { (title, registry) ->
                 appendLine("\n## $title\n")
                 registry.ids.sorted().forEach { id ->

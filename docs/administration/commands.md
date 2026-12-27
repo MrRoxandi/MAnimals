@@ -43,7 +43,8 @@ Provider lists show registered IDs; `[]` means no registration. `identities=acco
 player accounts and `identities=registered` indicates a character provider. The validation report checks
 pending asset names against the current backend. Assets in an uninstalled pack can still be missing.
 
-`doctor` shows the live revision, modules, providers, client pack evidence and ownership index.
+`doctor` shows the live revision, registered modules, providers, client pack evidence and ownership index.
+An add-on stays registered if it fails to enable or its plugin stops. Check the server log for startup failures.
 `profile inspect` accepts the permanent animal UUID or its current entity UUID. `explain` adds
 live behavior paths, handlers, owner, trust, presentation and index evidence. Both look only
 at already bound animals. An absent binding can mean unloaded, frozen or stored.

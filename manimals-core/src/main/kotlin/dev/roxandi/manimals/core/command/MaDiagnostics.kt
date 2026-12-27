@@ -76,7 +76,7 @@ internal class MaDiagnostics(
                     null -> "unavailable"
                 }
             listOf(
-                "active modules: ${core.modules.all().joinToString { it.id.value }}",
+                "registered modules: ${core.modules.all().joinToString { it.id.value }}",
                 "providers: items=${itemProviders.all().map { it.namespace }} " +
                     "loot=${lootProviders.all().map { it.id }}",
                 "providers: crops=${cropProviders.all().map { it.id }} " +

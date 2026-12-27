@@ -70,9 +70,12 @@ open class MAnimalsPlugin : JavaPlugin() {
     }
 
     override fun onDisable() {
-        if (::external.isInitialized) external.close()
-        server.servicesManager.unregisterAll(this)
-        if (::core.isInitialized) core.onDisable()
+        try {
+            if (::core.isInitialized) core.onDisable()
+        } finally {
+            if (::external.isInitialized) external.close()
+            server.servicesManager.unregisterAll(this)
+        }
     }
 }
 
