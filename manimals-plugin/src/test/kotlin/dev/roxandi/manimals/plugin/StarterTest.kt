@@ -224,6 +224,20 @@ internal class StarterTest : CompanionFixture() {
     }
 
     @Test
+    fun `a fresh starter offers only its original coat in the collection`() {
+        run("starter")
+        run("activate", collection().single().id.toString())
+        details()
+        click(14)
+        repeat(3) { drain() }
+        click(32)
+        repeat(2) { drain() }
+        val view = player.openInventory.topInventory
+        assertEquals(Material.LEATHER, view.getItem(0)?.type)
+        assertEquals(null, view.getItem(1))
+    }
+
+    @Test
     fun `menu sends one pet order and expires a timed coat while dismissed`() {
         val id = grant("trial").id
         assertEquals(CompanionOutcome.OK, pets.activate(player, id).await().outcome)

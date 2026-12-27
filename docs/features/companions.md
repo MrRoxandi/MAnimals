@@ -115,10 +115,15 @@ again before use. The assignment ID changes even on reassignment to the same blo
 
 ## Appearance
 
-The vanilla companion cat rolls tabby or red. Use `/animals skin <id>` to list
-unlocks, `/animals skin <id> calico` or `black` to select one and `none` for
-the original coat. With the default interaction settings, right-click your cat
-with a lead in the main hand.
+The starter cat comes with its original tabby or red coat. An addon must
+unlock `calico` or `black` before you can select it in `/animals collection`.
+For a timed trial, the addon calls `grantUntil` as shown below. Opening the
+menu does not start a trial. Use `/animals skin <id>` to list unlocks,
+`/animals skin <id> calico` or `black` to select one and `none` to restore
+the original coat.
+
+With the default interaction settings, right-click your cat with a lead in
+the main hand.
 If RP interactions are active for the profile, use its leash gesture instead.
 When your cat is leashed to you, right-click it with an empty main hand to
 remove the lead. Do this before recall or dismissal.

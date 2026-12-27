@@ -146,7 +146,10 @@ public class SkinsModule(
     }
 
     override fun onMaterialize(animal: Animal) {
-        if (!control.allows(animal, "skins")) return
+        if (!control.allows(animal, "skins")) {
+            nativeCoat(animal, null)
+            return
+        }
         val live = services.animals().loaded(animal.id) ?: animal
         nativeCoat(live, live.skin)
         expire(live)
@@ -165,7 +168,9 @@ public class SkinsModule(
         animal: Animal,
         skin: String?,
     ) {
-        if (animal.profile.id != "companion" || animal.species != NamespacedId.of("cat")) return
+        if (animal.species != NamespacedId.of("cat")) return
+        val profile = control.profile(animal) ?: return
+        if (profile.id != "companion" && !profile.allowAdoption) return
         val cat = control.body(animal) as? Cat ?: return
         val base =
             when (animal.variant) {
