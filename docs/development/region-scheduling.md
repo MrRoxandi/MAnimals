@@ -31,8 +31,9 @@ command at a time on an idle machine. Record the revision, processor, heap, GC, 
 See [Measuring animal workloads](../administration/performance.md) for the cat and city cases, overload,
 recovery and soak runs. Farm cases use 200 warmup and 600 measured ticks. Each pen has a nearby player and 100 animals
 split equally between chickens, cows, sheep, goats and ducks. It checks full detail and reports simulation
-time, mock scheduler time and turns served. The 100-animal regression limit is **20 ms mean simulation time**.
-The ten-pen limit is **40 ms mean mock tick time**; inspect the maximum separately. The normal turn budget
+time, mock scheduler time and turns served. Normal tests and `loadTest` both enforce **20 ms mean
+simulation time** for 100 animals. Only `loadTest` also checks **40 ms mean mock tick time** for ten
+pens; inspect the maximum separately. The normal turn budget
 still applies. Farm tests omit rendering, movement effects and real chunk ticking; wall time includes queued
 callbacks but does not wait for outstanding async decisions. These numbers are not production MSPT.
 

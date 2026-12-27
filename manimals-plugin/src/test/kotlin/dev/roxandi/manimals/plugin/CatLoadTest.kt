@@ -23,6 +23,7 @@ import org.mockbukkit.mockbukkit.MockBukkit
 import org.mockbukkit.mockbukkit.ServerMock
 import org.opentest4j.TestAbortedException
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicReference
 
 internal fun mockWorkload(run: (ServerMock, FarmWorld) -> Unit) {
     val server =
@@ -76,11 +77,13 @@ class CatLoadTest : Listener {
             vanilla.remove()
             val plugin = MockBukkit.createMockPlugin("MAnimals")
             server.pluginManager.registerEvents(this, plugin)
-            val errors = mutableListOf<String>()
+            val failure = AtomicReference<String>()
             val goals = GoalController { _, _ -> }
             val core =
                 MAnimalsCore(plugin, random = SeededRandom(17), goals = goals, effects = NoEffects) {
-                    if ("failed" in it || "cannot prepare" in it || "RejectedExecution" in it) errors.add(it)
+                    if ("failed" in it || "cannot prepare" in it || "RejectedExecution" in it) {
+                        failure.compareAndSet(null, it)
+                    }
                 }
             core.timings.enabled = true
             core.onLoad(
@@ -114,7 +117,7 @@ class CatLoadTest : Listener {
             } finally {
                 core.onDisable()
             }
-            check(errors.isEmpty()) { errors.take(3) }
+            failure.get()?.let { error(it) }
         }
 
     private fun commands(

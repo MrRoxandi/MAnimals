@@ -41,8 +41,9 @@ and tail times across windows. The final unload must release the trackers and dr
   impulses; the fixture applies them by teleport. There is no native physics. Pack responses
   are simulated and a synthetic bird tracker stands in for each pigeon model.
 - **Farm:** 100 and 1,000 full-detail animals in pens of 100, split equally between chickens,
-  cows, sheep, goats and ducks. The explicit load task retains the historical mean checks
-  (20 ms simulation for one pen, 40 ms scheduler time for ten). Cats and farm animals use
+  cows, sheep, goats and ducks. Both `:manimals-plugin:test` and `:manimals-plugin:loadTest`
+  enforce the 20 ms mean simulation limit for one pen. Only `loadTest` grows the farm to
+  ten pens and checks the 40 ms mean scheduler limit. Cats and farm animals use
   real behavior decisions with movement and audiovisual effects stubbed.
 
 ## Reading the output

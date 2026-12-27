@@ -1,5 +1,6 @@
 package dev.roxandi.manimals.core.time
 
+import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicLongArray
 
@@ -45,13 +46,21 @@ public class RuntimeTimings internal constructor(
         counts.incrementAndGet(phase.ordinal)
     }
 
-    internal fun <T> queued(task: () -> T): () -> T {
-        queuedTasks.incrementAndGet()
+    internal inline fun <T, R> queued(
+        crossinline task: () -> T,
+        submit: (() -> T) -> R,
+    ): R {
         val start = clock.nanos()
-        return {
+        queuedTasks.incrementAndGet()
+        try {
+            return submit {
+                queuedTasks.decrementAndGet()
+                record(Phase.DB_WAIT, start)
+                measure(Phase.DB_WORK) { task() }
+            }
+        } catch (rejected: RejectedExecutionException) {
             queuedTasks.decrementAndGet()
-            record(Phase.DB_WAIT, start)
-            measure(Phase.DB_WORK, task)
+            throw rejected
         }
     }
 }
