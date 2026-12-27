@@ -70,14 +70,14 @@ internal class ExternalModules(
         for ((id, item) in loaded) {
             if (item.owner === event.plugin || item.requires.any { it in stopped }) stopped += id
         }
-        stopped.toList().asReversed().forEach { loaded.getValue(it).stop() }
+        stopped.toList().asReversed().forEach { loaded.getValue(it).onDisable() }
     }
 
     fun close() {
         loaded.values
             .toList()
             .asReversed()
-            .forEach { it.stop() }
+            .forEach { it.onDisable() }
         loaded.clear()
     }
 }
@@ -204,10 +204,10 @@ internal class ExternalModule(
         if (started) return
         started = true
         active = true
-        if (owner.attempt("enabling $id") { delegate.onEnable(snapshot) } == null) stop()
+        if (owner.attempt("enabling $id") { delegate.onEnable(snapshot) } == null) onDisable()
     }
 
-    fun stop() {
+    override fun onDisable() {
         if (!active) return
         active = false
         owner.attempt("disabling $id") { delegate.onDisable() }

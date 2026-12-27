@@ -153,9 +153,11 @@ public class Behaviors(
             if (old.carrier && old.movement != null) effects.halt(body)
             old.animal = animal
             old.species = species
+            val previous = old.behavior
             old.rebind(behavior)
             flocks.remove(old)
             flocks.index(old)
+            leaveChangedStates(old, previous)
             return old
         }
         val brain = Brain(body, animal, species, behavior, clock, settings, placeholders, ::warn, tags, feeding, update)
@@ -173,6 +175,19 @@ public class Behaviors(
                 }
         }
         return brain
+    }
+
+    private fun leaveChangedStates(
+        brain: Brain,
+        previous: CompiledBehavior,
+    ) {
+        if (brain.coded.isEmpty()) return
+        val current = brain.behavior
+        for (path in brain.coded.keys.toList()) {
+            val before = previous.state(path)
+            val after = current.state(path)
+            if (before?.classId != after?.classId || before?.params != after?.params) applier.leave(brain, path)
+        }
     }
 
     /** P3-01: the graph of the stage of [species] the animal is in, or the one of the species itself. */

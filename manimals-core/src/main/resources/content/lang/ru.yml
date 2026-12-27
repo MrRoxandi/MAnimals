@@ -16,7 +16,7 @@ command:
     MAnimals: /ma debug <lod|tag>
     MAnimals: /ma behavior <trace|graph|set|emit>
     MAnimals: /ma time [множитель]
-  validationHint: "Сравните файлы с активными модулями и проверьте модели: /ma validate --profile."
+  validationHint: "Сравните файлы с зарегистрированными модулями и проверьте модели: /ma validate --profile."
   population:
     empty: "Нет активных районов. Проверьте populations/ и выполните /ma validate."
     vanilla: "Ванильное тело работает без собственной модели."

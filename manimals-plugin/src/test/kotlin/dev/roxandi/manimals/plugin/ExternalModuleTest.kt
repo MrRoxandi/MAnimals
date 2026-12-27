@@ -9,12 +9,18 @@ import dev.roxandi.manimals.api.BehaviorStatus
 import dev.roxandi.manimals.api.ContentSnapshot
 import dev.roxandi.manimals.api.Lod
 import dev.roxandi.manimals.api.MAnimals
+import dev.roxandi.manimals.api.ModuleDataCodec
 import dev.roxandi.manimals.api.ModuleRegistration
 import dev.roxandi.manimals.api.NamespacedId
 import dev.roxandi.manimals.api.Registries
 import dev.roxandi.manimals.api.SimulationTurn
+import dev.roxandi.manimals.core.animal.IndividualCodec
+import dev.roxandi.manimals.core.animal.read
+import org.bukkit.NamespacedKey
 import org.bukkit.entity.EntityType
 import org.bukkit.entity.Mob
+import org.bukkit.persistence.PersistentDataContainer
+import org.bukkit.persistence.PersistentDataType
 import org.bukkit.plugin.PluginDescriptionFile
 import org.bukkit.plugin.java.JavaPlugin
 import org.junit.jupiter.api.AfterEach
@@ -24,6 +30,8 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 import org.mockbukkit.mockbukkit.MockBukkit
 import java.util.UUID
 import java.util.logging.Filter
@@ -34,6 +42,22 @@ open class TestAddon :
     lateinit var install: (ModuleRegistration) -> Unit
 
     override fun registerModules(registration: ModuleRegistration) = install(registration)
+}
+
+private object Progress : ModuleDataCodec<Int> {
+    override val id = NamespacedId.of("test", "progress")
+    override val version = 1
+    private val key = NamespacedKey("test", "steps")
+
+    override fun encode(
+        value: Int,
+        into: PersistentDataContainer,
+    ) = into.set(key, PersistentDataType.INTEGER, value)
+
+    override fun decode(
+        version: Int,
+        from: PersistentDataContainer,
+    ) = checkNotNull(from.get(key, PersistentDataType.INTEGER))
 }
 
 class ExternalModuleTest {
@@ -296,6 +320,60 @@ class ExternalModuleTest {
         manager.disablePlugin(plugin)
         cycle()
         assertEquals(expected, calls)
+    }
+
+    @Test
+    fun `doctor lists a failed module as registered without claiming it is active`() {
+        val bad = addon("Bad") { it.register(module("bad")) }
+        manager.enablePlugin(host)
+        manager.enablePlugin(bad)
+        val report = commands(host.core, server).handle(server.consoleSender, "doctor")
+        assertTrue(report.any { it.startsWith("registered modules:") && "test:bad" in it }, report.toString())
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = [true, false])
+    fun `shutdown persists live progress and checkpoints only an enabled provider`(providerFirst: Boolean) {
+        var steps = 0
+        val provider =
+            addon("Progress") {
+                it.register(
+                    object : AnimalModule {
+                        override val id = Progress.id
+
+                        override fun onCheckpoint(animal: Animal) {
+                            calls += "checkpoint"
+                            check(host.core.control().writeData(animal, Progress, steps))
+                        }
+
+                        override fun onDematerialize(animal: Animal) {
+                            calls += "unbind"
+                        }
+
+                        override fun onDisable() {
+                            calls += "disable"
+                        }
+                    },
+                )
+            }
+        val file = host.dataFolder.resolve("species/probe.yml")
+        file.parentFile.mkdirs()
+        file.writeText("body: {type: CAT, movement: ground}")
+        manager.enablePlugin(host)
+        manager.enablePlugin(provider)
+        val world = FarmWorld(server).also(server::addWorld)
+        val animal = checkNotNull(host.core.spawner().spawn(NamespacedId.of("probe"), world.spawnLocation))
+        val body = checkNotNull(host.core.control().body(animal))
+        calls.clear()
+        steps = 7
+        if (providerFirst) {
+            assertTrue(host.core.control().writeData(animal, Progress, steps))
+            manager.disablePlugin(provider)
+        }
+        manager.disablePlugin(host)
+        val saved = checkNotNull(IndividualCodec().read(body.persistentDataContainer))
+        assertEquals(7, saved.read(Progress))
+        assertEquals(if (providerFirst) listOf("disable") else listOf("checkpoint", "unbind", "disable"), calls)
     }
 
     @Test

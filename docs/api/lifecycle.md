@@ -53,6 +53,14 @@ modules after death listeners run and before copying the recovery snapshot. Do n
 restore dropped cargo or trigger a nested save. Keep permanent owner and journal data intact.
 Release remaining resources in `onDisable`.
 
+When MAnimals stops first, active modules receive a final checkpoint and
+dematerialization for each active body the shutdown thread owns. Modules then stop
+in reverse dependency order for add-ons. If your plugin or a dependency stops first,
+there is no final checkpoint for your module. For progress that must survive either
+order, call `control().writeData` on the owning thread whenever it changes and check
+the return value. This updates the live animal for the next save. If the shutdown
+thread lacks ownership, only the last persisted checkpoint is available.
+
 `AnimalMaterialized` precedes the module hooks. If a listener or hook ends the binding,
 the host skips remaining activation hooks and runs cleanup after the callback returns.
 Make cleanup safe even if a module only ran during catch-up.

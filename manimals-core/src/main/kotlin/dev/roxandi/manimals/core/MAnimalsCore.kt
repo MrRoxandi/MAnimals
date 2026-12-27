@@ -658,14 +658,17 @@ public class MAnimalsCore(
         population.disable()
         jobs.cancel()
         binder.companionLifecycle?.close()
-        binder.companionLifecycle = null
+        // The last simulation turn still needs the managed IDs to protect companion bonds.
         binder.releaseAll()
+        binder.companionLifecycle = null
+        val (external, builtins) = modules.all().partition { it.origin != null }
+        external.asReversed().forEach { it.onDisable() }
         HandlerList.unregisterAll(access)
         access.replace(null)
         if (clockLoaded) clockFile.save(gameClock.tick)
         debugTags.removeAll()
         nameplates.removeAll()
-        modules.all().forEach { it.onDisable() }
+        builtins.forEach { it.onDisable() }
         // Every queued write is finished before the pool closes.
         pedigreeValue = null
         ownerIndexValue = null

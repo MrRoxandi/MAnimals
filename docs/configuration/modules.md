@@ -10,7 +10,7 @@ enabled: false
 ```
 
 `/ma reload` applies settings and logs any switches waiting for a restart.
-`/ma validate` checks the files against the currently active modules. A bad
+`/ma validate` checks the files against the registered modules. A bad
 switch or an unexpected top-level section rejects the new configuration.
 After a failed reload the last good revision stays active. On an invalid
 first start, correct the reported error and restart.

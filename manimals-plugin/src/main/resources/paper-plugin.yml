@@ -125,7 +125,7 @@ permissions:
     description: Validate the content
     default: op
   manimals.admin.doctor:
-    description: Check active modules, providers and recovery status
+    description: Check registered modules, providers and recovery status
     default: op
   manimals.admin.profile:
     description: Inspect a loaded animal's profile

@@ -446,6 +446,77 @@ class BehaviorSensesTest {
     }
 
     @Test
+    @Tag("R-BHV-21")
+    fun `reload keeps a running state only while its class and parameters match`() {
+        val calls = mutableListOf<String>()
+
+        fun type(name: String) =
+            object : BehaviorStateType {
+                override val id = NamespacedId.of("dragons", name)
+
+                override fun create(params: Map<String, String>) =
+                    object : BehaviorState {
+                        private val key = "$name ${params.getValue("range")}"
+
+                        override fun onEnter(
+                            animal: Animal,
+                            body: Mob,
+                        ) {
+                            calls += "enter $key"
+                        }
+
+                        override fun onTick(
+                            animal: Animal,
+                            body: Mob,
+                        ): BehaviorStatus {
+                            if (calls.last() != "tick $key") calls += "tick $key"
+                            return BehaviorStatus.RUNNING
+                        }
+
+                        override fun onExit(
+                            animal: Animal,
+                            body: Mob,
+                        ) {
+                            calls += "exit $key"
+                        }
+                    }
+            }
+
+        fun species(
+            name: String,
+            range: Int,
+        ) = horse("regions: {activity: {states: {search: {class: 'dragons:$name', params: {range: $range}}}}}")
+
+        val file = "species/horse.yml"
+        val rig =
+            rig(file to species("hunt", 4)) {
+                registries.behaviorStates.register(type("hunt"))
+                registries.behaviorStates.register(type("track"))
+            }
+        val body = rig.spawn("horse")
+        rig.run(10)
+        for (replacement in listOf(species("hunt", 4), species("hunt", 6), species("track", 6))) {
+            val report = rig.reload(mapOf(file to replacement))
+            assertTrue(!report.failed, report.diagnostics.toString())
+            rig.run(10)
+        }
+        assertEquals("activity/search", rig.state(body))
+        assertEquals(
+            listOf(
+                "enter hunt 4",
+                "tick hunt 4",
+                "exit hunt 4",
+                "enter hunt 6",
+                "tick hunt 6",
+                "exit hunt 6",
+                "enter track 6",
+                "tick track 6",
+            ),
+            calls,
+        )
+    }
+
+    @Test
     fun `broken settings keep their defaults and are errors`() {
         val config =
             "behavior: { period: 0, force_priority: high, max_radius: -1, threat_memory: soon, low_health: 2 }"
