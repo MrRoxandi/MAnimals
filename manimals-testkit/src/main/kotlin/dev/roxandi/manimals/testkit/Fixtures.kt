@@ -3,6 +3,7 @@ package dev.roxandi.manimals.testkit
 import java.nio.file.FileSystems
 import java.nio.file.Files
 import java.nio.file.Path
+import kotlin.io.path.extension
 import kotlin.io.path.invariantSeparatorsPathString
 import kotlin.io.path.isDirectory
 import kotlin.io.path.isRegularFile
@@ -22,7 +23,7 @@ object Fixtures {
         check(root.isDirectory()) { "$root is not a directory" }
         return Files.walk(root).use { paths ->
             paths
-                .filter { it.isRegularFile() }
+                .filter { it.isRegularFile() && it.extension != "md" }
                 .toList()
                 .associate { root.relativize(it).invariantSeparatorsPathString to it.readText() }
                 .toSortedMap()

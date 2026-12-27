@@ -1,0 +1,5 @@
+items: [minecraft:gold_nugget]
+slot: band
+render:
+  species:
+    workshop_pigeon: { mode: part, part: band/brass }
