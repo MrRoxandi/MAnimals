@@ -21,6 +21,7 @@
 - Replace all four [pigeon projects](docs/models/README.md#6-read-the-finished-pigeon-rig)
   together, rebuild the pack and send it with a new UUID. Update any local copies of
   `animations/birds/pigeon.yml` and `behaviors/dove.yml` for the blink and alarm poses.
+  The pigeons now have larger eyes, stepped flight feathers and bold wing markings.
   The [Blockbench workshop](docs/models/README.md) starts with six cubes and ends
   with a flock, tagged bones and a [removable brass band](docs/models/brass-band.md).
 - `/animals` distinguishes loading, database failure and an empty collection.

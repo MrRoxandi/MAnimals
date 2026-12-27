@@ -375,6 +375,22 @@ substitutes the items on matching bones while keeping the original rig. Use
 `model` for a new silhouette. Keep the same names, pivots, tags and clip
 coverage when making colour copies. See [variants and skins](../features/models.md#natural-colours-and-skins).
 
+### Try painting a feather patch
+
+1. Save a copy of `pigeon_rock.bbmodel`. In **Edit**, expand `body → neck →
+   head → hit#head`. Select the `crown` cube and its **East** face in the UV
+   panel. The whole texture is 128 × 128 pixels, but that side of the head
+   uses just **6 × 5 pixels**. Zoom in until you can count them.
+2. Switch to **Paint**. Use the colour picker to sample the lighter blue on
+   top of the head. With a one-pixel pencil, paint two connected pixels near
+   the upper back corner of the cheek. Rotate the bird. The other cheek
+   changes too: the **West** face uses the same rectangle in reverse.
+3. Zoom out until the bird is about the size of your thumb. Can you still
+   pick out the eye, the green collar and the two dark bars on the folded
+   wing? Try scattering individual highlights across the cheek, then undo
+   them and compare. A few connected pixels keep the pattern visible from
+   across a square.
+
 ## 7. Time a peck and a takeoff
 
 Open the [pigeon animation profile](../../manimals-plugin/src/main/resources/content/animations/birds/pigeon.yml)
@@ -471,8 +487,8 @@ Leave each cube in the group that should control it.
 
 | Group | Pivot X, Y, Z | Contents in the finished project |
 | --- | --- | --- |
-| `hit#head` | `0, 9.7, -3.7` | `cap` and `crown`; the eyes are in the neighbouring `eyes` group. |
-| `hit#body` | `0, 5, 0` | `breast`; the chest moves as the bird breathes. |
+| `hit#head` | `0, 9.7, -3.7` | `crown`; the eyes are in the neighbouring `eyes` group. |
+| `hit#body` | `0, 5, 0` | `breast`, `bib` and `crop` move together as the bird breathes. |
 | `cos#neck@small` | `0, 7.25, -4.9` | `socket`, a transparent cube a quarter of a unit on each side. |
 | `part#band/brass` | `-1.34, 1.08, 0.315` | `anklet`, the removable ring. |
 | `scar#wing` | `-3.56, 5.55, -0.56` | `nick`, the lighter mark on the folded wing. |
