@@ -4,9 +4,10 @@
 `/animals command <animal> <name>` to queue one. Managers can target a loaded animal by UUID.
 The animal must have an owner, be awake, have enough trust and have a matching handler
 in its current behavior. Only players with `manage` access can give commands.
-For non-legacy profiles, issue orders in the animal's world. The animal's
-region must allow changes both when you issue the order and when the animal
-acts on it. The same restriction applies to delegated managers.
+Stay connected in the animal's world with `manimals.animals` and the same
+character selected until the order takes effect. Reconnecting cancels a
+pending order. For non-legacy profiles, the animal's region must also allow
+changes. These checks apply to owners and delegated managers.
 
 | Command | Default trust | What the animal does |
 |---------|---------------|----------------------|
@@ -73,5 +74,6 @@ Legacy providers may return `UNTRACKED`. The original `Pet.command` returns true
 The host publishes `AnimalCommandAccepted` once for a tracked order and
 `AnimalCommandCompleted` once with its final execution status. Match `commandId`;
 `id` is the animal ID. The player ID is present for `Pet.submit`. Both observations
-run on the animal thread. The ticket may already show the result while the callback
-is waiting for that thread. Rejected orders and raw behavior events produce neither event.
+run on the animal thread. The ticket stays pending during the asynchronous decision.
+The host checks authorization again before applying state changes and actions.
+Rejected orders and raw behavior events produce neither event.

@@ -71,7 +71,7 @@ private class Rig :
     lateinit var validOrder: () -> Boolean
     var trust = 60.0
     var manage = true
-    var owner: UUID = UUID(5, 5)
+    var owner: UUID = server.addPlayer().apply { isOp = true }.uniqueId
     val pony = Pony(UUID(1, 1))
     var homes: Homes? = null
     var policy: RegionPolicy? = RegionPolicy { _, _, _ -> true }
@@ -274,7 +274,11 @@ class PetModuleTest {
     fun `region restrictions apply to a manager at admission and dispatch`() {
         val rig = Rig()
         val module = module(rig)
-        val manager = UUID(3, 3)
+        val manager =
+            rig.server
+                .addPlayer()
+                .apply { isOp = true }
+                .uniqueId
         rig.pony.profile = AnimalProfile("companion", setOf("pet"))
         var allowed = true
         rig.policy = RegionPolicy { _, action, at -> allowed && action == ProfileAction.CHANGE && at.blockY == 100 }

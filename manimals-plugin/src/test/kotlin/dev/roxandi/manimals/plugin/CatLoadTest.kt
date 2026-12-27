@@ -76,6 +76,7 @@ class CatLoadTest : Listener {
             val base = Window("vanillaCat").run()
             vanilla.remove()
             val plugin = MockBukkit.createMockPlugin("MAnimals")
+            owner.addAttachment(plugin, "manimals.animals", true)
             server.pluginManager.registerEvents(this, plugin)
             val failure = AtomicReference<String>()
             val goals = GoalController { _, _ -> }

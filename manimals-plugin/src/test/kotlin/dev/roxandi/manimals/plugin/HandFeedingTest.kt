@@ -132,6 +132,7 @@ class HandFeedingTest {
 
     @BeforeEach
     fun start() {
+        player.addAttachment(plugin, "manimals.animals", true)
         folder.mkdirs()
         folder.resolve("config.yml").writeText("taming: {feeding: {base: 1, max: 1}, trust: {start: 18}}")
         val species = folder.resolve("species").apply { mkdirs() }

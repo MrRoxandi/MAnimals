@@ -54,6 +54,7 @@ public class PetModule(
     )
 
     private val pending = ConcurrentHashMap<UUID, List<Notice>>()
+    private val connections = ConcurrentHashMap<UUID, Any>()
 
     override fun onEnable(snapshot: ContentSnapshot) {
         readRules(snapshot)
@@ -66,6 +67,7 @@ public class PetModule(
     override fun onDisable() {
         active = false
         pending.clear()
+        connections.clear()
         HandlerList.unregisterAll(this as Listener)
     }
 
@@ -128,14 +130,14 @@ public class PetModule(
         name: String,
     ): PetCommandResult {
         val current = live(animal) ?: return PetCommandResult.Rejected(PetCommandFailure.UNAVAILABLE)
+        val authorized = session(current, player)
         val owner = services.taming()?.owner(current)
-        val actor = services.identities()?.session(player)
         val settings = settings(current)
         val personal = personalHome(current, name)
         val home = if (personal) services.homes()?.destination(current.id, player) else null
 
         return when {
-            owner == null || !manages(current, player) || actor?.current() == false -> {
+            owner == null || !manages(current, player) || !authorized() -> {
                 PetCommandResult.Rejected(PetCommandFailure.DENIED)
             }
 
@@ -154,10 +156,38 @@ public class PetModule(
             else -> {
                 services.control().enqueuePetCommandFrom(current, name, player) {
                     (home == null || services.homes()?.destination(current.id, player) == home) &&
-                        valid(current, owner, player, name) && actor?.current() != false
+                        valid(current, owner, player, name) && authorized()
                 }
             }
         }
+    }
+
+    private fun session(
+        animal: Animal,
+        account: UUID,
+    ): () -> Boolean {
+        val body = services.control().body(animal)
+        if (body == null || !plugin.server.isOwnedByCurrentRegion(body)) return { false }
+        val world = body.world.uid
+        val connection = if (present(animal, account, world)) connections.computeIfAbsent(account) { Any() } else null
+        val actor = services.identities()?.session(account)
+        return {
+            connection != null && actor?.current() != false && connections[account] === connection &&
+                present(animal, account, world)
+        }
+    }
+
+    private fun present(
+        animal: Animal,
+        account: UUID,
+        world: UUID,
+    ): Boolean {
+        val server = plugin.server
+        val player = server.getPlayer(account) ?: return false
+        val body = services.control().body(animal)
+        return body != null && server.isOwnedByCurrentRegion(player) && server.isOwnedByCurrentRegion(body) &&
+            player.isOnline && player.isValid && !player.isDead && player.world.uid == world &&
+            body.world.uid == world && player.hasPermission("manimals.animals")
     }
 
     private fun valid(
@@ -175,7 +205,10 @@ public class PetModule(
     public fun joined(event: PlayerJoinEvent) = tell(event.player.uniqueId, "owner_join")
 
     @EventHandler
-    public fun left(event: PlayerQuitEvent) = tell(event.player.uniqueId, "owner_leave")
+    public fun left(event: PlayerQuitEvent) {
+        connections.remove(event.player.uniqueId)
+        tell(event.player.uniqueId, "owner_leave")
+    }
 
     // The loaded animals of the player hear that they came or went.
     private fun tell(

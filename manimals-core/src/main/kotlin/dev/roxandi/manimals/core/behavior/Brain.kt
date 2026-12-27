@@ -71,7 +71,10 @@ private class PendingCommand(
     val player: UUID?,
     val valid: () -> Boolean,
     val ticket: CommandTicket = CommandTicket(),
-)
+) {
+    var staged: BehaviorRuntime? = null
+    var radius = 0.0
+}
 
 private fun commandEvent(name: String) = BehaviorEvent("command", mapOf("name" to name))
 
@@ -194,10 +197,6 @@ internal class Brain(
                 pending
             }
         val ticket = completed.ticket
-        // A decision may already have executed when sleep or rebind cancels its entity-thread effects.
-        if (result == null && ticket.execution == PetCommandExecution.EXECUTED) {
-            homeOrder = completed.valid.takeIf { completed.name == "home" }
-        }
         AnimalCommandCompleted(
             animal.id,
             ticket.commandId,
@@ -208,7 +207,7 @@ internal class Brain(
         ticket.finished.complete(ticket.execution)
     }
 
-    private val runtime =
+    private var runtime =
         BehaviorRuntime(
             behavior,
             clock,
@@ -354,15 +353,48 @@ internal class Brain(
                 }
             }
             val tracked = command?.takeIf { pending -> events.any { it === pending.receipt.event } }
-            val intents = runtime.tick(events, checkConditions, tracked?.receipt)
-            // The ticket is readable as soon as the decision finishes. Only the entity thread notifies listeners.
-            if (tracked != null) {
-                tracked.ticket.execution =
-                    if (tracked.receipt.handled) PetCommandExecution.EXECUTED else PetCommandExecution.FAILED_IGNORED
-            }
+            if (tracked != null) return stage(tracked, events, checkConditions)
+            val intents = runtime.tick(events, checkConditions)
             entered = entryTicks()
             intents to activeStates()
         }
+
+    private fun stage(
+        tracked: PendingCommand,
+        events: List<BehaviorEvent>,
+        checkConditions: Boolean,
+    ): Pair<List<Intent>, Map<String, List<State>>> {
+        val before = radius
+        try {
+            val (next, intents) = runtime.stage(events, checkConditions, tracked.receipt)
+            tracked.staged = next
+            tracked.radius = radius
+            return intents to next.behavior.regions.associate { it.name to next.activeStates(it.name) }
+        } finally {
+            radius = before
+        }
+    }
+
+    /** Recheck the submitting session on the entity thread, before publishing any part of the decision. */
+    fun commit(events: List<BehaviorEvent>): Boolean {
+        val tracked = command?.takeIf { it.staged != null } ?: return true
+        val authorized = tracked.valid() && command === tracked
+        if (!authorized) {
+            events.filterTo(inbox) { it !== tracked.receipt.event }
+            finishCommand(PetCommandExecution.FAILED_STALE, events)
+        } else {
+            synchronized(lock) {
+                runtime = checkNotNull(tracked.staged)
+                entered = entryTicks()
+                radius = tracked.radius
+                tracked.staged = null
+                tracked.ticket.execution =
+                    if (tracked.receipt.handled) PetCommandExecution.EXECUTED else PetCommandExecution.FAILED_IGNORED
+                if (tracked.receipt.handled) homeOrder = tracked.valid.takeIf { tracked.name == "home" }
+            }
+        }
+        return authorized
+    }
 
     /** Adds [amount] to the emotion [type], which the `emotion` mechanic and a behavior do (R-EMO-03). */
     fun addEmotion(
@@ -411,7 +443,11 @@ internal class Brain(
     fun goto(
         region: String,
         state: String,
-    ): Boolean = synchronized(lock) { runtime.goto(region, state) }
+    ): Boolean =
+        synchronized(lock) {
+            command?.staged?.goto(region, state)
+            runtime.goto(region, state)
+        }
 
     /** Delivers [event] to the next decision; `/ma behavior emit` uses it. */
     fun emit(event: BehaviorEvent) {

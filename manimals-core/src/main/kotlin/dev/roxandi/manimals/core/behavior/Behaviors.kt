@@ -287,10 +287,17 @@ public class Behaviors(
             }
             scheduler.runOnEntity(brain.body) {
                 brain.deciding = false
-                brain.finishCommand(null, events)
-                if (brain.awake && brain.revision == revision && brains[brain.body.uniqueId] === brain) {
-                    timings.measure(Phase.APPLY) { applier.apply(brain, intents, active) }
-                    track(brain)
+                try {
+                    val current = brain.awake && brain.revision == revision && brains[brain.body.uniqueId] === brain
+                    if (current && brain.commit(events)) {
+                        timings.measure(Phase.APPLY) { applier.apply(brain, intents, active) }
+                        track(brain)
+                    }
+                } catch (e: RuntimeException) {
+                    brain.finishCommand(PetCommandExecution.FAILED_ERROR, events)
+                    warn("MAnimals: cannot apply behavior of ${brain.species.id}: $e")
+                } finally {
+                    brain.finishCommand(null, events)
                 }
             }
         } catch (e: RuntimeException) {

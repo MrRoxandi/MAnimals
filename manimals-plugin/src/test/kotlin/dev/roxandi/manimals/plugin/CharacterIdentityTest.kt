@@ -2,6 +2,7 @@ package dev.roxandi.manimals.plugin
 
 import dev.roxandi.manimals.adapter.inventory.AnimalCard
 import dev.roxandi.manimals.api.AccessRights
+import dev.roxandi.manimals.api.AnimalCommandCompleted
 import dev.roxandi.manimals.api.AnimalInteractionEvent
 import dev.roxandi.manimals.api.AnimalTameEvent
 import dev.roxandi.manimals.api.CharacterIdentity
@@ -32,6 +33,8 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
 import org.mockbukkit.mockbukkit.MockBukkit
 import java.util.UUID
 
@@ -123,6 +126,99 @@ internal class CharacterIdentityTest : CompanionFixture() {
         PlayerTeleportEvent(player, from, player.location).callEvent()
         drain()
         assertEquals(1, calls)
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+        "permission,false",
+        "reconnect,false",
+        "world,false",
+        "character,false",
+        "custody,false",
+        "permission,true",
+        "reconnect,true",
+        "world,true",
+        "character,true",
+        "custody,true",
+    )
+    fun `a manager must retain the same authority through command application`(
+        change: String,
+        afterPerception: Boolean,
+    ) {
+        var custody = true
+        identities.register(
+            object : IdentityProvider {
+                override fun current(account: UUID) = actors[account]
+
+                override fun custody(
+                    actor: CharacterIdentity,
+                    ownerCharacter: UUID,
+                    animal: UUID,
+                    right: String,
+                ) = custody && actor.character == second && right == AccessRights.MANAGE
+            },
+        )
+        switch(first)
+        switch(second, other.uniqueId)
+        val id = grant("order").id
+        assertEquals(CompanionOutcome.OK, pets.activate(player, id).await().outcome)
+        val animal = checkNotNull(binder.loaded(id))
+        assertTrue(checkNotNull(core.ownership()).grant(animal, other.uniqueId, setOf(AccessRights.MANAGE)))
+        val ticket = checkNotNull(core.pet()).submit(animal, other.uniqueId, "sit") as PetCommandResult.Accepted
+        val outcomes = mutableListOf<PetCommandExecution>()
+        server.pluginManager.registerEvents(
+            object : Listener {
+                @EventHandler
+                fun completed(event: AnimalCommandCompleted) {
+                    if (ticket.commandId == event.commandId) outcomes += event.execution
+                }
+            },
+            plugin,
+        )
+        val scheduler = checkNotNull(MockBukkit.getMock()).scheduler
+        if (afterPerception) {
+            var perceived = false
+            core.profiles().restrict { _, action, _ ->
+                if (action == ProfileAction.CHANGE) perceived = true
+                true
+            }
+            repeat(30) {
+                if (!perceived) {
+                    scheduler.performOneTick()
+                    scheduler.waitAsyncTasksFinished()
+                }
+            }
+            assertTrue(perceived)
+        }
+        when (change) {
+            "permission" -> {
+                other.addAttachment(plugin, "manimals.animals", false)
+            }
+
+            "world" -> {
+                other.teleport(server.addSimpleWorld("away").spawnLocation)
+            }
+
+            "character" -> {
+                switch(second, other.uniqueId)
+            }
+
+            "custody" -> {
+                custody = false
+            }
+
+            "reconnect" -> {
+                assertTrue(other.disconnect() && other.reconnect())
+                other.teleport(player.location)
+            }
+        }
+        repeat(15) {
+            scheduler.performOneTick()
+            scheduler.waitAsyncTasksFinished()
+        }
+        assertFalse(core.control().inState(animal, "activity/sit"))
+        assertEquals(PetCommandExecution.FAILED_STALE, ticket.execution)
+        assertEquals(listOf(PetCommandExecution.FAILED_STALE), outcomes)
     }
 
     @Test
