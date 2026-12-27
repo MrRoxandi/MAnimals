@@ -20,6 +20,9 @@ import dev.roxandi.manimals.core.placeholder.UnknownPlaceholders
 import dev.roxandi.manimals.core.population.PopulationDirector
 import dev.roxandi.manimals.core.scheduler.AnimalScheduler
 import dev.roxandi.manimals.core.stations.Stations
+import dev.roxandi.manimals.core.time.Phase
+import dev.roxandi.manimals.core.time.RuntimeTimings
+import dev.roxandi.manimals.core.time.measure
 import dev.roxandi.manimals.engine.behavior.BehaviorEvent
 import dev.roxandi.manimals.engine.behavior.CompiledBehavior
 import dev.roxandi.manimals.engine.behavior.Intent
@@ -64,6 +67,7 @@ public class Behaviors(
     private val log: (String) -> Unit,
 ) {
     private val brains = ConcurrentHashMap<UUID, Brain>()
+    internal var timings: RuntimeTimings? = null
     private val simplified = linkedSetOf<Brain>()
     private val steering = setOf("wander", "follow", "flee", "move_to")
 
@@ -224,7 +228,7 @@ public class Behaviors(
         brain.deciding = true
         try {
             val revision = brain.revision
-            val events = events(brain)
+            val events = timings.measure(Phase.PERCEPTION) { events(brain) }
             val conditions = brain.conditionsDue(clock.tick, full)
             scheduler.runAsync { think(brain, events, conditions, revision) }
         } catch (e: RuntimeException) {
@@ -276,7 +280,7 @@ public class Behaviors(
         revision: Long,
     ) {
         try {
-            val (intents, active) = brain.decide(events, conditions, revision)
+            val (intents, active) = timings.measure(Phase.DECISION) { brain.decide(events, conditions, revision) }
             if (brain.trace) {
                 val paths = active.mapValues { (_, chain) -> chain.lastOrNull()?.path }
                 log("MAnimals: trace ${brain.animal.id} ${brain.species.id} $paths -> ${intents.map(::describe)}")
@@ -285,7 +289,7 @@ public class Behaviors(
                 brain.deciding = false
                 brain.finishCommand(null, events)
                 if (brain.awake && brain.revision == revision && brains[brain.body.uniqueId] === brain) {
-                    applier.apply(brain, intents, active)
+                    timings.measure(Phase.APPLY) { applier.apply(brain, intents, active) }
                     track(brain)
                 }
             }

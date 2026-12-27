@@ -93,7 +93,10 @@ import dev.roxandi.manimals.core.stations.StationListener
 import dev.roxandi.manimals.core.stations.StationSettings
 import dev.roxandi.manimals.core.stations.Stations
 import dev.roxandi.manimals.core.time.ClockFile
+import dev.roxandi.manimals.core.time.Phase
+import dev.roxandi.manimals.core.time.RuntimeTimings
 import dev.roxandi.manimals.core.time.ServerGameClock
+import dev.roxandi.manimals.core.time.measure
 import dev.roxandi.manimals.engine.behavior.CompiledBehavior
 import dev.roxandi.manimals.engine.config.GAME_VALUES
 import dev.roxandi.manimals.engine.emotion.EmotionState
@@ -252,7 +255,9 @@ public class MAnimalsCore(
     private val stations: Stations =
         Stations({ registries.stations }, { snapshot()?.stations ?: StationSettings() }, log)
 
-    private val paths = CarrierPaths(this)
+    public val timings: RuntimeTimings = RuntimeTimings()
+    private val paths = CarrierPaths(this, timings)
+    public val steeringSteps: Long get() = paths.steeringSteps
 
     override fun navigation(): NavigationMetrics = paths.metrics()
 
@@ -290,7 +295,7 @@ public class MAnimalsCore(
             homes = ::homes,
             herd = { modules.get(NamespacedId.of("herd")) as? dev.roxandi.manimals.api.Herd },
             log = log,
-        )
+        ).also { it.timings = timings }
 
     private val axes: () -> Collection<String> = {
         if (!moduleFiles.enabled("personality")) {
@@ -335,8 +340,8 @@ public class MAnimalsCore(
                 val ownerSafe = index != null && index.available() && index.get(id) == null
                 !ownerSafe || pedigreeValue?.journal(id, 1)?.isEmpty() != true
             },
-            seasonOf = { body -> seasons()?.season(body.world)?.lowercase() },
-        )
+            seasonOf = { body -> timings.measure(Phase.PROVIDER) { seasons()?.season(body.world)?.lowercase() } },
+        ).also { it.timings = timings }
 
     internal val carriers = CarrierAdmission(binder, speciesService, access, log)
     private val spawnerService =
@@ -505,23 +510,24 @@ public class MAnimalsCore(
             if (moduleFiles.enabled("card")) nameplates.tick()
         },
         save: () -> Unit = { clockFile.save(gameClock.tick) },
-    ) {
-        serverTicks++
-        paths.advance(serverTicks)
-        gameClock.advance()
-        binder.think(serverTicks)
-        if (!scheduler.independentRegions) {
-            behaviors.steerSimple { !isStoring(it) && binder.companionLifecycle?.busy(it) != true }
+    ): Unit =
+        timings.measure(Phase.TICK) {
+            serverTicks++
+            paths.advance(serverTicks)
+            gameClock.advance()
+            timings.measure(Phase.SIMULATION) { binder.think(serverTicks) }
+            if (!scheduler.independentRegions) {
+                behaviors.steerSimple { !isStoring(it) && binder.companionLifecycle?.busy(it) != true }
+            }
+            if (!scheduler.independentRegions &&
+                serverTicks % ANIMATION_PERIOD == 0L
+            ) {
+                timings.measure(Phase.ANIMATION, animate)
+            }
+            if (serverTicks % DEBUG_PERIOD == 0L) timings.measure(Phase.DEBUG, debug)
+            if (serverTicks % CLOCK_SAVE_PERIOD == 0L) timings.measure(Phase.SAVE, save)
+            timings.measure(Phase.POPULATION) { population.tick() }
         }
-        if (!scheduler.independentRegions &&
-            serverTicks % ANIMATION_PERIOD == 0L
-        ) {
-            animate()
-        }
-        if (serverTicks % DEBUG_PERIOD == 0L) debug()
-        if (serverTicks % CLOCK_SAVE_PERIOD == 0L) save()
-        population.tick()
-    }
 
     /** The revision of the snapshot in use, or 0 before the first successful load. */
     public val revision: Long get() = snapshot()?.revision ?: 0
@@ -558,7 +564,7 @@ public class MAnimalsCore(
         gameClock.advance(clockFile.load())
         clockLoaded = true
         val report = loader.reload()
-        logSummary("load", report)
+        log(report.summary("load", revision))
         val snapshot =
             checkNotNull(report.snapshot) { "Invalid MAnimals content; correct the errors above and restart" }
         localizationValue = Localization.of(snapshot.files, log)
@@ -620,7 +626,7 @@ public class MAnimalsCore(
     ): LoadReport = publish(loader.toggle(id, enabled))
 
     private fun publish(report: LoadReport): LoadReport {
-        logSummary("reload", report)
+        log(report.summary("reload", revision))
         report.snapshot?.let { snapshot ->
             localizationValue = Localization.of(snapshot.files, log)
             access.configure(snapshot.modelPackId)
@@ -676,6 +682,7 @@ public class MAnimalsCore(
         ownerIndexValue = null
         storedValue = null
         val database = Database.open(settings, contentRoot, gameClock.tick, log) ?: return
+        database.writer.timings = timings
         database.onAnimalRecord = binder::recorded
         databaseValue = database
         pedigreeValue = SqlPedigree(database)
@@ -853,13 +860,6 @@ public class MAnimalsCore(
         val animations =
             names.flatMap { name -> modelId(name)?.let { models?.listAnimations(it)?.keys.orEmpty() }.orEmpty() }
         return animations.toSet().takeIf { it.isNotEmpty() }
-    }
-
-    private fun logSummary(
-        action: String,
-        report: LoadReport,
-    ) {
-        log(report.summary(action, revision))
     }
 
     private companion object {

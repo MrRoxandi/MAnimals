@@ -1,5 +1,9 @@
 package dev.roxandi.manimals.core
 
+import dev.roxandi.manimals.core.db.DbWriter
+import dev.roxandi.manimals.core.time.NanoClock
+import dev.roxandi.manimals.core.time.Phase
+import dev.roxandi.manimals.core.time.RuntimeTimings
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.BeforeEach
@@ -24,6 +28,33 @@ class PeriodicTickTest {
     @AfterEach
     fun tearDown() {
         MockBukkit.unmock()
+    }
+
+    @Test
+    fun `timing is opt in and counts scheduled work once`() {
+        val core = MAnimalsCore(plugin, root)
+        core.runServerTick()
+        assertEquals(0L, core.timings.calls(Phase.TICK))
+        core.timings.enabled = true
+        repeat(19) { core.runServerTick() }
+        assertEquals(19L, core.timings.calls(Phase.TICK))
+        assertEquals(10L, core.timings.calls(Phase.ANIMATION))
+        assertEquals(1L, core.timings.calls(Phase.DEBUG))
+        assertEquals(0L, core.timings.calls(Phase.MODEL))
+    }
+
+    @Test
+    fun `writer separates queue delay from task cost and drains outstanding work`() {
+        var now = 0L
+        val timings = RuntimeTimings(NanoClock { now++ })
+        timings.enabled = true
+        DbWriter().use { writer ->
+            writer.timings = timings
+            writer.submit { now += 10 }
+        }
+        assertEquals(1L, timings.nanos(Phase.DB_WAIT))
+        assertEquals(11L, timings.nanos(Phase.DB_WORK))
+        assertEquals(0L, timings.waiting)
     }
 
     @Test

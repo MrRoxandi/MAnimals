@@ -338,6 +338,7 @@ class OwnerBondTest {
         val effects = mockk<PaperEffects>(relaxed = true)
         val paths = mockk<CarrierPaths>()
         every { effects.paths } returns paths
+        every { paths.timings } returns null
         var deferred = true
         every { paths.native(any(), any(), any(), any(), any()) } answers {
             if (deferred) PathResult.Deferred else null

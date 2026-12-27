@@ -42,7 +42,10 @@ import dev.roxandi.manimals.core.simulation.LodSettings
 import dev.roxandi.manimals.core.simulation.SimulationSettings
 import dev.roxandi.manimals.core.simulation.TickQueue
 import dev.roxandi.manimals.core.time.NanoClock
+import dev.roxandi.manimals.core.time.Phase
+import dev.roxandi.manimals.core.time.RuntimeTimings
 import dev.roxandi.manimals.core.time.SystemNanoClock
+import dev.roxandi.manimals.core.time.measure
 import dev.roxandi.manimals.engine.behavior.BehaviorEvent
 import dev.roxandi.manimals.engine.emotion.MoodSettings
 import dev.roxandi.manimals.engine.emotion.Personality
@@ -841,6 +844,7 @@ private class ModelUpdates(
     fun tick(
         animals: Collection<LiveAnimal>,
         limit: Int,
+        timings: RuntimeTimings?,
         onBody: (LiveAnimal, () -> Unit) -> Unit,
     ) {
         if (scheduler.independentRegions) return
@@ -848,7 +852,7 @@ private class ModelUpdates(
         repeat(limit) {
             if (!drawings.hasNext()) return
             val animal = drawings.next()
-            if (animal.active()) onBody(animal) { animate(animal) }
+            if (animal.active()) onBody(animal) { timings.measure(Phase.MODEL) { animate(animal) } }
         }
     }
 
@@ -1188,9 +1192,10 @@ public class AnimalBinder(
     private var serverTick = 0L
 
     private val updates = ModelUpdates(appearance, clock, scheduler, { enabled("animation") }, ::redraw)
+    internal var timings: RuntimeTimings? = null
 
     /** Rotate through a bounded slice even when animation is disabled: pack changes still affect visibility. */
-    public fun animate(): Unit = updates.tick(live.values, simulation().budget.maxAnimals, ::onBody)
+    public fun animate(): Unit = updates.tick(live.values, simulation().budget.maxAnimals, timings, ::onBody)
 
     private fun redraw(animal: LiveAnimal) {
         val spec = reader.spec(animal.data) ?: return
@@ -1262,7 +1267,7 @@ public class AnimalBinder(
         val started = nanos.nanos()
         try {
             work(animal, now, settings)
-            if (flush) lifecycle.save(animal, animal.simulatedAt)
+            if (flush) timings.measure(Phase.SAVE) { lifecycle.save(animal, animal.simulatedAt) }
             animal.turnFailed = false
         } catch (failure: RuntimeException) {
             if (!animal.turnFailed) log("MAnimals: turn failed for ${animal.data.id}: $failure")
