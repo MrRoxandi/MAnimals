@@ -139,6 +139,32 @@ internal class CityTest : CompanionFixture() {
     }
 
     @Test
+    fun `the market cat keeps its natural coat through adoption and rebind`() {
+        val catFile = plugin.dataFolder.resolve("species/cat.yml")
+        val bundled = checkNotNull(javaClass.getResource("/content/species/cat.yml")).readText()
+        catFile.writeText(bundled.replace("  vanilla_tabby: { weight: 3 }", ""))
+        assertFalse(core.reload().failed)
+        val result = core.populations().spawnPopulation("market").await()
+        val id = checkNotNull(result.id) { result.reason.toString() }
+        val stray = checkNotNull(binder.loaded(id))
+        val body = core.control().body(stray) as Cat
+        assertFalse(stray.profile.allows("skins"))
+        assertEquals("vanilla_red", stray.variant)
+        assertEquals(Cat.Type.RED, body.catType)
+        val first = grant("first").id
+        assertEquals(CompanionOutcome.OK, pets.activate(player, first).await().outcome)
+        player.teleport(body.location)
+        assertEquals(CompanionOutcome.ACTIVE_LIMIT, pets.adopt(player, id, "companion").await().outcome)
+        assertEquals(CompanionOutcome.OK, pets.dismiss(player, first).await().outcome)
+        assertEquals(CompanionOutcome.OK, pets.adopt(player, id, "companion").await().outcome)
+        assertEquals(Cat.Type.RED, body.catType)
+        binder.release(body)
+        binder.bind(body)
+        assertEquals(id, binder.get(body)?.id)
+        assertEquals(Cat.Type.RED, body.catType)
+    }
+
+    @Test
     fun `manual farm admission respects species spawn and entry restrictions`() {
         val commands = MaCommands(core, server)
         val spawn = "spawn cow --at ${world.name},4,100,4 --profile"

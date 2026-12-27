@@ -39,13 +39,16 @@ keep the marker and timeout and merge `move_to{target=roost}` with failure exits
 
 ### Add a market and a farm
 
-Keep the [starter cat](../features/companions.md) active. Copy the
-[stray profile](../examples/optional/profiles/stray.yml) and
+Copy the [stray profile](../examples/optional/profiles/stray.yml) and
 [market area](../examples/optional/populations/market.yml) to the same
 directories as the square examples. Adjust the world and awning anchor.
-The market admits one safe, adoptable native cat. Use `/animals adopt <id>`
-within six blocks with a free active slot. An addon can get the animal ID
-from `services.animals().get(entity)?.id`. Adoption keeps the same individual.
+Validate and reload. The market admits one safe, adoptable native cat.
+
+The default profile allows one active companion. If your [starter cat](../features/companions.md)
+is active, run `/animals dismiss <starter-id>` first to free the slot.
+Stand within six blocks of the market cat and run `/animals adopt <id>`.
+An addon can get its ID from `services.animals().get(entity)?.id`.
+The adopted cat keeps its ID and coat.
 
 For livestock, install the [farm profile](../examples/optional/profiles/farm.yml)
 and [cow](../examples/optional/species/cow.yml) under `profiles/` and `species/`.
