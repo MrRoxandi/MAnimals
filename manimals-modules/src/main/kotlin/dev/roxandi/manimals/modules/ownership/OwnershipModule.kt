@@ -472,7 +472,8 @@ public class OwnershipModule(
         if (hatchlings.isNotEmpty()) hatchlings.remove(animal.id)
         val owner = services.taming()?.owner(animal) ?: return
         val now = services.gameTick()
-        if (!flushDue(flushed[animal.id], now, rules.flushTicks)) return
+        // A teleport checkpoint can simulate the old position. Recall saves the landing after it verifies the bond.
+        if (recalls.moving(animal.id) || !flushDue(flushed[animal.id], now, rules.flushTicks)) return
         flushed[animal.id] = now
         store(animal, owner, state(animal)?.name)
     }

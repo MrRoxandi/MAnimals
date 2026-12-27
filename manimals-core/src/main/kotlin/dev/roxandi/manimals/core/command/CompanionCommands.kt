@@ -31,9 +31,9 @@ internal class CompanionCommands(
         val error =
             when {
                 pets == null -> "animals.unavailable"
+                !sender.hasPermission("manimals.animals") -> "ownership.denied"
                 action == "grant" -> grant(pets, sender, args)
                 sender !is Player -> "animals.playerOnly"
-                !sender.hasPermission("manimals.animals") -> "ownership.denied"
                 action == "pets" -> list(pets, sender)
                 else -> act(pets, sender, action, args)
             }
@@ -56,7 +56,8 @@ internal class CompanionCommands(
         val stage =
             pets.grantIf(target, species, profile, "admin:$key") {
                 val current = sender !is Player || (sender.isOnline && server.getPlayer(sender.uniqueId) === sender)
-                current && sender.hasPermission("manimals.admin.grant") && actor?.current() != false
+                current && sender.hasPermission("manimals.animals") &&
+                    sender.hasPermission("manimals.admin.grant") && actor?.current() != false
             }
         report(sender, actor, stage, "manimals.admin.grant")
         return null
@@ -146,7 +147,7 @@ internal class CompanionCommands(
         stage.thenAccept { result ->
             deliver(sender) {
                 if (actor?.current() == false || !sender.hasPermission(permission)) return@deliver
-                if (permission == "manimals.starter" && !sender.hasPermission("manimals.animals")) return@deliver
+                if (permission != "manimals.animals" && !sender.hasPermission("manimals.animals")) return@deliver
                 val recall = result.recall
                 val key =
                     when (recall) {

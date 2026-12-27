@@ -39,6 +39,8 @@ internal class ManualRecall(
 
     fun clear() = cooldown.clear()
 
+    fun moving(id: UUID): Boolean = id in pending
+
     fun move(
         id: UUID,
         player: Player,
@@ -46,7 +48,7 @@ internal class ManualRecall(
         save: (Mob) -> Unit,
         acceptsRevision: (Long) -> Boolean,
     ): RecallResult {
-        if (!pending.add(id)) return RecallResult.BUSY
+        if (services.companions()?.changing(id) == true || !pending.add(id)) return RecallResult.BUSY
         try {
             val rules = settings() ?: return RecallResult.UNAVAILABLE
             if (actor?.current() == false) return RecallResult.STALE
@@ -166,6 +168,7 @@ internal class ManualRecall(
         }
 
         private fun checkAccess(): RecallResult? {
+            if (services.companions()?.changing(animal.id) == true) return RecallResult.BUSY
             if (services.ownerIndex()?.available() != true) return RecallResult.UNAVAILABLE
             if (!body.server.isOwnedByCurrentRegion(player) || !body.server.isOwnedByCurrentRegion(body)) {
                 return RecallResult.UNAVAILABLE
